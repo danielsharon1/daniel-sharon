@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cubase Copilot</title>
+<script src="config.js" onerror="window.COPILOT_ENV = window.COPILOT_ENV || {}"></script>
 <style>
-/* Companion window for real Cubase. Talks to the "Copilot Bridge" MIDI Remote script over two loopMIDI ports via Web MIDI. */
+/* Companion window for Cubase. Two drivers, picked automatically:
+   - Mackie Control (Cubase 11 and later) over the "Copilot MCU" loopMIDI ports
+   - MIDI Remote bridge script (Cubase 13.0.50+) over the "Copilot To/From Cubase" ports */
 :root {
   color-scheme: dark;
   --bg: #1a1d21; --surface: #22262b; --surface-2: #2b3036; --line: #363c44;
@@ -24,7 +27,7 @@ header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; borde
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
 .led { width: 9px; height: 9px; border-radius: 99px; background: var(--faint); }
 .led.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-.status { margin-inline-start: auto; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.status { margin-inline-start: auto; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 64%; }
 .status.ok { color: var(--ok); border-color: rgba(92,197,129,.4); }
 .status.bad { color: var(--danger); border-color: rgba(232,89,79,.4); }
 .tabs { display: flex; gap: 4px; padding: 6px 12px 0; background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -37,18 +40,21 @@ header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; borde
 .msg.bot.err .txt { color: #ffb4ad; }
 .card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; display: flex; flex-direction: column; gap: 7px; }
 .card.danger { border-color: rgba(232,89,79,.55); }
+.card ol { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; }
+.path { direction: ltr; unicode-bidi: isolate; color: var(--guide); font-family: "Segoe UI", system-ui, sans-serif; font-size: 12.5px; }
 .rb { font-family: var(--mono); font-size: 12px; direction: ltr; text-align: left; background: #14171a; border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; white-space: pre-wrap; }
 .meta { font-size: 11px; color: var(--faint); }
-.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 12px; min-height: 32px; font-size: 13px; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 500; }
 .btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
 .btn:disabled { opacity: .4; cursor: default; }
+.field { height: 32px; width: 90px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--fg); padding: 0 8px; font: inherit; direction: ltr; }
 .suggest { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; border-top: 1px solid var(--line); }
 .chip { flex: none; border: 1px solid var(--line); background: transparent; border-radius: 99px; padding: 4px 11px; font-size: 12.5px; color: #cfd4da; }
 .chip:hover { border-color: var(--accent); }
-form { display: flex; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
-form input { flex: 1; min-width: 0; height: 40px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; color: var(--fg); font: inherit; }
+form#form { display: flex; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+form#form input { flex: 1; min-width: 0; height: 40px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; color: var(--fg); font: inherit; }
 .sq { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); }
 .sq svg { width: 18px; height: 18px; }
 .sq.rec { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -59,7 +65,7 @@ form input { flex: 1; min-width: 0; height: 40px; background: var(--surface-2); 
 .checks li.ok::before { content: "✓"; color: var(--ok); }
 .checks li.bad::before { content: "✗"; color: var(--danger); }
 .log { font-family: var(--mono); font-size: 11.5px; direction: ltr; text-align: left; background: #111316; border: 1px solid var(--line); border-radius: 6px; padding: 8px; white-space: pre-wrap; word-break: break-all; min-height: 160px; max-height: 50vh; overflow: auto; }
-.help { color: var(--muted); font-size: 13px; }
+.help { color: var(--muted); font-size: 13px; margin: 0; }
 </style>
 </head>
 <body>
@@ -85,11 +91,15 @@ form input { flex: 1; min-width: 0; height: 40px; background: var(--surface-2); 
 
 <section class="view" id="diag" hidden>
   <div class="diag">
-    <p class="help">הבדיקה האוטומטית רק קוראת מ-Cubase ולא משנה כלום. בסוף אפשר להעתיק את הדו"ח ולהדביק אותו בשיחה עם Claude.</p>
+    <p class="help">הבדיקה האוטומטית רק קוראת מ-Cubase ולא משנה את הפרויקט. בסוף אפשר להעתיק את הדו"ח ולהדביק אותו בשיחה עם Claude.</p>
     <div class="row">
       <button class="btn primary" id="runChecks">הרצת בדיקה אוטומטית</button>
       <button class="btn" id="copyLog">העתקת הדו"ח</button>
-      <button class="btn" id="dumpSel">עץ הערוץ הנבחר</button>
+    </div>
+    <div class="row" id="mackieTools" hidden>
+      <button class="btn" id="lcdModes">צילום מצבי התצוגה</button>
+      <button class="btn" id="writeTest">בדיקת כתיבה (Mute הלוך ושוב)</button>
+      <button class="btn" id="calibrate">כיול ווליום</button>
     </div>
     <ul class="checks" id="checks"></ul>
     <div class="log" id="log"></div>
@@ -98,155 +108,513 @@ form input { flex: 1; min-width: 0; height: 40px; background: var(--surface-2); 
 
 <script>
 "use strict";
-const IN_NAME = "copilot from cubase", OUT_NAME = "copilot to cubase";
-const CC_CH = 15; // MIDI channel 16
-const CC = { play: 20, stop: 21, undo: 22, redo: 23, addAudio: 24, addInstrument: 25, addMidi: 26, addGroup: 27, addFx: 28, addDialog: 29, save: 30, removeSel: 31, record: 32, cycle: 33 };
+const ENV = window.COPILOT_ENV || {};
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const b = (s) => `<bdi>${esc(s)}</bdi>`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/* ================= Bridge (Web MIDI + SysEx framing) ================= */
-const bridge = { access: null, out: null, inp: null, hello: null, rid: 1, pending: new Map(), boxes: new Map(), log: [] };
+const now = () => performance.now();
+const LOG = [];
 function logLine(dir, obj) {
   const line = `${new Date().toISOString().slice(11, 23)} ${dir} ${typeof obj === "string" ? obj : JSON.stringify(obj)}`;
-  bridge.log.push(line); if (bridge.log.length > 600) bridge.log.shift();
-  const el = $("#log"); if (el && !$("#diag").hidden) { el.textContent = bridge.log.slice(-200).join("\n"); el.scrollTop = el.scrollHeight; }
+  LOG.push(line); if (LOG.length > 800) LOG.shift();
+  if (!$("#diag").hidden) { const el = $("#log"); el.textContent = LOG.slice(-250).join("\n"); el.scrollTop = el.scrollHeight; }
 }
-const asciiJson = (o) => JSON.stringify(o).replace(/[\u007f-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-let outSeq = 1;
-function sendObj(obj) {
-  if (!bridge.out) throw new Error("NO_PORT");
-  const text = asciiJson(obj), id = outSeq++, total = Math.max(1, Math.ceil(text.length / 400));
-  for (let i = 0; i < total; i++) {
-    const frame = `CP|${id}|${i}|${total}|${text.substr(i * 400, 400)}`;
-    const bytes = [0xF0, 0x7D]; for (const ch of frame) bytes.push(ch.charCodeAt(0) & 0x7F); bytes.push(0xF7);
-    bridge.out.send(bytes);
-  }
-}
-function request(op, payload = {}, timeout = 4000) {
-  const rid = bridge.rid++; const req = { op, rid, ...payload };
-  logLine("→", req);
-  return new Promise((resolve) => {
-    const t = setTimeout(() => { bridge.pending.delete(rid); resolve({ ok: false, error: "TIMEOUT", message: "Cubase לא ענה בזמן. התוצאה לא ידועה." }); }, timeout);
-    bridge.pending.set(rid, (res) => { clearTimeout(t); resolve(res); });
-    try { sendObj(req); } catch (e) { clearTimeout(t); bridge.pending.delete(rid); resolve({ ok: false, error: "NO_PORT", message: "אין חיבור MIDI ל-Cubase" }); }
-  });
-}
-function onMidi(ev) {
-  const d = ev.data; if (!d || d[0] !== 0xF0 || d[1] !== 0x7D) return;
-  let text = ""; for (let i = 2; i < d.length - 1; i++) text += String.fromCharCode(d[i]);
-  if (!text.startsWith("CP|")) return;
-  const parts = text.split("|"); const id = parts[1], idx = +parts[2], total = +parts[3], chunk = parts.slice(4).join("|");
-  let box = bridge.boxes.get(id); if (!box) { box = { parts: [], got: 0, total }; bridge.boxes.set(id, box); }
-  if (box.parts[idx] === undefined) { box.parts[idx] = chunk; box.got++; }
-  if (box.got < box.total) return;
-  bridge.boxes.delete(id);
-  let msg; try { msg = JSON.parse(box.parts.join("")); } catch (e) { logLine("!", "bad json"); return; }
-  logLine("←", msg.nodes || msg.params || msg.entries ? { ...msg, nodes: msg.nodes && `[${msg.nodes.length} nodes]`, params: msg.params && `[${msg.params.length} params]`, entries: msg.entries && `[${msg.entries.length} plugins]` } : msg);
-  if (msg.op === "hello") { bridge.hello = msg; setStatus(); }
-  const cb = bridge.pending.get(msg.re); if (cb) { bridge.pending.delete(msg.re); cb(msg); }
-}
-function cc(num) {
-  if (!bridge.out) return false;
-  bridge.out.send([0xB0 | CC_CH, num, 127]); setTimeout(() => bridge.out && bridge.out.send([0xB0 | CC_CH, num, 0]), 60);
-  logLine("→", `CC ${num}`); return true;
-}
-function setStatus() {
-  const s = $("#status"), led = $("#led");
-  if (!bridge.access) { s.textContent = "אין גישה ל-MIDI"; s.className = "status bad"; led.className = "led"; return; }
-  if (!bridge.out || !bridge.inp) { s.textContent = "לא נמצאו פורטי Copilot (loopMIDI)"; s.className = "status bad"; led.className = "led"; return; }
-  if (!bridge.hello) { s.textContent = "הפורטים נמצאו. ממתין ל-Cubase…"; s.className = "status"; led.className = "led"; return; }
-  s.innerHTML = `מחובר · <bdi dir="ltr">Cubase ${esc(bridge.hello.host)} · API ${esc(bridge.hello.api)}</bdi>`; s.className = "status ok"; led.className = "led on";
-}
-function bindPorts() {
-  bridge.out = null; bridge.inp && (bridge.inp.onmidimessage = null); bridge.inp = null;
-  for (const o of bridge.access.outputs.values()) if (o.name.toLowerCase().includes(OUT_NAME)) bridge.out = o;
-  for (const i of bridge.access.inputs.values()) if (i.name.toLowerCase().includes(IN_NAME)) bridge.inp = i;
-  if (bridge.inp) bridge.inp.onmidimessage = onMidi;
-  setStatus();
-}
-async function connect() {
-  if (!navigator.requestMIDIAccess) { $("#status").textContent = "הדפדפן לא תומך ב-MIDI. צריך Edge או Chrome"; $("#status").className = "status bad"; return; }
-  try { bridge.access = await navigator.requestMIDIAccess({ sysex: true }); }
-  catch (e) { $("#status").textContent = "לא אושרה גישה ל-MIDI"; $("#status").className = "status bad"; botErr("הדפדפן חסם גישה ל-MIDI. צריך לאשר את הבקשה (כולל SysEx) ולרענן את החלון."); return; }
-  bridge.access.onstatechange = () => { bindPorts(); };
-  bindPorts();
-  // Ask for hello until Cubase answers (the script loads when Cubase opens a project).
-  for (;;) {
-    if (bridge.out && !bridge.hello) { const r = await request("hello", {}, 1500); if (r.ok) { bridge.hello = r; setStatus(); await refreshChannels(); greet(); } }
-    await sleep(bridge.hello ? 15000 : 2500);
-    if (bridge.hello) { const r = await request("hello", {}, 2500); if (!r.ok) { bridge.hello = null; setStatus(); } }
-  }
+const hex = (arr) => Array.from(arr, (x) => x.toString(16).padStart(2, "0")).join(" ");
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+function cubaseLabel() {
+  const list = (ENV.cubase || []).filter((c) => c.version);
+  if (!list.length) return "Cubase";
+  const best = list.sort((a, c) => String(c.version).localeCompare(String(a.version), undefined, { numeric: true }))[0];
+  return `Cubase ${best.version}`;
 }
 
-/* ================= Project model ================= */
-const P = { root: -1, channels: [], paramCache: new Map() };
-async function refreshChannels() {
-  const r = await request("tree", { depth: 1 }, 6000);
-  if (!r.ok) return false;
-  P.root = r.root;
-  P.channels = r.nodes.filter((n) => n.d === 1).map((n) => ({ id: n.id, title: n.title || "(ללא שם)", type: n.type, uname: n.uname, mix: n.mix, np: n.np, nc: n.nc }));
-  P.paramCache.clear();
-  return true;
+/* ==================================================================
+   Driver A: MIDI Remote bridge (Cubase 13.0.50+, plugins on 15.0.20+)
+   ================================================================== */
+function makeBridgeDriver(inp, out) {
+  const B = { rid: 1, pending: new Map(), boxes: new Map(), hello: null, seq: 1, tags: new Map() };
+  const asciiJson = (o) => JSON.stringify(o).replace(/[\u007f-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  function sendObj(obj) {
+    const text = asciiJson(obj), id = B.seq++, total = Math.max(1, Math.ceil(text.length / 400));
+    for (let i = 0; i < total; i++) {
+      const frame = `CP|${id}|${i}|${total}|${text.substr(i * 400, 400)}`;
+      const bytes = [0xF0, 0x7D]; for (const ch of frame) bytes.push(ch.charCodeAt(0) & 0x7F); bytes.push(0xF7);
+      out.send(bytes);
+    }
+  }
+  function request(op, payload = {}, timeout = 4000) {
+    const rid = B.rid++; const req = { op, rid, ...payload };
+    logLine("→", req);
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { B.pending.delete(rid); resolve({ ok: false, error: "TIMEOUT", message: "Cubase לא ענה בזמן. התוצאה לא ידועה." }); }, timeout);
+      B.pending.set(rid, (res) => { clearTimeout(t); resolve(res); });
+      try { sendObj(req); } catch (e) { clearTimeout(t); B.pending.delete(rid); resolve({ ok: false, error: "NO_PORT" }); }
+    });
+  }
+  inp.onmidimessage = (ev) => {
+    const d = ev.data; if (!d || d[0] !== 0xF0 || d[1] !== 0x7D) return;
+    let text = ""; for (let i = 2; i < d.length - 1; i++) text += String.fromCharCode(d[i]);
+    if (!text.startsWith("CP|")) return;
+    const parts = text.split("|"); const id = parts[1], idx = +parts[2], total = +parts[3], chunk = parts.slice(4).join("|");
+    let box = B.boxes.get(id); if (!box) { box = { parts: [], got: 0, total }; B.boxes.set(id, box); }
+    if (box.parts[idx] === undefined) { box.parts[idx] = chunk; box.got++; }
+    if (box.got < box.total) return;
+    B.boxes.delete(id);
+    let msg; try { msg = JSON.parse(box.parts.join("")); } catch (e) { return; }
+    logLine("←", { ...msg, nodes: msg.nodes && `[${msg.nodes.length}]`, params: msg.params && `[${msg.params.length}]`, entries: msg.entries && `[${msg.entries.length}]` });
+    if (msg.op === "hello") B.hello = msg;
+    const cb = B.pending.get(msg.re); if (cb) { B.pending.delete(msg.re); cb(msg); }
+  };
+  const CC = { play: 20, stop: 21, undo: 22, redo: 23, addAudio: 24, addInstrument: 25, addMidi: 26, addGroup: 27, addFx: 28, save: 30, removeSelected: 31, record: 32, cycle: 33 };
+  const TITLE_RE = { volume: /^(volume|vol\b|level)/i, pan: /^pan/i, mute: /^mute/i, solo: /^solo/i, name: /^name$/i, rec: /^(record|rec)\b/i, monitor: /monitor/i };
+  const FALLBACK = { name: 1024, volume: 1025, pan: 1026, mute: 1027, solo: 1028 };
+  async function tagOf(ch, kind) {
+    let list = B.tags.get(ch.key);
+    if (!list) { const r = await request("params", { id: ch.key }, 6000); list = r.ok ? r.params : []; B.tags.set(ch.key, list); }
+    const hit = list.find((p) => TITLE_RE[kind] && TITLE_RE[kind].test((p.title || "").trim()));
+    if (hit) return hit.tag;
+    if (FALLBACK[kind] && list.some((p) => p.tag === FALLBACK[kind])) return FALLBACK[kind];
+    return null;
+  }
+  const parseDb = (s) => { if (s == null) return null; if (/[-−]\s*(inf|∞|oo)/i.test(s)) return -Infinity; const m = String(s).replace("−", "-").match(/-?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+  return {
+    kind: "bridge",
+    caps: { rename: true, plugins: true, exactDb: true, fullNames: true },
+    label: () => `${B.hello ? "Cubase " + B.hello.host : cubaseLabel()} · MIDI Remote ${B.hello ? B.hello.api : ""}`,
+    request,
+    async connect() { const r = await request("hello", {}, 1500); if (r.ok) B.hello = r; return r.ok; },
+    async ping() { const r = await request("hello", {}, 2500); return r.ok; },
+    async channels() {
+      const r = await request("tree", { depth: 1 }, 6000);
+      if (!r.ok) return null;
+      B.tags.clear();
+      return r.nodes.filter((n) => n.d === 1).map((n, i) => ({ key: n.id, idx: i, title: n.title || "(ללא שם)", type: n.type }));
+    },
+    async getVolume(ch) {
+      const tag = await tagOf(ch, "volume"); if (tag == null) return { ok: false, error: "NO_VOLUME" };
+      const r = await request("get", { id: ch.key, tag }); if (!r.ok) return r;
+      return { ok: true, db: parseDb(r.disp), disp: r.disp, approx: false, raw: r.v };
+    },
+    async setVolume(ch, db) {
+      const tag = await tagOf(ch, "volume"); if (tag == null) return { ok: false, error: "NO_VOLUME" };
+      const cur = await request("get", { id: ch.key, tag });
+      const r = await request("set", { id: ch.key, tag, disp: String(Math.round(Math.min(6, db) * 10) / 10) });
+      if (!r.ok) return r;
+      return { ok: true, before: cur.disp, after: r.disp, approx: false, restore: () => request("set", { id: ch.key, tag, v: cur.v }) };
+    },
+    async setSwitch(ch, kind, on) {
+      const tag = await tagOf(ch, kind); if (tag == null) return { ok: false, error: "NO_" + kind.toUpperCase() };
+      const cur = await request("get", { id: ch.key, tag });
+      const r = await request("set", { id: ch.key, tag, v: on ? 1 : 0 });
+      if (!r.ok) return r;
+      return { ok: true, after: r.disp || String(r.v), restore: () => request("set", { id: ch.key, tag, v: cur.v }) };
+    },
+    async setPan(ch, v) {
+      const tag = await tagOf(ch, "pan"); if (tag == null) return { ok: false, error: "NO_PAN" };
+      const cur = await request("get", { id: ch.key, tag });
+      const r = await request("set", { id: ch.key, tag, v: 0.5 + v / 200 });
+      if (!r.ok) return r;
+      return { ok: true, before: cur.disp, after: r.disp, approx: false, restore: () => request("set", { id: ch.key, tag, v: cur.v }) };
+    },
+    async rename(ch, name) {
+      const tag = await tagOf(ch, "name"); if (tag == null) return { ok: false, error: "UNSUPPORTED" };
+      const r = await request("set", { id: ch.key, tag, disp: name }); if (!r.ok) return r;
+      return { ok: true, restore: () => request("set", { id: ch.key, tag, disp: ch.title }) };
+    },
+    async inserts(ch) {
+      const s = await request("slots", { id: ch.key }, 8000);
+      if (!s.ok) return s;
+      return { ok: true, list: s.slots.filter((x) => x.loaded).map((x) => x.plugin || x.title), slots: s.slots.length };
+    },
+    async loadPlugin(ch, query, cat) {
+      const s = await request("slots", { id: ch.key }, 8000);
+      if (!s.ok) return s;
+      const free = s.slots.find((x) => !x.loaded); if (!free) return { ok: false, error: "NO_FREE_SLOT" };
+      const pl = await request("plugins", { slot: free.id }, 8000);
+      if (!pl.ok || !pl.entries.length) return { ok: false, error: pl.error || "EMPTY_LIST" };
+      const entry = pickPlugin(pl.entries.map((e) => ({ name: e.name, vendor: e.vendor, sub: e.sub, uid: e.uid })), query, cat);
+      if (!entry) return { ok: false, error: "NOT_FOUND", count: pl.entries.length };
+      const r = await request("load", { slot: free.id, uid: entry.uid }, 8000);
+      if (!(r.ok && r.loaded)) return { ok: false, error: "LOAD_FAILED", detail: r };
+      return { ok: true, plugin: entry.name, vendor: entry.vendor, restore: async () => (await request("unload", { slot: free.id })).ok };
+    },
+    async command(key) {
+      if (!(key in CC)) return { ok: false, error: "UNSUPPORTED" };
+      out.send([0xB0 | 15, CC[key], 127]); setTimeout(() => out.send([0xB0 | 15, CC[key], 0]), 60);
+      logLine("→", `CC ${CC[key]} (${key})`); return { ok: true };
+    },
+    async diagnostics(mark) {
+      const h = await request("hello", {}, 3000);
+      mark(h.ok, h.ok ? `הסקריפט ב-Cubase עונה · ${b(h.host)} · API ${b(h.api)}` : "הסקריפט ב-Cubase לא עונה");
+      if (!h.ok) return;
+      const bad = Object.entries(h.commands || {}).filter(([, v]) => v === false).map(([k]) => k);
+      mark(bad.length === 0, `פקודות Cubase נקשרו${bad.length ? ": נכשלו " + esc(bad.join(", ")) : ""}`);
+      const chs = await this.channels(); mark(!!(chs && chs.length), `קריאת רשימת ערוצים: ${chs ? chs.length : 0}`);
+      if (!chs || !chs.length) return;
+      for (const k of ["volume", "pan", "mute", "solo", "name"]) { const tag = await tagOf(chs[0], k); mark(tag != null, `${k}: tag ${tag ?? "—"}`); }
+      if (h.api === "1.3") { const s = await this.inserts(chs[0]); mark(s.ok, `סלוטים לפלאגינים ב-${b(chs[0].title)}: ${s.ok ? s.slots : esc(s.error)}`); }
+      else mark(false, "טעינת פלאגינים דורשת Cubase 15.0.20 ומעלה (API 1.3)");
+    },
+  };
 }
-async function paramsOf(ch) {
-  if (P.paramCache.has(ch.id)) return P.paramCache.get(ch.id);
-  const r = await request("params", { id: ch.id }, 6000);
-  const list = r.ok ? r.params : [];
-  P.paramCache.set(ch.id, list); return list;
+
+/* ==================================================================
+   Driver B: Mackie Control emulation (Cubase 11+). Cubase is the host,
+   this app plays the role of an MCU. Feedback: scribble-strip LCD,
+   button LEDs, fader positions.
+   ================================================================== */
+const MCU = {
+  rec: 0x00, solo: 0x08, mute: 0x10, select: 0x18, vpush: 0x20,
+  track: 0x28, send: 0x29, pan: 0x2A, plugin: 0x2B, eq: 0x2C, inst: 0x2D,
+  bankL: 0x2E, bankR: 0x2F, chL: 0x30, chR: 0x31, flip: 0x32, nameValue: 0x34,
+  f1: 0x36, shift: 0x46, save: 0x50, undo: 0x51, cycle: 0x56, stop: 0x5D, play: 0x5E, record: 0x5F, touch: 0x68,
+};
+// Function keys F1–F8 carry "User Commands" assigned in Cubase's Mackie Control device panel (see README).
+const USER_KEYS = { addAudio: 0, addInstrument: 1, addMidi: 2, addGroup: 3, addFx: 4, removeSelected: 5, duplicate: 6, mixer: 7 };
+// Fader law: fader position (0..1) -> dB. Starting estimate; replaced by calibration points and by values Cubase shows.
+const DEFAULT_LAW = [[0, -Infinity], [0.02, -80], [0.1, -60], [0.2, -45], [0.3, -33], [0.4, -24], [0.5, -16], [0.6, -10], [0.7, -4.5], [0.787, 0], [0.9, 3], [1, 6]];
+function lawPoints() {
+  const cal = store.get("copilot.calib", []);
+  let pts = DEFAULT_LAW.filter(([p]) => !cal.some(([q]) => Math.abs(q - p) < 0.04)).concat(cal);
+  pts.sort((a, c) => a[0] - c[0]);
+  const mono = []; for (const pt of pts) if (!mono.length || pt[1] > mono[mono.length - 1][1]) mono.push(pt);
+  return { pts: mono, calibrated: cal.length >= 2 };
 }
-const FALLBACK_TAG = { name: 1024, volume: 1025, pan: 1026, mute: 1027, solo: 1028 };
-const TITLE_RE = { volume: /^(volume|vol\b|level)/i, pan: /^pan/i, mute: /^mute/i, solo: /^solo/i, name: /^name$/i, monitor: /monitor/i, record: /^(record|rec)\b/i };
-async function tagOf(ch, kind) {
-  const list = await paramsOf(ch);
-  const hit = list.find((p) => TITLE_RE[kind] && TITLE_RE[kind].test((p.title || "").trim()));
-  if (hit) return hit.tag;
-  if (FALLBACK_TAG[kind] && list.some((p) => p.tag === FALLBACK_TAG[kind])) return FALLBACK_TAG[kind];
+function posToDb(p) {
+  const { pts } = lawPoints(); if (p <= 0) return -Infinity;
+  for (let i = 1; i < pts.length; i++) if (p <= pts[i][0]) { const [p0, d0] = pts[i - 1], [p1, d1] = pts[i]; if (d0 === -Infinity) return d1 - 20 * (p1 - p) / Math.max(p1, 1e-6) * 4; return d0 + (d1 - d0) * (p - p0) / (p1 - p0); }
+  return pts[pts.length - 1][1];
+}
+function dbToPos(db) {
+  const { pts } = lawPoints(); if (db === -Infinity) return 0;
+  if (db >= pts[pts.length - 1][1]) return 1;
+  for (let i = 1; i < pts.length; i++) if (db <= pts[i][1]) { const [p0, d0] = pts[i - 1], [p1, d1] = pts[i]; if (d0 === -Infinity) return Math.max(0.001, p1 * Math.max(0, 1 + (db - d1) / 80)); return p0 + (p1 - p0) * (db - d0) / (d1 - d0); }
+  return 1;
+}
+function parseDbText(s) {
+  const t = String(s || "").trim(); if (!t || /^[LR<]/i.test(t) || /^C$/i.test(t)) return null;
+  if (/^-\s*(oo|inf|∞)/i.test(t)) return -Infinity;
+  const m = t.match(/^([-+]?\d+(?:\.\d+)?)\s*(db)?$/i); return m ? parseFloat(m[1]) : null;
+}
+function parsePanText(s) {
+  const t = String(s || "").replace(/\s+/g, "").toUpperCase(); if (!t) return null;
+  if (/^<?C>?$|^CENTER$|^0$/.test(t)) return 0;
+  let m = t.match(/^L(\d+)$/) || t.match(/^(\d+)L$/); if (m) return -(+m[1]);
+  m = t.match(/^R(\d+)$/) || t.match(/^(\d+)R$/); if (m) return +m[1];
+  m = t.match(/^([-+]?\d+)$/); if (m) return +m[1];
   return null;
 }
-async function readParam(ch, tag) { const r = await request("get", { id: ch.id, tag }); return r.ok ? r : null; }
 
-/* ================= Hebrew understanding (local fast path) ================= */
+function makeMackieDriver(inp, out) {
+  const SERIAL = [0x43, 0x50, 0x4C, 0x54, 0x30, 0x30, 0x31]; // "CPLT001"
+  const M = { lcd: Array(112).fill(" "), strips: Array.from({ length: 8 }, () => ({ fader: null, mute: false, solo: false, rec: false, select: false, ring: 0 })),
+    leds: {}, offset: 0, lastRx: 0, lcdAt: 0, gotLcd: false, all: [], queue: Promise.resolve(), sysexSeen: 0 };
+  const send = (bytes) => { out.send(bytes); };
+  inp.onmidimessage = (ev) => {
+    const d = ev.data; if (!d || !d.length) return;
+    M.lastRx = now();
+    const st = d[0] & 0xF0, ch = d[0] & 0x0F;
+    if (d[0] === 0xF0) return onSysex(d);
+    if (st === 0x90 || st === 0x80) {
+      const n = d[1], on = st === 0x90 && d[2] > 0; M.leds[n] = on;
+      if (n < 0x20) M.strips[n & 7][["rec", "solo", "mute", "select"][n >> 3]] = on;
+      return;
+    }
+    if (st === 0xE0 && ch < 8) { M.strips[ch].fader = d[1] | (d[2] << 7); return; }
+    if (st === 0xB0 && d[1] >= 0x30 && d[1] <= 0x37) { M.strips[d[1] - 0x30].ring = d[2]; return; }
+  };
+  function onSysex(d) {
+    if (d.length < 7 || d[1] !== 0 || d[2] !== 0 || d[3] !== 0x66) return;
+    M.sysexSeen++;
+    const cmd = d[5];
+    if (cmd === 0x12) { const off = d[6]; for (let i = 7; i < d.length - 1; i++) { const p = off + i - 7; if (p < 112) M.lcd[p] = String.fromCharCode(d[i]); } M.gotLcd = true; M.lcdAt = now(); return; }
+    if (cmd === 0x00) { send([0xF0, 0, 0, 0x66, 0x14, 0x01, ...SERIAL, 0, 0, 0, 0, 0xF7]); logLine("mcu", "device query → reply"); return; }
+    if (cmd === 0x02) { send([0xF0, 0, 0, 0x66, 0x14, 0x03, ...SERIAL, 0xF7]); logLine("mcu", "handshake ok"); return; }
+    if (cmd === 0x13) { send([0xF0, 0, 0, 0x66, 0x14, 0x14, 0x31, 0x2E, 0x30, 0x32, 0xF7]); return; }
+    if (cmd !== 0x10 && cmd !== 0x11) logLine("mcu←", hex(d.slice(0, 24)));
+  }
+  const run = (fn) => { const p = M.queue.then(fn, fn); M.queue = p.catch(() => {}); return p; };
+  async function press(note, holdMs = 30) { send([0x90, note, 0x7F]); await sleep(holdMs); send([0x90, note, 0x00]); }
+  async function settle(maxMs = 700, quietMs = 90) {
+    const start = now(); await sleep(40);
+    while (now() - start < maxMs) { if (now() - M.lastRx >= quietMs) break; await sleep(20); }
+  }
+  const upper = (i) => M.lcd.slice(i * 7, i * 7 + 7).join("").trim();
+  const lower = (i) => M.lcd.slice(56 + i * 7, 56 + i * 7 + 7).join("").trim();
+  const names = () => Array.from({ length: 8 }, (_, i) => upper(i));
+  const lcdText = () => [M.lcd.slice(0, 56).join(""), M.lcd.slice(56).join("")];
+  const same = (a, c) => a.length === c.length && a.every((x, i) => x === c[i]);
+  function alignShift(old, nw) {
+    if (same(old, nw)) return 0;
+    for (let s = 1; s < 8; s++) {
+      let matched = 0, bad = false;
+      for (let i = 0; i + s < 8; i++) { const a = old[i + s], c = nw[i]; if (!a && !c) continue; if (a !== c) { bad = true; break; } matched++; }
+      if (!bad && matched >= Math.min(2, 8 - s)) return s;
+    }
+    return 8;
+  }
+  function locate() {
+    const nm = names(); if (!M.all.length) return null;
+    const hits = [];
+    for (let o = 0; o <= Math.max(0, M.all.length - 1); o++) {
+      let ok = true, any = false;
+      for (let i = 0; i < 8; i++) { const want = M.all[o + i] ? M.all[o + i].title : ""; if (nm[i] !== want) { ok = false; break; } if (want) any = true; }
+      if (ok && any) hits.push(o);
+    }
+    return hits.length === 1 ? hits[0] : (hits.includes(M.offset) ? M.offset : (hits[0] ?? null));
+  }
+  async function ensurePan() { await press(MCU.pan); await settle(500); }
+  async function enumerate() {
+    for (let k = 0; k < 64; k++) { const before = names(); await press(MCU.bankL); await settle(); if (same(before, names())) break; }
+    for (let k = 0; k < 8; k++) { const before = names(); await press(MCU.chL); await settle(400); if (same(before, names())) break; }
+    M.offset = 0;
+    const all = [];
+    let cur = names();
+    cur.forEach((n, i) => { if (n) all[i] = { title: n }; });
+    for (let guard = 0; guard < 64; guard++) {
+      if (cur.filter(Boolean).length < 8) break;
+      await press(MCU.bankR); await settle();
+      const nw = names(); const s = alignShift(cur, nw);
+      if (s === 0) break;
+      M.offset += s;
+      nw.forEach((n, i) => { if (n && !all[M.offset + i]) all[M.offset + i] = { title: n }; });
+      cur = nw;
+    }
+    M.all = [];
+    for (let i = 0; i < all.length; i++) { if (!all[i]) break; M.all.push({ key: i, idx: i, title: all[i].title }); }
+    const o = locate(); if (o != null) M.offset = o;
+    return M.all;
+  }
+  async function moveTo(idx) {
+    for (let guard = 0; guard < 80; guard++) {
+      const o = locate(); if (o != null) M.offset = o;
+      if (idx >= M.offset && idx < M.offset + 8) return idx - M.offset;
+      if (idx < M.offset) await press(M.offset - idx >= 8 ? MCU.bankL : MCU.chL);
+      else await press(idx - (M.offset + 7) >= 8 ? MCU.bankR : MCU.chR);
+      await settle(500);
+    }
+    return null;
+  }
+  const to14 = (p) => Math.max(0, Math.min(16383, Math.round(p * 16383)));
+  async function writeFader(s, v14) { send([0xE0 | s, v14 & 0x7F, (v14 >> 7) & 0x7F]); M.strips[s].fader = v14; }
+  function learnPoint(p, db) {
+    if (db == null || !isFinite(db) || p <= 0.05) return;
+    const cal = store.get("copilot.calib", []).filter(([q]) => Math.abs(q - p) > 0.02); cal.push([p, db]); store.set("copilot.calib", cal.slice(-12));
+  }
+  async function setFaderDb(s, db) {
+    let p = dbToPos(Math.min(6, db)), v14 = to14(p), shown = null;
+    const pre = lower(s);
+    const readVol = () => { const txt = lower(s); return txt !== pre && /\d\.\d|db|∞|oo|inf/i.test(txt) ? parseDbText(txt) : null; };
+    send([0x90, MCU.touch + s, 0x7F]); await sleep(20);
+    await writeFader(s, v14); await settle(350, 80);
+    shown = readVol();
+    for (let it = 0; shown != null && isFinite(shown) && Math.abs(shown - db) > 0.25 && it < 6; it++) {
+      learnPoint(p, shown);
+      p = Math.max(0, Math.min(1, dbToPos(db))); v14 = to14(p);
+      await writeFader(s, v14); await settle(350, 80); shown = readVol();
+    }
+    if (shown != null) learnPoint(p, shown);
+    send([0x90, MCU.touch + s, 0x00]);
+    return { v14, shown };
+  }
+  const chOf = (idx) => M.all[idx] || { idx, title: `#${idx + 1}` };
+  return {
+    kind: "mackie",
+    caps: { rename: false, plugins: false, exactDb: false, fullNames: false },
+    M, names, lcdText, press, settle, ensurePan, moveTo,
+    label: () => `${cubaseLabel()} · Mackie Control`,
+    async connect() {
+      return run(async () => {
+        await press(MCU.track); await settle(600);
+        await ensurePan();
+        if (!M.gotLcd) { await press(MCU.send); await settle(600); await ensurePan(); }
+        return M.gotLcd;
+      });
+    },
+    async ping() { if (now() - M.lastRx < 20000) return true; return run(async () => { await ensurePan(); return now() - M.lastRx < 2000; }); },
+    channels() { return run(async () => { await ensurePan(); return enumerate(); }); },
+    getVolume(ch) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        const v = M.strips[s].fader; if (v == null) return { ok: false, error: "NO_FADER_FEEDBACK" };
+        return { ok: true, db: posToDb(v / 16383), raw: v, approx: true };
+      });
+    },
+    setVolume(ch, db) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        const before = M.strips[s].fader;
+        const r = await setFaderDb(s, db);
+        const fmt = (x) => (x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));
+        return { ok: true, before: before == null ? "?" : fmt(posToDb(before / 16383)), after: r.shown != null ? fmt(r.shown) : fmt(posToDb(r.v14 / 16383)), approx: r.shown == null,
+          restore: before == null ? null : () => run(async () => { const s2 = await moveTo(ch.idx); if (s2 == null) return false; send([0x90, MCU.touch + s2, 0x7F]); await writeFader(s2, before); await sleep(30); send([0x90, MCU.touch + s2, 0]); return true; }) };
+      });
+    },
+    setSwitch(ch, kind, on) {
+      const self = this;
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        const before = M.strips[s][kind];
+        if (before !== on) { await press(MCU[kind] + s); await settle(500); }
+        const after = M.strips[s][kind];
+        if (after !== on) return { ok: false, error: "NOT_CONFIRMED", message: "Cubase לא אישר את השינוי בנורית" };
+        return { ok: true, after: on ? "On" : "Off", restore: before === on || kind === "select" ? null : () => self.setSwitch(ch, kind, before) };
+      });
+    },
+    setPan(ch, target) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        const read = () => { const t = parsePanText(lower(s)); if (t != null) return { v: t, exact: true }; const pos = M.strips[s].ring & 0x0F; return pos ? { v: (pos - 6) * 20, exact: false } : null; };
+        const first = read(); if (!first) return { ok: false, error: "NO_PAN_FEEDBACK" };
+        let cur = first, step = 1;
+        for (let it = 0; it < 24 && Math.abs(cur.v - target) > (cur.exact ? 0 : 10); it++) {
+          const diff = target - cur.v; const ticks = Math.max(1, Math.min(15, Math.round(Math.abs(diff) / step)));
+          send([0xB0, 0x10 + s, (diff < 0 ? 0x40 : 0) | ticks]); await settle(300, 60);
+          const nx = read(); if (!nx) break;
+          const moved = Math.abs(nx.v - cur.v); if (moved > 0) step = Math.max(0.5, moved / ticks);
+          cur = nx;
+        }
+        const beforeV = first.v;
+        return { ok: true, before: String(first.v), after: String(cur.v), approx: !cur.exact, restore: () => this.setPan(ch, beforeV) };
+      });
+    },
+    async rename() { return { ok: false, error: "UNSUPPORTED" }; },
+    inserts(ch) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        if (!M.strips[s].select) { await press(MCU.select + s); await settle(500); }
+        await press(MCU.plugin); await settle(700);
+        const [up, low] = lcdText();
+        const segs = Array.from({ length: 8 }, (_, i) => up.slice(i * 7, i * 7 + 7).trim()).filter(Boolean);
+        await ensurePan();
+        logLine("lcd(plugin)", `${up} | ${low}`);
+        return { ok: true, list: segs, raw: [up, low], experimental: true };
+      });
+    },
+    async loadPlugin() { return { ok: false, error: "GUIDE" }; },
+    command(key) {
+      return run(async () => {
+        if (key in USER_KEYS) { await press(MCU.f1 + USER_KEYS[key]); await settle(600); return { ok: true, unverified: true }; }
+        if (key === "redo") return { ok: false, error: "UNSUPPORTED" };
+        if (!(key in MCU)) return { ok: false, error: "UNSUPPORTED" };
+        await press(MCU[key]); await settle(400);
+        if (key === "play") return { ok: !!M.leds[MCU.play] || null, led: M.leds[MCU.play] };
+        if (key === "stop") return { ok: !M.leds[MCU.play] };
+        return { ok: true };
+      });
+    },
+    select(ch) { return this.setSwitch(ch, "select", true); },
+    async diagnostics(mark) {
+      mark(M.gotLcd, M.gotLcd ? "Cubase שולח לתצוגת ה-Mackie (LCD)" : "לא התקבלה תצוגה מ-Cubase. בדקו את הגדרת Mackie Control ב-Studio Setup");
+      if (!M.gotLcd) return;
+      const chs = await this.channels(); mark(chs.length > 0, `קריאת רשימת ערוצים: ${chs.length}`);
+      logLine("#", "channels: " + chs.map((c) => c.title).join(" | "));
+      const faders = M.strips.filter((x) => x.fader != null).length;
+      mark(faders > 0, `מיקומי פיידרים התקבלו: ${faders}/8`);
+      const [up, low] = lcdText(); logLine("lcd(pan)", `${up} | ${low}`);
+      mark(lower(0) !== "" ? parsePanText(lower(0)) != null : null, `קריאת פאן מהתצוגה: "${esc(lower(0))}"`);
+      const law = lawPoints(); mark(law.calibrated ? true : null, law.calibrated ? "ווליום מכויל" : "ווליום לא מכויל: ערכי dB משוערים. אפשר לכייל בכפתור \"כיול ווליום\"");
+      mark(null, "פקודות F1–F8 (הוספת ערוץ וכו') לא נבדקות אוטומטית. נסו בצ'אט: \"תפתח ערוץ אודיו\" ואז \"בטל\"");
+    },
+  };
+}
+
+/* ==================================================================
+   Connection manager
+   ================================================================== */
+let access = null, drv = null;
+const P = { channels: [] };
+function portBy(map, needle) { for (const p of map.values()) if (p.name.toLowerCase().includes(needle)) return p; return null; }
+function setStatus(text, cls) {
+  const s = $("#status"), led = $("#led");
+  if (drv) { s.innerHTML = `מחובר · <bdi dir="ltr">${esc(drv.label())}</bdi>`; s.className = "status ok"; led.className = "led on"; $("#mackieTools").hidden = drv.kind !== "mackie"; return; }
+  s.textContent = text || "מחפש את Cubase…"; s.className = "status" + (cls ? " " + cls : ""); led.className = "led";
+}
+async function tryConnect() {
+  const brIn = portBy(access.inputs, "copilot from cubase"), brOut = portBy(access.outputs, "copilot to cubase");
+  const mcIn = portBy(access.inputs, "copilot mcu from cubase"), mcOut = portBy(access.outputs, "copilot mcu to cubase");
+  if (!brIn && !mcIn) return setStatus("לא נמצאו פורטי Copilot ב-loopMIDI", "bad");
+  setStatus("הפורטים נמצאו. ממתין ל-Cubase…");
+  if (brIn && brOut) { const d = makeBridgeDriver(brIn, brOut); if (await d.connect()) { drv = d; } else brIn.onmidimessage = null; }
+  if (!drv && mcIn && mcOut) { const d = makeMackieDriver(mcIn, mcOut); if (await d.connect()) { drv = d; } else mcIn.onmidimessage = null; }
+  if (drv) { logLine("#", `driver: ${drv.kind}`); setStatus(); await refreshChannels(); greet(); }
+}
+async function boot() {
+  if (!navigator.requestMIDIAccess) return setStatus("הדפדפן לא תומך ב-MIDI. צריך Edge או Chrome", "bad");
+  try { access = await navigator.requestMIDIAccess({ sysex: true }); }
+  catch (e) { setStatus("לא אושרה גישה ל-MIDI", "bad"); botErr("הדפדפן חסם גישה ל-MIDI. צריך לאשר את הבקשה (כולל SysEx) ולרענן את החלון."); return; }
+  access.onstatechange = () => { if (!drv) setStatus(); };
+  for (;;) {
+    try {
+      if (!drv) await tryConnect();
+      else if (!(await drv.ping())) { drv = null; setStatus("החיבור ל-Cubase נותק", "bad"); }
+    } catch (e) { logLine("!", e.stack || String(e)); }
+    await sleep(drv ? 15000 : 3000);
+  }
+}
+async function refreshChannels() { if (!drv) return false; const list = await drv.channels(); if (list) P.channels = list; return !!list; }
+
+/* ==================================================================
+   Hebrew understanding (local, no network)
+   ================================================================== */
 const norm = (s) => " " + s.toLowerCase().replace(/[׳'"״`]/g, "").replace(/[?!.,:;()]/g, " ").replace(/\s+/g, " ").trim() + " ";
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const word = (w) => new RegExp("(?:^|[\\s\\-])(?:[והבלמשכ]{0,3})" + reEsc(w) + "(?=$|[\\s\\-])", "i");
 const hasAny = (t, ws) => ws.some((w) => word(w).test(t));
 const num = (t) => { const m = t.match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
 const HE2EN = [
-  [["קיק", "בעיטה"], ["kick", "bd", "bass drum"]], [["בס", "באס"], ["bass", "sub"]], [["ליד"], ["lead"]], [["פד", "פדים"], ["pad"]],
-  [["ווקאל", "ווקאלים", "שירה", "קולות"], ["vocal", "vox", "voc", "voice"]], [["תופים", "דראמס"], ["drum", "drums", "groove agent"]],
+  [["קיק", "בעיטה"], ["kick", "kik", "bd", "bass drum"]], [["בס", "באס"], ["bass", "sub"]], [["ליד"], ["lead"]], [["פד", "פדים"], ["pad"]],
+  [["ווקאל", "ווקאלים", "שירה", "קולות"], ["vocal", "vox", "voc", "voice"]], [["תופים", "דראמס"], ["drum", "drums", "groove"]],
   [["הייהט", "הייהטים", "האטים", "היי-האט"], ["hat", "hh", "hihat", "hi-hat"]], [["סנר", "סנייר"], ["snare", "sd"]], [["קלאפ", "קלאפים"], ["clap"]],
-  [["סינת", "סינט", "סינתים"], ["synth", "retrologue", "serum", "halion"]], [["גיטרה", "גיטרות"], ["guitar", "gtr"]], [["פסנתר", "קלידים"], ["piano", "keys"]],
-  [["ארפ", "ארפג'יו", "ארפג׳יו"], ["arp"]], [["אפקטים", "אפקט", "fx"], ["fx", "riser", "sweep"]], [["מאסטר", "סטריאו אאוט"], ["stereo out", "master", "main"]],
+  [["סינת", "סינט", "סינתים"], ["synth", "retro", "serum", "halion", "dsynth"]], [["גיטרה", "גיטרות"], ["guitar", "gtr"]], [["פסנתר", "קלידים"], ["piano", "keys"]],
+  [["ארפ", "ארפגיו"], ["arp"]], [["אפקטים", "אפקט"], ["fx", "riser", "sweep"]], [["מאסטר", "סטריאו אאוט"], ["stereo out", "master", "main"]], [["פרקשן", "פרקשנים"], ["perc"]],
 ];
 function findChannels(t) {
-  // 1) exact or partial English/Latin title written in the command
-  const byTitle = P.channels.filter((c) => c.title && c.title.length > 1 && t.includes(" " + c.title.toLowerCase() + " "));
+  const L = (c) => c.title.toLowerCase();
+  const byTitle = P.channels.filter((c) => c.title.length > 1 && t.includes(" " + L(c) + " "));
   if (byTitle.length) return byTitle;
   const lat = (t.match(/[a-z0-9][a-z0-9 \-_]*[a-z0-9]/g) || []).filter((w) => w.length > 1 && !/^(db|eq|fx)$/.test(w));
-  for (const w of lat) { const hit = P.channels.filter((c) => c.title.toLowerCase().includes(w)); if (hit.length) return hit; }
-  // 2) channel number: "ערוץ 3"
+  for (const w of lat) {
+    let hit = P.channels.filter((c) => L(c).includes(w));
+    if (!hit.length) hit = P.channels.filter((c) => L(c).length >= 4 && w.startsWith(L(c).replace(/\s+$/, "")));
+    if (hit.length) return hit;
+  }
   const m = t.match(/ערוץ (?:מספר )?(\d+)/); if (m) { const c = P.channels[+m[1] - 1]; if (c) return [c]; }
-  // 3) Hebrew word -> English keywords in titles
   for (const [he, en] of HE2EN) {
-    if (hasAny(t, he)) { const hit = P.channels.filter((c) => en.some((k) => c.title.toLowerCase().includes(k))); if (hit.length) return hit; return { missing: he[0] }; }
+    if (hasAny(t, he)) { const hit = P.channels.filter((c) => en.some((k) => L(c).includes(k))); if (hit.length) return hit; return { missing: he[0] }; }
   }
   return [];
 }
 const CATS = {
-  reverb: { he: "רוורב", words: ["רוורב", "ריוורב", "reverb", "הד"], re: /reverb|room|hall|plate|shimmer/i, prefer: ["RoomWorks", "REVerence", "Shimmer"] },
+  reverb: { he: "רוורב", words: ["רוורב", "ריוורב", "reverb"], re: /reverb|room|hall|plate|shimmer/i, prefer: ["RoomWorks", "REVerence", "Shimmer"] },
   delay: { he: "דיליי", words: ["דיליי", "דילאי", "delay", "אקו", "echo"], re: /delay|echo/i, prefer: ["StereoDelay", "MonoDelay", "PingPongDelay"] },
   comp: { he: "קומפרסור", words: ["קומפרסור", "קומפרסיה", "compressor", "דחיסה"], re: /compress|dynamics/i, prefer: ["Compressor", "Vintage Compressor"] },
-  eq: { he: "EQ", words: ["אקולייזר", "eq", "איקיו"], re: /\beq\b|equali|frequency/i, prefer: ["Frequency 2", "Frequency", "StudioEQ"] },
-  sat: { he: "סטורציה", words: ["סטורציה", "saturation", "דיסטורשן", "distortion", "חום"], re: /distort|saturat|tape|tube|magneto/i, prefer: ["Magneto II", "DaTube", "Quadrafuzz v2"] },
-  chorus: { he: "כורוס", words: ["כורוס", "chorus"], re: /chorus/i, prefer: ["Studio Chorus", "Chorus"] },
+  eq: { he: "EQ", words: ["אקולייזר", "eq", "איקיו"], re: /\beq\b|equali|frequency/i, prefer: ["Frequency", "StudioEQ"] },
+  sat: { he: "סטורציה", words: ["סטורציה", "saturation", "דיסטורשן", "distortion"], re: /distort|saturat|tape|tube|magneto/i, prefer: ["Magneto II", "DaTube", "Quadrafuzz v2"] },
+  chorus: { he: "כורוס", words: ["כורוס", "chorus"], re: /chorus/i, prefer: ["StudioChorus", "Chorus"] },
   limiter: { he: "לימיטר", words: ["לימיטר", "limiter"], re: /limit|maximiz/i, prefer: ["Limiter", "Maximizer", "Brickwall Limiter"] },
   gate: { he: "גייט", words: ["גייט", "gate"], re: /gate/i, prefer: ["Gate", "Noise Gate"] },
 };
 const catOf = (t) => Object.keys(CATS).find((k) => hasAny(t, CATS[k].words));
+function pickPlugin(entries, query, cat) {
+  const named = (String(query).match(/[a-z][a-z0-9 \-]{2,}/gi) || []).map((x) => x.trim()).filter((x) => !/^(db|eq|fx)$/i.test(x) && !P.channels.some((c) => c.title.toLowerCase().includes(x.toLowerCase())));
+  for (const n of named) { const e = entries.find((x) => x.name.toLowerCase().includes(n.toLowerCase())); if (e) return e; }
+  if (cat) { const C = CATS[cat]; return C.prefer.map((p) => entries.find((e) => e.name === p)).find(Boolean) || entries.find((e) => C.re.test(e.sub || "") || C.re.test(e.name)); }
+  return null;
+}
+function guessPluginName(query, cat) {
+  const named = (String(query).match(/[a-z][a-z0-9 \-]{2,}/gi) || []).map((x) => x.trim()).filter((x) => !P.channels.some((c) => c.title.toLowerCase().includes(x.toLowerCase())));
+  if (named.length) return named[0];
+  return cat ? CATS[cat].prefer[0] : null;
+}
 
-/* ================= Chat UI ================= */
+/* ==================================================================
+   Chat UI
+   ================================================================== */
 const msgs = $("#msgs");
 function addUser(text) { const el = document.createElement("div"); el.className = "msg user"; el.textContent = text; msgs.append(el); msgs.scrollTop = msgs.scrollHeight; }
 function bot(html, { card = "", meta = "", err = false } = {}) {
@@ -255,21 +623,28 @@ function bot(html, { card = "", meta = "", err = false } = {}) {
   msgs.append(el); msgs.scrollTop = msgs.scrollHeight; if (html) speak(html); return el;
 }
 const botErr = (html) => bot(html, { err: true });
+const rbCard = (lines) => `<div class="card"><div class="rb">${esc(lines.join("\n"))}</div></div>`;
 function greet() {
   if (msgs.dataset.greeted) return; msgs.dataset.greeted = "1";
-  bot(`מחובר ל-Cubase ${b(bridge.hello.host)}. מצאתי ${P.channels.length} ערוצים. אפשר לכתוב או ללחוץ על המיקרופון ולדבר.`, { meta: `MIDI Remote API ${esc(bridge.hello.api)}` });
+  if (drv.kind === "mackie") {
+    bot(`מחובר ל-${b(cubaseLabel())} דרך Mackie Control. מצאתי ${P.channels.length} ערוצים. אפשר לשלוט בווליום, פאן, Mute, ‏Solo, הקלטה, בחירת ערוץ, ניגון ושמירה, ולפתוח ערוצים חדשים. טעינת פלאגינים ושינוי שם נעשים בהנחיה שלי, כי Cubase 11 לא מאפשר אותם מבחוץ.`,
+      { meta: lawPoints().calibrated ? "ווליום מכויל" : "ערכי dB משוערים עד כיול (לשונית בדיקה ואבחון)" });
+  } else {
+    bot(`מחובר ל-${b(drv.label())}. מצאתי ${P.channels.length} ערוצים. אפשר לכתוב או ללחוץ על המיקרופון ולדבר.`);
+  }
 }
 
-/* ---- Undo journal: our own inverse actions (MIDI Remote writes may not enter Cubase's undo) ---- */
+/* ---- Undo journal: inverse actions recorded per assistant action ---- */
 const journal = [];
+function remember(label, restores) { const fns = restores.filter(Boolean); if (fns.length) journal.push({ label, undo: async () => { let ok = true; for (const f of fns.reverse()) { const r = await f(); if (r === false || (r && r.ok === false)) ok = false; } return ok; } }); }
 async function undoLast() {
   const j = journal.pop();
   if (!j) return bot("אין פעולה של Copilot לבטל.");
   const ok = await j.undo();
-  bot(ok ? `ביטלתי: ${j.label}.` : `ניסיתי לבטל "${j.label}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase.`, { err: !ok, meta: "Undo של Copilot" });
+  bot(ok ? `ביטלתי: ${j.label}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase.`, { err: !ok, meta: "Undo של Copilot" });
 }
 
-/* ---- Pending questions (clarify / confirm) ---- */
+/* ---- Pending questions ---- */
 const pend = new Map(); let pendId = 0;
 msgs.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-pend]"); if (!btn || btn.disabled) return;
@@ -277,126 +652,150 @@ msgs.addEventListener("click", async (e) => {
   btn.closest(".row").querySelectorAll("button").forEach((x) => (x.disabled = true));
   pend.delete(+btn.dataset.pend); await p(btn.dataset.val);
 });
-function ask(question, options, cb, danger = false) {
+function ask(question, options, cb, { danger = false, extra = "" } = {}) {
   const id = ++pendId; pend.set(id, cb);
-  bot(question, { card: `<div class="card${danger ? " danger" : ""}"><div class="row">${options.map(([val, label, cls]) => `<button class="btn ${cls || ""}" data-pend="${id}" data-val="${esc(val)}">${label}</button>`).join("")}</div></div>` });
+  return bot(question, { card: `<div class="card${danger ? " danger" : ""}">${extra}<div class="row">${options.map(([val, label, cls]) => `<button class="btn ${cls || ""}" data-pend="${id}" data-val="${esc(val)}">${label}</button>`).join("")}</div></div>` });
 }
 async function withTarget(t, verb, cont) {
   if (!P.channels.length) await refreshChannels();
   const r = findChannels(t);
-  if (r.missing) return bot(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". הערוצים: ${P.channels.slice(0, 12).map((c) => b(c.title)).join(", ")}${P.channels.length > 12 ? "…" : ""}`);
-  if (!r.length) return bot(`על איזה ערוץ ${verb}? אפשר לכתוב את השם שלו כמו ב-Cubase, או "ערוץ 3".`);
-  if (r.length > 1 && r.length <= 4) return ask(`יש כמה ערוצים מתאימים. על איזה ${verb}?`, [...r.map((c) => [c.id, b(c.title)]), ["*", "על כולם"]], (v) => cont(v === "*" ? r : r.filter((c) => String(c.id) === v)));
-  if (r.length > 4) return bot(`יש ${r.length} ערוצים מתאימים. אפשר לדייק עם השם המלא?`);
+  const list = () => P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${c.title}`);
+  if (r.missing) return ask(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". על איזה ערוץ ${verb}?`, P.channels.slice(0, 12).map((c) => [c.idx, b(c.title)]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
+  if (!r.length) return bot(`על איזה ערוץ ${verb}? אפשר לכתוב את השם שלו כמו ב-Cubase, או "ערוץ 3".`, { card: rbCard(list()) });
+  if (r.length > 1 && r.length <= 4) return ask(`יש כמה ערוצים מתאימים. על איזה ${verb}?`, [...r.map((c) => [c.idx, b(c.title)]), ["*", "על כולם"]], (v) => cont(v === "*" ? r : r.filter((c) => String(c.idx) === v)));
+  if (r.length > 4) return bot(`יש ${r.length} ערוצים מתאימים. אפשר לדייק עם השם המלא או "ערוץ N"?`);
   return cont(r);
 }
+const fmtDb = (x) => (x == null ? "?" : x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));
 
-/* ================= Actions ================= */
-const parseDb = (s) => { if (!s) return null; if (/[-−]\s*(inf|∞)/i.test(s)) return -Infinity; const m = String(s).replace("−", "-").match(/-?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
-async function setVolume(chs, delta, absolute) {
-  const lines = []; const undo = [];
+/* ==================================================================
+   Actions
+   ================================================================== */
+async function changeVolume(chs, delta, absolute) {
+  const lines = [], restores = []; let approx = false;
   for (const ch of chs) {
-    const tag = await tagOf(ch, "volume"); if (tag == null) { lines.push(`${ch.title}: לא נמצא פרמטר Volume`); continue; }
-    const cur = await readParam(ch, tag); const curDb = parseDb(cur && cur.disp);
-    if (curDb == null) { lines.push(`${ch.title}: לא הצלחתי לקרוא את הערך (${cur && cur.disp})`); continue; }
-    const target = absolute != null ? absolute : Math.round(((curDb === -Infinity ? -60 : curDb) + delta) * 10) / 10;
-    const r = await request("set", { id: ch.id, tag, disp: String(Math.min(6, target)) });
+    let target = absolute;
+    if (target == null) {
+      const cur = await drv.getVolume(ch);
+      if (!cur.ok || cur.db == null) { lines.push(`${ch.title}: לא הצלחתי לקרוא את הווליום (${cur.error || ""})`); continue; }
+      target = Math.round(((cur.db === -Infinity ? -60 : cur.db) + delta) * 10) / 10;
+    }
+    const r = await drv.setVolume(ch, target);
     if (!r.ok) { lines.push(`${ch.title}: ${r.error} ${r.message || ""}`); continue; }
-    lines.push(`${ch.title}: ${cur.disp} → ${r.disp} dB`);
-    undo.push(() => request("set", { id: ch.id, tag, v: cur.v }));
+    approx = approx || r.approx;
+    lines.push(`${ch.title}: ${r.before} → ${r.approx ? "≈" : ""}${r.after} dB`);
+    restores.push(r.restore);
   }
-  bot("", { card: `<div class="card"><div class="rb">${esc(lines.join("\n"))}</div></div>`, meta: "Volume · נקרא בחזרה מ-Cubase" });
-  if (undo.length) journal.push({ label: "שינוי ווליום", undo: async () => { for (const u of undo) await u(); return true; } });
+  bot("", { card: rbCard(lines), meta: approx ? "Volume · ערך משוער עד כיול. הערך המדויק מופיע ב-Cubase" : "Volume · נקרא בחזרה מ-Cubase" });
+  remember("שינוי ווליום", restores);
 }
-async function setSwitch(chs, kind, on) {
-  const lines = []; const undo = [];
+async function switchOn(chs, kind, on) {
+  const lines = [], restores = [];
   for (const ch of chs) {
-    const tag = await tagOf(ch, kind); if (tag == null) { lines.push(`${ch.title}: לא נמצא ${kind}`); continue; }
-    const cur = await readParam(ch, tag);
-    const r = await request("set", { id: ch.id, tag, v: on ? 1 : 0 });
-    lines.push(r.ok ? `${ch.title}: ${kind} = ${r.disp || r.v}` : `${ch.title}: ${r.error}`);
-    if (r.ok && cur) undo.push(() => request("set", { id: ch.id, tag, v: cur.v }));
+    const r = await drv.setSwitch(ch, kind, on);
+    lines.push(r.ok ? `${ch.title}: ${kind} = ${r.after}` : `${ch.title}: ${r.error} ${r.message || ""}`);
+    if (r.ok) restores.push(r.restore);
   }
-  bot("", { card: `<div class="card"><div class="rb">${esc(lines.join("\n"))}</div></div>`, meta: `${kind} · נקרא בחזרה` });
-  if (undo.length) journal.push({ label: kind, undo: async () => { for (const u of undo) await u(); return true; } });
+  bot("", { card: rbCard(lines), meta: `${kind} · אומת מול Cubase` });
+  remember(kind, restores);
 }
-async function setPan(chs, v) {
-  const lines = []; const undo = [];
+async function pan(chs, v) {
+  const lines = [], restores = []; let approx = false;
   for (const ch of chs) {
-    const tag = await tagOf(ch, "pan"); if (tag == null) { lines.push(`${ch.title}: לא נמצא Pan`); continue; }
-    const cur = await readParam(ch, tag);
-    const r = await request("set", { id: ch.id, tag, v: 0.5 + v / 200 });
-    lines.push(r.ok ? `${ch.title}: Pan ${cur ? cur.disp : "?"} → ${r.disp}` : `${ch.title}: ${r.error}`);
-    if (r.ok && cur) undo.push(() => request("set", { id: ch.id, tag, v: cur.v }));
+    const r = await drv.setPan(ch, v);
+    if (!r.ok) { lines.push(`${ch.title}: ${r.error}`); continue; }
+    approx = approx || r.approx; lines.push(`${ch.title}: Pan ${r.before} → ${r.approx ? "≈" : ""}${r.after}`); restores.push(r.restore);
   }
-  bot("", { card: `<div class="card"><div class="rb">${esc(lines.join("\n"))}</div></div>`, meta: "Pan · נקרא בחזרה" });
-  if (undo.length) journal.push({ label: "פאן", undo: async () => { for (const u of undo) await u(); return true; } });
+  bot("", { card: rbCard(lines), meta: approx ? "Pan · משוער" : "Pan · נקרא בחזרה" });
+  remember("פאן", restores);
 }
+function guideCard(steps) { return `<div class="card"><ol>${steps.map((s) => `<li>${s}</li>`).join("")}</ol></div>`; }
 async function rename(ch, name) {
-  const tag = await tagOf(ch, "name");
-  if (tag == null) return bot("לא מצאתי פרמטר שם בערוץ הזה. אפשר לשנות שם בלחיצה כפולה על הערוץ ב-Cubase.");
-  const old = ch.title;
-  const r = await request("set", { id: ch.id, tag, disp: name });
-  if (!r.ok) return botErr(`שינוי השם נכשל: ${esc(r.error)} ${esc(r.message || "")}`);
+  if (!drv.caps.rename) {
+    if (drv.select) await drv.select(ch);
+    return bot(`ב-Cubase 11 אין דרך לשנות שם מבחוץ. סימנתי את ${b(ch.title)}:`, { card: guideCard([`לחיצה כפולה על שם הערוץ ברשימת הערוצים`, `להקליד ${b(name)} וללחוץ Enter`]) });
+  }
+  const r = await drv.rename(ch, name);
+  if (!r.ok) return botErr(`שינוי השם נכשל: ${esc(r.error)}`);
   await refreshChannels();
-  const now = P.channels.find((c) => c.id === ch.id);
-  const ok = now && now.title === name;
-  bot(ok ? `השם שונה: ${b(old)} → ${b(name)}.` : `שלחתי שם חדש, אבל Cubase מחזיר ${b(now ? now.title : "?")}. ייתכן שזה לא נתמך.`, { err: !ok });
-  if (ok) journal.push({ label: "שינוי שם", undo: async () => { const x = await request("set", { id: ch.id, tag, disp: old }); await refreshChannels(); return x.ok; } });
+  const ok = P.channels.some((c) => c.title === name);
+  bot(ok ? `השם שונה: ${b(ch.title)} → ${b(name)}.` : `שלחתי שם חדש, אבל Cubase לא מחזיר אותו. ייתכן שזה לא נתמך.`, { err: !ok });
+  if (ok) remember("שינוי שם", [r.restore]);
 }
-async function loadPlugin(chs, t, cat) {
+async function loadPlugin(chs, text, cat) {
   for (const ch of chs) {
-    const s = await request("slots", { id: ch.id }, 8000);
-    if (!s.ok) { botErr(`לא הצלחתי לקרוא את הסלוטים של ${b(ch.title)}: ${esc(s.error)} ${esc(s.message || "")}`); continue; }
-    const free = s.slots.find((x) => !x.loaded);
-    if (!free) { bot(`אין סלוט פנוי ב-${b(ch.title)} (${s.slots.length} סלוטים נמצאו).`); continue; }
-    const pl = await request("plugins", { slot: free.id }, 8000);
-    if (!pl.ok || !pl.entries.length) { botErr(`לא קיבלתי רשימת פלאגינים מ-Cubase: ${esc(pl.error || "רשימה ריקה")}`); continue; }
-    let entry = null;
-    const named = (t.match(/[a-z][a-z0-9 \-]{2,}/gi) || []).map((x) => x.trim()).filter((x) => !/^(db|eq|fx)$/i.test(x) && !P.channels.some((c) => c.title.toLowerCase().includes(x.toLowerCase())));
-    for (const n of named) { entry = pl.entries.find((e) => e.name.toLowerCase().includes(n.toLowerCase())); if (entry) break; }
-    if (!entry && cat) {
-      const C = CATS[cat];
-      entry = C.prefer.map((p) => pl.entries.find((e) => e.name === p)).find(Boolean) || pl.entries.find((e) => C.re.test(e.sub || "") || C.re.test(e.name));
+    if (drv.caps.plugins) {
+      const r = await drv.loadPlugin(ch, text, cat);
+      if (r.ok) { bot(`טענתי ${b(r.plugin)} (${b(r.vendor)}) על ${b(ch.title)}.`, { meta: "אומת לפי הסלוט" }); remember(`טעינת ${r.plugin}`, [r.restore]); }
+      else botErr(`Cubase לא טען את הפלאגין (${esc(r.error)}).`);
+      continue;
     }
-    if (!entry) { bot(`לא מצאתי פלאגין מתאים מתוך ${pl.entries.length} באוסף "${esc(pl.collection)}".`); continue; }
-    const r = await request("load", { slot: free.id, uid: entry.uid }, 8000);
-    if (r.ok && r.loaded) {
-      bot(`טענתי ${b(entry.name)} (${b(entry.vendor)}) על ${b(ch.title)}.`, { card: `<div class="card"><div class="rb">${esc(`slot ${free.title || free.id} → ${r.plugin || entry.name}\nsub: ${entry.sub}`)}</div></div>`, meta: "trySetSlotPlugin · אומת לפי הסלוט" });
-      journal.push({ label: `טעינת ${entry.name}`, undo: async () => (await request("unload", { slot: free.id })).ok });
-    } else {
-      botErr(`Cubase לא טען את ${b(entry.name)}. (returned=${esc(r.returned)}, loaded=${esc(r.loaded)}, ${esc(r.error || "")}) זה בדיוק אחד הדברים ש-M1 בודק. אפשר להעתיק את הדו"ח מלשונית האבחון.`);
-    }
+    const name = guessPluginName(text, cat);
+    if (drv.select) await drv.select(ch);
+    await drv.command("mixer");
+    ask(`ב-Cubase 11 טעינת פלאגין נעשית ידנית. סימנתי את ${b(ch.title)} וביקשתי לפתוח את ה-MixConsole:`, [["done", "סיימתי, תבדוק", "primary"], ["skip", "דלג"]], async (v) => {
+      if (v !== "done") return bot("בסדר.");
+      const r = await drv.inserts(ch);
+      const found = name && r.ok && r.list.some((x) => x.toLowerCase().startsWith(name.toLowerCase().slice(0, 5)));
+      if (found) bot(`אומת: ${b(name)} מופיע ב-Inserts של ${b(ch.title)}.`);
+      else bot(`לא הצלחתי לאמת דרך תצוגת ה-Mackie. מה שהיא מראה:`, { card: rbCard(r.raw || [r.error || ""]), meta: "ניסיוני" });
+    }, { extra: guideCard([
+      `בערוץ ${b(ch.title)} ב-MixConsole: לחיצה על סלוט Insert ריק`,
+      name ? `להקליד <span class="path">${esc(name)}</span> בחיפוש ולבחור אותו` : `לבחור ${esc(CATS[cat] ? CATS[cat].he : "פלאגין")} מהרשימה`,
+      "ללחוץ כאן על \"סיימתי\"",
+    ]) });
   }
 }
 async function addTrack(t, raw) {
   const type = /(אינסטרומנט|instrument|כלי)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
   const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim();
-  const before = new Set(P.channels.map((c) => c.id));
-  cc(CC[type]);
+  const before = P.channels.map((c) => c.title);
+  const r = await drv.command(type);
+  if (!r.ok) return botErr(`הפקודה לא נשלחה (${esc(r.error)}).`);
   if (type === "addInstrument" || type === "addFx") bot("Cubase פותח עכשיו דיאלוג. צריך לבחור ולאשר בו, ואני אמשיך משם.");
-  let created = null;
-  for (let i = 0; i < 20 && !created; i++) { await sleep(500); await refreshChannels(); created = P.channels.find((c) => !before.has(c.id)); }
-  if (!created) return bot("לא ראיתי ערוץ חדש מופיע. אם נפתח דיאלוג, צריך לאשר אותו ואז לבקש שוב.", { err: true });
-  journal.push({ label: "הוספת ערוץ", undo: async () => { cc(CC.undo); await sleep(600); await refreshChannels(); return !P.channels.some((c) => c.id === created.id); } });
-  bot(`נוצר ערוץ ${b(created.title)}.`, { meta: "AddTrack · אומת ברשימת הערוצים" });
-  if (name) await rename(created, name);
-  const cat = catOf(t); if (cat) await loadPlugin([P.channels.find((c) => c.id === created.id) || created], t, cat);
+  let added = null;
+  const tries = drv.kind === "mackie" ? 4 : 12;
+  for (let i = 0; i < tries && !added; i++) {
+    await sleep(drv.kind === "mackie" ? 1200 : 700); await refreshChannels();
+    if (P.channels.length > before.length) added = P.channels.find((c, k) => c.title !== before[k]) || P.channels[P.channels.length - 1];
+  }
+  if (!added) return botErr(drv.kind === "mackie" ? "לא ראיתי ערוץ חדש. אולי F1–F8 עוד לא הוגדרו ב-Cubase (ראו המדריך), או שנפתח דיאלוג שצריך לאשר." : "לא ראיתי ערוץ חדש מופיע. אם נפתח דיאלוג, צריך לאשר אותו ואז לבקש שוב.");
+  remember("הוספת ערוץ", [async () => { await drv.command("undo"); await sleep(600); await refreshChannels(); return P.channels.length === before.length; }]);
+  bot(`נוצר ערוץ ${b(added.title)} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
+  if (name) await rename(added, name);
+  const cat = catOf(t); if (cat) await loadPlugin([added], raw, cat);
 }
 
-/* ================= Router ================= */
+/* ==================================================================
+   Router
+   ================================================================== */
 async function handle(raw) {
   const text = raw.trim(); if (!text) return; addUser(text);
-  if (!bridge.hello) return botErr("אין חיבור ל-Cubase. בלשונית \"בדיקה ואבחון\" יש פירוט מה חסר.");
+  if (!drv) return botErr("אין חיבור ל-Cubase. בלשונית \"בדיקה ואבחון\" יש פירוט מה חסר.");
   const t = norm(text);
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
-    if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { cc(CC.play); return bot("ניגון."); }
-    if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { cc(CC.stop); return bot("עצרתי."); }
-    if (/^\s*(תשמור|שמור|save)\s*$/.test(t)) { cc(CC.save); return bot("שמרתי את הפרויקט."); }
-    if (/(אילו|איזה|רשימת|תראה).*(ערוצים|טראקים|tracks)/.test(t)) { await refreshChannels(); return bot(`${P.channels.length} ערוצים:`, { card: `<div class="card"><div class="rb">${esc(P.channels.map((c, i) => `${i + 1}. ${c.title}${c.type ? "  [" + c.type + "]" : ""}`).join("\n"))}</div></div>` }); }
-    if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await request("slots", { id: ch.id }, 8000); bot(s.ok ? `${b(ch.title)}: ${s.slots.filter((x) => x.loaded).map((x) => b(x.plugin || x.title)).join(", ") || "אין פלאגינים"} (${s.slots.length} סלוטים)` : `שגיאה: ${esc(s.error)}`); } });
-    if (/(תמחק|מחק|delete|תסיר|הסר)/.test(t) && !catOf(t)) return ask("למחוק את הערוצים שמסומנים כרגע ב-Cubase? אפשר לבטל עם Undo של Cubase.", [["yes", "מחיקה", "danger"], ["no", "ביטול"]], (v) => { if (v === "yes") { cc(CC.removeSel); journal.push({ label: "מחיקת ערוצים", undo: async () => { cc(CC.undo); return true; } }); bot("מחקתי את הערוצים המסומנים."); } else bot("לא מחקתי כלום."); }, true);
+    if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { const r = await drv.command("play"); return bot(r.ok === false ? "שלחתי ניגון, אבל Cubase לא אישר." : "ניגון."); }
+    if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { await drv.command("stop"); return bot("עצרתי."); }
+    if (/^\s*(תשמור|שמור|save)\s*$/.test(t)) { await drv.command("save"); return bot("שמרתי את הפרויקט."); }
+    if (/^\s*(תקליט|הקלט|record)\s*$/.test(t)) return ask("להתחיל הקלטה?", [["yes", "הקלטה", "danger"], ["no", "ביטול"]], async (v) => { if (v === "yes") { await drv.command("record"); bot("הקלטה התחילה."); } else bot("לא הקלטתי."); }, { danger: true });
+    if (/(אילו|איזה|רשימת|תראה).*(ערוצים|טראקים|tracks)/.test(t)) { await refreshChannels(); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${c.title}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
+    if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await drv.inserts(ch); bot(s.ok ? `${b(ch.title)}: ${s.list.map(b).join(", ") || "אין פלאגינים"}` : `שגיאה: ${esc(s.error)}`, { card: s.raw ? rbCard(s.raw) : "", meta: s.experimental ? "נקרא מתצוגת ה-Mackie (ניסיוני)" : "" }); } });
+    if (/(תמחק|מחק|delete|תסיר|הסר)/.test(t) && !catOf(t)) {
+      const go = (chs) => ask(chs ? `למחוק את ${chs.map((c) => b(c.title)).join(", ")}? אפשר לבטל עם "בטל".` : "למחוק את הערוצים שמסומנים כרגע ב-Cubase? אפשר לבטל עם \"בטל\".", [["yes", "מחיקה", "danger"], ["no", "ביטול"]], async (v) => {
+        if (v !== "yes") return bot("לא מחקתי כלום.");
+        if (chs && drv.select) await drv.select(chs[0]);
+        const before = P.channels.length; await drv.command("removeSelected");
+        remember("מחיקת ערוץ", [async () => { await drv.command("undo"); await sleep(600); await refreshChannels(); return P.channels.length === before; }]);
+        const entry = journal[journal.length - 1];
+        await sleep(600); await refreshChannels();
+        const ok = P.channels.length < before;
+        if (!ok) { const i = journal.indexOf(entry); if (i >= 0) journal.splice(i, 1); }
+        bot(ok ? "נמחק." : "שלחתי מחיקה, אבל לא ראיתי שינוי ברשימת הערוצים.", { err: !ok });
+      }, { danger: true });
+      const r = findChannels(t);
+      return Array.isArray(r) && r.length === 1 && drv.select ? go(r) : go(null);
+    }
     if (/(תשנה|שנה|rename).*(שם)/.test(t)) {
       const m = text.match(/(?:^|\s)ל-?\s*["״']?([^"״']+?)["״']?\s*$/);
       if (!m) return bot('מה השם החדש? למשל: תשנה את השם של הבס ל-Sub Bass');
@@ -405,39 +804,44 @@ async function handle(raw) {
     if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && /(ערוץ|טראק|track)/.test(t)) return addTrack(t, text);
     const cat = catOf(t);
     if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תן|put|add|insert)/.test(t)) return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));
-    if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => setSwitch(chs, "mute", false));
-    if (/(תשתיק|השתק|מיוט|mute)/.test(t)) return withTarget(t, "להשתיק", (chs) => setSwitch(chs, "mute", true));
-    if (/(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => setSwitch(chs, "solo", false));
-    if (/(סולו|solo)/.test(t)) return withTarget(t, "לעשות סולו", (chs) => setSwitch(chs, "solo", true));
+    if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
+    if (/(תשתיק|השתק|מיוט|mute)/.test(t)) return withTarget(t, "להשתיק", (chs) => switchOn(chs, "mute", true));
+    if (/(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => switchOn(chs, "solo", false));
+    if (/(סולו|solo)/.test(t)) return withTarget(t, "לעשות סולו", (chs) => switchOn(chs, "solo", true));
+    if (/(בטל הקלטה על|disarm)/.test(t)) return withTarget(t, "לבטל הקלטה", (chs) => switchOn(chs, "rec", false));
+    if (/(תכין להקלטה|דרוך|arm)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
+    if (/(תבחר|בחר|select)/.test(t)) return withTarget(t, "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true));
     const n = num(t);
-    if (/(תעמיד|קבע|תקבע|set)/.test(t) && n != null) return withTarget(t, "לקבוע ווליום", (chs) => setVolume(chs, 0, /(מינוס|-)/.test(t) ? -n : n));
-    if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => setVolume(chs, Math.abs(n ?? 3)));
-    if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => setVolume(chs, -Math.abs(n ?? 3)));
-    if (/(פאן|pan|תסובב|תזיז)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => setPan(chs, v)); }
+    if (/(תעמיד|קבע|תקבע|set)/.test(t) && n != null) return withTarget(t, "לקבוע ווליום", (chs) => changeVolume(chs, 0, /(מינוס|-)/.test(t) ? -n : n));
+    if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => changeVolume(chs, Math.abs(n ?? 3)));
+    if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => changeVolume(chs, -Math.abs(n ?? 3)));
+    if (/(פאן|pan|תסובב|תזיז)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => pan(chs, v)); }
+    if (/(מיקסר|mixconsole|mixer)/.test(t)) { await drv.command("mixer"); return bot("ביקשתי לפתוח את ה-MixConsole."); }
     if (/(רענן|refresh)/.test(t)) { await refreshChannels(); return bot(`רועננו ${P.channels.length} ערוצים.`); }
     bot("את זה עוד לא לימדתי את הגרסה הזו. אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
   } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }
 }
 
-/* ================= Shell ================= */
-const EXAMPLES = ["אילו ערוצים יש?", "תנמיך את הבס ב-3", "תשתיק את הקיק", "תבטל מיוט לקיק", "תשים רוורב על הווקאל", "אילו פלאגינים על הבס?", "תזיז את הפד שמאלה", "תפתח ערוץ אודיו בשם Vocal 2", "תשנה את השם של ערוץ 1 ל-Kick Main", "תנגן", "עצור", "בטל"];
+/* ==================================================================
+   Shell
+   ================================================================== */
+const EXAMPLES = ["אילו ערוצים יש?", "תנמיך את הבס ב-3", "תשתיק את הקיק", "תבטל מיוט לקיק", "סולו לווקאל", "תזיז את הפד שמאלה", "תשים רוורב על הווקאל", "תפתח ערוץ אודיו בשם Vocal 2", "תנגן", "עצור", "בטל"];
 $("#suggest").innerHTML = EXAMPLES.map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("");
 document.addEventListener("click", (e) => { const c = e.target.closest("[data-say]"); if (c) handle(c.dataset.say); });
 $("#form").onsubmit = (e) => { e.preventDefault(); const v = $("#input").value; $("#input").value = ""; handle(v); };
 document.querySelectorAll(".tab").forEach((tab) => tab.onclick = () => {
   document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x === tab)));
   $("#chat").hidden = tab.dataset.view !== "chat"; $("#diag").hidden = tab.dataset.view !== "diag";
-  if (!$("#diag").hidden) { $("#log").textContent = bridge.log.slice(-200).join("\n"); }
+  if (!$("#diag").hidden) $("#log").textContent = LOG.slice(-250).join("\n");
 });
 
-/* Voice: push-to-talk via the browser's speech recognition (Hebrew where available). */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
 $("#mic").onclick = () => {
   if (!SR) return botErr("הדפדפן הזה לא תומך בזיהוי דיבור. ב-Edge זה אמור לעבוד.");
   if (rec) { rec.stop(); return; }
   rec = new SR(); rec.lang = "he-IL"; rec.interimResults = false; rec.maxAlternatives = 1;
   $("#mic").classList.add("rec");
-  rec.onresult = (e) => { const said = e.results[0][0].transcript; handle(said); };
+  rec.onresult = (e) => handle(e.results[0][0].transcript);
   rec.onerror = (e) => botErr(`זיהוי הדיבור נכשל: ${esc(e.error)}`);
   rec.onend = () => { $("#mic").classList.remove("rec"); rec = null; };
   rec.start();
@@ -451,40 +855,64 @@ function speak(html) {
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 
-/* Diagnostics: read-only checks that answer the M1 questions. */
-$("#runChecks").onclick = async () => {
+/* ---- Diagnostics ---- */
+function marker() {
   const ul = $("#checks"); ul.innerHTML = "";
-  const mark = (ok, text) => { const li = document.createElement("li"); li.className = ok === null ? "" : ok ? "ok" : "bad"; li.innerHTML = text; ul.append(li); logLine("#", `${ok} ${li.textContent}`); };
-  mark(!!bridge.access, "גישה ל-Web MIDI עם SysEx");
-  mark(!!bridge.out, `פורט יציאה "Copilot To Cubase" ${bridge.out ? "· " + b(bridge.out.name) : ""}`);
-  mark(!!bridge.inp, `פורט כניסה "Copilot From Cubase" ${bridge.inp ? "· " + b(bridge.inp.name) : ""}`);
-  const h = await request("hello", {}, 3000);
-  mark(h.ok, h.ok ? `הסקריפט ב-Cubase עונה · ${b(h.host)} · API ${b(h.api)}` : "הסקריפט ב-Cubase לא עונה");
-  if (!h.ok) return;
-  const bad = Object.entries(h.commands || {}).filter(([, v]) => v === false).map(([k]) => k);
-  mark(bad.length === 0, `פקודות Cubase נקשרו${bad.length ? ": נכשלו " + esc(bad.join(", ")) : ""}`);
-  const ok = await refreshChannels();
-  mark(ok && P.channels.length > 0, `קריאת רשימת ערוצים: ${P.channels.length}`);
-  if (!P.channels.length) return;
-  const ch = P.channels[0]; const ps = await paramsOf(ch);
-  mark(ps.length > 0, `פרמטרים של ${b(ch.title)}: ${ps.length}`);
-  for (const k of ["volume", "pan", "mute", "solo", "name"]) { const tag = await tagOf(ch, k); mark(tag != null, `${k}: tag ${tag ?? "—"}`); }
-  if (h.api === "1.3") {
-    const s = await request("slots", { id: ch.id }, 8000);
-    mark(s.ok && s.slots.length > 0, `סלוטים לפלאגינים ב-${b(ch.title)}: ${s.ok ? s.slots.length : esc(s.error)}`);
-    if (s.ok && s.slots[0]) { const pl = await request("plugins", { slot: s.slots[0].id }, 8000); mark(pl.ok && pl.entries.length > 0, `רשימת פלאגינים זמינים: ${pl.ok ? pl.entries.length + " (" + esc(pl.collection) + ")" : esc(pl.error)}`); }
-  } else mark(false, "טעינת פלאגינים דורשת Cubase 15.0.20 ומעלה (API 1.3)");
-  mark(null, "הבדיקה הסתיימה. כדי לבדוק כתיבה, נסו בצ'אט: \"תנמיך את [ערוץ] ב-1\" ואז \"בטל\".");
+  return (ok, text) => { const li = document.createElement("li"); li.className = ok === null ? "" : ok ? "ok" : "bad"; li.innerHTML = text; ul.append(li); logLine("#", `${ok} ${li.textContent}`); };
+}
+$("#runChecks").onclick = async () => {
+  const mark = marker();
+  mark(!!access, "גישה ל-Web MIDI עם SysEx");
+  if (!access) return;
+  const ports = [["copilot mcu to cubase", "outputs"], ["copilot mcu from cubase", "inputs"], ["copilot to cubase", "outputs"], ["copilot from cubase", "inputs"]];
+  for (const [n, kind] of ports) { const p = portBy(access[kind], n); mark(p ? true : null, `פורט "${esc(n)}": ${p ? b(p.name) : "לא נמצא"}`); }
+  mark((ENV.cubase || []).length ? true : null, `גרסאות Cubase שנמצאו בהתקנה: ${esc((ENV.cubase || []).map((c) => `${c.folder} ${c.version}`).join(", ") || "לא ידוע")}`);
+  if (!drv) await tryConnect();
+  mark(!!drv, drv ? `מחובר דרך ${esc(drv.kind === "mackie" ? "Mackie Control" : "MIDI Remote")}` : "אין חיבור ל-Cubase");
+  if (!drv) return;
+  await drv.diagnostics(mark);
+  mark(null, "הבדיקה הסתיימה.");
 };
-$("#dumpSel").onclick = async () => { const r = await request("tree", { sel: true, depth: 3 }, 8000); logLine("#", r.ok ? r.nodes.map((n) => `${"  ".repeat(n.d)}${n.id} "${n.title}" type=${n.type} uname=${n.uname} params=${n.np} children=${n.nc}`).join("\n") : r.error); };
 $("#copyLog").onclick = async () => {
-  const text = [`Cubase Copilot diagnostics ${new Date().toISOString()}`, `hello: ${JSON.stringify(bridge.hello)}`, `channels: ${JSON.stringify(P.channels.slice(0, 40))}`, ...bridge.log].join("\n");
+  const text = [`Cubase Copilot diagnostics ${new Date().toISOString()}`, `env: ${JSON.stringify(ENV)}`, `driver: ${drv ? drv.kind : "none"}`, `channels: ${JSON.stringify(P.channels.slice(0, 60).map((c) => c.title))}`, `calib: ${JSON.stringify(store.get("copilot.calib", []))}`, ...LOG].join("\n");
   try { await navigator.clipboard.writeText(text); bot("הדו\"ח הועתק. אפשר להדביק אותו בשיחה עם Claude."); }
   catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
 };
+$("#lcdModes").onclick = async () => {
+  if (!drv || drv.kind !== "mackie") return;
+  const mark = marker(); const D = drv;
+  for (const [mode, note] of [["Pan", MCU.pan], ["Track", MCU.track], ["Send", MCU.send], ["Plug-In", MCU.plugin], ["EQ", MCU.eq], ["Instrument", MCU.inst]]) {
+    await D.press(note); await D.settle(700);
+    const [up, low] = D.lcdText(); logLine(`lcd(${mode})`, `${up} | ${low}`); mark(null, `${mode}: ${esc(up.trim().slice(0, 40))}…`);
+  }
+  await D.ensurePan(); mark(true, "צילום מצבי התצוגה נשמר בדו\"ח. התצוגה לא משנה את הפרויקט.");
+};
+$("#writeTest").onclick = async () => {
+  if (!drv || drv.kind !== "mackie" || !P.channels.length) return;
+  const mark = marker(); const ch = P.channels[0];
+  const a = await drv.setSwitch(ch, "mute", !drv.M.strips[0].mute); mark(a.ok, `Mute ב-${b(ch.title)}: ${a.ok ? "Cubase אישר בנורית" : esc(a.error)}`);
+  if (a.ok && a.restore) { const r = await a.restore(); mark(r.ok, "החזרה למצב הקודם"); }
+};
+$("#calibrate").onclick = async () => {
+  if (!drv || drv.kind !== "mackie" || !P.channels.length) return;
+  const ch = P.channels[0]; const s = await drv.moveTo(ch.idx); if (s == null) return;
+  const orig = drv.M.strips[s].fader; const points = [0.55, 0.7, 0.787, 0.9]; const cal = [];
+  $("#chat").hidden = false; $("#diag").hidden = true; document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.view === "chat")));
+  bot(`כיול ווליום על ${b(ch.title)}: אזיז את הפיידר ל-4 מקומות. בכל פעם כתבו מה Cubase מראה (dB) בפיידר של הערוץ.`);
+  for (const p of points) {
+    const v14 = Math.round(p * 16383); drv.M.strips[s].fader = v14;
+    await new Promise((resolve) => {
+      const id = ++pendId; const el = bot(`מה Cubase מראה עכשיו?`, { card: `<div class="card"><div class="row"><input class="field" id="cal${id}" inputmode="decimal" placeholder="-6.0"><button class="btn primary" id="calok${id}">אישור</button></div></div>` });
+      const outp = portBy(access.outputs, "copilot mcu to cubase"); outp.send([0x90, MCU.touch + s, 0x7F]); outp.send([0xE0 | s, v14 & 0x7F, v14 >> 7]); outp.send([0x90, MCU.touch + s, 0]);
+      el.querySelector(`#calok${id}`).onclick = () => { const v = parseDbText(el.querySelector(`#cal${id}`).value.replace("−", "-")); if (v != null) cal.push([p, v]); el.querySelector(`#calok${id}`).disabled = true; resolve(); };
+    });
+  }
+  if (orig != null) { const outp = portBy(access.outputs, "copilot mcu to cubase"); outp.send([0x90, MCU.touch + s, 0x7F]); outp.send([0xE0 | s, orig & 0x7F, orig >> 7]); outp.send([0x90, MCU.touch + s, 0]); }
+  if (cal.length >= 2) { store.set("copilot.calib", cal); bot(`הכיול נשמר (${cal.length} נקודות). הפיידר חזר למקומו.`); } else bot("הכיול לא נשמר: צריך לפחות 2 ערכים.");
+};
 
-window.__copilot = { bridge, P, handle, request };
-connect();
+window.__copilot = { get drv() { return drv; }, P, handle, posToDb, dbToPos };
+boot();
 </script>
 </body>
 </html>

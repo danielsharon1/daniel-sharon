@@ -53,6 +53,16 @@ Source: `reports/ממשקי השליטה של Cubase לעוזר AI.md` (Nov 2026
 
 **Prior art to study (not to copy blindly):** NeoCP (MIT, 87 tools) and muhwagwa0112/cubase-complete-mcp (MIT) use the same architecture. Do not reuse code from AGPL projects (e.g. yoka-cubase-mcp) in the commercial product.
 
+
+## Drivers (since 0.2)
+The app talks to Cubase through one of two drivers, chosen automatically at connect time:
+| Driver | Cubase | Transport | What it can do |
+|---|---|---|---|
+| **Mackie Control** | 11+ (any edition with Mackie support) | loopMIDI pair `Copilot MCU To/From Cubase`; the app emulates an MCU | Track list (6-char names, bank paging), volume (fader law approximate until calibrated; LCD read-back when Cubase shows dB), pan (closed loop on LCD), mute/solo/arm/select (LED-verified), transport, save, undo, F1–F8 user commands (add/remove/duplicate track, MixConsole). Plugin loading and rename: guide mode. |
+| **MIDI Remote bridge** | 13.0.50+ (plugin loading 15.0.20+) | loopMIDI pair `Copilot To/From Cubase` + `Copilot_Bridge.js` | Full names, exact dB read-back, plugin loading by name, rename, all of the capability matrix above |
+
+Upgrading Cubase needs no app change: once the bridge answers, it is preferred over Mackie.
+
 ## Bridge
 Cubase MIDI Remote scripts can only talk MIDI, so the bridge is a virtual MIDI port pair carrying SysEx. See `../bridge/PROTOCOL.md`.
 Virtual ports on Windows: Cubase 16 moved to **Windows MIDI Services**, whose built-in loopback endpoints are preferred. Users report virtual-port problems around this change, so SysEx integrity is an M1 test. The fallback is the teVirtualMIDI SDK (loopMIDI's driver), which needs a commercial license. Community bridges use 7-bit packed chunks of about 2 KB under manufacturer ID `0x7D`.

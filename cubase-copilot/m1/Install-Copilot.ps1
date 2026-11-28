@@ -1,15 +1,16 @@
-# Cubase Copilot M1 installer (Windows). Run through Install.cmd.
-# - Reports installed Cubase versions
-# - Checks that the two loopMIDI ports exist
-# - Copies the MIDI Remote script and the app
-# - Creates a desktop shortcut that opens the app as a small Edge window
+# Cubase Copilot installer (Windows). Run through Install.cmd.
+# - Reports installed and running Cubase versions, and writes them to the app's config.js
+# - Checks the loopMIDI ports: "Copilot MCU To/From Cubase" (Cubase 11+, Mackie Control)
+#   and "Copilot To/From Cubase" (MIDI Remote bridge, Cubase 13.0.50+)
+# - Offers to install loopMIDI with winget if it is missing (asks first)
+# - Copies the app, the MIDI Remote script, and creates a desktop shortcut (Edge app window)
 # It changes nothing inside Cubase's own settings.
 
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
 
-Say "`n=== Cubase Copilot - test build (M1) ===`n" 'Yellow'
+Say "`n=== Cubase Copilot 0.2 ===`n" 'Yellow'
 
 # 1) Cubase versions
 $cubases = @()
@@ -21,8 +22,22 @@ foreach ($base in @("$env:ProgramFiles\Steinberg")) {
     }
   }
 }
+Get-Process -Name 'Cubase*' -ErrorAction SilentlyContinue | ForEach-Object {
+  try { $p = $_.MainModule.FileName; if ($p -and -not ($cubases | Where-Object { $_.Exe -eq $p })) { $vi = (Get-Item $p).VersionInfo; $cubases += [pscustomobject]@{ Folder = (Split-Path (Split-Path $p -Parent) -Leaf); Version = $vi.ProductVersion; Exe = $p } } } catch {}
+}
 if ($cubases.Count -eq 0) { Say "Cubase was not found under $env:ProgramFiles\Steinberg." 'Red' }
 else { $cubases | ForEach-Object { Say ("Found: {0}  version {1}" -f $_.Folder, $_.Version) 'Green' } }
+$major = ($cubases | ForEach-Object { [int](($_.Version -split '\.')[0]) } | Measure-Object -Maximum).Maximum
+if ($major -and $major -lt 13) { Say "Mode: Mackie Control (Cubase $major). Upgrading to 13.0.50+ later unlocks the full MIDI Remote mode." 'Yellow' }
+
+# loopMIDI
+$loop = Get-Process -Name 'loopMIDI' -ErrorAction SilentlyContinue
+$loopExe = @("${env:ProgramFiles(x86)}\Tobias Erichsen\loopMIDI\loopMIDI.exe", "$env:ProgramFiles\Tobias Erichsen\loopMIDI\loopMIDI.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $loopExe) {
+  Say "`nloopMIDI is not installed." 'Red'
+  $ans = Read-Host "Install loopMIDI now with winget (free for personal use)? [y/N]"
+  if ($ans -match '^[yY]') { winget install -e --id TobiasErichsen.loopMIDI --accept-package-agreements --accept-source-agreements }
+} elseif (-not $loop) { Say "`nStarting loopMIDI..." ; Start-Process $loopExe }
 
 # 2) MIDI ports (WinMM names, the same ones Cubase and Edge see)
 Add-Type -Namespace Copilot -Name WinMM -MemberDefinition @'
@@ -40,12 +55,14 @@ for ($i = 0; $i -lt [Copilot.WinMM]::midiInGetNumDevs(); $i++) { $c = New-Object
 for ($i = 0; $i -lt [Copilot.WinMM]::midiOutGetNumDevs(); $i++) { $c = New-Object Copilot.WinMM+MIDIOUTCAPS; [void][Copilot.WinMM]::midiOutGetDevCaps([UIntPtr][uint32]$i, [ref]$c, [Runtime.InteropServices.Marshal]::SizeOf($c)); $outs += $c.szPname }
 Say "`nMIDI inputs:  $($ins -join ', ')"
 Say "MIDI outputs: $($outs -join ', ')"
-$need = @('Copilot To Cubase', 'Copilot From Cubase')
-$missing = $need | Where-Object { $n = $_; -not (($ins + $outs) | Where-Object { $_ -like "*$n*" }) }
+function Has($n) { return [bool](($ins + $outs) | Where-Object { $_ -eq $n -or $_ -like "$n*" }) }
+$need = @('Copilot MCU To Cubase', 'Copilot MCU From Cubase')
+if ($major -ge 13) { $need += @('Copilot To Cubase', 'Copilot From Cubase') }
+$missing = $need | Where-Object { -not (Has $_) }
 if ($missing) {
   Say "`nMissing loopMIDI ports: $($missing -join ', ')" 'Red'
   Say "Open loopMIDI, type each name exactly in 'New port-name' and press +. Then run Install.cmd again." 'Red'
-} else { Say "`nBoth Copilot MIDI ports exist." 'Green' }
+} else { Say "`nAll needed Copilot MIDI ports exist." 'Green' }
 
 # 3) Copy the MIDI Remote script (shared by all Cubase versions)
 $docs = [Environment]::GetFolderPath('MyDocuments')
@@ -59,6 +76,10 @@ $appDir = Join-Path $env:LOCALAPPDATA 'CubaseCopilot'
 New-Item -ItemType Directory -Force -Path $appDir | Out-Null
 Copy-Item (Join-Path $here 'app\Copilot.html') $appDir -Force
 $appFile = Join-Path $appDir 'Copilot.html'
+$list = @($cubases | ForEach-Object { [ordered]@{ folder = $_.Folder; version = $_.Version } })
+$json = if ($list.Count -gt 0) { ConvertTo-Json -InputObject $list -Compress } else { '[]' }
+if ($list.Count -eq 1 -and $json -notmatch '^\[') { $json = "[$json]" }
+Set-Content -Path (Join-Path $appDir 'config.js') -Value "window.COPILOT_ENV = { cubase: $json };" -Encoding UTF8
 $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 $url = 'file:///' + ($appFile -replace '\\', '/')
 $desktop = [Environment]::GetFolderPath('Desktop')
@@ -73,6 +94,7 @@ Say "Desktop shortcut: $lnk" 'Green'
 
 Say "`nNext:" 'Yellow'
 Say " 1. Keep loopMIDI running. If Cubase was open while the ports were created, restart Cubase."
-Say " 2. Open Cubase and a project (use a copy for testing). The script loads by itself when it sees the ports."
-Say " 3. Double-click 'Cubase Copilot' on the desktop and allow MIDI access (including SysEx)."
-Say " 4. In the app: open the second tab (diagnostics) > run the automatic check > copy the report.`n"
+Say " 2. Cubase 11/12: Studio > Studio Setup > + > Mackie Control. MIDI Input = 'Copilot MCU To Cubase', MIDI Output = 'Copilot MCU From Cubase'. Apply."
+Say "    Then assign F1-F8 in its User Commands (table in README.he.md) and untick the Copilot ports under MIDI Port Setup > 'In All MIDI Inputs'."
+Say " 3. Open a COPY of a project. Double-click 'Cubase Copilot' on the desktop and allow MIDI access (including SysEx)."
+Say " 4. In the app: second tab (diagnostics) > run the automatic check > copy the report.`n"

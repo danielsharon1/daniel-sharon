@@ -15,3 +15,5 @@
 | 2026-11-28 | Versioned capability manifest shipped over the air, plus daily release monitoring with human review | Yearly majors and frequent feature-bearing updates |
 | 2026-11-28 | No embedding of Steinberg manuals; own summaries plus deep links | EULA and robots.txt; legal confirmation pending |
 | 2026-11-28 | No reuse of AGPL code; MIT projects may be referenced with attribution | Commercial licensing |
+| 2026-11-29 | Support Cubase 11 through a Mackie Control driver; keep the MIDI Remote bridge for 13.0.50+, auto-selected | Daniel runs Cubase 11 and does not want to buy an upgrade now; Mackie is the only bidirectional surface in 11 |
+| 2026-11-29 | Volume in Mackie mode is approximate until a one-minute calibration; plugin loading and rename are guide mode in Cubase 11 | Cubase does not echo fader values or expose plugin loading over Mackie |
