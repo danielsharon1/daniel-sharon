@@ -1,0 +1,649 @@
+<title>Cubase Copilot</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Rubik:wght@500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a simulated Cubase window (LTR) with the assistant docked to its right edge as an overlay panel (RTL); bottom sheet on phones.
+   Deliberately single dark theme: it must sit inside Cubase's dark chrome. */
+:root {
+  color-scheme: dark;
+  --bg: #111316; --win: #1a1d21; --surface: #22262b; --surface-2: #2b3036; --line: #363c44;
+  --fg: #e8eaed; --muted: #9aa2ab; --faint: #6b737c;
+  --accent: #f0b54a; --accent-ink: #1d1505; --accent-soft: rgba(240,181,74,.14);
+  --sel: #5b9cff; --sel-soft: rgba(91,156,255,.16);
+  --ok: #5cc581; --danger: #e8594f; --guide: #7fb2ff;
+  --font-display: "Rubik", "Heebo", system-ui, sans-serif;
+  --font-body: "Heebo", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+bdi { unicode-bidi: isolate; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+.app { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
+  padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: 12.5px; }
+.note strong { color: var(--fg); font-family: var(--font-display); font-weight: 600; font-size: 14px; }
+.note .pill { border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+
+/* ---------- Simulated Cubase ---------- */
+.stage { position: relative; flex: 1; min-height: 0; display: flex; }
+.cubase { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--win); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; font-size: 12px; }
+.titlebar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #15181b; border-bottom: 1px solid var(--line); color: var(--muted); }
+.titlebar .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.winctl { display: flex; gap: 14px; color: var(--faint); }
+.menubar { display: flex; gap: 14px; padding: 4px 10px; border-bottom: 1px solid var(--line); color: #c3c8ce; overflow: hidden; white-space: nowrap; }
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: #1e2125; }
+.tbtns { display: flex; gap: 4px; }
+.tbtn { width: 30px; height: 26px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; }
+.tbtn svg { width: 12px; height: 12px; fill: currentColor; }
+.tbtn.on.play { color: #111; background: var(--ok); border-color: var(--ok); }
+.tbtn.rec { color: var(--danger); }
+.lcd { font-family: var(--font-mono); font-variant-numeric: tabular-nums; background: #0e1012; border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; color: #d9f0e2; }
+.lcd small { color: var(--faint); margin-inline-end: 6px; font-family: "Segoe UI", system-ui, sans-serif; }
+.tracks { flex: 1; overflow: auto; }
+.track { display: grid; grid-template-columns: minmax(0, 560px) 1fr; border-bottom: 1px solid #262a30; }
+.track.sel .thead { background: var(--sel-soft); }
+.track.flash .thead { animation: flash 900ms ease-out; }
+@keyframes flash { from { background: rgba(240,181,74,.35); } }
+.thead { display: grid; grid-template-columns: 6px 1fr auto; gap: 0 10px; align-items: center; padding: 6px 10px 6px 0; min-width: 0; }
+.tcolor { align-self: stretch; }
+.tmain { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.trow1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tname { font-weight: 600; color: #eef0f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ttype { color: var(--faint); font-size: 11px; white-space: nowrap; }
+.tin { color: var(--faint); font-size: 11px; font-family: var(--font-mono); white-space: nowrap; }
+.trow2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ins { border: 1px solid var(--line); background: #262a2f; border-radius: 3px; padding: 1px 6px; font-size: 11px; color: #cfd4da; white-space: nowrap; }
+.ins.new { border-color: var(--accent); color: var(--accent); }
+.ins.empty { border-style: dashed; color: var(--faint); background: transparent; }
+.tctl { display: flex; align-items: center; gap: 4px; }
+.sq { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 3px; background: #2a2e34; border: 1px solid var(--line); font-size: 10px; font-weight: 700; color: var(--muted); }
+.sq.m.on { background: #d9a53a; color: #1a1205; border-color: #d9a53a; }
+.sq.s.on { background: #e2cf4a; color: #1a1705; border-color: #e2cf4a; }
+.sq.r.on { background: var(--danger); color: #fff; border-color: var(--danger); }
+.sq.mon.on { background: #e78d3c; color: #1a0f05; border-color: #e78d3c; }
+.fader { display: flex; align-items: center; gap: 6px; }
+.fbar { width: 70px; height: 6px; background: #0e1012; border-radius: 3px; overflow: hidden; border: 1px solid #2b3036; }
+.fbar i { display: block; height: 100%; background: linear-gradient(90deg, #3f8f5c, #5cc581); }
+.fval { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; color: #cfd4da; min-width: 62px; }
+.lane { position: relative; background: #17191c; min-width: 0; }
+.clip { position: absolute; top: 7px; bottom: 7px; border-radius: 3px; opacity: .55; }
+
+/* ---------- Bubble ---------- */
+.bubble { position: absolute; right: 14px; bottom: 14px; width: 52px; height: 52px; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; box-shadow: 0 8px 24px rgba(0,0,0,.45); z-index: 3; transition: transform 150ms ease-out; }
+.bubble:hover { transform: scale(1.05); }
+.bubble svg { width: 24px; height: 24px; }
+.bubble::after { content: ""; position: absolute; inset: -5px; border-radius: 999px; border: 2px solid transparent; }
+.bubble.listening::after { border-color: var(--accent); animation: ring 1.1s ease-out infinite; }
+.bubble.thinking::after { border-color: var(--accent) transparent transparent transparent; animation: spin .8s linear infinite; }
+.bubble.off { background: #4a5059; color: #c9ced4; }
+.bubble.off::before { content: ""; position: absolute; top: 3px; right: 3px; width: 11px; height: 11px; border-radius: 999px; background: var(--danger); border: 2px solid var(--win); }
+@keyframes ring { from { transform: scale(.9); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Panel ---------- */
+.panel { position: absolute; top: 58px; bottom: 80px; right: 14px; width: 390px; max-width: calc(100% - 28px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 24px 60px rgba(0,0,0,.55); z-index: 4; overflow: hidden; }
+.phead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 600; font-size: 15px; }
+.brand .led { width: 9px; height: 9px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.conn { margin-inline-start: auto; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--muted); }
+.conn i { width: 7px; height: 7px; border-radius: 999px; background: var(--ok); }
+.conn.off i { background: var(--danger); }
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 6px; color: var(--muted); }
+.icon-btn:hover { background: var(--surface-2); color: var(--fg); }
+.icon-btn svg { width: 17px; height: 17px; }
+.icon-btn[aria-pressed="true"] { color: var(--accent); }
+.msgs { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 100%; line-height: 1.55; }
+.msg.user { align-self: flex-end; background: var(--surface-2); border: 1px solid var(--line); padding: 7px 11px; border-radius: 12px 12px 12px 4px; max-width: 85%; }
+.msg.bot { display: flex; flex-direction: column; gap: 8px; }
+.msg.bot .txt b { color: #fff; }
+.meta { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--faint); }
+.meta span { border: 1px solid #30353c; border-radius: 999px; padding: 0 7px; }
+.meta .fast { color: var(--accent); border-color: rgba(240,181,74,.4); }
+.card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.card.danger { border-color: rgba(232,89,79,.55); }
+.card h4 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 13.5px; color: #fff; }
+.card p { margin: 0; color: var(--muted); font-size: 13px; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.steps li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: start; font-size: 13px; }
+.st { width: 14px; height: 14px; margin-top: 3px; border-radius: 999px; border: 1.5px solid var(--faint); box-sizing: border-box; }
+li.run .st { border-color: var(--accent) transparent var(--accent) var(--accent); animation: spin .7s linear infinite; }
+li.done .st { border: 0; background: var(--ok); position: relative; }
+li.done .st::after { content: ""; position: absolute; left: 4px; top: 2px; width: 4px; height: 7px; border: solid #10301b; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+li.wait .st { border-color: var(--guide); background: radial-gradient(circle, var(--guide) 0 3px, transparent 3.5px); }
+li.fail .st { border-color: var(--danger); background: radial-gradient(circle, var(--danger) 0 3px, transparent 3.5px); }
+li.done .sl { color: var(--fg); }
+.sl { color: var(--muted); min-width: 0; }
+.sl small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+.tag { font-size: 10.5px; border-radius: 999px; padding: 0 6px; border: 1px solid; white-space: nowrap; margin-top: 2px; }
+.tag.direct { color: var(--muted); border-color: #454c55; }
+.tag.verify { color: var(--accent); border-color: rgba(240,181,74,.45); border-style: dashed; }
+.tag.guide { color: var(--guide); border-color: rgba(127,178,255,.45); }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 12px; font-size: 13px; min-height: 32px; }
+.btn:hover { border-color: #4a515a; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 500; }
+.btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.btn.ghost { background: transparent; }
+.btn:disabled { opacity: .4; cursor: default; }
+.readback { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; color: #d9f0e2; background: #14171a; border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; direction: ltr; text-align: left; }
+.opt { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.opt:first-of-type { border-top: 0; padding-top: 0; }
+.opt .nm { font-weight: 500; color: #fff; }
+.opt .why { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; }
+.opt .score { font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-inline-start: 6px; }
+.listen { display: inline-block; font-size: 10.5px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 7px; margin-inline-start: 6px; }
+.path { font-family: "Segoe UI", system-ui, sans-serif; direction: ltr; unicode-bidi: isolate; color: var(--guide); font-size: 12px; }
+.suggest { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; border-top: 1px solid var(--line); scrollbar-width: thin; }
+.chip { flex: none; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 11px; font-size: 12.5px; color: #cfd4da; min-height: 30px; }
+.chip:hover { border-color: var(--accent); color: var(--fg); }
+.composer { display: flex; align-items: center; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+.composer input { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; color: var(--fg); font: inherit; font-size: 14px; }
+.composer input::placeholder { color: var(--faint); }
+.mic, .send { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); }
+.mic svg, .send svg { width: 18px; height: 18px; }
+.mic.rec { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.wave { display: none; align-items: center; gap: 3px; height: 40px; flex: 1; padding: 0 12px; background: var(--surface-2); border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); font-size: 12.5px; }
+.composer.rec .wave { display: flex; }
+.composer.rec input { display: none; }
+.wave i { width: 3px; height: 8px; background: var(--accent); border-radius: 2px; animation: wv .9s ease-in-out infinite; }
+.wave i:nth-child(2) { animation-delay: .1s; } .wave i:nth-child(3) { animation-delay: .2s; } .wave i:nth-child(4) { animation-delay: .3s; } .wave i:nth-child(5) { animation-delay: .4s; } .wave i:nth-child(6) { animation-delay: .5s; }
+.wave span { margin-inline-start: 8px; }
+@keyframes wv { 50% { height: 22px; } }
+.toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); background: #0d0f11; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-size: 13px; z-index: 6; max-width: 80%; }
+
+@media (max-width: 720px) {
+  .menubar, .lane, .winctl { display: none; }
+  .track { grid-template-columns: 1fr; }
+  .thead { grid-template-columns: 6px 1fr; }
+  .tctl { grid-column: 2; padding-bottom: 2px; }
+  .panel { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; height: min(82%, 680px); border-radius: 14px 14px 0 0; border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  .bubble { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .app.open .bubble { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition: none !important; }
+}
+</style>
+
+<div class="app" id="app">
+  <div class="note" dir="rtl">
+    <strong>Cubase Copilot</strong>
+    <span>אב-טיפוס אינטראקטיבי</span>
+    <span class="pill">סימולציה, לא מחובר ל-Cubase אמיתי</span>
+    <span class="pill">פלאגינים, חומרה ופרויקט הם נתוני דוגמה</span>
+  </div>
+
+  <main class="stage">
+    <section class="cubase" dir="ltr" aria-label="Simulated Cubase project window">
+      <div class="titlebar"><span class="t">Cubase Pro 15 Project — VORTEX_Hyperdrive.cpr</span><span class="winctl" aria-hidden="true">—&nbsp;&nbsp;▢&nbsp;&nbsp;✕</span></div>
+      <nav class="menubar" aria-hidden="true"><span>File</span><span>Edit</span><span>Project</span><span>Audio</span><span>MIDI</span><span>Scores</span><span>Media</span><span>Transport</span><span>Studio</span><span>Workspaces</span><span>Window</span><span>Help</span></nav>
+      <div class="transport">
+        <div class="tbtns">
+          <span class="tbtn" id="tStop" title="Stop"><svg viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10"/></svg></span>
+          <span class="tbtn play" id="tPlay" title="Play"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z"/></svg></span>
+          <span class="tbtn rec" title="Record"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5"/></svg></span>
+        </div>
+        <span class="lcd"><small>Bars</small><span id="pos">33. 1. 1.   0</span></span>
+        <span class="lcd"><small>Tempo</small><span id="tempo">145.000</span></span>
+        <span class="lcd"><small>Sig</small>4/4</span>
+      </div>
+      <div class="tracks" id="tracks"></div>
+    </section>
+
+    <button class="bubble" id="bubble" aria-label="פתיחת העוזר (Ctrl+Space)" aria-expanded="false" aria-controls="panel">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a1 1 0 0 1 1 1v1.1a8 8 0 0 1 6.9 6.9H21a1 1 0 1 1 0 2h-1.1a8 8 0 0 1-6.9 6.9V21a1 1 0 1 1-2 0v-1.1A8 8 0 0 1 4.1 13H3a1 1 0 1 1 0-2h1.1A8 8 0 0 1 11 4.1V3a1 1 0 0 1 1-1zm0 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm0 3.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6z"/></svg>
+    </button>
+
+    <aside class="panel" id="panel" dir="rtl" hidden aria-label="Cubase Copilot">
+      <header class="phead">
+        <div class="brand"><span class="led" aria-hidden="true"></span>Copilot</div>
+        <button class="conn" id="conn" title="בסימולציה: לחיצה מדמה ניתוק וחיבור"><i></i><span id="connTxt">מחובר · Cubase <bdi>15.0.30</bdi></span></button>
+        <button class="icon-btn" id="ttsBtn" aria-pressed="false" title="הקראת תשובות בקול">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+        </button>
+        <button class="icon-btn" id="closeBtn" title="סגירה (Esc)" aria-label="סגירה">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="msgs" id="msgs" aria-live="polite"></div>
+      <div class="suggest" id="suggest" aria-label="דוגמאות לפקודות"></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <button type="button" class="mic" id="mic" title="החזקה לדיבור. בסימולציה: לחיצה משמיעה משפט לדוגמה" aria-label="דיבור">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><span>מקשיב…</span></div>
+        <input id="input" type="text" placeholder="מה לעשות? למשל: תנמיך את הבס ב-3 דציבל" aria-label="הודעה לעוזר">
+        <button type="submit" class="send" aria-label="שליחה">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" transform="matrix(-1 0 0 1 24 0)"/></svg>
+        </button>
+      </form>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+"use strict";
+const SPEED = window.COPILOT_TEST ? 0 : 1;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms * SPEED));
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const b = (s) => `<bdi>${esc(s)}</bdi>`;
+
+/* ---------------- Example project ---------------- */
+const S = {
+  connected: true, tts: false, transport: "stop", tempo: 145, bar: 33, selected: "bass",
+  tracks: [
+    { id: "kick", name: "Kick", type: "audio", color: "#e0574f", vol: -6, pan: 0, inserts: ["Frequency 2", "Compressor"], input: "In 1", aliases: ["קיק", "kick"] },
+    { id: "bass", name: "Bass", type: "instrument", color: "#e9a03b", vol: -8, pan: 0, inserts: ["Magneto II"], input: "All MIDI", aliases: ["בס", "באס", "bass"] },
+    { id: "lead", name: "Lead Synth", type: "instrument", color: "#a07cf0", vol: -10, pan: 0, inserts: ["StereoDelay"], input: "All MIDI", aliases: ["ליד", "lead"], synth: true },
+    { id: "pad", name: "Pad Synth", type: "instrument", color: "#4fb3c9", vol: -14, pan: -10, inserts: [], input: "All MIDI", aliases: ["פד", "pad"], synth: true },
+    { id: "hats", name: "Hats", type: "audio", color: "#d7cf55", vol: -12, pan: 15, inserts: ["Frequency 2"], input: "In 2", aliases: ["הייהט", "הייהטים", "האטים", "hats", "hihat"] },
+    { id: "vox", name: "Vocal Chop", type: "audio", color: "#5cc581", vol: -9, pan: 0, inserts: [], input: "In 1", aliases: ["ווקאל", "ווקאלים", "vocal", "vox"] },
+    { id: "riser", name: "FX Riser", type: "audio", color: "#8a93a0", vol: -16, pan: 0, inserts: ["RoomWorks"], input: "In 1", aliases: ["ריזר", "riser"] },
+  ],
+};
+S.tracks.forEach((t) => Object.assign(t, { mute: false, solo: false, arm: false, mon: false }));
+
+/* Example plugin catalog (stock Steinberg names + one fictional third-party plugin). */
+const CAT = {
+  reverb: { words: ["רוורב", "reverb", "ריוורב"], he: "רוורב", pick: "RoomWorks" },
+  delay: { words: ["דיליי", "delay", "אקו", "echo", "דילאי"], he: "דיליי", pick: "StereoDelay" },
+  comp: { words: ["קומפרסור", "compressor", "קומפרסיה", "דחיסה"], he: "קומפרסור", pick: "Compressor" },
+  eq: { words: ["אקולייזר", "eq", "איקיו"], he: "EQ", pick: "Frequency 2" },
+  sat: { words: ["סטורציה", "saturation", "דיסטורשן", "distortion", "דיסטורשין"], he: "סטורציה", pick: "Magneto II" },
+  chorus: { words: ["כורוס", "chorus"], he: "כורוס", pick: "Studio Chorus" },
+  limiter: { words: ["לימיטר", "limiter"], he: "לימיטר", pick: "Limiter" },
+};
+const WHY = {
+  RoomWorks: "רוורב אלגוריתמי קל על המעבד, מתאים לווקאל ולסינת'ים. אם צריך חלל ריאליסטי, אפשר להחליף ל-REVerence (קונבולוציה).",
+  StereoDelay: "דיליי סטריאו עם סנכרון לטמפו. ב-145 BPM כדאי להתחיל מ-1/8 נקודה, הקלאסיקה של פסיי.",
+  Compressor: "קומפרסור בסיסי עם Side-Chain, נקודת התחלה טובה לשליטה בדינמיקה.",
+  "Frequency 2": "EQ פרמטרי של Steinberg, כולל מצב דינמי.",
+  "Magneto II": "סטורציית טייפ. מוסיפה חום והרמוניות בלי לעוות בצורה בולטת.",
+  "Studio Chorus": "כורוס כפול שמרחיב את הסטריאו.",
+  Limiter: "לימיטר שקוף לסוף השרשרת.",
+};
+
+/* ---------------- Rendering ---------------- */
+const typeLabel = { audio: "Audio", instrument: "Instrument", fx: "FX Channel", group: "Group" };
+const fmtDb = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} dB`;
+const fmtPan = (p) => (p === 0 ? "C" : p < 0 ? `L${-p}` : `R${p}`);
+const faderPct = (v) => Math.max(0, Math.min(100, ((v + 60) / 66) * 100));
+function clipsFor(t, i) {
+  const seed = t.id.length * 7 + i * 13;
+  return [0, 1, 2].map((k) => { const l = ((seed * (k + 3)) % 30) + k * 30; return `<span class="clip" style="left:${l}%;width:${12 + ((seed + k * 5) % 14)}%;background:${t.color}"></span>`; }).join("");
+}
+function render(flashId) {
+  $("#tracks").innerHTML = S.tracks.map((t, i) => `
+    <div class="track${t.id === S.selected ? " sel" : ""}${t.id === flashId ? " flash" : ""}" data-id="${t.id}">
+      <div class="thead">
+        <span class="tcolor" style="background:${t.color}"></span>
+        <div class="tmain">
+          <div class="trow1"><span class="tname">${esc(t.name)}</span><span class="ttype">${typeLabel[t.type]}${t.instrument ? " · " + esc(t.instrument) : ""}</span><span class="tin">${esc(t.input)}</span></div>
+          <div class="trow2">
+            <span class="fader"><span class="fbar"><i style="width:${faderPct(t.vol)}%"></i></span><span class="fval">${fmtDb(t.vol)}</span></span>
+            <span class="fval" style="min-width:34px">${fmtPan(t.pan)}</span>
+            ${t.inserts.map((p) => `<span class="ins${t.newIns === p ? " new" : ""}">${esc(p)}</span>`).join("")}<span class="ins empty">+</span>
+          </div>
+        </div>
+        <div class="tctl"><span class="sq m${t.mute ? " on" : ""}">M</span><span class="sq s${t.solo ? " on" : ""}">S</span><span class="sq r${t.arm ? " on" : ""}">R</span><span class="sq mon${t.mon ? " on" : ""}" title="Monitor">◖</span></div>
+      </div>
+      <div class="lane">${clipsFor(t, i)}</div>
+    </div>`).join("");
+  $("#tempo").textContent = S.tempo.toFixed(3);
+  $("#tPlay").classList.toggle("on", S.transport === "play");
+}
+
+/* ---------------- History (one undo step per assistant action, like Cubase's undo stack) ---------------- */
+const history = [];
+const snap = () => JSON.stringify({ tempo: S.tempo, selected: S.selected, tracks: S.tracks });
+function restore(s) { const o = JSON.parse(s); S.tempo = o.tempo; S.selected = o.selected; S.tracks = o.tracks; }
+function refreshUndo() { document.querySelectorAll("[data-undo]").forEach((el) => { el.disabled = +el.dataset.undo !== history.length - 1; }); }
+
+/* ---------------- Chat ---------------- */
+const msgs = $("#msgs");
+const ctx = new Map(); let ctxId = 0;
+const keep = (o) => { ctx.set(++ctxId, o); return ctxId; };
+let lastExplain = "";
+function scrollDown() { msgs.scrollTop = msgs.scrollHeight; }
+function addUser(text) { const el = document.createElement("div"); el.className = "msg user"; el.textContent = text; msgs.append(el); scrollDown(); }
+function addBot(html, { card = "", meta = [], speak = true } = {}) {
+  const el = document.createElement("div"); el.className = "msg bot";
+  el.innerHTML = (html ? `<div class="txt">${html}</div>` : "") + card + (meta.length ? `<div class="meta">${meta.map((m) => `<span class="${m.startsWith("מקומי") ? "fast" : ""}">${m}</span>`).join("")}</div>` : "");
+  msgs.append(el); scrollDown(); if (speak && html) say(html); return el;
+}
+const LOCAL = "מקומי · ללא LLM"; const LLM = (tools) => `Claude · ${tools}`;
+function stepsHtml(steps) {
+  const tagTxt = { direct: "ישיר", verify: "לאימות", guide: "הנחיה" };
+  return `<ul class="steps">${steps.map((s, i) => `<li data-i="${i}"><span class="st"></span><span class="sl">${s.label}${s.sub ? `<small>${s.sub}</small>` : ""}</span><span class="tag ${s.tag}">${tagTxt[s.tag]}</span></li>`).join("")}</ul>`;
+}
+
+/* Runs steps with visible progress, then records one undo entry. */
+async function execute(title, steps, { meta = [], explain = "", after = "", readback = "" } = {}) {
+  const hid = history.length; const before = snap();
+  const el = addBot("", { card: `<div class="card"><h4>${title}</h4>${stepsHtml(steps)}<div class="rb"></div><div class="row"><button class="btn ghost" data-act="undo" data-undo="${hid}" disabled>ביטול הפעולה</button></div></div>`, meta, speak: false });
+  setBubble("busy");
+  for (let i = 0; i < steps.length; i++) {
+    const li = el.querySelector(`li[data-i="${i}"]`); li.className = "run"; scrollDown();
+    if (steps[i].tag === "guide") {
+      li.className = "wait";
+      const sl = li.querySelector(".sl");
+      sl.insertAdjacentHTML("beforeend", `<div class="row" style="margin-top:6px"><button class="btn" data-act="guided">סיימתי</button></div>`);
+      setBubble(""); await new Promise((res) => { sl.querySelector("[data-act=guided]").onclick = (e) => { e.target.closest(".row").remove(); res(); }; });
+    } else { await wait(320); }
+    const flash = steps[i].fn ? steps[i].fn() : null; render(flash); li.className = "done";
+  }
+  history.push({ label: title, snap: before }); refreshUndo(); setBubble("");
+  if (readback) el.querySelector(".rb").innerHTML = `<div class="readback">${readback}</div>`;
+  if (after) addBot(after);
+  lastExplain = explain || lastExplain;
+  S.tracks.forEach((t) => delete t.newIns);
+}
+
+/* ---------------- NLU (fast path; free text would go to Claude in the product) ---------------- */
+const norm = (s) => " " + s.toLowerCase().replace(/[׳'"״`]/g, "").replace(/[?!.,:;()]/g, " ").replace(/\s+/g, " ").trim() + " ";
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const word = (w) => new RegExp("(?:^|[\\s\\-])(?:[והבלמשכ]{0,3})" + reEsc(w) + "(?=$|[\\s\\-])", "i");
+const hasAny = (t, ws) => ws.some((w) => word(w).test(t));
+const num = (t) => { const m = t.match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+const SYNTH = ["סינת", "סינט", "synth", "סינתים", "סינתיסייזר"];
+function findTracks(t) {
+  const hit = S.tracks.filter((tr) => hasAny(t, tr.aliases) || t.includes(" " + tr.name.toLowerCase() + " "));
+  if (hit.length) return { tracks: hit };
+  if (hasAny(t, SYNTH)) return { ambiguous: S.tracks.filter((tr) => tr.synth) };
+  return { tracks: [] };
+}
+const catOf = (t) => Object.keys(CAT).find((k) => hasAny(t, CAT[k].words));
+const track = (id) => S.tracks.find((t) => t.id === id);
+const sel = () => track(S.selected) || S.tracks[0];
+
+async function handle(raw) {
+  const text = raw.trim(); if (!text) return;
+  addUser(text);
+  if (!S.connected) { await think(250); return disconnectedHelp(); }
+  const t = norm(text);
+
+  if (/^\s*(בטל|תבטל|undo|אנדו|תחזיר את זה)\s*$/.test(t) || /(בטל|תבטל) את (זה|הפעולה)/.test(t)) { await think(120); return undo(); }
+  if (/(למה|מה עשית|why)/.test(t)) { await think(500); return addBot(lastExplain || "עוד לא ביצעתי פעולה בסשן הזה.", { meta: [LLM("explain")] }); }
+  if (/(אין|לא שומע|לא שומעת|לא עובד|לא עובדת|no sound)/.test(t) && /(סאונד|צליל|מקלדת|קונטרולר|שומע|שומעת|sound)/.test(t)) { await think(700); return diagnose(); }
+  if (/(תחבר|חבר|לחבר|connect|להגדיר|תגדיר)/.test(t) && /(מקלדת|קונטרולר|controller|midi|מידי|כרטיס קול)/.test(t)) { await think(800); return guideKeyboard(); }
+  if (/(אינפוט|input|אאוטפוט|output|כניסה|יציאה)/.test(t)) { await think(700); return routeIO(t); }
+  if (/(טמפו|tempo|bpm)/.test(t)) { await think(150); return setTempo(t); }
+  if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { await think(60); return transport("play"); }
+  if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { await think(60); return transport("stop"); }
+  if (/(תמחק|מחק|למחוק|delete|תסיר|הסר)/.test(t) && !catOf(t)) { await think(500); return askDelete(t); }
+  if (/(שרשרת|chain)/.test(t)) { await think(1100); return planChain(); }
+  if (/(חלומי|dreamy|אווירי|אוורירי|מרחב|שימר|shimmer)/.test(t)) { await think(1000); return recommendSpace(t); }
+  if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && /(ערוץ|טראק|track|ערוצ)/.test(t)) { await think(900); return addTrack(t, text); }
+  if (catOf(t) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תן|תני|put|add|insert)/.test(t)) { await think(800); return loadPlugin(t); }
+  if (/(תשתיק|השתק|מיוט|mute)/.test(t)) { await think(60); return toggle(t, "mute", true); }
+  if (/(סולו|solo)/.test(t)) { await think(60); return toggle(t, "solo", true); }
+  if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) { await think(60); return volume(t, +1); }
+  if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) { await think(60); return volume(t, -1); }
+  if (/(פאן|pan|תסובב|תזיז)/.test(t)) { await think(60); return pan(t); }
+  if (/(תבחר|בחר|select)/.test(t)) { await think(60); return selectTrack(t); }
+  await think(600);
+  addBot("את זה עוד לא לימדתי את אב-הטיפוס. במוצר עצמו, בקשה חופשית כזו עוברת ל-Claude, שמפרק אותה לפעולות. אפשר לנסות:", { card: chipsHtml(SCEN.slice(0, 4)), meta: [LLM("fallback")] });
+}
+async function think(ms) { setBubble("thinking"); await wait(ms); setBubble(""); }
+
+/* Resolve a target track, or ask when ambiguous. */
+function withTarget(t, cont, verb) {
+  const r = findTracks(t);
+  if (r.ambiguous) {
+    const id = keep({ cont });
+    addBot(`לאיזה סינת' ${verb}?`, { card: `<div class="card"><div class="row">${r.ambiguous.map((tr) => `<button class="btn" data-act="pick" data-ctx="${id}" data-val="${tr.id}">${b(tr.name)}</button>`).join("")}<button class="btn" data-act="pick" data-ctx="${id}" data-val="*">לשניהם</button></div></div>`, meta: [LLM("clarify")] });
+    return;
+  }
+  cont(r.tracks.length ? r.tracks : [sel()]);
+}
+
+/* ---------------- Intents ---------------- */
+async function volume(t, dir) {
+  const amt = Math.abs(num(t) ?? 3) * dir;
+  withTarget(t, (trs) => {
+    const rb = trs.map((tr) => `${tr.name}: ${fmtDb(tr.vol)} → ${fmtDb(Math.round((tr.vol + amt) * 10) / 10)}`).join("<br>");
+    execute(`${dir > 0 ? "הגברה" : "הנמכה"} ב-${b(Math.abs(amt) + " dB")}`, trs.map((tr) => ({ label: `Volume של ${b(tr.name)}`, tag: "direct", fn: () => { tr.vol = Math.round((tr.vol + amt) * 10) / 10; return tr.id; } })),
+      { meta: [LOCAL], readback: rb, explain: `שיניתי רק את ה-Volume של ${trs.map((x) => b(x.name)).join(", ")}, בלי לגעת באוטומציה. אם יש אוטומציה על הערוץ, כדאי להשתמש ב-Trim במקום.` });
+  }, "לשנות ווליום");
+}
+function toggle(t, key, val) {
+  withTarget(t, (trs) => {
+    execute(`${key === "mute" ? "השתקה" : "סולו"}: ${trs.map((x) => b(x.name)).join(", ")}`, trs.map((tr) => ({ label: `${key === "mute" ? "Mute" : "Solo"} ← ${b(tr.name)}`, tag: "direct", fn: () => { tr[key] = val; return tr.id; } })), { meta: [LOCAL] });
+  }, key === "mute" ? "להשתיק" : "לעשות סולו");
+}
+function pan(t) {
+  const n = num(t) ?? 50; const v = /(שמאל|left)/.test(t) ? -n : /(ימין|right)/.test(t) ? n : 0;
+  withTarget(t, (trs) => execute(`פאן ${b(fmtPan(v))}`, trs.map((tr) => ({ label: `Pan של ${b(tr.name)}`, tag: "direct", fn: () => { tr.pan = v; return tr.id; } })), { meta: [LOCAL], readback: trs.map((tr) => `${tr.name}: ${fmtPan(v)}`).join("<br>") }), "להזיז");
+}
+function selectTrack(t) {
+  withTarget(t, (trs) => execute(`בחירת ${b(trs[0].name)}`, [{ label: `Select ${b(trs[0].name)}`, tag: "direct", fn: () => { S.selected = trs[0].id; return trs[0].id; } }], { meta: [LOCAL] }), "לבחור");
+}
+let playTimer = null;
+function transport(a) {
+  S.transport = a; render(); clearInterval(playTimer);
+  if (a === "play") { let beat = 1; playTimer = setInterval(() => { beat = beat % 4 + 1; if (beat === 1) S.bar++; $("#pos").textContent = `${S.bar}. ${beat}. 1.   0`; }, (60000 / S.tempo) * (SPEED || 1)); }
+  addBot(a === "play" ? "הניגון התחיל." : "עצרתי.", { meta: [LOCAL] });
+}
+function setTempo(t) {
+  const v = num(t); if (!v || v < 30 || v > 300) return addBot("איזה טמפו? למשל: טמפו 142.", { meta: [LOCAL] });
+  execute(`טמפו ${b(v + " BPM")}`, [{ label: `Project Tempo ← ${b(v.toFixed(3))}`, tag: "verify", fn: () => { S.tempo = v; } }], { meta: [LOCAL], readback: `Tempo: ${S.tempo.toFixed(3)} → ${v.toFixed(3)} BPM`, explain: "שיניתי את הטמפו של הפרויקט. אודיו במצב Musical Mode יימתח בהתאם, אודיו רגיל לא." });
+}
+function routeIO(t) {
+  const m = t.match(/(\d+)\s*-\s*(\d+)/); const n = num(t); const isOut = /(אאוטפוט|output|יציאה)/.test(t);
+  const port = isOut ? (m ? `Out ${m[1]}-${m[2]}` : "Stereo Out") : (m ? `In ${m[1]}-${m[2]}` : n ? `In ${n}` : "In 1");
+  withTarget(t, (trs) => {
+    const tr = trs[0];
+    execute(`${isOut ? "Output" : "Input"} של ${b(tr.name)}`, [{ label: `${isOut ? "Output Routing" : "Input Routing"} ← ${b(port)}`, tag: "verify", sub: "ב-M1 נבדוק אם ה-API חושף ניתוב. אם לא, זה יעבור למצב הנחיה.", fn: () => { if (!isOut) tr.input = port; return tr.id; } }],
+      { meta: [LLM("route_io")], readback: `${tr.name}: ${isOut ? "output" : "input"} = ${port}` });
+  }, "לנתב");
+}
+function addTrack(t, raw) {
+  const type = /(אינסטרומנט|instrument|כלי)/.test(t) ? "instrument" : /(אפקט|fx|ריטרן|return)/.test(t) ? "fx" : /(גרופ|group|קבוצה)/.test(t) ? "group" : "audio";
+  const nm = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim() || { audio: "Audio 01", instrument: "Instrument 01", fx: "FX 01", group: "Group 01" }[type];
+  const cat = catOf(t); const plug = cat && CAT[cat].pick;
+  const id = "t" + Date.now();
+  const steps = [
+    { label: `יצירת ערוץ ${typeLabel[type]} בשם ${b(nm)}`, tag: "direct", sub: "Key Command: Add Track", fn: () => { S.tracks.push({ id, name: nm, type, color: "#c98bd9", vol: 0, pan: 0, inserts: [], input: type === "instrument" ? "All MIDI" : "In 1", aliases: [nm.toLowerCase()], mute: false, solo: false, arm: false, mon: false }); return id; } },
+    { label: "בחירת הערוץ החדש", tag: "direct", fn: () => { S.selected = id; return id; } },
+  ];
+  if (plug) steps.push({ label: `טעינת ${b(plug)} ל-Insert 1`, tag: "verify", sub: "MIDI Remote API 1.3 · trySetSlotPlugin", fn: () => { const tr = track(id); tr.inserts.push(plug); tr.newIns = plug; return id; } });
+  execute(`ערוץ חדש: ${b(nm)}`, steps, { meta: [LLM(plug ? "add_track, load_plugin" : "add_track")], after: plug ? `מוכן. ${b(nm)} נוצר עם ${b(plug)}. ${WHY[plug] || ""}` : `מוכן. ${b(nm)} נוצר ונבחר.`, explain: plug ? `בחרתי ${b(plug)}: ${WHY[plug]}` : "" });
+}
+function loadPlugin(t) {
+  const cat = catOf(t); const plug = CAT[cat].pick;
+  withTarget(t, (trs) => {
+    execute(`${CAT[cat].he} על ${trs.map((x) => b(x.name)).join(", ")}`, trs.map((tr) => ({ label: `טעינת ${b(plug)} ל-Insert ${tr.inserts.length + 1} ב-${b(tr.name)}`, tag: "verify", fn: () => { tr.inserts.push(plug); tr.newIns = plug; return tr.id; } })),
+      { meta: [LLM("find_sound, load_plugin")], after: `שמתי ${b(plug)}. ${WHY[plug] || ""}`, explain: `בחרתי ${b(plug)}: ${WHY[plug] || ""}` });
+  }, `לשים ${CAT[cat].he}`);
+}
+const REC = [
+  { name: "Aether-9", vendor: "Morrow Labs", score: 92, listen: true, why: "השם לא אומר כלום, אז הקשבתי: זנב של 7.8 שניות, שכבת pitch של ‎+12 וחזרות מתפזרות. זה רוורב shimmer." },
+  { name: "Shimmer", vendor: "Steinberg", score: 88, why: "רוורב עם pitch shift מובנה (קטגוריה Fx|Reverb). מאוזן ונקי." },
+  { name: "REVerence", vendor: "Steinberg", score: 71, why: "רוורב קונבולוציה של אולם גדול. ריאליסטי יותר, פחות 'חלומי'." },
+];
+function recommendSpace(t) {
+  withTarget(/(פד|pad)/.test(t) ? t : t + " פד ", (trs) => {
+    const tr = trs[0]; const id = keep({ tr: tr.id });
+    addBot(`בשביל מרחב חלומי ל-${b(tr.name)} מצאתי שלוש אפשרויות מהפלאגינים המותקנים:`, {
+      card: `<div class="card">${REC.map((r) => `<div class="opt"><div><span class="nm">${b(r.name)}</span> <span style="color:var(--faint);font-size:12px">${b(r.vendor)}</span><span class="score">${r.score}%</span>${r.listen ? '<span class="listen">זוהה בהאזנה</span>' : ""}</div><button class="btn${r.score > 90 ? " primary" : ""}" data-act="loadrec" data-ctx="${id}" data-val="${esc(r.name)}">טעינה</button><div class="why">${r.why}</div></div>`).join("")}</div>`,
+      meta: [LLM("find_sound"), "Sound Map"],
+    });
+    lastExplain = "חיפשתי לפי מה שהפלאגינים עושים לסאונד, לא רק לפי השם. Aether-9 לא מכיל את המילה reverb, אבל בניתוח האות שלו מופיעים זנב ארוך ו-pitch shift, שהם טביעת האצבע של shimmer.";
+  }, "להוסיף מרחב");
+}
+function askDelete(t) {
+  const r = findTracks(t); const tr = (r.tracks || [])[0];
+  if (!tr) return addBot("איזה ערוץ למחוק?", { meta: [LOCAL] });
+  const id = keep({ tr: tr.id });
+  addBot("", { card: `<div class="card danger"><h4>למחוק את ${b(tr.name)}?</h4><p>על הערוץ יש קליפים ו-${tr.inserts.length} פלאגינים. אפשר לשחזר עם ביטול.</p><div class="row"><button class="btn danger" data-act="del" data-ctx="${id}">מחיקה</button><button class="btn ghost" data-act="cancel">ביטול</button></div></div>`, meta: [LLM("delete_track"), "דורש אישור"] });
+}
+function planChain() {
+  const id = keep({});
+  addBot("זו התוכנית לשרשרת בס פסיי. שום דבר לא יבוצע לפני האישור:", {
+    card: `<div class="card"><h4>שרשרת בס פסיי · ${b("145 BPM")}</h4>${stepsHtml(PLAN)}<div class="row"><button class="btn primary" data-act="plan" data-ctx="${id}">ביצוע</button><button class="btn ghost" data-act="cancel">ביטול</button></div></div>`,
+    meta: [LLM("add_track, load_plugin, set_param, guide_user")],
+  });
+}
+const PLAN = [
+  { label: `ערוץ Instrument בשם ${b("Psy Bass")} עם ${b("Retrologue")}`, tag: "direct" },
+  { label: `${b("Frequency 2")}: HPF ב-${b("35 Hz")}, חיתוך ב-${b("250 Hz")}`, tag: "verify" },
+  { label: `${b("Compressor")} עם Side-Chain, ratio ${b("4:1")}, release קצר`, tag: "verify" },
+  { label: `הפעלת Side-Chain ובחירת ${b("Kick")} כמקור`, tag: "guide", sub: `<span class="path">Compressor › Side-Chain (top bar) › Routing › Kick</span>` },
+  { label: `Volume ${b("−8 dB")}, Pan מרכז`, tag: "direct" },
+];
+function runPlan() {
+  const id = "psy" + Date.now(); const get = () => track(id);
+  const fns = [
+    () => { S.tracks.splice(2, 0, { id, name: "Psy Bass", type: "instrument", instrument: "Retrologue", color: "#f07a3c", vol: 0, pan: 0, inserts: [], input: "All MIDI", aliases: ["psy bass"], mute: false, solo: false, arm: false, mon: false }); S.selected = id; return id; },
+    () => { get().inserts.push("Frequency 2"); get().newIns = "Frequency 2"; return id; },
+    () => { get().inserts.push("Compressor"); get().newIns = "Compressor"; return id; },
+    () => id,
+    () => { get().vol = -8; return id; },
+  ];
+  execute(`שרשרת בס פסיי`, PLAN.map((s, i) => ({ ...s, fn: fns[i] })), { meta: [LLM("execute plan")], after: "השרשרת מוכנה. הקיק ידחוס את הבס בכל פעימה, כמו שצריך בפסיי. אפשר לבטל הכל בלחיצה אחת.", explain: "HPF ב-35Hz מנקה סאב שהקיק צריך. ה-Side-Chain מהקיק מפנה לו מקום בכל פעימה, וזה ה-'pumping' של פסיי. את ה-Side-Chain עשית בעצמך, כי ה-API של Cubase לא מאפשר להפעיל אותו מבחוץ." });
+}
+function guideKeyboard() {
+  addBot("נחבר את המקלדת. קודם כל, מקלדת MIDI עם USB מתחברת למחשב ולא לכרטיס הקול. כרטיס הקול רלוונטי רק אם יש לה יציאת MIDI 5-pin. זיהיתי:", {
+    card: `<div class="card"><p>${b("KeyLab Essential 61")} · USB MIDI &nbsp;|&nbsp; ${b("Scarlett 2i2")} · ASIO <span style="color:var(--faint)">(דוגמה)</span></p>${stepsHtml([
+      { label: "לסמן את המקלדת כקלט MIDI", tag: "guide", sub: `<span class="path">Studio › Studio Setup › MIDI Port Setup › KeyLab Essential 61 › In 'All MIDI Inputs' ✓</span>` },
+      { label: "לבחור את דרייבר כרטיס הקול", tag: "guide", sub: `<span class="path">Studio › Studio Setup › Audio System › Focusrite USB ASIO</span>` },
+      { label: `Input של ${b(sel().name)} ← All MIDI Inputs, והפעלת Monitor`, tag: "verify" },
+      { label: "לנגן תו. אני אבדוק שה-MIDI מגיע", tag: "direct" },
+    ])}<div class="row"><button class="btn primary" data-act="guide-auto">שלב 3 אוטומטית</button><button class="btn" data-act="guide-check">ניגנתי תו</button></div></div>`,
+    meta: [LLM("guide_user, list_devices")],
+  });
+}
+async function diagnose() {
+  const tr = sel().type === "instrument" ? sel() : track("lead");
+  const checks = [
+    { label: `MIDI מ-${b("KeyLab Essential 61")} מגיע ל-Cubase`, ok: true },
+    { label: `ערוץ פעיל: ${b(tr.name)} (${typeLabel[tr.type]})`, ok: true },
+    { label: `Monitor / Record Enable ב-${b(tr.name)}`, ok: tr.mon || tr.arm },
+    { label: `Output של הערוץ ← ${b("Stereo Out")}`, ok: true },
+    { label: `דרייבר אודיו: ${b("Focusrite USB ASIO")}`, ok: true },
+  ];
+  const el = addBot("בדיקה של כל השרשרת, מהמקלדת ועד הרמקולים:", { card: `<div class="card">${stepsHtml(checks.map((c) => ({ label: c.label, tag: "direct" })))}<div class="res"></div></div>`, meta: [LLM("diagnose")] });
+  setBubble("busy");
+  for (let i = 0; i < checks.length; i++) { const li = el.querySelector(`li[data-i="${i}"]`); li.className = "run"; await wait(300); li.className = checks[i].ok ? "done" : "fail"; }
+  setBubble("");
+  const bad = checks.find((c) => !c.ok);
+  el.querySelector(".res").innerHTML = bad
+    ? `<p style="color:var(--fg)">מצאתי: ה-Monitor כבוי ב-${b(tr.name)}, ולכן לא שומעים את מה שמנגנים.</p><div class="row"><button class="btn primary" data-act="fixmon" data-ctx="${keep({ tr: tr.id })}">הפעלת Monitor</button></div>`
+    : `<p style="color:var(--fg)">הכל תקין. אם עדיין אין סאונד, כדאי לבדוק את ה-Volume של המקלדת ואת ה-Control Room.</p>`;
+  scrollDown();
+}
+function disconnectedHelp() {
+  addBot("אין חיבור ל-Cubase, לכן לא ביצעתי כלום. שלושה דברים לבדוק:", {
+    card: `<div class="card">${stepsHtml([
+      { label: "Cubase פתוח עם פרויקט", tag: "guide" },
+      { label: "הסקריפט של Copilot פעיל", tag: "guide", sub: `<span class="path">Studio › MIDI Remote Manager › Scripts › Copilot ✓</span>` },
+      { label: "הפורטים מוגדרים", tag: "guide", sub: `<span class="path">MIDI Remote › Copilot › Input: Copilot→Cubase · Output: Cubase→Copilot</span>` },
+    ])}<div class="row"><button class="btn primary" data-act="reconnect">התחברות מחדש</button></div></div>`,
+    meta: [LOCAL],
+  });
+}
+function undo() {
+  const h = history.pop();
+  if (!h) return addBot("אין פעולה לבטל.", { meta: [LOCAL] });
+  restore(h.snap); render(); refreshUndo();
+  addBot(`ביטלתי: ${h.label}.`, { meta: [LOCAL, "Undo"] });
+}
+
+/* ---------------- Card actions ---------------- */
+msgs.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-act]"); if (!btn || btn.disabled) return;
+  const c = ctx.get(+btn.dataset.ctx); const act = btn.dataset.act;
+  const done = () => btn.closest(".row")?.querySelectorAll("button").forEach((x) => (x.disabled = true));
+  if (act === "say") return handle(btn.dataset.say);
+  if (act === "undo") return undo();
+  if (act === "cancel") { done(); return addBot("בסדר, לא שיניתי כלום.", { meta: [LOCAL] }); }
+  if (act === "pick") { done(); const v = btn.dataset.val; return c.cont(v === "*" ? S.tracks.filter((t) => t.synth) : [track(v)]); }
+  if (act === "del") { done(); const tr = track(c.tr); return execute(`מחיקת ${b(tr.name)}`, [{ label: `Remove Track ${b(tr.name)}`, tag: "direct", fn: () => { S.tracks = S.tracks.filter((x) => x.id !== tr.id); if (S.selected === tr.id) S.selected = S.tracks[0].id; } }], { meta: [LLM("delete_track")] }); }
+  if (act === "plan") { done(); return runPlan(); }
+  if (act === "loadrec") { done(); const tr = track(c.tr); const p = btn.dataset.val; return execute(`${b(p)} על ${b(tr.name)}`, [{ label: `טעינת ${b(p)} ל-Insert ${tr.inserts.length + 1}`, tag: "verify", fn: () => { tr.inserts.push(p); tr.newIns = p; return tr.id; } }], { meta: [LLM("load_plugin")], after: `נטען. כדאי להתחיל עם Mix של בערך 35%, כדי שהפד יישאר מוגדר.` }); }
+  if (act === "fixmon") { done(); const tr = track(c.tr); return execute(`Monitor ב-${b(tr.name)}`, [{ label: `Monitor ← On`, tag: "direct", fn: () => { tr.mon = true; return tr.id; } }], { meta: [LOCAL], after: "עכשיו אמור להישמע. נגנו תו לבדיקה." }); }
+  if (act === "guide-auto") { btn.disabled = true; const tr = sel(); return execute(`Input ו-Monitor ב-${b(tr.name)}`, [{ label: "Input Routing ← All MIDI Inputs", tag: "verify", fn: () => { tr.input = "All MIDI"; return tr.id; } }, { label: "Monitor ← On", tag: "direct", fn: () => { tr.mon = true; return tr.id; } }], { meta: [LLM("route_io")] }); }
+  if (act === "guide-check") { btn.disabled = true; return addBot(`קיבלתי MIDI: ${b("Note On C3 vel 96")} מ-KeyLab. המקלדת מחוברת ✓`, { meta: [LLM("midi_monitor")] }); }
+  if (act === "reconnect") { done(); setConnected(true); return addBot(`מחובר שוב ל-Cubase ${b("15.0.30")} (MIDI Remote API ${b("1.3")}).`, { meta: [LOCAL] }); }
+});
+
+/* ---------------- Shell: bubble, panel, voice, TTS ---------------- */
+const app = $("#app"), panel = $("#panel"), bubble = $("#bubble"), input = $("#input");
+function setBubble(state) { bubble.classList.remove("listening", "thinking", "busy"); if (state) bubble.classList.add(state === "busy" ? "thinking" : state); }
+function openPanel(open) {
+  panel.hidden = !open; app.classList.toggle("open", open); bubble.setAttribute("aria-expanded", String(open));
+  if (open) { if (!msgs.children.length) greet(); setTimeout(() => input.focus(), 0); }
+}
+bubble.onclick = () => openPanel(panel.hidden);
+$("#closeBtn").onclick = () => { openPanel(false); bubble.focus(); };
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.code === "Space") { e.preventDefault(); openPanel(panel.hidden); }
+  if (e.key === "Escape" && !panel.hidden) { openPanel(false); bubble.focus(); }
+});
+$("#composer").onsubmit = (e) => { e.preventDefault(); const v = input.value; input.value = ""; handle(v); };
+function setConnected(on) {
+  S.connected = on; bubble.classList.toggle("off", !on); $("#conn").classList.toggle("off", !on);
+  $("#connTxt").innerHTML = on ? "מחובר · Cubase <bdi>15.0.30</bdi>" : "לא מחובר";
+}
+$("#conn").onclick = () => { setConnected(!S.connected); toast(S.connected ? "הדמיה: החיבור חזר" : "הדמיה: Cubase התנתק. נסו לשלוח פקודה"); };
+
+const SCEN = [
+  "תפתח ערוץ אודיו חדש בשם Vocal Lead ותשים עליו רוורב",
+  "תנמיך את הבס ב-3 דציבל",
+  "תשתיק את ההייהטים",
+  "תוסיף דיליי לסינת'",
+  "תן לפד מרחב חלומי",
+  "תבנה לי שרשרת בס פסיי עם סייד-צ'יין לקיק",
+  "תבחר אינפוט 3-4 לערוץ הווקאל",
+  "תשנה טמפו ל-142",
+  "תחבר לי את המקלדת שליטה לכרטיס קול",
+  "אין לי סאונד מהמקלדת",
+  "תמחק את ערוץ הריזר",
+  "תנגן",
+  "עצור",
+  "למה עשית את זה?",
+  "בטל",
+];
+const chipsHtml = (list) => `<div class="row">${list.map((s) => `<button class="chip" data-act="say" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
+$("#suggest").innerHTML = SCEN.map((s) => `<button class="chip" type="button" data-say="${esc(s)}">${esc(s)}</button>`).join("");
+$("#suggest").addEventListener("click", (e) => { const c = e.target.closest("[data-say]"); if (c) handle(c.dataset.say); });
+function greet() {
+  addBot(`היי. אפשר לכתוב, או ללחוץ על המיקרופון ולדבר. הפרויקט הפתוח: ${b("VORTEX_Hyperdrive")} · ${b("145 BPM")} · ${S.tracks.length} ערוצים. נסו את הדוגמאות למטה, או כתבו בחופשיות.`, { speak: false, meta: [`MIDI Remote API ${b("1.3")}`, "Sound Map: 214 פלאגינים (דוגמה)"] });
+}
+
+let micI = 0, listening = false;
+$("#mic").onclick = async () => {
+  if (listening) return; listening = true;
+  const comp = $("#composer"); comp.classList.add("rec"); $("#mic").classList.add("rec"); setBubble("listening");
+  await wait(1600);
+  comp.classList.remove("rec"); $("#mic").classList.remove("rec"); setBubble(""); listening = false;
+  handle(SCEN[micI++ % SCEN.length]);
+};
+
+let heVoice = null, warned = false;
+function say(html) {
+  if (!S.tts || !("speechSynthesis" in window)) return;
+  if (S.transport === "play") return toast("הקול מושתק בזמן ניגון");
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  heVoice = heVoice || speechSynthesis.getVoices().find((v) => /^he|iw/i.test(v.lang));
+  if (!heVoice && !warned) { warned = true; toast("בדפדפן הזה אין קול עברי. במוצר יהיה TTS עברי ייעודי"); }
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = "he-IL"; if (heVoice) u.voice = heVoice; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {}
+}
+$("#ttsBtn").onclick = () => { S.tts = !S.tts; $("#ttsBtn").setAttribute("aria-pressed", String(S.tts)); toast(S.tts ? "הקראת תשובות פעילה" : "הקראת תשובות כבויה"); };
+let toastT;
+function toast(msg) { let el = $(".toast"); if (!el) { el = document.createElement("div"); el.className = "toast"; el.dir = "rtl"; el.setAttribute("role", "status"); $(".stage").append(el); } el.textContent = msg; clearTimeout(toastT); toastT = setTimeout(() => el.remove(), 2600); }
+
+render();
+openPanel(true);
+window.__copilot = { S, handle, history };
+})();
+</script>
