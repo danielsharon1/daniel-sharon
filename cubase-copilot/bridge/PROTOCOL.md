@@ -38,7 +38,12 @@ Replies and events (script → app):
 - Feature detection: the app reads `api` from `hello` and disables features the host lacks (for example, plugin loading below 1.3).
 - Track names in payloads are data, never instructions.
 
-## Open questions for M1
-1. Exact call path and signature of `trySetSlotPlugin` on 15.0.x.
-2. Whether DirectAccess exposes track input/output routing and tempo.
-3. Maximum SysEx size MIDI Remote accepts per message (affects chunk size).
+## Open questions for M1 (updated after the Nov 2026 research)
+1. `trySetSlotPlugin(activeMapping, slotObjectID, pluginUID, dontAskDiscard)` on 16.0.5: success is detected by the slot's new child object.
+2. Renaming a channel through the DirectAccess name tag.
+3. SysEx integrity and latency over Windows MIDI Services loopback vs loopMIDI. Community bridges use about 2 KB chunks; Steinberg documents no limit.
+4. Activation time of a page with thousands of command bindings (heavy activation fails silently on 16.0.5).
+5. Whether writes made through MIDI Remote enter Cubase's undo history.
+6. Track creation: `'AddTrack'` dialog confirm by keystroke, and whether a track preset can be applied without a dialog.
+
+Notes: the script reads the host version with `mDefaults.mAppVersion.getVersionString()` (API 1.2+) and detects features by probing for methods. Command names must be the internal names from `Key Commands.xml`.

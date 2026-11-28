@@ -13,6 +13,7 @@ A Hebrew-first voice/text assistant that controls Cubase: a floating bubble dock
 | `docs/qa/M0.md` | Prototype test run |
 | `bridge/PROTOCOL.md` | App ↔ MIDI Remote script protocol (draft) |
 | `prototype/index.html` | Clickable prototype (simulated Cubase, example data) |
+| `reports/ממשקי השליטה של Cubase לעוזר AI.md` | Deep research: Cubase control interfaces and staying current (Hebrew) |
 | `prototype/test-scenarios.js` | Playwright scenario run: `node prototype/test-scenarios.js [screenshotDir]` |
 
 ## Milestones

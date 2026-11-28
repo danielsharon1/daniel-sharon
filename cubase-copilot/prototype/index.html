@@ -182,7 +182,7 @@ li.done .sl { color: var(--fg); }
 
   <main class="stage">
     <section class="cubase" dir="ltr" aria-label="Simulated Cubase project window">
-      <div class="titlebar"><span class="t">Cubase Pro 15 Project — VORTEX_Hyperdrive.cpr</span><span class="winctl" aria-hidden="true">—&nbsp;&nbsp;▢&nbsp;&nbsp;✕</span></div>
+      <div class="titlebar"><span class="t">Cubase Pro 16 Project — VORTEX_Hyperdrive.cpr</span><span class="winctl" aria-hidden="true">—&nbsp;&nbsp;▢&nbsp;&nbsp;✕</span></div>
       <nav class="menubar" aria-hidden="true"><span>File</span><span>Edit</span><span>Project</span><span>Audio</span><span>MIDI</span><span>Scores</span><span>Media</span><span>Transport</span><span>Studio</span><span>Workspaces</span><span>Window</span><span>Help</span></nav>
       <div class="transport">
         <div class="tbtns">
@@ -204,7 +204,7 @@ li.done .sl { color: var(--fg); }
     <aside class="panel" id="panel" dir="rtl" hidden aria-label="Cubase Copilot">
       <header class="phead">
         <div class="brand"><span class="led" aria-hidden="true"></span>Copilot</div>
-        <button class="conn" id="conn" title="בסימולציה: לחיצה מדמה ניתוק וחיבור"><i></i><span id="connTxt">מחובר · Cubase <bdi>15.0.30</bdi></span></button>
+        <button class="conn" id="conn" title="בסימולציה: לחיצה מדמה ניתוק וחיבור"><i></i><span id="connTxt">מחובר · Cubase <bdi>16.0.5</bdi></span></button>
         <button class="icon-btn" id="ttsBtn" aria-pressed="false" title="הקראת תשובות בקול">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
         </button>
@@ -435,14 +435,14 @@ function transport(a) {
 }
 function setTempo(t) {
   const v = num(t); if (!v || v < 30 || v > 300) return addBot("איזה טמפו? למשל: טמפו 142.", { meta: [LOCAL] });
-  execute(`טמפו ${b(v + " BPM")}`, [{ label: `Project Tempo ← ${b(v.toFixed(3))}`, tag: "verify", fn: () => { S.tempo = v; } }], { meta: [LOCAL], readback: `Tempo: ${S.tempo.toFixed(3)} → ${v.toFixed(3)} BPM`, explain: "שיניתי את הטמפו של הפרויקט. אודיו במצב Musical Mode יימתח בהתאם, אודיו רגיל לא." });
+  execute(`טמפו ${b(v + " BPM")}`, [{ label: `Project Tempo ← ${b(v.toFixed(3))}`, tag: "direct", fn: () => { S.tempo = v; } }], { meta: [LOCAL], readback: `Tempo: ${S.tempo.toFixed(3)} → ${v.toFixed(3)} BPM`, explain: "שיניתי את הטמפו של הפרויקט. אודיו במצב Musical Mode יימתח בהתאם, אודיו רגיל לא." });
 }
 function routeIO(t) {
   const m = t.match(/(\d+)\s*-\s*(\d+)/); const n = num(t); const isOut = /(אאוטפוט|output|יציאה)/.test(t);
   const port = isOut ? (m ? `Out ${m[1]}-${m[2]}` : "Stereo Out") : (m ? `In ${m[1]}-${m[2]}` : n ? `In ${n}` : "In 1");
   withTarget(t, (trs) => {
     const tr = trs[0];
-    execute(`${isOut ? "Output" : "Input"} של ${b(tr.name)}`, [{ label: `${isOut ? "Output Routing" : "Input Routing"} ← ${b(port)}`, tag: "verify", sub: "ב-M1 נבדוק אם ה-API חושף ניתוב. אם לא, זה יעבור למצב הנחיה.", fn: () => { if (!isOut) tr.input = port; return tr.id; } }],
+    execute(`${isOut ? "Output" : "Input"} של ${b(tr.name)}`, [{ label: `${isOut ? "Output Routing" : "Input Routing"} ← ${b(port)}`, tag: "verify", sub: "דרך DirectAccess או preset של Project Logical Editor. ייבדק ב-M1, ואם לא יעבוד יעבור למצב הנחיה.", fn: () => { if (!isOut) tr.input = port; return tr.id; } }],
       { meta: [LLM("route_io")], readback: `${tr.name}: ${isOut ? "output" : "input"} = ${port}` });
   }, "לנתב");
 }
@@ -452,7 +452,7 @@ function addTrack(t, raw) {
   const cat = catOf(t); const plug = cat && CAT[cat].pick;
   const id = "t" + Date.now();
   const steps = [
-    { label: `יצירת ערוץ ${typeLabel[type]} בשם ${b(nm)}`, tag: "direct", sub: "Key Command: Add Track", fn: () => { S.tracks.push({ id, name: nm, type, color: "#c98bd9", vol: 0, pan: 0, inserts: [], input: type === "instrument" ? "All MIDI" : "In 1", aliases: [nm.toLowerCase()], mute: false, solo: false, arm: false, mon: false }); return id; } },
+    { label: `יצירת ערוץ ${typeLabel[type]} בשם ${b(nm)}`, tag: "verify", sub: "AddTrack פותח דיאלוג. אישור אוטומטי, ובדיקה שהערוץ הופיע ב-VST Mixer", fn: () => { S.tracks.push({ id, name: nm, type, color: "#c98bd9", vol: 0, pan: 0, inserts: [], input: type === "instrument" ? "All MIDI" : "In 1", aliases: [nm.toLowerCase()], mute: false, solo: false, arm: false, mon: false }); return id; } },
     { label: "בחירת הערוץ החדש", tag: "direct", fn: () => { S.selected = id; return id; } },
   ];
   if (plug) steps.push({ label: `טעינת ${b(plug)} ל-Insert 1`, tag: "verify", sub: "MIDI Remote API 1.3 · trySetSlotPlugin", fn: () => { const tr = track(id); tr.inserts.push(plug); tr.newIns = plug; return id; } });
@@ -494,7 +494,7 @@ function planChain() {
   });
 }
 const PLAN = [
-  { label: `ערוץ Instrument בשם ${b("Psy Bass")} עם ${b("Retrologue")}`, tag: "direct" },
+  { label: `ערוץ Instrument בשם ${b("Psy Bass")} עם ${b("Retrologue")}`, tag: "verify", sub: "Track Preset מוכן מראש, או AddTrack עם אישור הדיאלוג" },
   { label: `${b("Frequency 2")}: HPF ב-${b("35 Hz")}, חיתוך ב-${b("250 Hz")}`, tag: "verify" },
   { label: `${b("Compressor")} עם Side-Chain, ratio ${b("4:1")}, release קצר`, tag: "verify" },
   { label: `הפעלת Side-Chain ובחירת ${b("Kick")} כמקור`, tag: "guide", sub: `<span class="path">Compressor › Side-Chain (top bar) › Routing › Kick</span>` },
@@ -514,8 +514,8 @@ function runPlan() {
 function guideKeyboard() {
   addBot("נחבר את המקלדת. קודם כל, מקלדת MIDI עם USB מתחברת למחשב ולא לכרטיס הקול. כרטיס הקול רלוונטי רק אם יש לה יציאת MIDI 5-pin. זיהיתי:", {
     card: `<div class="card"><p>${b("KeyLab Essential 61")} · USB MIDI &nbsp;|&nbsp; ${b("Scarlett 2i2")} · ASIO <span style="color:var(--faint)">(דוגמה)</span></p>${stepsHtml([
-      { label: "לסמן את המקלדת כקלט MIDI", tag: "guide", sub: `<span class="path">Studio › Studio Setup › MIDI Port Setup › KeyLab Essential 61 › In 'All MIDI Inputs' ✓</span>` },
-      { label: "לבחור את דרייבר כרטיס הקול", tag: "guide", sub: `<span class="path">Studio › Studio Setup › Audio System › Focusrite USB ASIO</span>` },
+      { label: "לסמן את המקלדת כקלט MIDI", tag: "guide", sub: `<span class="path">Edit › Settings › MIDI Port Setup › KeyLab Essential 61 › In 'All MIDI Inputs' ✓</span>` },
+      { label: "לבחור את דרייבר כרטיס הקול", tag: "guide", sub: `<span class="path">Edit › Settings › Audio System › Focusrite USB ASIO</span>` },
       { label: `Input של ${b(sel().name)} ← All MIDI Inputs, והפעלת Monitor`, tag: "verify" },
       { label: "לנגן תו. אני אבדוק שה-MIDI מגיע", tag: "direct" },
     ])}<div class="row"><button class="btn primary" data-act="guide-auto">שלב 3 אוטומטית</button><button class="btn" data-act="guide-check">ניגנתי תו</button></div></div>`,
@@ -545,7 +545,7 @@ function disconnectedHelp() {
   addBot("אין חיבור ל-Cubase, לכן לא ביצעתי כלום. שלושה דברים לבדוק:", {
     card: `<div class="card">${stepsHtml([
       { label: "Cubase פתוח עם פרויקט", tag: "guide" },
-      { label: "הסקריפט של Copilot פעיל", tag: "guide", sub: `<span class="path">Studio › MIDI Remote Manager › Scripts › Copilot ✓</span>` },
+      { label: "הסקריפט של Copilot פעיל", tag: "guide", sub: `<span class="path">Edit › Settings › External Devices › MIDI Remote Scripts › Copilot ✓</span>` },
       { label: "הפורטים מוגדרים", tag: "guide", sub: `<span class="path">MIDI Remote › Copilot › Input: Copilot→Cubase · Output: Cubase→Copilot</span>` },
     ])}<div class="row"><button class="btn primary" data-act="reconnect">התחברות מחדש</button></div></div>`,
     meta: [LOCAL],
@@ -573,7 +573,7 @@ msgs.addEventListener("click", (e) => {
   if (act === "fixmon") { done(); const tr = track(c.tr); return execute(`Monitor ב-${b(tr.name)}`, [{ label: `Monitor ← On`, tag: "direct", fn: () => { tr.mon = true; return tr.id; } }], { meta: [LOCAL], after: "עכשיו אמור להישמע. נגנו תו לבדיקה." }); }
   if (act === "guide-auto") { btn.disabled = true; const tr = sel(); return execute(`Input ו-Monitor ב-${b(tr.name)}`, [{ label: "Input Routing ← All MIDI Inputs", tag: "verify", fn: () => { tr.input = "All MIDI"; return tr.id; } }, { label: "Monitor ← On", tag: "direct", fn: () => { tr.mon = true; return tr.id; } }], { meta: [LLM("route_io")] }); }
   if (act === "guide-check") { btn.disabled = true; return addBot(`קיבלתי MIDI: ${b("Note On C3 vel 96")} מ-KeyLab. המקלדת מחוברת ✓`, { meta: [LLM("midi_monitor")] }); }
-  if (act === "reconnect") { done(); setConnected(true); return addBot(`מחובר שוב ל-Cubase ${b("15.0.30")} (MIDI Remote API ${b("1.3")}).`, { meta: [LOCAL] }); }
+  if (act === "reconnect") { done(); setConnected(true); return addBot(`מחובר שוב ל-Cubase ${b("16.0.5")} (MIDI Remote API ${b("1.3")}).`, { meta: [LOCAL] }); }
 });
 
 /* ---------------- Shell: bubble, panel, voice, TTS ---------------- */
@@ -592,7 +592,7 @@ document.addEventListener("keydown", (e) => {
 $("#composer").onsubmit = (e) => { e.preventDefault(); const v = input.value; input.value = ""; handle(v); };
 function setConnected(on) {
   S.connected = on; bubble.classList.toggle("off", !on); $("#conn").classList.toggle("off", !on);
-  $("#connTxt").innerHTML = on ? "מחובר · Cubase <bdi>15.0.30</bdi>" : "לא מחובר";
+  $("#connTxt").innerHTML = on ? "מחובר · Cubase <bdi>16.0.5</bdi>" : "לא מחובר";
 }
 $("#conn").onclick = () => { setConnected(!S.connected); toast(S.connected ? "הדמיה: החיבור חזר" : "הדמיה: Cubase התנתק. נסו לשלוח פקודה"); };
 
