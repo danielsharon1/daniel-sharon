@@ -2,7 +2,7 @@
 
 A Hebrew-first voice/text assistant that controls Cubase: a floating bubble docked to the Cubase window that opens a chat, takes commands ("open an audio track and put a reverb on it") and executes them through Steinberg's MIDI Remote API.
 
-**Status: M0 — design and clickable prototype. Nothing here controls a real Cubase yet.**
+**Status: M1 test build ready (`m1/`, install guide `m1/README.he.md`, package `m1/dist/CubaseCopilot-M1.zip`). Not yet run on a real Cubase.**
 
 | Path | What |
 |---|---|

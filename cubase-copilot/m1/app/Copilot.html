@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cubase Copilot</title>
+<style>
+/* Companion window for real Cubase. Talks to the "Copilot Bridge" MIDI Remote script over two loopMIDI ports via Web MIDI. */
+:root {
+  color-scheme: dark;
+  --bg: #1a1d21; --surface: #22262b; --surface-2: #2b3036; --line: #363c44;
+  --fg: #e8eaed; --muted: #9aa2ab; --faint: #6b737c;
+  --accent: #f0b54a; --accent-ink: #1d1505; --ok: #5cc581; --danger: #e8594f; --guide: #7fb2ff;
+  --font: "Heebo", "Segoe UI", system-ui, sans-serif; --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.55 var(--font); display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+bdi { unicode-bidi: isolate; }
+header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+.led { width: 9px; height: 9px; border-radius: 99px; background: var(--faint); }
+.led.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.status { margin-inline-start: auto; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.status.ok { color: var(--ok); border-color: rgba(92,197,129,.4); }
+.status.bad { color: var(--danger); border-color: rgba(232,89,79,.4); }
+.tabs { display: flex; gap: 4px; padding: 6px 12px 0; background: var(--surface); border-bottom: 1px solid var(--line); }
+.tab { border: 0; background: transparent; padding: 6px 12px; border-bottom: 2px solid transparent; color: var(--muted); }
+.tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.msgs { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+.msg.user { align-self: flex-end; background: var(--surface-2); border: 1px solid var(--line); padding: 6px 11px; border-radius: 12px 12px 12px 4px; max-width: 85%; }
+.msg.bot { display: flex; flex-direction: column; gap: 6px; }
+.msg.bot.err .txt { color: #ffb4ad; }
+.card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; display: flex; flex-direction: column; gap: 7px; }
+.card.danger { border-color: rgba(232,89,79,.55); }
+.rb { font-family: var(--mono); font-size: 12px; direction: ltr; text-align: left; background: #14171a; border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; white-space: pre-wrap; }
+.meta { font-size: 11px; color: var(--faint); }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 12px; min-height: 32px; font-size: 13px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 500; }
+.btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.btn:disabled { opacity: .4; cursor: default; }
+.suggest { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; border-top: 1px solid var(--line); }
+.chip { flex: none; border: 1px solid var(--line); background: transparent; border-radius: 99px; padding: 4px 11px; font-size: 12.5px; color: #cfd4da; }
+.chip:hover { border-color: var(--accent); }
+form { display: flex; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+form input { flex: 1; min-width: 0; height: 40px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; color: var(--fg); font: inherit; }
+.sq { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); }
+.sq svg { width: 18px; height: 18px; }
+.sq.rec { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.sq[aria-pressed="true"] { color: var(--accent); }
+.diag { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.checks li::before { content: "•"; color: var(--faint); margin-inline-end: 6px; }
+.checks li.ok::before { content: "✓"; color: var(--ok); }
+.checks li.bad::before { content: "✗"; color: var(--danger); }
+.log { font-family: var(--mono); font-size: 11.5px; direction: ltr; text-align: left; background: #111316; border: 1px solid var(--line); border-radius: 6px; padding: 8px; white-space: pre-wrap; word-break: break-all; min-height: 160px; max-height: 50vh; overflow: auto; }
+.help { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="led" id="led"></span>Copilot</div>
+  <span class="status" id="status">מחפש את Cubase…</span>
+  <button class="sq" id="ttsBtn" aria-pressed="false" title="הקראת תשובות" style="width:34px;height:34px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+</header>
+<nav class="tabs" role="tablist">
+  <button class="tab" role="tab" aria-selected="true" data-view="chat">צ'אט</button>
+  <button class="tab" role="tab" aria-selected="false" data-view="diag">בדיקה ואבחון</button>
+</nav>
+
+<section class="view" id="chat">
+  <div class="msgs" id="msgs" aria-live="polite"></div>
+  <div class="suggest" id="suggest"></div>
+  <form id="form" autocomplete="off">
+    <button type="button" class="sq" id="mic" title="דיבור (עברית)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <input id="input" placeholder="מה לעשות? למשל: תנמיך את הבס ב-3" aria-label="פקודה">
+    <button class="sq" type="submit" aria-label="שליחה"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.6 20.4 3 12l17.6-8.4V10L8 12l12.6 2z"/></svg></button>
+  </form>
+</section>
+
+<section class="view" id="diag" hidden>
+  <div class="diag">
+    <p class="help">הבדיקה האוטומטית רק קוראת מ-Cubase ולא משנה כלום. בסוף אפשר להעתיק את הדו"ח ולהדביק אותו בשיחה עם Claude.</p>
+    <div class="row">
+      <button class="btn primary" id="runChecks">הרצת בדיקה אוטומטית</button>
+      <button class="btn" id="copyLog">העתקת הדו"ח</button>
+      <button class="btn" id="dumpSel">עץ הערוץ הנבחר</button>
+    </div>
+    <ul class="checks" id="checks"></ul>
+    <div class="log" id="log"></div>
+  </div>
+</section>
+
+<script>
+"use strict";
+const IN_NAME = "copilot from cubase", OUT_NAME = "copilot to cubase";
+const CC_CH = 15; // MIDI channel 16
+const CC = { play: 20, stop: 21, undo: 22, redo: 23, addAudio: 24, addInstrument: 25, addMidi: 26, addGroup: 27, addFx: 28, addDialog: 29, save: 30, removeSel: 31, record: 32, cycle: 33 };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const b = (s) => `<bdi>${esc(s)}</bdi>`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ================= Bridge (Web MIDI + SysEx framing) ================= */
+const bridge = { access: null, out: null, inp: null, hello: null, rid: 1, pending: new Map(), boxes: new Map(), log: [] };
+function logLine(dir, obj) {
+  const line = `${new Date().toISOString().slice(11, 23)} ${dir} ${typeof obj === "string" ? obj : JSON.stringify(obj)}`;
+  bridge.log.push(line); if (bridge.log.length > 600) bridge.log.shift();
+  const el = $("#log"); if (el && !$("#diag").hidden) { el.textContent = bridge.log.slice(-200).join("\n"); el.scrollTop = el.scrollHeight; }
+}
+const asciiJson = (o) => JSON.stringify(o).replace(/[\u007f-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+let outSeq = 1;
+function sendObj(obj) {
+  if (!bridge.out) throw new Error("NO_PORT");
+  const text = asciiJson(obj), id = outSeq++, total = Math.max(1, Math.ceil(text.length / 400));
+  for (let i = 0; i < total; i++) {
+    const frame = `CP|${id}|${i}|${total}|${text.substr(i * 400, 400)}`;
+    const bytes = [0xF0, 0x7D]; for (const ch of frame) bytes.push(ch.charCodeAt(0) & 0x7F); bytes.push(0xF7);
+    bridge.out.send(bytes);
+  }
+}
+function request(op, payload = {}, timeout = 4000) {
+  const rid = bridge.rid++; const req = { op, rid, ...payload };
+  logLine("→", req);
+  return new Promise((resolve) => {
+    const t = setTimeout(() => { bridge.pending.delete(rid); resolve({ ok: false, error: "TIMEOUT", message: "Cubase לא ענה בזמן. התוצאה לא ידועה." }); }, timeout);
+    bridge.pending.set(rid, (res) => { clearTimeout(t); resolve(res); });
+    try { sendObj(req); } catch (e) { clearTimeout(t); bridge.pending.delete(rid); resolve({ ok: false, error: "NO_PORT", message: "אין חיבור MIDI ל-Cubase" }); }
+  });
+}
+function onMidi(ev) {
+  const d = ev.data; if (!d || d[0] !== 0xF0 || d[1] !== 0x7D) return;
+  let text = ""; for (let i = 2; i < d.length - 1; i++) text += String.fromCharCode(d[i]);
+  if (!text.startsWith("CP|")) return;
+  const parts = text.split("|"); const id = parts[1], idx = +parts[2], total = +parts[3], chunk = parts.slice(4).join("|");
+  let box = bridge.boxes.get(id); if (!box) { box = { parts: [], got: 0, total }; bridge.boxes.set(id, box); }
+  if (box.parts[idx] === undefined) { box.parts[idx] = chunk; box.got++; }
+  if (box.got < box.total) return;
+  bridge.boxes.delete(id);
+  let msg; try { msg = JSON.parse(box.parts.join("")); } catch (e) { logLine("!", "bad json"); return; }
+  logLine("←", msg.nodes || msg.params || msg.entries ? { ...msg, nodes: msg.nodes && `[${msg.nodes.length} nodes]`, params: msg.params && `[${msg.params.length} params]`, entries: msg.entries && `[${msg.entries.length} plugins]` } : msg);
+  if (msg.op === "hello") { bridge.hello = msg; setStatus(); }
+  const cb = bridge.pending.get(msg.re); if (cb) { bridge.pending.delete(msg.re); cb(msg); }
+}
+function cc(num) {
+  if (!bridge.out) return false;
+  bridge.out.send([0xB0 | CC_CH, num, 127]); setTimeout(() => bridge.out && bridge.out.send([0xB0 | CC_CH, num, 0]), 60);
+  logLine("→", `CC ${num}`); return true;
+}
+function setStatus() {
+  const s = $("#status"), led = $("#led");
+  if (!bridge.access) { s.textContent = "אין גישה ל-MIDI"; s.className = "status bad"; led.className = "led"; return; }
+  if (!bridge.out || !bridge.inp) { s.textContent = "לא נמצאו פורטי Copilot (loopMIDI)"; s.className = "status bad"; led.className = "led"; return; }
+  if (!bridge.hello) { s.textContent = "הפורטים נמצאו. ממתין ל-Cubase…"; s.className = "status"; led.className = "led"; return; }
+  s.innerHTML = `מחובר · <bdi dir="ltr">Cubase ${esc(bridge.hello.host)} · API ${esc(bridge.hello.api)}</bdi>`; s.className = "status ok"; led.className = "led on";
+}
+function bindPorts() {
+  bridge.out = null; bridge.inp && (bridge.inp.onmidimessage = null); bridge.inp = null;
+  for (const o of bridge.access.outputs.values()) if (o.name.toLowerCase().includes(OUT_NAME)) bridge.out = o;
+  for (const i of bridge.access.inputs.values()) if (i.name.toLowerCase().includes(IN_NAME)) bridge.inp = i;
+  if (bridge.inp) bridge.inp.onmidimessage = onMidi;
+  setStatus();
+}
+async function connect() {
+  if (!navigator.requestMIDIAccess) { $("#status").textContent = "הדפדפן לא תומך ב-MIDI. צריך Edge או Chrome"; $("#status").className = "status bad"; return; }
+  try { bridge.access = await navigator.requestMIDIAccess({ sysex: true }); }
+  catch (e) { $("#status").textContent = "לא אושרה גישה ל-MIDI"; $("#status").className = "status bad"; botErr("הדפדפן חסם גישה ל-MIDI. צריך לאשר את הבקשה (כולל SysEx) ולרענן את החלון."); return; }
+  bridge.access.onstatechange = () => { bindPorts(); };
+  bindPorts();
+  // Ask for hello until Cubase answers (the script loads when Cubase opens a project).
+  for (;;) {
+    if (bridge.out && !bridge.hello) { const r = await request("hello", {}, 1500); if (r.ok) { bridge.hello = r; setStatus(); await refreshChannels(); greet(); } }
+    await sleep(bridge.hello ? 15000 : 2500);
+    if (bridge.hello) { const r = await request("hello", {}, 2500); if (!r.ok) { bridge.hello = null; setStatus(); } }
+  }
+}
+
+/* ================= Project model ================= */
+const P = { root: -1, channels: [], paramCache: new Map() };
+async function refreshChannels() {
+  const r = await request("tree", { depth: 1 }, 6000);
+  if (!r.ok) return false;
+  P.root = r.root;
+  P.channels = r.nodes.filter((n) => n.d === 1).map((n) => ({ id: n.id, title: n.title || "(ללא שם)", type: n.type, uname: n.uname, mix: n.mix, np: n.np, nc: n.nc }));
+  P.paramCache.clear();
+  return true;
+}
+async function paramsOf(ch) {
+  if (P.paramCache.has(ch.id)) return P.paramCache.get(ch.id);
+  const r = await request("params", { id: ch.id }, 6000);
+  const list = r.ok ? r.params : [];
+  P.paramCache.set(ch.id, list); return list;
+}
+const FALLBACK_TAG = { name: 1024, volume: 1025, pan: 1026, mute: 1027, solo: 1028 };
+const TITLE_RE = { volume: /^(volume|vol\b|level)/i, pan: /^pan/i, mute: /^mute/i, solo: /^solo/i, name: /^name$/i, monitor: /monitor/i, record: /^(record|rec)\b/i };
+async function tagOf(ch, kind) {
+  const list = await paramsOf(ch);
+  const hit = list.find((p) => TITLE_RE[kind] && TITLE_RE[kind].test((p.title || "").trim()));
+  if (hit) return hit.tag;
+  if (FALLBACK_TAG[kind] && list.some((p) => p.tag === FALLBACK_TAG[kind])) return FALLBACK_TAG[kind];
+  return null;
+}
+async function readParam(ch, tag) { const r = await request("get", { id: ch.id, tag }); return r.ok ? r : null; }
+
+/* ================= Hebrew understanding (local fast path) ================= */
+const norm = (s) => " " + s.toLowerCase().replace(/[׳'"״`]/g, "").replace(/[?!.,:;()]/g, " ").replace(/\s+/g, " ").trim() + " ";
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const word = (w) => new RegExp("(?:^|[\\s\\-])(?:[והבלמשכ]{0,3})" + reEsc(w) + "(?=$|[\\s\\-])", "i");
+const hasAny = (t, ws) => ws.some((w) => word(w).test(t));
+const num = (t) => { const m = t.match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+const HE2EN = [
+  [["קיק", "בעיטה"], ["kick", "bd", "bass drum"]], [["בס", "באס"], ["bass", "sub"]], [["ליד"], ["lead"]], [["פד", "פדים"], ["pad"]],
+  [["ווקאל", "ווקאלים", "שירה", "קולות"], ["vocal", "vox", "voc", "voice"]], [["תופים", "דראמס"], ["drum", "drums", "groove agent"]],
+  [["הייהט", "הייהטים", "האטים", "היי-האט"], ["hat", "hh", "hihat", "hi-hat"]], [["סנר", "סנייר"], ["snare", "sd"]], [["קלאפ", "קלאפים"], ["clap"]],
+  [["סינת", "סינט", "סינתים"], ["synth", "retrologue", "serum", "halion"]], [["גיטרה", "גיטרות"], ["guitar", "gtr"]], [["פסנתר", "קלידים"], ["piano", "keys"]],
+  [["ארפ", "ארפג'יו", "ארפג׳יו"], ["arp"]], [["אפקטים", "אפקט", "fx"], ["fx", "riser", "sweep"]], [["מאסטר", "סטריאו אאוט"], ["stereo out", "master", "main"]],
+];
+function findChannels(t) {
+  // 1) exact or partial English/Latin title written in the command
+  const byTitle = P.channels.filter((c) => c.title && c.title.length > 1 && t.includes(" " + c.title.toLowerCase() + " "));
+  if (byTitle.length) return byTitle;
+  const lat = (t.match(/[a-z0-9][a-z0-9 \-_]*[a-z0-9]/g) || []).filter((w) => w.length > 1 && !/^(db|eq|fx)$/.test(w));
+  for (const w of lat) { const hit = P.channels.filter((c) => c.title.toLowerCase().includes(w)); if (hit.length) return hit; }
+  // 2) channel number: "ערוץ 3"
+  const m = t.match(/ערוץ (?:מספר )?(\d+)/); if (m) { const c = P.channels[+m[1] - 1]; if (c) return [c]; }
+  // 3) Hebrew word -> English keywords in titles
+  for (const [he, en] of HE2EN) {
+    if (hasAny(t, he)) { const hit = P.channels.filter((c) => en.some((k) => c.title.toLowerCase().includes(k))); if (hit.length) return hit; return { missing: he[0] }; }
+  }
+  return [];
+}
+const CATS = {
+  reverb: { he: "רוורב", words: ["רוורב", "ריוורב", "reverb", "הד"], re: /reverb|room|hall|plate|shimmer/i, prefer: ["RoomWorks", "REVerence", "Shimmer"] },
+  delay: { he: "דיליי", words: ["דיליי", "דילאי", "delay", "אקו", "echo"], re: /delay|echo/i, prefer: ["StereoDelay", "MonoDelay", "PingPongDelay"] },
+  comp: { he: "קומפרסור", words: ["קומפרסור", "קומפרסיה", "compressor", "דחיסה"], re: /compress|dynamics/i, prefer: ["Compressor", "Vintage Compressor"] },
+  eq: { he: "EQ", words: ["אקולייזר", "eq", "איקיו"], re: /\beq\b|equali|frequency/i, prefer: ["Frequency 2", "Frequency", "StudioEQ"] },
+  sat: { he: "סטורציה", words: ["סטורציה", "saturation", "דיסטורשן", "distortion", "חום"], re: /distort|saturat|tape|tube|magneto/i, prefer: ["Magneto II", "DaTube", "Quadrafuzz v2"] },
+  chorus: { he: "כורוס", words: ["כורוס", "chorus"], re: /chorus/i, prefer: ["Studio Chorus", "Chorus"] },
+  limiter: { he: "לימיטר", words: ["לימיטר", "limiter"], re: /limit|maximiz/i, prefer: ["Limiter", "Maximizer", "Brickwall Limiter"] },
+  gate: { he: "גייט", words: ["גייט", "gate"], re: /gate/i, prefer: ["Gate", "Noise Gate"] },
+};
+const catOf = (t) => Object.keys(CATS).find((k) => hasAny(t, CATS[k].words));
+
+/* ================= Chat UI ================= */
+const msgs = $("#msgs");
+function addUser(text) { const el = document.createElement("div"); el.className = "msg user"; el.textContent = text; msgs.append(el); msgs.scrollTop = msgs.scrollHeight; }
+function bot(html, { card = "", meta = "", err = false } = {}) {
+  const el = document.createElement("div"); el.className = "msg bot" + (err ? " err" : "");
+  el.innerHTML = (html ? `<div class="txt">${html}</div>` : "") + card + (meta ? `<div class="meta">${meta}</div>` : "");
+  msgs.append(el); msgs.scrollTop = msgs.scrollHeight; if (html) speak(html); return el;
+}
+const botErr = (html) => bot(html, { err: true });
+function greet() {
+  if (msgs.dataset.greeted) return; msgs.dataset.greeted = "1";
+  bot(`מחובר ל-Cubase ${b(bridge.hello.host)}. מצאתי ${P.channels.length} ערוצים. אפשר לכתוב או ללחוץ על המיקרופון ולדבר.`, { meta: `MIDI Remote API ${esc(bridge.hello.api)}` });
+}
+
+/* ---- Undo journal: our own inverse actions (MIDI Remote writes may not enter Cubase's undo) ---- */
+const journal = [];
+async function undoLast() {
+  const j = journal.pop();
+  if (!j) return bot("אין פעולה של Copilot לבטל.");
+  const ok = await j.undo();
+  bot(ok ? `ביטלתי: ${j.label}.` : `ניסיתי לבטל "${j.label}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase.`, { err: !ok, meta: "Undo של Copilot" });
+}
+
+/* ---- Pending questions (clarify / confirm) ---- */
+const pend = new Map(); let pendId = 0;
+msgs.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-pend]"); if (!btn || btn.disabled) return;
+  const p = pend.get(+btn.dataset.pend); if (!p) return;
+  btn.closest(".row").querySelectorAll("button").forEach((x) => (x.disabled = true));
+  pend.delete(+btn.dataset.pend); await p(btn.dataset.val);
+});
+function ask(question, options, cb, danger = false) {
+  const id = ++pendId; pend.set(id, cb);
+  bot(question, { card: `<div class="card${danger ? " danger" : ""}"><div class="row">${options.map(([val, label, cls]) => `<button class="btn ${cls || ""}" data-pend="${id}" data-val="${esc(val)}">${label}</button>`).join("")}</div></div>` });
+}
+async function withTarget(t, verb, cont) {
+  if (!P.channels.length) await refreshChannels();
+  const r = findChannels(t);
+  if (r.missing) return bot(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". הערוצים: ${P.channels.slice(0, 12).map((c) => b(c.title)).join(", ")}${P.channels.length > 12 ? "…" : ""}`);
+  if (!r.length) return bot(`על איזה ערוץ ${verb}? אפשר לכתוב את השם שלו כמו ב-Cubase, או "ערוץ 3".`);
+  if (r.length > 1 && r.length <= 4) return ask(`יש כמה ערוצים מתאימים. על איזה ${verb}?`, [...r.map((c) => [c.id, b(c.title)]), ["*", "על כולם"]], (v) => cont(v === "*" ? r : r.filter((c) => String(c.id) === v)));
+  if (r.length > 4) return bot(`יש ${r.length} ערוצים מתאימים. אפשר לדייק עם השם המלא?`);
+  return cont(r);
+}
+
+/* ================= Actions ================= */
+const parseDb = (s) => { if (!s) return null; if (/[-−]\s*(inf|∞)/i.test(s)) return -Infinity; const m = String(s).replace("−", "-").match(/-?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+async function setVolume(chs, delta, absolute) {
+  const lines = []; const undo = [];
+  for (const ch of chs) {
+    const tag = await tagOf(ch, "volume"); if (tag == null) { lines.push(`${ch.title}: לא נמצא פרמטר Volume`); continue; }
+    const cur = await readParam(ch, tag); const curDb = parseDb(cur && cur.disp);
+    if (curDb == null) { lines.push(`${ch.title}: לא הצלחתי לקרוא את הערך (${cur && cur.disp})`); continue; }
+    const target = absolute != null ? absolute : Math.round(((curDb === -Infinity ? -60 : curDb) + delta) * 10) / 10;
+    const r = await request("set", { id: ch.id, tag, disp: String(Math.min(6, target)) });
+    if (!r.ok) { lines.push(`${ch.title}: ${r.error} ${r.message || ""}`); continue; }
+    lines.push(`${ch.title}: ${cur.disp} → ${r.disp} dB`);
+    undo.push(() => request("set", { id: ch.id, tag, v: cur.v }));
+  }
+  bot("", { card: `<div class="card"><div class="rb">${esc(lines.join("\n"))}</div></div>`, meta: "Volume · נקרא בחזרה מ-Cubase" });
+  if (undo.length) journal.push({ label: "שינוי ווליום", undo: async () => { for (const u of undo) await u(); return true; } });
+}
+async function setSwitch(chs, kind, on) {
+  const lines = []; const undo = [];
+  for (const ch of chs) {
+    const tag = await tagOf(ch, kind); if (tag == null) { lines.push(`${ch.title}: לא נמצא ${kind}`); continue; }
+    const cur = await readParam(ch, tag);
+    const r = await request("set", { id: ch.id, tag, v: on ? 1 : 0 });
+    lines.push(r.ok ? `${ch.title}: ${kind} = ${r.disp || r.v}` : `${ch.title}: ${r.error}`);
+    if (r.ok && cur) undo.push(() => request("set", { id: ch.id, tag, v: cur.v }));
+  }
+  bot("", { card: `<div class="card"><div class="rb">${esc(lines.join("\n"))}</div></div>`, meta: `${kind} · נקרא בחזרה` });
+  if (undo.length) journal.push({ label: kind, undo: async () => { for (const u of undo) await u(); return true; } });
+}
+async function setPan(chs, v) {
+  const lines = []; const undo = [];
+  for (const ch of chs) {
+    const tag = await tagOf(ch, "pan"); if (tag == null) { lines.push(`${ch.title}: לא נמצא Pan`); continue; }
+    const cur = await readParam(ch, tag);
+    const r = await request("set", { id: ch.id, tag, v: 0.5 + v / 200 });
+    lines.push(r.ok ? `${ch.title}: Pan ${cur ? cur.disp : "?"} → ${r.disp}` : `${ch.title}: ${r.error}`);
+    if (r.ok && cur) undo.push(() => request("set", { id: ch.id, tag, v: cur.v }));
+  }
+  bot("", { card: `<div class="card"><div class="rb">${esc(lines.join("\n"))}</div></div>`, meta: "Pan · נקרא בחזרה" });
+  if (undo.length) journal.push({ label: "פאן", undo: async () => { for (const u of undo) await u(); return true; } });
+}
+async function rename(ch, name) {
+  const tag = await tagOf(ch, "name");
+  if (tag == null) return bot("לא מצאתי פרמטר שם בערוץ הזה. אפשר לשנות שם בלחיצה כפולה על הערוץ ב-Cubase.");
+  const old = ch.title;
+  const r = await request("set", { id: ch.id, tag, disp: name });
+  if (!r.ok) return botErr(`שינוי השם נכשל: ${esc(r.error)} ${esc(r.message || "")}`);
+  await refreshChannels();
+  const now = P.channels.find((c) => c.id === ch.id);
+  const ok = now && now.title === name;
+  bot(ok ? `השם שונה: ${b(old)} → ${b(name)}.` : `שלחתי שם חדש, אבל Cubase מחזיר ${b(now ? now.title : "?")}. ייתכן שזה לא נתמך.`, { err: !ok });
+  if (ok) journal.push({ label: "שינוי שם", undo: async () => { const x = await request("set", { id: ch.id, tag, disp: old }); await refreshChannels(); return x.ok; } });
+}
+async function loadPlugin(chs, t, cat) {
+  for (const ch of chs) {
+    const s = await request("slots", { id: ch.id }, 8000);
+    if (!s.ok) { botErr(`לא הצלחתי לקרוא את הסלוטים של ${b(ch.title)}: ${esc(s.error)} ${esc(s.message || "")}`); continue; }
+    const free = s.slots.find((x) => !x.loaded);
+    if (!free) { bot(`אין סלוט פנוי ב-${b(ch.title)} (${s.slots.length} סלוטים נמצאו).`); continue; }
+    const pl = await request("plugins", { slot: free.id }, 8000);
+    if (!pl.ok || !pl.entries.length) { botErr(`לא קיבלתי רשימת פלאגינים מ-Cubase: ${esc(pl.error || "רשימה ריקה")}`); continue; }
+    let entry = null;
+    const named = (t.match(/[a-z][a-z0-9 \-]{2,}/gi) || []).map((x) => x.trim()).filter((x) => !/^(db|eq|fx)$/i.test(x) && !P.channels.some((c) => c.title.toLowerCase().includes(x.toLowerCase())));
+    for (const n of named) { entry = pl.entries.find((e) => e.name.toLowerCase().includes(n.toLowerCase())); if (entry) break; }
+    if (!entry && cat) {
+      const C = CATS[cat];
+      entry = C.prefer.map((p) => pl.entries.find((e) => e.name === p)).find(Boolean) || pl.entries.find((e) => C.re.test(e.sub || "") || C.re.test(e.name));
+    }
+    if (!entry) { bot(`לא מצאתי פלאגין מתאים מתוך ${pl.entries.length} באוסף "${esc(pl.collection)}".`); continue; }
+    const r = await request("load", { slot: free.id, uid: entry.uid }, 8000);
+    if (r.ok && r.loaded) {
+      bot(`טענתי ${b(entry.name)} (${b(entry.vendor)}) על ${b(ch.title)}.`, { card: `<div class="card"><div class="rb">${esc(`slot ${free.title || free.id} → ${r.plugin || entry.name}\nsub: ${entry.sub}`)}</div></div>`, meta: "trySetSlotPlugin · אומת לפי הסלוט" });
+      journal.push({ label: `טעינת ${entry.name}`, undo: async () => (await request("unload", { slot: free.id })).ok });
+    } else {
+      botErr(`Cubase לא טען את ${b(entry.name)}. (returned=${esc(r.returned)}, loaded=${esc(r.loaded)}, ${esc(r.error || "")}) זה בדיוק אחד הדברים ש-M1 בודק. אפשר להעתיק את הדו"ח מלשונית האבחון.`);
+    }
+  }
+}
+async function addTrack(t, raw) {
+  const type = /(אינסטרומנט|instrument|כלי)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
+  const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim();
+  const before = new Set(P.channels.map((c) => c.id));
+  cc(CC[type]);
+  if (type === "addInstrument" || type === "addFx") bot("Cubase פותח עכשיו דיאלוג. צריך לבחור ולאשר בו, ואני אמשיך משם.");
+  let created = null;
+  for (let i = 0; i < 20 && !created; i++) { await sleep(500); await refreshChannels(); created = P.channels.find((c) => !before.has(c.id)); }
+  if (!created) return bot("לא ראיתי ערוץ חדש מופיע. אם נפתח דיאלוג, צריך לאשר אותו ואז לבקש שוב.", { err: true });
+  journal.push({ label: "הוספת ערוץ", undo: async () => { cc(CC.undo); await sleep(600); await refreshChannels(); return !P.channels.some((c) => c.id === created.id); } });
+  bot(`נוצר ערוץ ${b(created.title)}.`, { meta: "AddTrack · אומת ברשימת הערוצים" });
+  if (name) await rename(created, name);
+  const cat = catOf(t); if (cat) await loadPlugin([P.channels.find((c) => c.id === created.id) || created], t, cat);
+}
+
+/* ================= Router ================= */
+async function handle(raw) {
+  const text = raw.trim(); if (!text) return; addUser(text);
+  if (!bridge.hello) return botErr("אין חיבור ל-Cubase. בלשונית \"בדיקה ואבחון\" יש פירוט מה חסר.");
+  const t = norm(text);
+  try {
+    if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
+    if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { cc(CC.play); return bot("ניגון."); }
+    if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { cc(CC.stop); return bot("עצרתי."); }
+    if (/^\s*(תשמור|שמור|save)\s*$/.test(t)) { cc(CC.save); return bot("שמרתי את הפרויקט."); }
+    if (/(אילו|איזה|רשימת|תראה).*(ערוצים|טראקים|tracks)/.test(t)) { await refreshChannels(); return bot(`${P.channels.length} ערוצים:`, { card: `<div class="card"><div class="rb">${esc(P.channels.map((c, i) => `${i + 1}. ${c.title}${c.type ? "  [" + c.type + "]" : ""}`).join("\n"))}</div></div>` }); }
+    if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await request("slots", { id: ch.id }, 8000); bot(s.ok ? `${b(ch.title)}: ${s.slots.filter((x) => x.loaded).map((x) => b(x.plugin || x.title)).join(", ") || "אין פלאגינים"} (${s.slots.length} סלוטים)` : `שגיאה: ${esc(s.error)}`); } });
+    if (/(תמחק|מחק|delete|תסיר|הסר)/.test(t) && !catOf(t)) return ask("למחוק את הערוצים שמסומנים כרגע ב-Cubase? אפשר לבטל עם Undo של Cubase.", [["yes", "מחיקה", "danger"], ["no", "ביטול"]], (v) => { if (v === "yes") { cc(CC.removeSel); journal.push({ label: "מחיקת ערוצים", undo: async () => { cc(CC.undo); return true; } }); bot("מחקתי את הערוצים המסומנים."); } else bot("לא מחקתי כלום."); }, true);
+    if (/(תשנה|שנה|rename).*(שם)/.test(t)) {
+      const m = text.match(/(?:^|\s)ל-?\s*["״']?([^"״']+?)["״']?\s*$/);
+      if (!m) return bot('מה השם החדש? למשל: תשנה את השם של הבס ל-Sub Bass');
+      return withTarget(norm(text.replace(m[0], " ")), "לשנות שם", (chs) => rename(chs[0], m[1].trim()));
+    }
+    if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && /(ערוץ|טראק|track)/.test(t)) return addTrack(t, text);
+    const cat = catOf(t);
+    if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תן|put|add|insert)/.test(t)) return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));
+    if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => setSwitch(chs, "mute", false));
+    if (/(תשתיק|השתק|מיוט|mute)/.test(t)) return withTarget(t, "להשתיק", (chs) => setSwitch(chs, "mute", true));
+    if (/(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => setSwitch(chs, "solo", false));
+    if (/(סולו|solo)/.test(t)) return withTarget(t, "לעשות סולו", (chs) => setSwitch(chs, "solo", true));
+    const n = num(t);
+    if (/(תעמיד|קבע|תקבע|set)/.test(t) && n != null) return withTarget(t, "לקבוע ווליום", (chs) => setVolume(chs, 0, /(מינוס|-)/.test(t) ? -n : n));
+    if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => setVolume(chs, Math.abs(n ?? 3)));
+    if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => setVolume(chs, -Math.abs(n ?? 3)));
+    if (/(פאן|pan|תסובב|תזיז)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => setPan(chs, v)); }
+    if (/(רענן|refresh)/.test(t)) { await refreshChannels(); return bot(`רועננו ${P.channels.length} ערוצים.`); }
+    bot("את זה עוד לא לימדתי את הגרסה הזו. אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
+  } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }
+}
+
+/* ================= Shell ================= */
+const EXAMPLES = ["אילו ערוצים יש?", "תנמיך את הבס ב-3", "תשתיק את הקיק", "תבטל מיוט לקיק", "תשים רוורב על הווקאל", "אילו פלאגינים על הבס?", "תזיז את הפד שמאלה", "תפתח ערוץ אודיו בשם Vocal 2", "תשנה את השם של ערוץ 1 ל-Kick Main", "תנגן", "עצור", "בטל"];
+$("#suggest").innerHTML = EXAMPLES.map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("");
+document.addEventListener("click", (e) => { const c = e.target.closest("[data-say]"); if (c) handle(c.dataset.say); });
+$("#form").onsubmit = (e) => { e.preventDefault(); const v = $("#input").value; $("#input").value = ""; handle(v); };
+document.querySelectorAll(".tab").forEach((tab) => tab.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x === tab)));
+  $("#chat").hidden = tab.dataset.view !== "chat"; $("#diag").hidden = tab.dataset.view !== "diag";
+  if (!$("#diag").hidden) { $("#log").textContent = bridge.log.slice(-200).join("\n"); }
+});
+
+/* Voice: push-to-talk via the browser's speech recognition (Hebrew where available). */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
+$("#mic").onclick = () => {
+  if (!SR) return botErr("הדפדפן הזה לא תומך בזיהוי דיבור. ב-Edge זה אמור לעבוד.");
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = "he-IL"; rec.interimResults = false; rec.maxAlternatives = 1;
+  $("#mic").classList.add("rec");
+  rec.onresult = (e) => { const said = e.results[0][0].transcript; handle(said); };
+  rec.onerror = (e) => botErr(`זיהוי הדיבור נכשל: ${esc(e.error)}`);
+  rec.onend = () => { $("#mic").classList.remove("rec"); rec = null; };
+  rec.start();
+};
+let tts = false, heVoice = null;
+$("#ttsBtn").onclick = () => { tts = !tts; $("#ttsBtn").setAttribute("aria-pressed", String(tts)); };
+function speak(html) {
+  if (!tts || !("speechSynthesis" in window)) return;
+  heVoice = heVoice || speechSynthesis.getVoices().find((v) => /^he|iw/i.test(v.lang));
+  const u = new SpeechSynthesisUtterance(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")); u.lang = "he-IL"; if (heVoice) u.voice = heVoice;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+
+/* Diagnostics: read-only checks that answer the M1 questions. */
+$("#runChecks").onclick = async () => {
+  const ul = $("#checks"); ul.innerHTML = "";
+  const mark = (ok, text) => { const li = document.createElement("li"); li.className = ok === null ? "" : ok ? "ok" : "bad"; li.innerHTML = text; ul.append(li); logLine("#", `${ok} ${li.textContent}`); };
+  mark(!!bridge.access, "גישה ל-Web MIDI עם SysEx");
+  mark(!!bridge.out, `פורט יציאה "Copilot To Cubase" ${bridge.out ? "· " + b(bridge.out.name) : ""}`);
+  mark(!!bridge.inp, `פורט כניסה "Copilot From Cubase" ${bridge.inp ? "· " + b(bridge.inp.name) : ""}`);
+  const h = await request("hello", {}, 3000);
+  mark(h.ok, h.ok ? `הסקריפט ב-Cubase עונה · ${b(h.host)} · API ${b(h.api)}` : "הסקריפט ב-Cubase לא עונה");
+  if (!h.ok) return;
+  const bad = Object.entries(h.commands || {}).filter(([, v]) => v === false).map(([k]) => k);
+  mark(bad.length === 0, `פקודות Cubase נקשרו${bad.length ? ": נכשלו " + esc(bad.join(", ")) : ""}`);
+  const ok = await refreshChannels();
+  mark(ok && P.channels.length > 0, `קריאת רשימת ערוצים: ${P.channels.length}`);
+  if (!P.channels.length) return;
+  const ch = P.channels[0]; const ps = await paramsOf(ch);
+  mark(ps.length > 0, `פרמטרים של ${b(ch.title)}: ${ps.length}`);
+  for (const k of ["volume", "pan", "mute", "solo", "name"]) { const tag = await tagOf(ch, k); mark(tag != null, `${k}: tag ${tag ?? "—"}`); }
+  if (h.api === "1.3") {
+    const s = await request("slots", { id: ch.id }, 8000);
+    mark(s.ok && s.slots.length > 0, `סלוטים לפלאגינים ב-${b(ch.title)}: ${s.ok ? s.slots.length : esc(s.error)}`);
+    if (s.ok && s.slots[0]) { const pl = await request("plugins", { slot: s.slots[0].id }, 8000); mark(pl.ok && pl.entries.length > 0, `רשימת פלאגינים זמינים: ${pl.ok ? pl.entries.length + " (" + esc(pl.collection) + ")" : esc(pl.error)}`); }
+  } else mark(false, "טעינת פלאגינים דורשת Cubase 15.0.20 ומעלה (API 1.3)");
+  mark(null, "הבדיקה הסתיימה. כדי לבדוק כתיבה, נסו בצ'אט: \"תנמיך את [ערוץ] ב-1\" ואז \"בטל\".");
+};
+$("#dumpSel").onclick = async () => { const r = await request("tree", { sel: true, depth: 3 }, 8000); logLine("#", r.ok ? r.nodes.map((n) => `${"  ".repeat(n.d)}${n.id} "${n.title}" type=${n.type} uname=${n.uname} params=${n.np} children=${n.nc}`).join("\n") : r.error); };
+$("#copyLog").onclick = async () => {
+  const text = [`Cubase Copilot diagnostics ${new Date().toISOString()}`, `hello: ${JSON.stringify(bridge.hello)}`, `channels: ${JSON.stringify(P.channels.slice(0, 40))}`, ...bridge.log].join("\n");
+  try { await navigator.clipboard.writeText(text); bot("הדו\"ח הועתק. אפשר להדביק אותו בשיחה עם Claude."); }
+  catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+};
+
+window.__copilot = { bridge, P, handle, request };
+connect();
+</script>
+</body>
+</html>
