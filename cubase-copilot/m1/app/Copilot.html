@@ -663,8 +663,10 @@ function makeMackieDriver(inp, out) {
         for (let k = 0; k < 40 && !busMatch(busOf(slot), dest.title); k++) { const b = busOf(slot); await turn(slot, 1); if (busOf(slot) === b) break; }
         if (!busMatch(busOf(slot), dest.title)) { for (let k = 0; k < 40 && !noBus(slot); k++) await turn(slot, -1); return fail("BUS_NOT_FOUND"); }
         const bus = busOf(slot);
+        // Page 02 may not be redrawn after the page change, so set the state and read what Cubase shows after the turn:
+        // +1 = on, -1 = off (not a toggle).
         await sendValues(true); await toPage(2);
-        if (!/^on$/i.test(cellOf(0, slot))) await turn(slot, 1);
+        await turn(slot, 1);
         const on = /^on$/i.test(cellOf(0, slot));
         await toPage(1);
         const level = cellOf(0, slot);
@@ -674,7 +676,7 @@ function makeMackieDriver(inp, out) {
             const s2 = await moveTo(src.idx); if (s2 == null) return false;
             await ensurePan(); await selectStrip(s2); await enterMode(MCU.last);
             await sendValues(true); await toPage(2);
-            if (/^on$/i.test(cellOf(0, slot))) await turn(slot, -1);
+            await turn(slot, -1);
             const off = /^off$/i.test(cellOf(0, slot));
             await sendValues(false); await toPage(4); await revealBuses();
             for (let k = 0; k < 40 && !noBus(slot); k++) { const b = busOf(slot); await turn(slot, -1); if (busOf(slot) === b) break; }

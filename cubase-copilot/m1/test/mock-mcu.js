@@ -68,7 +68,7 @@
         if (!sd) { c.push(""); continue; }
         // Measured (M1-probe-sends.md): labels with NAME/VALUE off, values with it on; the bus page is blank while it is on.
         if (S.page === 1) c.push(center(S.values ? sd.level : "Level"));
-        else if (S.page === 2) c.push(center(S.values ? (sd.on ? "On" : "Off") : "On"));
+        else if (S.page === 2) c.push(S.values && !S.p2Shown ? "" : center(S.values ? (sd.on ? "On" : "Off") : "On"));   // not redrawn after a page change (M1-live-run-6.md)
         else if (S.page === 3) c.push(center(S.values ? "Post" : "Pre"));
         else c.push(!S.busShown ? "" : sd.bus ? busName(sd.bus) : "No Bus");   // blank after a page change; NAME/VALUE alternates it
       }
@@ -131,7 +131,7 @@
       var n = d[1];
       if (n === 0x30 || n === 0x31) {
         var pages = S.mode === "pan" ? 2 : S.mode === "last" ? 4 : 1;
-        S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); S.busShown = false; lcd(); return;
+        S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); S.busShown = false; S.p2Shown = false; lcd(); return;
       }
       if (n === 0x34) { S.values = !S.values; if (S.mode === "last" && S.page === 4) S.busShown = !S.busShown; lcd(); return; }
       if (n < 0x20) {
@@ -174,7 +174,7 @@
       if (S.mode === "last" && selT && selT.type !== "fx") {
         var sd = selT.sends[v];
         if (S.page === 4) { var buses = busList(), i0 = buses.indexOf(sd.bus); sd.bus = buses[Math.max(0, Math.min(buses.length - 1, i0 + dir))]; S.busShown = true; }
-        if (S.page === 2) sd.on = dir > 0;
+        if (S.page === 2) { sd.on = dir > 0; S.p2Shown = true; }
         if (S.page === 1) sd.level = dir > 0 ? "1.00" : "-1.00";
         S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100);
       }
