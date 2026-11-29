@@ -121,6 +121,6 @@ If the script says `claude` is not found, tell him to run `claude --version` in 
 
 ## Existing projects
 
-- **"Make project X available on my phone"**: run step 4 with that folder.
-- **The folder is outside the projects root**: offer to move it into the root. Ask first, because moving changes paths that other tools and settings may still use.
-- **Archiving**: move the folder to `<root>\_archive` and set its status in `PROJECTS.md` to `archived`. Ask first.
+- **"Make project X available on my phone"**: run step 4 with that folder, wherever it is.
+- **Projects created before this setup** (outside the projects root): leave them exactly where they are. Do not move, rename, restructure or register them, and do not suggest doing so.
+- **Archiving** a project inside the root: move its folder to `<root>\_archive` and set its status in `PROJECTS.md` to `archived`. Ask first.
