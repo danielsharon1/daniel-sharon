@@ -7,9 +7,9 @@ Daniel's test plan (2026-11-29). Run on a **copy** project; every step goes thro
 | 1 | תפתח פרויקט חדש בשם "בדיקה של AI" | New empty project saved under that name | No MCU path; key command + Windows dialog: **guide** step or computer use | not run |
 | 2 | תפתח סינת' הליון סוניק | Instrument track with **HALion Sonic SE** (the Cubase 11 bundled edition, not full HALion Sonic) | F2 Add Track/Instrument dialog, or SHIFT+INSTRUMENT rack mode (V-Pot 1 slot, V-Pot 3 instrument) | not run |
 | 3 | תפתח ערוץ FX עם רוורב | FX channel whose first insert is a reverb (RoomWorks / REVerence) | F5 Add Track/FX Channel dialog, then SENDS mode V-Pot 3 = effect in the FX channel's first insert | not run |
-| 4 | תשלח מהסינת' לרוורב | Send 1 of the synth track routed to the reverb FX channel, on | Selected-channel send mode ("LAST"): bus-destination page, rotate that send's V-Pot | not run |
-| 5 | תשים לימיטר על הסטריאו אאוט | Limiter in a Stereo Out insert | MASTER mode: slot / on / effect type | not run |
-| 6 | תטען את הקומפרסור של קיוביס על הבס | Default **Compressor** in the next free insert of the bass track | PLUG-INS mode page 01: V-Pot 1 slot, V-Pot 2 on/off, V-Pot 3 effect type | not run |
+| 4 | תשלח מהסינת' לרוורב | Send 1 of the synth track routed to the reverb FX channel, on | Selected-channel send mode ("LAST"): bus-destination page, rotate that send's V-Pot | guide for now (LAST button not identified) |
+| 5 | תשים לימיטר על הסטריאו אאוט | Limiter in a Stereo Out insert | MASTER mode: slot / on / effect type | guide for now (MASTER button not identified) |
+| 6 | תטען את הקומפרסור של קיוביס על הבס | Default **Compressor** in the next free insert of the bass track | PLUG-INS mode page 01: V-Pot 1 slot, V-Pot 2 on/off, V-Pot 3 effect type | implemented, simulator PASS; real Cubase not run |
 | 7 | בטל (after each of 2–6) | The step is undone | Copilot journal → MCU Undo / reset the slot to "No Effect" | not run |
 
 ## Pass criteria
@@ -27,3 +27,9 @@ Daniel's test plan (2026-11-29). Run on a **copy** project; every step goes thro
 
 ## Blocker (2026-11-29)
 loopMIDI's installer needs Windows UAC approval at the PC, and Daniel is away. Nothing is installed and Cubase hasn't been touched. Settings backup: `%USERPROFILE%\CubaseCopilot\backup\`.
+
+## Implementation notes (2026-11-29)
+- Effect and instrument selection use a galloping search on V-Pot 3: it assumes an alphabetical list with the empty entry first, capped at 30 moves for effects and 20 for instruments. If the target isn't found, the slot is returned to empty and Copilot offers the guide.
+- An empty slot is recognized from truncated text ("No Effe", "No VST ").
+- Chat commands are queued, so "בטל" never overtakes an action that is still running.
+- Simulator: m1/test/mock-mcu.js loads a plugin on every V-Pot move, the worst case; real Cubase may differ.

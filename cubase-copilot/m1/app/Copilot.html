@@ -431,10 +431,73 @@ function makeMackieDriver(inp, out) {
     return { v14, shown };
   }
   const chOf = (idx) => M.all[idx] || { idx, title: `#${idx + 1}` };
+
+  /* ---- Plugin and instrument slots over Mackie Control ----
+     From Steinberg's "Remote Control Devices" manual (MCU chapter), page 01 of each mode:
+       PLUG-INS (selected channel): V-Pot 1 = insert slot, V-Pot 2 = on/off, V-Pot 3 = effect type
+       SHIFT+INSTRUMENT (VST Instruments rack): V-Pot 1 = rack slot, V-Pot 3 = instrument
+     The LCD layout per mode is an assumption until captured on the real Cubase 11
+     ("צילום מצבי התצוגה"). Values are read from the lower row under each V-Pot. */
+  const EMPTY_RE = /^(no\s*(eff|vst|ins|plu).*|none|empty|-+|)$/i;  // tolerant of 7-char truncation ("No Effe", "No VST ")
+  const val = (i) => lower(i);
+  const keyOf = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const nameMatch = (shown, target) => { const a = keyOf(shown).replace(/ /g, ""), t = keyOf(target).replace(/ /g, ""); return a.length >= 3 && !EMPTY_RE.test(shown) && (t.startsWith(a) || a.startsWith(t)); };
+  async function enterMode(note, shift) {
+    if (shift) { send([0x90, MCU.shift, 0x7F]); await sleep(20); }
+    await press(note);
+    if (shift) { await sleep(20); send([0x90, MCU.shift, 0x00]); }
+    await settle(600);
+    for (let k = 0; k < 6; k++) { const before = lcdText().join("|"); await press(MCU.chL); await settle(400); if (lcdText().join("|") === before) break; }
+  }
+  async function turn(v, ticks) { send([0xB0, 0x10 + v, (ticks < 0 ? 0x40 : 0) | Math.max(1, Math.min(15, Math.abs(ticks)))]); await settle(350, 60); }
+  async function toFirst(v) { for (let k = 0; k < 8; k++) { const b = val(v); await turn(v, -15); if (val(v) === b) break; } }
+  // Find the target on V-Pot v. Galloping search, assuming an alphabetical list (an empty entry may come first).
+  // Every message may load a plugin in Cubase, so the number of moves is capped.
+  async function seek(v, target, cap = 30) {
+    const tk = keyOf(target).slice(0, 7);
+    let used = 0, step = 8, lastCmp = null;
+    if (nameMatch(val(v), target)) return { ok: true, used };
+    while (used < cap) {
+      const shown = val(v), cur = keyOf(shown).slice(0, 7);
+      const cmp = EMPTY_RE.test(shown) || cur < tk ? -1 : 1;
+      if (lastCmp !== null && cmp !== lastCmp) step = Math.max(1, Math.floor(step / 2));
+      lastCmp = cmp;
+      await turn(v, cmp < 0 ? step : -step); used++;
+      if (nameMatch(val(v), target)) return { ok: true, used };
+      if (val(v) === shown && step === 1) break;
+    }
+    return { ok: false, used };
+  }
+  async function seekEmpty(v) { for (let k = 0; k < 12 && !EMPTY_RE.test(val(v)); k++) { const b = val(v); await turn(v, -15); if (val(v) === b) break; } return EMPTY_RE.test(val(v)); }
+  async function firstEmptySlot(slotV, valueV, max = 16) {
+    await toFirst(slotV);
+    for (let k = 0; k < max; k++) {
+      if (EMPTY_RE.test(val(valueV))) return val(slotV) || String(k + 1);
+      const b = val(slotV); await turn(slotV, 1); if (val(slotV) === b) return null;
+    }
+    return null;
+  }
+  async function gotoSlot(slotV, label, max = 16) { await toFirst(slotV); for (let k = 0; k < max && val(slotV) !== label; k++) { const b = val(slotV); await turn(slotV, 1); if (val(slotV) === b) break; } return val(slotV) === label; }
+  async function loadInto(modeNote, shift, target, cap) {
+    await enterMode(modeNote, shift);
+    const raw = lcdText();
+    const slot = await firstEmptySlot(0, 2);
+    if (slot == null) { await ensurePan(); return { ok: false, error: "NO_FREE_SLOT", raw }; }
+    const r = await seek(2, target, cap);
+    if (!r.ok) { await seekEmpty(2); await ensurePan(); return { ok: false, error: "NOT_FOUND", moves: r.used, raw }; }
+    const shown = val(2);
+    await ensurePan();
+    return { ok: true, slot, shown, moves: r.used };
+  }
+  async function unloadFrom(modeNote, shift, slot) {
+    await enterMode(modeNote, shift);
+    const ok = (await gotoSlot(0, slot)) && (await seekEmpty(2));
+    await ensurePan(); return ok;
+  }
   return {
     kind: "mackie",
-    caps: { rename: false, plugins: false, exactDb: false, fullNames: false },
-    M, names, lcdText, press, settle, ensurePan, moveTo,
+    caps: { rename: false, plugins: "mcu", instruments: "mcu", exactDb: false, fullNames: false },
+    M, names, lcdText, press, settle, ensurePan, moveTo, enterMode,
     label: () => `${cubaseLabel()} · Mackie Control`,
     async connect() {
       return run(async () => {
@@ -496,15 +559,35 @@ function makeMackieDriver(inp, out) {
       return run(async () => {
         const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
         if (!M.strips[s].select) { await press(MCU.select + s); await settle(500); }
-        await press(MCU.plugin); await settle(700);
-        const [up, low] = lcdText();
-        const segs = Array.from({ length: 8 }, (_, i) => up.slice(i * 7, i * 7 + 7).trim()).filter(Boolean);
+        await enterMode(MCU.plugin);
+        const raw = lcdText(); logLine("lcd(plugin)", raw.join(" | "));
+        await toFirst(0);
+        const list = [];
+        for (let k = 0; k < 16; k++) { if (!EMPTY_RE.test(val(2))) list.push(val(2)); const b = val(0); await turn(0, 1); if (val(0) === b) break; }
         await ensurePan();
-        logLine("lcd(plugin)", `${up} | ${low}`);
-        return { ok: true, list: segs, raw: [up, low], experimental: true };
+        return { ok: true, list, raw, experimental: true };
       });
     },
-    async loadPlugin() { return { ok: false, error: "GUIDE" }; },
+    loadPlugin(ch, target) {
+      return run(async () => {
+        if (!target) return { ok: false, error: "NO_TARGET" };
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        if (!M.strips[s].select) { await press(MCU.select + s); await settle(500); }
+        const r = await loadInto(MCU.plugin, false, target, 30);
+        logLine("mcu", `loadPlugin ${target} → ${JSON.stringify(r)}`);
+        if (!r.ok) return r;
+        return { ok: true, plugin: r.shown, slot: r.slot, meta: `Mackie Plug-Ins · ${r.moves} צעדים · אומת בתצוגה`,
+          restore: () => run(async () => { const s2 = await moveTo(ch.idx); if (s2 == null) return false; if (!M.strips[s2].select) { await press(MCU.select + s2); await settle(500); } return unloadFrom(MCU.plugin, false, r.slot); }) };
+      });
+    },
+    loadInstrument(target) {
+      return run(async () => {
+        const r = await loadInto(MCU.inst, true, target, 20);
+        logLine("mcu", `loadInstrument ${target} → ${JSON.stringify(r)}`);
+        if (!r.ok) return r;
+        return { ok: true, plugin: r.shown, slot: r.slot, restore: () => run(() => unloadFrom(MCU.inst, true, r.slot)) };
+      });
+    },
     command(key) {
       return run(async () => {
         if (key in USER_KEYS) { await press(MCU.f1 + USER_KEYS[key]); await settle(600); return { ok: true, unverified: true }; }
@@ -742,19 +825,25 @@ async function rename(ch, name) {
 }
 async function loadPlugin(chs, text, cat) {
   for (const ch of chs) {
-    if (drv.caps.plugins) {
+    const name = guessPluginName(text, cat);
+    if (drv.caps.plugins === true) {
       const r = await drv.loadPlugin(ch, text, cat);
       if (r.ok) { bot(`טענתי ${b(r.plugin)} (${b(r.vendor)}) על ${b(ch.title)}.`, { meta: "אומת לפי הסלוט" }); remember(`טעינת ${r.plugin}`, [r.restore]); }
       else botErr(`Cubase לא טען את הפלאגין (${esc(r.error)}).`);
       continue;
     }
-    const name = guessPluginName(text, cat);
+    if (drv.caps.plugins === "mcu" && name) {
+      const r = await drv.loadPlugin(ch, name);
+      if (r.ok) { bot(`טענתי ${b(name)} על ${b(ch.title)} (${b(r.slot)}). Cubase מציג: ${b(r.plugin)}.`, { meta: r.meta }); remember(`טעינת ${name}`, [r.restore]); continue; }
+      const why = { NOT_FOUND: `לא מצאתי את ${b(name)} ברשימת האפקטים של Cubase`, NO_FREE_SLOT: `אין סלוט Insert פנוי ב-${b(ch.title)}` }[r.error] || `הטעינה דרך Mackie לא הצליחה (${esc(r.error)})`;
+      bot(`${why}. הסלוט הוחזר למצבו. אפשר לטעון ידנית:`, { err: true, card: r.raw ? rbCard(r.raw) : "" });
+    }
     if (drv.select) await drv.select(ch);
     await drv.command("mixer");
-    ask(`ב-Cubase 11 טעינת פלאגין נעשית ידנית. סימנתי את ${b(ch.title)} וביקשתי לפתוח את ה-MixConsole:`, [["done", "סיימתי, תבדוק", "primary"], ["skip", "דלג"]], async (v) => {
+    ask(`טעינה ידנית: סימנתי את ${b(ch.title)} וביקשתי לפתוח את ה-MixConsole:`, [["done", "סיימתי, תבדוק", "primary"], ["skip", "דלג"]], async (v) => {
       if (v !== "done") return bot("בסדר.");
       const r = await drv.inserts(ch);
-      const found = name && r.ok && r.list.some((x) => x.toLowerCase().startsWith(name.toLowerCase().slice(0, 5)));
+      const found = name && r.ok && r.list.some((x) => x.toLowerCase().startsWith(name.toLowerCase().slice(0, 5)) || name.toLowerCase().startsWith(x.toLowerCase().trim()));
       if (found) bot(`אומת: ${b(name)} מופיע ב-Inserts של ${b(ch.title)}.`);
       else bot(`לא הצלחתי לאמת דרך תצוגת ה-Mackie. מה שהיא מראה:`, { card: rbCard(r.raw || [r.error || ""]), meta: "ניסיוני" });
     }, { extra: guideCard([
@@ -764,6 +853,26 @@ async function loadPlugin(chs, text, cat) {
     ]) });
   }
 }
+const INSTRUMENTS = [
+  [["הליון סוניק", "הליון", "halion"], "HALion Sonic SE"], [["רטרולוג", "retrologue"], "Retrologue"],
+  [["פדשופ", "padshop"], "Padshop"], [["גרוב אייגנט", "גרוב", "groove agent"], "Groove Agent SE"],
+];
+function instrumentOf(t) { for (const [ws, name] of INSTRUMENTS) if (ws.some((w) => t.includes(w))) return name; return null; }
+async function openInstrument(name) {
+  if (!drv.caps.instruments) return bot(`בחיבור הזה עוד אין טעינת אינסטרומנט אוטומטית. אפשר: "תפתח ערוץ אינסטרומנט" ולבחור ${b(name)} בדיאלוג.`);
+  const r = await drv.loadInstrument(name);
+  if (r.ok) { bot(`פתחתי ${b(name)} ב-VST Instruments (${b(r.slot)}). Cubase מציג: ${b(r.plugin)}. אם Cubase שואל על יצירת ערוץ MIDI, לאשר.`, { meta: "Mackie Instrument · אומת בתצוגה" }); remember(`פתיחת ${name}`, [r.restore]); return; }
+  bot(r.error === "NOT_FOUND" ? `לא מצאתי את ${b(name)} ברשימת האינסטרומנטים. הסלוט הוחזר למצבו.` : `הטעינה לא הצליחה (${esc(r.error)}).`, { err: true, card: r.raw ? rbCard(r.raw) : "",
+    meta: "אפשר גם: \"תפתח ערוץ אינסטרומנט\" ולבחור בדיאלוג" });
+}
+function guideMaster(text, cat) {
+  const name = guessPluginName(text, cat) || "Limiter";
+  bot(`טעינה על ${b("Stereo Out")} עוד בהנחיה, עד שאזהה איך Cubase 11 שלך מציג את מצב ה-Master ב-Mackie:`, { card: guideCard([`ב-MixConsole: ערוץ ${b("Stereo Out")} ← סלוט Insert ריק`, `להקליד <span class="path">${esc(name)}</span> ולבחור`]) });
+}
+function guideSend(text) {
+  bot("Send בין ערוצים עוד בהנחיה ב-Cubase 11:", { card: guideCard(["ב-MixConsole, בערוץ המקור: אזור Sends ← סלוט ריק", "לבחור את ערוץ ה-FX כיעד ולהדליק את ה-Send", "לכוון Level"]) });
+}
+
 async function addTrack(t, raw) {
   const type = /(אינסטרומנט|instrument|כלי)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
   const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim();
@@ -787,8 +896,15 @@ async function addTrack(t, raw) {
 /* ==================================================================
    Router
    ================================================================== */
-async function handle(raw) {
-  const text = raw.trim(); if (!text) return; addUser(text);
+// Commands run one at a time, in the order they were given, so "בטל" never overtakes an action still running.
+let cmdChain = Promise.resolve();
+function handle(raw) {
+  const text = String(raw || "").trim(); if (!text) return Promise.resolve();
+  addUser(text);
+  cmdChain = cmdChain.then(() => runCommand(text)).catch((e) => logLine("!", e.stack || String(e)));
+  return cmdChain;
+}
+async function runCommand(text) {
   if (!drv) return botErr("אין חיבור ל-Cubase. בלשונית \"בדיקה ואבחון\" יש פירוט מה חסר.");
   const t = norm(text);
   try {
@@ -819,9 +935,13 @@ async function handle(raw) {
       if (!m) return bot('מה השם החדש? למשל: תשנה את השם של הבס ל-Sub Bass');
       return withTarget(norm(text.replace(m[0], " ")), "לשנות שם", (chs) => rename(chs[0], m[1].trim()));
     }
-    if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && /(ערוץ|טראק|track)/.test(t)) return addTrack(t, text);
     const cat = catOf(t);
-    if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תן|put|add|insert)/.test(t)) return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));
+    const inst = instrumentOf(t) || (!cat && /(תפתח|פתח|תטען|טען)/.test(t) && hasAny(t, ["סינת", "סינט"]) && !/(ערוץ|טראק)/.test(t) ? "HALion Sonic SE" : null);
+    if (inst && !cat && /(תפתח|פתח|תטען|טען|תוסיף|הוסף|תשים|שים|open|load)/.test(t)) return openInstrument(inst);
+    if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && (cat || /(פלאגין|plugin)/.test(t))) return guideMaster(text, cat);
+    if (/(תשלח|שלח|סנד|send)/.test(t)) return guideSend(text);
+    if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && /(ערוץ|טראק|track)/.test(t)) return addTrack(t, text);
+    if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));
     if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
     if (/(תשתיק|השתק|מיוט|mute)/.test(t)) return withTarget(t, "להשתיק", (chs) => switchOn(chs, "mute", true));
     if (/(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => switchOn(chs, "solo", false));
@@ -902,8 +1022,8 @@ $("#copyLog").onclick = async () => {
 $("#lcdModes").onclick = async () => {
   if (!drv || drv.kind !== "mackie") return;
   const mark = marker(); const D = drv;
-  for (const [mode, note] of [["Pan", MCU.pan], ["Track", MCU.track], ["Send", MCU.send], ["Plug-In", MCU.plugin], ["EQ", MCU.eq], ["Instrument", MCU.inst]]) {
-    await D.press(note); await D.settle(700);
+  for (const [mode, note, shift] of [["Pan", MCU.pan], ["Track", MCU.track], ["Send", MCU.send], ["Plug-In", MCU.plugin], ["EQ", MCU.eq], ["Instrument", MCU.inst], ["Shift+Instrument", MCU.inst, true]]) {
+    await D.enterMode(note, shift);
     const [up, low] = D.lcdText(); logLine(`lcd(${mode})`, `${up} | ${low}`); mark(null, `${mode}: ${esc(up.trim().slice(0, 40))}…`);
   }
   await D.ensurePan(); mark(true, "צילום מצבי התצוגה נשמר בדו\"ח. התצוגה לא משנה את הפרויקט.");
@@ -948,7 +1068,7 @@ $("#savePorts").onclick = async () => {
 };
 $("#resetPorts").onclick = () => { store.set("copilot.ports", null); fillPortPickers(); };
 
-window.__copilot = { get drv() { return drv; }, P, handle, posToDb, dbToPos };
+window.__copilot = { get drv() { return drv; }, P, handle, posToDb, dbToPos, LOG };
 boot();
 </script>
 </body>

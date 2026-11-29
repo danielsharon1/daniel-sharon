@@ -5,7 +5,14 @@
 // Real Cubase 11 may differ; the diagnostics tab exists to find out where.
 (function () {
   var names = ["Kick", "Bass", "Lead Synth", "Pad Synth", "Hats", "Vocal Chop", "FX Riser", "HN2_kick_sharpie", "TB-303 01", "Snare", "Clap", "Perc Loop"];
-  var S = { tracks: [], offset: 0, mode: "pan", playing: false, undo: [], log: [], mixerOpened: false, saved: false };
+  var S = { tracks: [], offset: 0, mode: "pan", playing: false, undo: [], log: [], mixerOpened: false, saved: false,
+    shift: false, page: 1, plSlot: 0, rackSlot: 0, rack: [], loads: 0 };
+  // Effect and instrument lists as Cubase might step through them with V-Pot 3: empty entry first, then alphabetical.
+  var EFFECTS = ["No Effect"].concat(["AutoPan", "Brickwall Limiter", "Chorus", "Compressor", "DeEsser", "Distortion", "EnvelopeShaper", "Expander",
+    "FabFilter Pro-Q 3", "Frequency", "Gate", "Limiter", "Magneto II", "Maximizer", "MonoDelay", "Multiband Compressor", "PingPongDelay", "Quadrafuzz v2",
+    "REVerence", "RoomWorks", "RoomWorks SE", "Serum FX", "StereoDelay", "StudioChorus", "Tube Compressor", "Valhalla Room", "Valhalla VintageVerb",
+    "Vintage Compressor", "VORTEX Trip"].sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }));
+  var INSTRUMENTS = ["No VST Instrument", "DSynth", "Groove Agent SE", "HALion Sonic SE", "Padshop", "Retrologue"];
   names.forEach(function (n) { S.tracks.push({ name: n, fader: Math.round(0.7 * 16383), mute: false, solo: false, rec: false, sel: false, pan: 0, inserts: [] }); });
   var PN = window.__MCU_PORT_NAMES || { in: "Copilot MCU From Cubase", out: "Copilot MCU To Cubase" };
   var appIn = { name: PN.in, onmidimessage: null };
@@ -18,8 +25,9 @@
     var up = "", low = "";
     for (var i = 0; i < 8; i++) {
       var t = strip(i), u = "", l = "";
-      if (t) {
-        if (S.mode === "plugin") { var sel = S.tracks.filter(function (x) { return x.sel; })[0]; u = sel && sel.inserts[i] ? sel.inserts[i].slice(0, 6) : (i < 2 ? "Ins " + (i + 1) : ""); }
+      if (t || S.mode === "plugin" || S.mode === "inst") {
+        if (S.mode === "plugin") { var sel = S.tracks.filter(function (x) { return x.sel; })[0]; u = ["Slot", "On", "Effect"][i] || ""; l = !sel ? "" : [ "Ins " + (S.plSlot + 1), "On", (sel.inserts[S.plSlot] || "No Effect").slice(0, 7) ][i] || ""; if (S.page !== 1) { u = "P" + S.page; l = ""; } }
+        else if (S.mode === "inst") { u = ["Slot", "", "Instr"][i] || ""; l = ["Slot " + (S.rackSlot + 1), "", (S.rack[S.rackSlot] || "No VST Instrument").slice(0, 7)][i] || ""; }
         else if (S.mode === "pan") { u = t.name.slice(0, 6); l = t.pan === 0 ? "<C>" : (t.pan < 0 ? "L" + -t.pan : "R" + t.pan); }
         else { u = t.name.slice(0, 6); l = "---"; }
       }
@@ -43,8 +51,11 @@
     S.log.push(d);
     var st = d[0] & 0xF0, ch = d[0] & 0x0F;
     if (d[0] === 0xF0) return;
+    if (st === 0x90 && d[1] === 0x46) { S.shift = d[2] > 0; return; }
     if (st === 0x90 && d[2] > 0) {
       var n = d[1];
+      var paged = S.mode === "plugin" || S.mode === "inst";
+      if (paged && (n === 0x30 || n === 0x31)) { S.page = Math.max(1, Math.min(3, S.page + (n === 0x31 ? 1 : -1))); lcd(); return; }
       if (n < 0x20) {
         var t = strip(n & 7); if (!t) return;
         var kind = ["rec", "solo", "mute", "sel"][n >> 3];
@@ -57,7 +68,8 @@
       else if (n === 0x30) S.offset = Math.max(0, S.offset - 1);
       else if (n === 0x31) S.offset = Math.min(maxOff(), S.offset + 1);
       else if (n === 0x2A) S.mode = "pan";
-      else if (n === 0x2B) S.mode = "plugin";
+      else if (n === 0x2B) { S.mode = "plugin"; S.page = 1; }
+      else if (n === 0x2D && S.shift) { S.mode = "inst"; S.page = 1; }
       else if (n === 0x28 || n === 0x29 || n === 0x2C || n === 0x2D) S.mode = "other";
       else if (n === 0x5E) S.playing = true;
       else if (n === 0x5D) S.playing = false;
@@ -70,6 +82,19 @@
       feedback(); return;
     }
     if (st === 0xE0 && ch < 8) { var tf = strip(ch); if (tf) tf.fader = d[1] | (d[2] << 7); return; }
+    if (st === 0xB0 && d[1] >= 0x10 && d[1] <= 0x17 && (S.mode === "plugin" || S.mode === "inst") && S.page === 1) {
+      var v = d[1] - 0x10, tk = d[2] & 0x3F, dr = d[2] & 0x40 ? -1 : 1, selT = S.tracks.filter(function (x) { return x.sel; })[0];
+      var clamp = function (x, hi) { return Math.max(0, Math.min(hi, x)); };
+      if (S.mode === "plugin" && selT) {
+        if (v === 0) S.plSlot = clamp(S.plSlot + dr * tk, 7);
+        if (v === 2) { var ix = clamp(EFFECTS.indexOf(selT.inserts[S.plSlot] || "No Effect") + dr * tk, EFFECTS.length - 1); selT.inserts[S.plSlot] = ix ? EFFECTS[ix] : undefined; S.loads++; }
+      }
+      if (S.mode === "inst") {
+        if (v === 0) S.rackSlot = clamp(S.rackSlot + dr * tk, 15);
+        if (v === 2) { var iy = clamp(INSTRUMENTS.indexOf(S.rack[S.rackSlot] || "No VST Instrument") + dr * tk, INSTRUMENTS.length - 1); S.rack[S.rackSlot] = iy ? INSTRUMENTS[iy] : undefined; S.loads++; }
+      }
+      lcd(); return;
+    }
     if (st === 0xB0 && d[1] >= 0x10 && d[1] <= 0x17) {
       var tp = strip(d[1] - 0x10); if (!tp || S.mode !== "pan") return;
       var ticks = d[2] & 0x3F, dir = d[2] & 0x40 ? -1 : 1;

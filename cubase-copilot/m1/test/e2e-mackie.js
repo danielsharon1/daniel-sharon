@@ -11,7 +11,7 @@ const check = async (name, fn) => {
   try { await fn(); results.push(["PASS", name]); }
   catch (e) {
     let ctx = "";
-    try { ctx = await page.evaluate(() => [...document.querySelectorAll(".msg")].slice(-3).map((x) => x.innerText.replace(/\s+/g, " ")).join(" / ") + " || tracks: " + window.__mcu.S.tracks.map((t) => t.name + (t.sel ? "*" : "")).join(",")); } catch (_) {}
+    try { ctx = await page.evaluate(() => [...document.querySelectorAll(".msg")].slice(-3).map((x) => x.innerText.replace(/\s+/g, " ")).join(" / ") + " || tracks: " + window.__mcu.S.tracks.map((t) => t.name + (t.sel ? "*" : "")).join(",") + (window.__copilotDebug ? "\n" + window.__copilot.LOG.slice(-40).join("\n") : "")); } catch (_) {}
     results.push(["FAIL", name, e.message.split("\n")[0], ctx]);
   }
 };
@@ -21,7 +21,7 @@ const check = async (name, fn) => {
   page = await browser.newPage({ viewport: { width: 420, height: 780 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript({ content: mockSrc });
+  await page.addInitScript({ content: (process.env.DEBUG ? "window.__copilotDebug=1;" : "") + mockSrc });
   await page.goto("file://" + path.join(ROOT, "app/Copilot.html"));
   const M = (expr) => page.evaluate(`(() => { const S = window.__mcu.S; const T = window.__mcu.byName; return ${expr}; })()`);
   const until = (expr, ms = 8000) => page.waitForFunction(`(() => { const S = window.__mcu.S; const T = window.__mcu.byName; return ${expr}; })()`, null, { timeout: ms });
@@ -60,15 +60,43 @@ const check = async (name, fn) => {
     await botHas("לחיצה כפולה", 15000);
   });
   await check("undo removes the new track", async () => { await say("בטל"); await until(`S.tracks.length === 12`, 15000); await botHas("ביטלתי", 15000); });
-  await check("reverb on vocal → guide, MixConsole (F8), verified from Plug-In display", async () => {
+  await check("reverb on vocal loads automatically through Plug-Ins mode (V-Pot 3), verified on the display", async () => {
     await say("תשים רוורב על הווקאל");
-    await until(`S.mixerOpened === true`);
-    await page.locator(".msg.bot button", { hasText: "סיימתי" }).last().waitFor();
-    await page.evaluate(() => { window.__mcu.byName("Vocal Chop").inserts = ["RoomWorks"]; });
-    await page.locator(".msg.bot button", { hasText: "סיימתי" }).last().click();
-    await botHas("אומת");
+    await until(`T("Vocal Chop").inserts[0] === "RoomWorks"`, 15000);
+    await botHas("טענתי", 15000);
     await until(`S.mode === "pan"`);
   });
+  await check("undo resets that slot to No Effect", async () => {
+    await say("בטל"); await until(`!T("Vocal Chop").inserts[0]`, 15000); await botHas("ביטלתי", 15000);
+  });
+  await check("Cubase's default Compressor on the bass, few moves", async () => {
+    const before = await M(`S.loads`);
+    await say("תטען את הקומפרסור של קיוביס על הבס");
+    await until(`T("Bass").inserts.indexOf("Compressor") >= 0`, 15000);
+    const used = (await M(`S.loads`)) - before; if (used > 15) throw new Error(`moves ${used}`);
+    await botHas("טענתי", 15000);
+  });
+  await check("list plugins on the bass reads the slots", async () => { await say("אילו פלאגינים על הבס?"); await botHas("Compres", 15000); });
+  await check("HALion Sonic SE opens in the instrument rack (SHIFT+INSTRUMENT)", async () => {
+    await say("תפתח סינת' הליון סוניק");
+    await until(`S.rack.indexOf("HALion Sonic SE") >= 0`, 15000);
+    await botHas("HALion Sonic SE", 15000);
+    await say("בטל"); await until(`S.rack.indexOf("HALion Sonic SE") < 0`, 15000);
+  });
+  await check("plain 'open a synth' defaults to HALion Sonic SE", async () => {
+    await say("תפתח סינת"); await until(`S.rack.indexOf("HALion Sonic SE") >= 0`, 15000);
+    await say("בטל"); await until(`S.rack.indexOf("HALion Sonic SE") < 0`, 15000);
+  });
+  await check("unknown plugin: capped search, slot restored, guide offered", async () => {
+    const before = await M(`S.loads`);
+    await say("תשים Zebra2 על הפד");
+    await botHas("לא מצאתי", 20000);
+    if (await M(`T("Pad Synth").inserts.some(Boolean)`)) throw new Error("slot left loaded");
+    const used = (await M(`S.loads`)) - before; if (used > 45) throw new Error(`moves ${used}`);
+    await page.locator(".msg.bot button", { hasText: "סיימתי" }).last().waitFor();
+  });
+  await check("limiter on Stereo Out → guide (Master mode not yet calibrated)", async () => { await say("תשים לימיטר על הסטריאו אאוט"); await botHas("Stereo Out"); });
+  await check("send from synth to reverb → guide", async () => { await say("תשלח מהסינת לרוורב"); await botHas("Send"); });
   await check("delete named track asks first, selects it, then undo", async () => {
     await say("תמחק את הקלאפ");
     await page.locator(".msg.bot button", { hasText: "מחיקה" }).last().click();
