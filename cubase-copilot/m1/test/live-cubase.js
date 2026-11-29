@@ -42,10 +42,12 @@ function screen(name) {
 (async () => {
   const results = [];
   const consoleLog = [];
-  const browser = await chromium.launch({ channel: "msedge", headless: false });
+  // PW_CHANNEL=chromium and MOCK_SCRIPT=<file> let this script be rehearsed against the simulator.
+  const browser = await chromium.launch(process.env.PW_CHANNEL === "chromium" ? {} : { channel: "msedge", headless: false });
   const context = await browser.newContext({ viewport: { width: 460, height: 800 } });
   await context.grantPermissions(["midi", "midi-sysex"]);
   const page = await context.newPage();
+  if (process.env.MOCK_SCRIPT) await page.addInitScript({ content: fs.readFileSync(process.env.MOCK_SCRIPT, "utf8") });
   page.on("console", (m) => consoleLog.push("console: " + m.text()));
   page.on("pageerror", (e) => consoleLog.push("pageerror: " + e.message));
 
