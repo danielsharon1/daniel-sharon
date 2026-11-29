@@ -45,7 +45,7 @@ const check = async (name, fn) => {
     await until(`S.log.some(m => m[0] === 0xF0 && m[5] === 0x01)`);
   });
   await check("channel 2 (bass) −3 dB: the amount is 3, not the channel number (approximate fader position)", async () => {
-    const want = await page.evaluate(() => Math.round(window.__copilot.dbToPos(window.__copilot.posToDb(0.7) - 3) * 16383));
+    const want = await page.evaluate(() => Math.round(window.__copilot.dbToPos(Math.round((window.__copilot.posToDb(0.7) - 3) * 10) / 10) * 16383));
     await say("תנמיך את ערוץ 2 ב-3");
     await until(`Math.abs(T("Bass").fader - ${want}) < 3`);
     await botHas("≈");
@@ -55,6 +55,9 @@ const check = async (name, fn) => {
   await check("unmute it", async () => { await say("תבטל מיוט לערוץ 9"); await until(`T("TB-303 01").mute === false`); });
   await check("solo vocal", async () => { await say("סולו לווקאל"); await until(`T("Vocal Chop").solo === true`); });
   await check("pan pad left 50, closed loop on the values Cubase shows in the upper row", async () => { await say("תזיז את הפד שמאלה"); await until(`T("Pad Synth").pan === -50`); await botHas("Pan 0 → -50"); });
+  await check("pan pad right 30: 'ימינה' (regular nun) and the number is an amount, not a channel name", async () => {
+    await say("תזיז את הפד ימינה 30"); await until(`T("Pad Synth").pan === 30`); await botHas("Pan -50 → 30");
+  });
   await check("play / stop with LED", async () => { await say("תנגן"); await until(`S.playing === true`); await say("עצור"); await until(`S.playing === false`); });
   await check("save (SAVE = 0x48)", async () => { await say("תשמור"); await until(`S.saved === true`); });
   await check("add audio track: F1 opens Add Track, the user confirms, Copilot verifies; rename → guide", async () => {
@@ -69,7 +72,8 @@ const check = async (name, fn) => {
   await check("reverb on vocal: guided (MixConsole), then verified by reading the slots", async () => {
     await say("תשים רוורב על הווקאל");
     await doneBtn().waitFor({ timeout: 15000 });
-    if (!(await M(`S.mixerOpen && T("Vocal Chop").sel`))) throw new Error("channel not selected or MixConsole not opened");
+    if (!(await M(`T("Vocal Chop").sel && !S.mixerOpen`))) throw new Error("channel not selected, or MIXER toggled blindly from the Edge app");
+    await botHas("F3");
     await page.evaluate(() => { window.__mcu.byName("Vocal Chop").inserts[0] = "RoomWorks"; });
     await doneBtn().click();
     await botHas("אומת: RoomWorks", 15000);

@@ -296,7 +296,12 @@ const MCU = {
 // Function keys F1–F7 carry "User Commands" assigned in Cubase's Mackie Control device panel (see README).
 const USER_KEYS = { addAudio: 0, addInstrument: 1, addMidi: 2, addGroup: 3, addFx: 4, removeSelected: 5, duplicate: 6 };
 // Fader law: fader position (0..1) -> dB. Starting estimate; replaced by calibration points and by values Cubase shows.
-const DEFAULT_LAW = [[0, -Infinity], [0.02, -80], [0.1, -60], [0.2, -45], [0.3, -33], [0.4, -24], [0.5, -16], [0.6, -10], [0.7, -4.5], [0.787, 0], [0.9, 3], [1, 6]];
+// Measured on Cubase 11.0.41 (docs/qa/M1-live-run-2.md): the 14-bit fader value v gives dB = 60·log10(v / 12864),
+// i.e. gain ∝ v³, with 0 dB at 12864. Calibration points entered by the user, if any, take precedence.
+const ZERO_DB_POS = 12864 / 16383;
+const lawDb = (p) => (p <= 0 ? -Infinity : 60 * Math.log10(p / ZERO_DB_POS));
+const lawPos = (db) => (db === -Infinity ? 0 : Math.min(1, ZERO_DB_POS * Math.pow(10, db / 60)));
+const DEFAULT_LAW = [[0, -Infinity]].concat(Array.from({ length: 100 }, (_, i) => [(i + 1) / 100, lawDb((i + 1) / 100)]));
 function lawPoints() {
   const cal = store.get("copilot.calib", []);
   let pts = DEFAULT_LAW.filter(([p]) => !cal.some(([q]) => Math.abs(q - p) < 0.04)).concat(cal);
@@ -305,12 +310,14 @@ function lawPoints() {
   return { pts: mono, calibrated: cal.length >= 2 };
 }
 function posToDb(p) {
-  const { pts } = lawPoints(); if (p <= 0) return -Infinity;
+  const { pts, calibrated } = lawPoints(); if (p <= 0) return -Infinity;
+  if (!calibrated) return lawDb(p);
   for (let i = 1; i < pts.length; i++) if (p <= pts[i][0]) { const [p0, d0] = pts[i - 1], [p1, d1] = pts[i]; if (d0 === -Infinity) return d1 - 20 * (p1 - p) / Math.max(p1, 1e-6) * 4; return d0 + (d1 - d0) * (p - p0) / (p1 - p0); }
   return pts[pts.length - 1][1];
 }
 function dbToPos(db) {
-  const { pts } = lawPoints(); if (db === -Infinity) return 0;
+  const { pts, calibrated } = lawPoints(); if (db === -Infinity) return 0;
+  if (!calibrated) return lawPos(db);
   if (db >= pts[pts.length - 1][1]) return 1;
   for (let i = 1; i < pts.length; i++) if (db <= pts[i][1]) { const [p0, d0] = pts[i - 1], [p1, d1] = pts[i]; if (d0 === -Infinity) return Math.max(0.001, p1 * Math.max(0, 1 + (db - d1) / 80)); return p0 + (p1 - p0) * (db - d0) / (d1 - d0); }
   return 1;
@@ -668,7 +675,7 @@ function makeMackieDriver(inp, out) {
       mark(chs.length ? faders > 0 : null, `מיקומי פיידרים התקבלו: ${faders}/${Math.min(8, chs.length)}`);
       const [up, low] = lcdText(); logLine("lcd(pan)", `${up} | ${low}`);
       mark(/Pan/i.test(up) && /Page:/i.test(up) ? true : null, `כותרת מצב PAN: "${esc(up.trim())}"`);
-      const law = lawPoints(); mark(law.calibrated ? true : null, law.calibrated ? "ווליום מכויל" : "ווליום לא מכויל: ערכי dB משוערים. אפשר לכייל בכפתור \"כיול ווליום\"");
+      const law = lawPoints(); mark(law.calibrated ? true : null, law.calibrated ? "ווליום מכויל ידנית" : "ווליום לפי עקומת הפיידר שנמדדה ב-Cubase 11. כיול ידני לא נדרש");
       mark(null, "פקודות F1–F5 (הוספת ערוץ) לא נבדקות אוטומטית. נסו בצ'אט: \"תפתח ערוץ אודיו\" ואז \"בטל\"");
     },
   };
@@ -745,13 +752,14 @@ function findChannels(t) {
   const L = (c) => c.title.toLowerCase();
   const byTitle = P.channels.filter((c) => c.title.length > 1 && t.includes(" " + L(c) + " "));
   if (byTitle.length) return byTitle;
-  const lat = (t.match(/[a-z0-9][a-z0-9 \-_]*[a-z0-9]/g) || []).filter((w) => w.length > 1 && !/^(db|eq|fx)$/.test(w));
+  const m = t.match(/ערוץ (?:מספר )?(\d+)/); if (m) { const c = P.channels[+m[1] - 1]; if (c) return [c]; }
+  // Latin words with at least one letter ("tb-303", "vocal"); bare numbers are amounts ("ימינה 30"), not names.
+  const lat = (t.match(/[a-z0-9][a-z0-9 \-_]*[a-z0-9]/g) || []).filter((w) => w.length > 1 && /[a-z]/.test(w) && !/^(db|eq|fx)$/.test(w));
   for (const w of lat) {
     let hit = P.channels.filter((c) => L(c).includes(w));
     if (!hit.length) hit = P.channels.filter((c) => L(c).length >= 4 && w.startsWith(L(c).replace(/\s+$/, "")));
     if (hit.length) return hit;
   }
-  const m = t.match(/ערוץ (?:מספר )?(\d+)/); if (m) { const c = P.channels[+m[1] - 1]; if (c) return [c]; }
   // Mackie Control shows names cut to 6 characters ("PadSyn", "HALi01"), so a word may only match their start or end.
   const abbrevHit = (title, k) => { const tl = title.toLowerCase().replace(/\s+/g, ""), alpha = tl.replace(/[^a-z]/g, ""), cut = tl.length >= 6 && !/\s/.test(k);
     return tl.includes(k) || (cut && alpha.length >= 4 && k.startsWith(alpha)) || (cut && k.length >= 4 && alpha.length >= 5 && alpha.endsWith(k.slice(0, 3))); };
@@ -803,7 +811,7 @@ function greet() {
   if (msgs.dataset.greeted) return; msgs.dataset.greeted = "1";
   if (drv.kind === "mackie") {
     bot(`מחובר ל-${b(cubaseLabel())} דרך Mackie Control. מצאתי ${P.channels.length} ערוצים. אני מבצע לבד: פתיחת ערוצים, Sends, ווליום, פאן, Mute, ‏Solo, הקלטה, בחירה, ניגון, שמירה ו-Undo. טעינת פלאגינים ושינוי שם עושים ביד בהנחיה שלי, כי Cubase 11 לא מאפשר אותם מבחוץ, ואני בודק את התוצאה מול Cubase.`,
-      { meta: lawPoints().calibrated ? "ווליום מכויל" : "ערכי dB משוערים עד כיול (לשונית בדיקה ואבחון)" });
+      { meta: lawPoints().calibrated ? "ווליום מכויל" : "ווליום לפי עקומת הפיידר של Cubase 11 (Cubase לא מחזיר את הערך)" });
   } else {
     bot(`מחובר ל-${b(drv.label())}. מצאתי ${P.channels.length} ערוצים. אפשר לכתוב או ללחוץ על המיקרופון ולדבר.`);
   }
@@ -861,7 +869,7 @@ async function changeVolume(chs, delta, absolute) {
     lines.push(`${ch.title}: ${r.before} → ${r.approx ? "≈" : ""}${r.after} dB`);
     restores.push(r.restore);
   }
-  bot("", { card: rbCard(lines), meta: approx ? "Volume · ערך משוער עד כיול. הערך המדויק מופיע ב-Cubase" : "Volume · נקרא בחזרה מ-Cubase" });
+  bot("", { card: rbCard(lines), meta: approx ? "Volume · לפי עקומת הפיידר של Cubase 11 (Cubase לא מחזיר את הערך)" : "Volume · נקרא בחזרה מ-Cubase" });
   remember("שינוי ווליום", restores);
 }
 async function switchOn(chs, kind, on) {
@@ -913,13 +921,16 @@ const native = {
     }
   },
 };
-// MIXER toggles the MixConsole and Cubase doesn't report its state, so inside the plugin check the windows first.
+// MIXER toggles the MixConsole and Cubase doesn't report its state. Inside the plugin Copilot checks Cubase's windows
+// first; in the Edge app it can't, so it leaves opening the MixConsole to the user. Returns "open", "opened" or "manual".
 async function openMixer() {
   const titles = await native.windows();
-  if (titles && titles.some((t) => /^MixConsole/i.test(t))) return true;
+  if (!titles) return "manual";
+  if (titles.some((t) => /^MixConsole/i.test(t))) return "open";
   await drv.command("mixer");
-  return !!titles;
+  return "opened";
 }
+const mixerStep = (m) => (m === "manual" ? ["לפתוח את ה-MixConsole (F3) אם הוא סגור"] : []);
 const matchName = (shown, name) => { const a = String(shown || "").toLowerCase().replace(/\s+/g, ""), t = String(name || "").toLowerCase().replace(/\s+/g, ""); return a.length >= 3 && t.length >= 3 && (a === t || a.startsWith(t) || t.startsWith(a)); };
 // Cubase 11 can't load a plugin from outside without stepping through (and loading) every plugin before it, so the
 // user picks it in the MixConsole and Copilot reads the slots back from Cubase.
@@ -946,18 +957,18 @@ async function loadPlugin(chs, text, cat) {
       continue;
     }
     if (drv.select) await drv.select(ch);
-    await openMixer();
+    const mx = await openMixer();
     const what = name ? `<span class="path">${esc(name)}</span>` : esc(CATS[cat] ? CATS[cat].he : "פלאגין");
-    verifyLater(`סימנתי את ${b(ch.title)} ופתחתי את ה-MixConsole. ב-Cubase 11 את הפלאגין בוחרים ביד, ואני בודק אחר כך:`,
-      [`בערוץ ${b(ch.title)}: לחיצה על סלוט Insert ריק`, name ? `להקליד ${what} בחיפוש ולבחור` : `לבחור ${what} מהרשימה`],
+    verifyLater(`סימנתי את ${b(ch.title)}${mx === "manual" ? "" : " וה-MixConsole פתוח"}. ב-Cubase 11 את הפלאגין בוחרים ביד, ואני בודק אחר כך:`,
+      [...mixerStep(mx), `בערוץ ${b(ch.title)}: לחיצה על סלוט Insert ריק`, name ? `להקליד ${what} בחיפוש ולבחור` : `לבחור ${what} מהרשימה`],
       async () => drv.inserts ? reportSlots(b(ch.title), await drv.inserts(ch), named ? name : null, cat) : bot("בחיבור הזה אין קריאה של ה-Inserts."));
   }
 }
 async function loadMaster(text, cat) {
   const name = guessPluginName(text, cat) || "Limiter", named = explicitName(name);
-  await openMixer();
-  verifyLater(`פתחתי את ה-MixConsole. את ${b(name)} על ${b("Stereo Out")} בוחרים ביד, ואני בודק אחר כך:`,
-    [`בערוץ ${b("Stereo Out")} (בצד ימין של ה-MixConsole): לחיצה על סלוט Insert ריק`, `להקליד <span class="path">${esc(name)}</span> בחיפוש ולבחור`],
+  const mx = await openMixer();
+  verifyLater(`את ${b(name)} על ${b("Stereo Out")} בוחרים ביד${mx === "manual" ? "" : " (ה-MixConsole פתוח)"}, ואני בודק אחר כך:`,
+    [...mixerStep(mx), `בערוץ ${b("Stereo Out")} (בצד ימין של ה-MixConsole): לחיצה על סלוט Insert ריק`, `להקליד <span class="path">${esc(name)}</span> בחיפוש ולבחור`],
     async () => drv.masterInserts ? reportSlots(b("Stereo Out"), await drv.masterInserts(), named ? name : null, cat || "limiter") : bot("בחיבור הזה אין קריאה של ה-Inserts של Stereo Out."));
 }
 const INSTRUMENTS = [
@@ -1099,8 +1110,14 @@ async function runCommand(text) {
     if (/(תעמיד|קבע|תקבע|set)/.test(t) && n != null) return withTarget(t, "לקבוע ווליום", (chs) => changeVolume(chs, 0, /(מינוס|-)/.test(t) ? -n : n));
     if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => changeVolume(chs, Math.abs(n ?? 3)));
     if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => changeVolume(chs, -Math.abs(n ?? 3)));
-    if (/(פאן|pan|תסובב|תזיז)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => pan(chs, v)); }
-    if (/(מיקסר|mixconsole|mixer)/.test(t)) { const known = await openMixer(); return bot(known ? "ה-MixConsole פתוח." : "ביקשתי לפתוח את ה-MixConsole. אם הוא נסגר במקום להיפתח, לבקש שוב."); }
+    // "ימינה" is spelled with a regular nun, so "ימין" alone would miss it.
+    if (/(פאן|pan|תסובב|תזיז)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|ימינ|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => pan(chs, v)); }
+    if (/(מיקסר|mixconsole|mixer)/.test(t)) {
+      const mx = await openMixer();
+      if (mx !== "manual") return bot(mx === "open" ? "ה-MixConsole פתוח." : "פתחתי את ה-MixConsole.");
+      await drv.command("mixer");   // asked explicitly: press MIXER even though its state is unknown here
+      return bot("לחצתי על MIXER. הכפתור מחליף מצב: אם ה-MixConsole היה פתוח, הוא נסגר עכשיו, ואפשר לבקש שוב.");
+    }
     if (/(רענן|refresh)/.test(t)) { await refreshChannels(); return bot(`רועננו ${P.channels.length} ערוצים.`); }
     bot("את זה עוד לא לימדתי את הגרסה הזו. אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
   } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }
