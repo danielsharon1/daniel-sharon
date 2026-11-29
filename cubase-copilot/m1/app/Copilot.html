@@ -338,7 +338,9 @@ function parsePanText(s) {
 
 function makeMackieDriver(inp, out) {
   const SERIAL = [0x43, 0x50, 0x4C, 0x54, 0x30, 0x30, 0x31]; // "CPLT001"
-  const M = { lcd: Array(112).fill(" "), strips: Array.from({ length: 8 }, () => ({ fader: null, mute: false, solo: false, rec: false, select: false, ring: 0 })),
+  // Cubase sends the display, LEDs and faders only as changes against what it believes the device shows, so a client
+  // that connects later starts with gaps: unknown characters are "\u0000" until Cubase sends them (resync() below).
+  const M = { lcd: Array(112).fill("\u0000"), ledSeen: {}, strips: Array.from({ length: 8 }, () => ({ fader: null, mute: false, solo: false, rec: false, select: false, ring: 0 })),
     masterFader: null, leds: {}, offset: 0, lastRx: 0, lcdAt: 0, gotLcd: false, all: [], queue: Promise.resolve(), sysexSeen: 0 };
   const send = (bytes) => { out.send(bytes); };
   inp.onmidimessage = (ev) => {
@@ -347,7 +349,7 @@ function makeMackieDriver(inp, out) {
     const st = d[0] & 0xF0, ch = d[0] & 0x0F;
     if (d[0] === 0xF0) return onSysex(d);
     if (st === 0x90 || st === 0x80) {
-      const n = d[1], on = st === 0x90 && d[2] > 0; M.leds[n] = on;
+      const n = d[1], on = st === 0x90 && d[2] > 0; M.leds[n] = on; M.ledSeen[n] = true;
       if (n < 0x20) M.strips[n & 7][["rec", "solo", "mute", "select"][n >> 3]] = on;
       return;
     }
@@ -380,7 +382,7 @@ function makeMackieDriver(inp, out) {
        after an edit, or permanently while NAME/VALUE is on.
      Selected-channel modes (PLUG-INS, MASTER, INSTRUMENT, LAST): lower row = "<mode>  <full channel name>  Page:NN/NN"
        (the name starts at column 16); upper row = parameters ("IFX 1   On   Timeless 3", "Level  Level …"). */
-  const row = (r) => M.lcd.slice(r * 56, r * 56 + 56).join("");
+  const row = (r) => M.lcd.slice(r * 56, r * 56 + 56).join("").replace(/\u0000/g, " ");
   const cellOf = (r, i) => row(r).slice(i * 7, i * 7 + 7).trim();
   const lower = (i) => cellOf(1, i);
   const names = () => Array.from({ length: 8 }, (_, i) => lower(i));
@@ -390,6 +392,15 @@ function makeMackieDriver(inp, out) {
   const same = (a, c) => a.length === c.length && a.every((x, i) => x === c[i]);
   async function toPage1() { for (let k = 0; k < 10; k++) { const p = pageOf(); if (!p || p.cur <= 1) return; await press(MCU.pageL); await settle(400); } }
   async function ensurePan() { await press(MCU.pan); await settle(500); await toPage1(); }
+  // Make Cubase redraw everything: two other read-only modes and back to PAN change (nearly) every display position,
+  // so each one gets sent; positions it never sends are blank in all of them. MOTORS off and on again makes Cubase
+  // resend every fader position (Steinberg's manual) and leaves the motors as they were.
+  async function resync() {
+    for (const note of [MCU.master, MCU.plugins]) { await press(note); await settle(600); }
+    await ensurePan();
+    for (let i = 0; i < 112; i++) if (M.lcd[i] === "\u0000") M.lcd[i] = " ";
+    await press(MCU.motors); await settle(300); await press(MCU.motors); await settle(600);
+  }
   // NAME/VALUE toggles between parameter labels and values, and Cubase keeps the state, so it is read before pressing.
   // On page 01 of LAST the labels read "Level"; with values on they read "0.00" or "-oo" (docs/qa/M1-probe-sends.md).
   async function sendValues(want) {
@@ -458,7 +469,7 @@ function makeMackieDriver(inp, out) {
     }
     return null;
   }
-  async function selectStrip(s) { if (!M.strips[s].select) { await press(MCU.select + s); await settle(500); } return M.strips[s].select; }
+  async function selectStrip(s) { if (!M.strips[s].select || !M.ledSeen[MCU.select + s]) { await press(MCU.select + s); await settle(500); } return M.strips[s].select; }
 
   /* ---- Volume ---- */
   const to14 = (p) => Math.max(0, Math.min(16383, Math.round(p * 16383)));
@@ -546,15 +557,9 @@ function makeMackieDriver(inp, out) {
     caps: { rename: false, plugins: "verify", instruments: "verify", master: "verify", sends: true, exactDb: false, fullNames: false },
     M, names, lcdText, press, settle, ensurePan, moveTo, enterMode, slotInfo,
     label: () => `${cubaseLabel()} · Mackie Control`,
-    async connect() {
-      return run(async () => {
-        await press(MCU.pan); await settle(800);
-        if (!M.gotLcd) { await press(MCU.first); await settle(600); await press(MCU.pan); await settle(600); }
-        if (M.gotLcd) await ensurePan();
-        return M.gotLcd;
-      });
-    },
-    async ping() { if (now() - M.lastRx < 20000) return true; return run(async () => { await ensurePan(); return now() - M.lastRx < 2000; }); },
+    async connect() { return run(async () => { await resync(); return M.gotLcd; }); },
+    // Cubase sends nothing while nothing changes, so the check switches display modes to get an answer.
+    async ping() { if (now() - M.lastRx < 20000) return true; return run(async () => { await press(MCU.master); await settle(400); await ensurePan(); return now() - M.lastRx < 3000; }); },
     channels() { return run(async () => { await ensurePan(); return enumerate(); }); },
     getVolume(ch) {
       return run(async () => {
@@ -577,8 +582,13 @@ function makeMackieDriver(inp, out) {
       const self = this;
       return run(async () => {
         const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
-        const before = M.strips[s][kind];
-        if (before !== on) { await press(MCU[kind] + s); await settle(500); }
+        const note = MCU[kind] + s;
+        let before = M.ledSeen[note] ? M.strips[s][kind] : null;   // null: Cubase hasn't sent this LED since we connected
+        if (before !== on) { await press(note); await settle(500); }
+        if (before === null && M.ledSeen[note]) {
+          before = M.strips[s][kind] === on ? !on : on;              // the press toggled it: now we know where it was
+          if (M.strips[s][kind] !== on) { await press(note); await settle(500); }
+        }
         const after = M.strips[s][kind];
         if (after !== on) return { ok: false, error: "NOT_CONFIRMED", message: "Cubase לא אישר את השינוי בנורית" };
         return { ok: true, after: on ? "On" : "Off", restore: before === on || kind === "select" ? null : () => self.setSwitch(ch, kind, before) };
@@ -1026,7 +1036,7 @@ async function routeSendFrom(from, dest, list) {
   const go = async (d) => {
     const r = await drv.setSend(src[0], d);
     if (!r.ok) return bot(`ה-Send לא הוגדר (${esc(r.error)}).`, { err: true, card: r.raw ? rbCard(r.raw) : "" });
-    bot(`Send ${r.slot} של ${b(src[0].title)} נשלח אל ${b(r.bus)}${r.on ? " ופועל" : ", אבל הוא כבוי"}${r.level ? ` (Level ${esc(r.level)})` : ""}.`, { err: !r.on, meta: "Mackie Sends · נקרא בחזרה מ-Cubase" });
+    bot(`Send ${r.slot} של ${b(src[0].title)} נשלח אל ${b(r.bus)}${r.on ? " ופועל" : ", אבל הוא כבוי"}${r.level && !/level/i.test(r.level) ? ` (Level ${esc(r.level)})` : ""}.`, { err: !r.on, meta: "Mackie Sends · נקרא בחזרה מ-Cubase" });
     remember(`Send מ-${src[0].title}`, [r.restore]);
   };
   if (dest.length === 1) return go(dest[0]);

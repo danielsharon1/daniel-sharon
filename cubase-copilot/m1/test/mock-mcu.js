@@ -7,11 +7,13 @@
 //   The bus page is blank after a page change; each NAME/VALUE press there alternates blank / names (M1-live-run-4.md).
 // - F1–F5 open the "Add Track" dialog; nothing happens until it is confirmed (window.__mcu.confirm, or the plugin's
 //   native confirm). MCU input that arrives while it is open is processed after it closes, as in Cubase.
-// - Faders are sent on bank changes and new tracks, not echoed after the device moves one. SHIFT = 0x53, UNDO = 0x46.
+// - Like Cubase, the LCD, LEDs and faders are sent only as changes against what the device is believed to show, and
+//   the app connects to a display Cubase already drew (M1-live-run-5.md). MOTORS (0x4F) off/on resends the faders.
+//   Faders are not echoed after the device moves one. SHIFT = 0x53, UNDO = 0x46.
 // - Turning V-Pot 3 in PLUG-INS/MASTER loads plugins; Copilot must not do that, so it is counted in S.vpot3.
 (function () {
   var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
-    mixerOpen: false, saved: false, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1 };
+    mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1 };
   var abbrev = function (name) {        // "Audio 01" -> "Audi01", "TB-303 01" -> "TB-301", "FX 1-ValhallaVintageVerb" -> "FX1-Va"
     var m = name.match(/^(.*\S)\s+(\d+)$/);
     if (m) { var head = m[1].replace(/\s+/g, ""); return head.slice(0, Math.max(0, 6 - m[2].length)) + m[2]; }
@@ -73,19 +75,32 @@
       up = c.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
       low = header("FX Send", sel ? sel.name : "", S.page, 4);
     } else { up = header(S.mode.toUpperCase(), "", 1, 1); low = cells(names); }
-    var text = (up + Array(57).join(" ")).slice(0, 56) + (low + Array(57).join(" ")).slice(0, 56), bytes = [0xF0, 0, 0, 0x66, 0x14, 0x12, 0];
-    for (var n = 0; n < text.length; n++) bytes.push(text.charCodeAt(n) & 0x7F);
-    bytes.push(0xF7); emit(bytes);
-  }
-  function feedback() {
-    lcd();
-    for (var i = 0; i < 8; i++) {
-      var t = strip(i);
-      emit([0x90, 0x10 + i, t && t.mute ? 127 : 0]); emit([0x90, 0x08 + i, t && t.solo ? 127 : 0]);
-      emit([0x90, 0x00 + i, t && t.rec ? 127 : 0]); emit([0x90, 0x18 + i, t && t.sel ? 127 : 0]);
-      var f = t ? t.fader : 0; emit([0xE0 | i, f & 0x7F, f >> 7]);
+    var text = (up + Array(57).join(" ")).slice(0, 56) + (low + Array(57).join(" ")).slice(0, 56);
+    // Like Cubase, send only what differs from what the device is believed to show (runs of changed characters).
+    if (shown.lcd === null) { shown.lcd = text; return; }   // first call: the display a previous client already had
+    for (var a = 0; a < 112;) {
+      if (text[a] === shown.lcd[a]) { a++; continue; }
+      var z = a; while (z < 112 && text[z] !== shown.lcd[z]) z++;
+      var bytes = [0xF0, 0, 0, 0x66, 0x14, 0x12, a];
+      for (var n = a; n < z; n++) bytes.push(text.charCodeAt(n) & 0x7F);
+      bytes.push(0xF7); emit(bytes); a = z;
     }
-    emit([0x90, 0x5E, S.playing ? 127 : 0]);
+    shown.lcd = text;
+  }
+  // LEDs and faders are also sent only when they change (initially: what an earlier client already showed).
+  var shown = { lcd: null, led: null, fader: null };
+  function led(n, v) { if (shown.led[n] !== v) { shown.led[n] = v; emit([0x90, n, v]); } }
+  function fader(i, f, force) { if (force || shown.fader[i] !== f) { shown.fader[i] = f; emit([0xE0 | i, f & 0x7F, f >> 7]); } }
+  function feedback(forceFaders) {
+    lcd();
+    var first = shown.led === null; if (first) { shown.led = {}; shown.fader = []; }
+    for (var i = 0; i < 8; i++) {
+      var t = strip(i), f = t ? t.fader : 0;
+      if (first) { shown.led[0x10 + i] = t && t.mute ? 127 : 0; shown.led[0x08 + i] = t && t.solo ? 127 : 0; shown.led[i] = t && t.rec ? 127 : 0; shown.led[0x18 + i] = t && t.sel ? 127 : 0; shown.fader[i] = f; continue; }
+      led(0x10 + i, t && t.mute ? 127 : 0); led(0x08 + i, t && t.solo ? 127 : 0); led(0x00 + i, t && t.rec ? 127 : 0); led(0x18 + i, t && t.sel ? 127 : 0);
+      fader(i, f, forceFaders);
+    }
+    if (first) shown.led[0x5E] = S.playing ? 127 : 0; else led(0x5E, S.playing ? 127 : 0);
   }
   function selectOnly(t) { S.tracks.forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
   function addTrack(type, choice) {
@@ -140,13 +155,14 @@
       else if (n === 0x5D) S.playing = false;
       else if (n === 0x48) S.saved = true;
       else if (n === 0x4E) S.mixerOpen = !S.mixerOpen;
+      else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
       else if (n === 0x3B) { var sel = selected(); if (sel) { var idx = S.tracks.indexOf(sel); S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); } }
       else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }
       else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
       S.offset = Math.min(S.offset, maxOff());
       feedback(); return;
     }
-    if (st === 0xE0 && ch < 8) { var tf = strip(ch); if (tf) tf.fader = d[1] | (d[2] << 7); return; }
+    if (st === 0xE0 && ch < 8) { var tf = strip(ch); if (tf) { tf.fader = d[1] | (d[2] << 7); if (shown.fader) shown.fader[ch] = tf.fader; } return; }
     if (st === 0xB0 && d[1] >= 0x10 && d[1] <= 0x17) {
       var v = d[1] - 0x10, dir = d[2] & 0x40 ? -1 : 1, ticks = d[2] & 0x3F, selT = selected();
       if (S.mode === "pan") { var tp = strip(v); if (!tp) return; tp.pan = Math.max(-100, Math.min(100, tp.pan + dir * ticks * 2)); S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100); return; }
@@ -164,6 +180,8 @@
       }
     }
   }
+  if (window.__MCU_PRESET) window.__MCU_PRESET(S);   // tests: project state before the app connects
+  feedback();   // Cubase already shows PAN to the device (as for an earlier client); the app gets only later changes
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev,
     windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); return w; },

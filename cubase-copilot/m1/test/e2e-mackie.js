@@ -159,6 +159,19 @@ const check = async (name, fn) => {
     const bad = await page.locator("#checks li.bad").allInnerTexts(); if (bad.length) throw new Error(bad.join(" | "));
     if (await M(`T("Kick").mute`)) throw new Error("mute left on");
   });
+  await check("joining a running project: already-muted kick stays muted, faders known (MOTORS resync)", async () => {
+    const p3 = await browser.newPage();
+    p3.on("pageerror", (e) => errors.push("p3: " + e.message));
+    await p3.addInitScript({ content: 'window.__MCU_PRESET = function (S) { S.tracks[0].mute = true; S.tracks[1].fader = 9000; };' + mockSrc });
+    await p3.goto("file://" + path.join(ROOT, "app/Copilot.html"));
+    await p3.waitForFunction(() => window.__copilot && window.__copilot.P.channels.length === 13, null, { timeout: 15000 });
+    await p3.fill("#input", "תשתיק את הקיק"); await p3.press("#input", "Enter");
+    await p3.locator(".msg.bot", { hasText: "mute = On" }).last().waitFor({ timeout: 15000 });
+    if (!(await p3.evaluate(() => window.__mcu.byName("Kick").mute))) throw new Error("kick was unmuted");
+    const v = await p3.evaluate(() => window.__copilot.drv.getVolume(window.__copilot.P.channels[1]));
+    if (!v.ok || v.raw !== 9000) throw new Error("fader unknown: " + JSON.stringify(v));
+    await p3.close();
+  });
   await check("custom port names (Windows MIDI Services loopback) via the port picker", async () => {
     const p2 = await browser.newPage();
     p2.on("pageerror", (e) => errors.push("p2: " + e.message));
