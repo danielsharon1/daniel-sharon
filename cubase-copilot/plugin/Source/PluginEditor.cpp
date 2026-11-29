@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "BinaryData.h"
+#include "HostWindows.h"
 
 namespace
 {
@@ -31,8 +32,22 @@ namespace
     } else if (m.type === "in") {
       var p = inputs.get(m.port);
       if (p && p._fn) p._fn({ data: new Uint8Array(m.bytes) });
+    } else if (m.type === "reply") {
+      var f = pending[m.id];
+      if (f) { delete pending[m.id]; f(m.result || {}); }
     }
   });
+  // Host features of the plugin: { type: "windows" } and { type: "confirmDialog", title }.
+  var pending = {}, nextId = 1;
+  window.__copilotNative = function (type, payload) {
+    return new Promise(function (resolve) {
+      var id = nextId++, msg = { type: type, id: id };
+      for (var k in payload) msg[k] = payload[k];
+      pending[id] = resolve;
+      be.emitEvent("copilotMidi", msg);
+      setTimeout(function () { if (pending[id]) { delete pending[id]; resolve({ ok: false, error: "TIMEOUT" }); } }, 3000);
+    });
+  };
   var access = { inputs: inputs, outputs: outputs, onstatechange: null, sysexEnabled: true };
   navigator.requestMIDIAccess = function () {
     return new Promise(function (resolve) {
@@ -119,6 +134,35 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         processor.bridge.openInput (message["port"].toString());
     else if (type == "send")
         processor.bridge.send (message["port"].toString(), message["bytes"]);
+    else if (type == "windows" || type == "confirmDialog")
+        emitToPage (hostReply (message));
+}
+
+juce::var CopilotEditor::hostReply (const juce::var& message)
+{
+    auto* result = new juce::DynamicObject();
+
+    if (message["type"].toString() == "windows")
+    {
+        juce::Array<juce::var> titles;
+        for (const auto& t : copilot::ownWindowTitles())
+            titles.add (juce::String (t.c_str()));
+        result->setProperty ("ok", true);
+        result->setProperty ("titles", titles);
+    }
+    else
+    {
+        static const char* const names[] = { "pressed", "notFound", "notForeground", "notAllowed", "unsupported" };
+        const auto r = copilot::confirmOwnDialog (message["title"].toString().toWideCharPointer());
+        result->setProperty ("ok", r == copilot::ConfirmResult::pressed);
+        result->setProperty ("result", names[(int) r]);
+    }
+
+    auto* reply = new juce::DynamicObject();
+    reply->setProperty ("type", "reply");
+    reply->setProperty ("id", message["id"]);
+    reply->setProperty ("result", juce::var (result));
+    return juce::var (reply);
 }
 
 void CopilotEditor::emitToPage (const juce::var& message)

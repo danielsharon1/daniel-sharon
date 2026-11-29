@@ -1,7 +1,7 @@
 // Live run against the REAL Cubase on Daniel's PC (Windows). No computer-use needed:
 // it drives the real Copilot page (the same HTML the VST3 plugin hosts) in Microsoft Edge through
 // Playwright, with MIDI + SysEx permission granted, over the loopMIDI Mackie ports. After every
-// command it saves a full-screen screenshot (so Cubase's state can be checked) and the app view.
+// command it saves the app view and lists Cubase's open windows.
 //
 // Setup (in an empty folder):  set PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 && npm i playwright@1.49.1
 // Run:  node live-cubase.js [outDir]
@@ -14,30 +14,43 @@ const cp = require("child_process");
 const OUT = process.argv[2] || path.join(os.homedir(), "CubaseCopilot", "live-run");
 fs.mkdirSync(OUT, { recursive: true });
 const APP = process.env.COPILOT_HTML || path.join(process.env.LOCALAPPDATA || "", "CubaseCopilot", "Copilot.html");
+// Lines starting with "!" are what the user would do: "!confirm" presses Enter in Cubase's "Add Track" dialog
+// (only when it is Cubase's foreground window) and waits for Copilot to report the new channel;
+// "!click <text>" clicks the last active button with that text in the chat.
+// Meant for an EMPTY, unsaved project: it adds 2 audio tracks, an instrument track and an FX channel.
 const COMMANDS = (process.env.COPILOT_COMMANDS || [
   "אילו ערוצים יש?",
-  "תפתח ערוץ אודיו",
+  "תפתח ערוץ אודיו", "!confirm",
+  "תפתח ערוץ אודיו", "!confirm",
+  "תפתח סינת", "!confirm",
+  "תפתח ערוץ אפקט עם רוורב", "!confirm",
   "אילו ערוצים יש?",
   "תשתיק את ערוץ 1",
   "תבטל מיוט לערוץ 1",
-  "תשים רוורב על ערוץ 1",
-  "בטל",
-  "תפתח סינת",
-  "בטל",
+  "תזיז את ערוץ 2 ימינה 30",
   "תנמיך את ערוץ 1 ב-3",
+  "תשלח מערוץ 3 לרוורב",
+  "בטל",
+  "תשלח מערוץ 3 לרוורב",
+  "תשים רוורב על ערוץ 1", "!click סיימתי",
+  "תשים לימיטר על הסטריאו אאוט", "!click סיימתי",
+  "אילו פלאגינים על ערוץ 4?",
+  "תנגן", "עצור",
 ].join("\n")).split("\n").filter(Boolean);
-
-function screen(name) {
-  const file = path.join(OUT, name + ".png");
-  const ps = "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;" +
-    "$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;" +
-    "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;" +
-    "$g=[System.Drawing.Graphics]::FromImage($bmp);" +
-    "$g.CopyFromScreen($b.Left,$b.Top,0,0,$bmp.Size);" +
-    `$bmp.Save('${file.replace(/'/g, "''")}');$g.Dispose();$bmp.Dispose()`;
-  try { cp.execFileSync("powershell", ["-NoProfile", "-Command", ps], { stdio: "ignore" }); } catch (e) { return "screenshot failed: " + e.message; }
-  return file;
+const WIN_API = "Add-Type @'\nusing System;using System.Text;using System.Runtime.InteropServices;\n" +
+  "public class W{public delegate bool CB(IntPtr h,IntPtr l);[DllImport(\"user32.dll\")]public static extern bool EnumWindows(CB f,IntPtr l);" +
+  "[DllImport(\"user32.dll\")]public static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport(\"user32.dll\")]public static extern bool IsWindowVisible(IntPtr h);" +
+  "[DllImport(\"user32.dll\")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport(\"user32.dll\")]public static extern IntPtr GetForegroundWindow();" +
+  "[DllImport(\"user32.dll\")]public static extern bool SetForegroundWindow(IntPtr h);}\n'@\n" +
+  "$st=@{w=@{}}; $p=(Get-Process Cubase* | Select -First 1).Id;\n" +
+  "[void][W]::EnumWindows({param($h,$l) $q=0;[void][W]::GetWindowThreadProcessId($h,[ref]$q); if($q -eq $p -and [W]::IsWindowVisible($h)){$s=New-Object System.Text.StringBuilder 256;[void][W]::GetWindowText($h,$s,256); if($s.Length){$st.w[$s.ToString()]=$h}}; $true},[IntPtr]::Zero)\n";
+function ps(script) {
+  try { return cp.execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8", timeout: 20000 }).trim(); }
+  catch (e) { return "powershell failed: " + String(e.message).split("\n")[0]; }
 }
+const cubaseWindows = () => ps(WIN_API + "$st.w.Keys -join ' || '");
+const confirmAddTrack = () => ps(WIN_API + "$f=$st.w['Add Track'];\nif(-not $f){'not found'} else { [void][W]::SetForegroundWindow($f); Start-Sleep -Milliseconds 300;\n" +
+  "if([W]::GetForegroundWindow() -ne $f){'not foreground'} else { Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); 'enter sent' } }");
 
 (async () => {
   const results = [];
@@ -73,14 +86,29 @@ function screen(name) {
   });
   if (results[0].ok) {
     let i = 0;
+    const botCount = () => page.locator(".msg.bot").count();
+    const newBot = async (k) => (await page.$$eval(".msg.bot", (els, n) => els.slice(n).map((e) => e.innerText.trim()), k)).join(" | ");
     for (const cmd of COMMANDS) {
       i++;
       const tag = String(i).padStart(2, "0");
       await step(`${tag}. ${cmd}`, async () => {
-        const reply = await say(cmd);
-        screen(`screen-${tag}`);
+        let reply;
+        if (cmd === "!confirm") {
+          const k = await botCount();
+          await page.waitForTimeout(1500);
+          const r = confirmAddTrack();
+          await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((e) => /נוצר ערוץ|לא ראיתי ערוץ/.test(e.innerText)), k, { timeout: 60000 }).catch(() => {});
+          await page.waitForTimeout(4000);   // read-backs (instrument, FX insert) follow the "created" message
+          reply = `[${r}] ` + (await newBot(k));
+        } else if (cmd.startsWith("!click ")) {
+          const k = await botCount();
+          await page.locator(".msg.bot button:not([disabled])", { hasText: cmd.slice(7) }).last().click({ timeout: 10000 });
+          await page.waitForFunction((n) => document.querySelectorAll(".msg.bot").length > n, k, { timeout: 45000 });
+          await page.waitForTimeout(2000);
+          reply = await newBot(k);
+        } else reply = await say(cmd);
         await page.screenshot({ path: path.join(OUT, `app-${tag}.png`) });
-        return reply;
+        return reply + `  {windows: ${cubaseWindows()}}`;
       });
     }
     await step("diagnostics", async () => {
@@ -102,7 +130,7 @@ function screen(name) {
     "# Copilot live run on the real Cubase",
     `Date: ${new Date().toISOString()}  ·  App: ${APP}`,
     "",
-    "Each line shows that the app answered and what it said. Whether Cubase really changed is checked in the screen-NN.png screenshots.",
+    "Each line shows what the app said and which Cubase windows were open. Whether Cubase really changed is checked against Cubase itself (window captures).",
     "",
     ...results.map((r) => `- ${r.ok ? "OK" : "FAIL"} ${r.name} (${r.ms} ms): ${String(r.detail).replace(/\n/g, " / ").slice(0, 1500)}`),
     "",

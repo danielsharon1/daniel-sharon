@@ -1,40 +1,76 @@
-// Fake Cubase acting as a Mackie Control host, for tests only.
-// It models the behaviour the app assumes: track names in the upper LCD row (6 chars per strip),
-// pan values in the lower row, button LEDs, fader positions sent on bank changes (not echoed after
-// the device moves a fader), banks clamped at the end, F1/F6/F8 user commands, Undo.
-// Real Cubase 11 may differ; the diagnostics tab exists to find out where.
+// Fake Cubase 11 acting as a Mackie Control host, for tests only. Modelled on what the real Cubase 11.0.41
+// showed and sent in docs/qa/M1-probe.md (Cubase/Nuendo-mode button layout):
+// - PAN: lower LCD row = channel names abbreviated to 6 characters ("Audi01"); upper row = header
+//   "Pan  Left-Right  Page:01/02", replaced by values ("R5", "C") for 2 s after a V-Pot edit or while NAME/VALUE is on.
+// - Selected-channel modes: lower row "<mode>  <full name>  Page:NN/NN"; PLUG-INS upper " IFX 1   No Effect",
+//   MASTER " MFX 1 …", INSTRUMENT "  User    On       <instrument>", LAST (sends) pages Level / On / Pre / bus.
+// - F1–F5 open the "Add Track" dialog; nothing happens until it is confirmed (window.__mcu.confirm, or the plugin's
+//   native confirm). MCU input that arrives while it is open is processed after it closes, as in Cubase.
+// - Faders are sent on bank changes and new tracks, not echoed after the device moves one. SHIFT = 0x53, UNDO = 0x46.
+// - Turning V-Pot 3 in PLUG-INS/MASTER loads plugins; Copilot must not do that, so it is counted in S.vpot3.
 (function () {
-  var names = ["Kick", "Bass", "Lead Synth", "Pad Synth", "Hats", "Vocal Chop", "FX Riser", "HN2_kick_sharpie", "TB-303 01", "Snare", "Clap", "Perc Loop"];
-  var S = { tracks: [], offset: 0, mode: "pan", playing: false, undo: [], log: [], mixerOpened: false, saved: false,
-    shift: false, page: 1, plSlot: 0, rackSlot: 0, rack: [], loads: 0 };
-  // Effect and instrument lists as Cubase might step through them with V-Pot 3: empty entry first, then alphabetical.
-  var EFFECTS = ["No Effect"].concat(["AutoPan", "Brickwall Limiter", "Chorus", "Compressor", "DeEsser", "Distortion", "EnvelopeShaper", "Expander",
-    "FabFilter Pro-Q 3", "Frequency", "Gate", "Limiter", "Magneto II", "Maximizer", "MonoDelay", "Multiband Compressor", "PingPongDelay", "Quadrafuzz v2",
-    "REVerence", "RoomWorks", "RoomWorks SE", "Serum FX", "StereoDelay", "StudioChorus", "Tube Compressor", "Valhalla Room", "Valhalla VintageVerb",
-    "Vintage Compressor", "VORTEX Trip"].sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }));
-  var INSTRUMENTS = ["No VST Instrument", "DSynth", "Groove Agent SE", "HALion Sonic SE", "Padshop", "Retrologue"];
-  names.forEach(function (n) { S.tracks.push({ name: n, fader: Math.round(0.7 * 16383), mute: false, solo: false, rec: false, sel: false, pan: 0, inserts: [] }); });
+  var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
+    mixerOpen: false, saved: false, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1 };
+  var abbrev = function (name) {        // "Audio 01" -> "Audi01", "TB-303 01" -> "TB-301", "FX 1-ValhallaVintageVerb" -> "FX1-Va"
+    var m = name.match(/^(.*\S)\s+(\d+)$/);
+    if (m) { var head = m[1].replace(/\s+/g, ""); return head.slice(0, Math.max(0, 6 - m[2].length)) + m[2]; }
+    return name.replace(/\s+/g, "").slice(0, 6);
+  };
+  function mk(name, type, extra) {
+    var t = { name: name, type: type || "audio", fader: Math.round(0.7 * 16383), mute: false, solo: false, rec: false, sel: false, pan: 0,
+      inserts: [], sends: [], instrument: null };
+    for (var i = 0; i < 8; i++) t.sends.push({ bus: null, on: false, level: "0.00" });
+    for (var k in extra || {}) t[k] = extra[k];
+    return t;
+  }
+  ["Kick", "Bass", "Lead Synth", "Pad Synth", "Hats", "Vocal Chop", "FX Riser", "HN2_kick_sharpie", "Snare", "Clap", "Perc Loop"].forEach(function (n) { S.tracks.push(mk(n)); });
+  S.tracks.splice(8, 0, mk("TB-303 01", "instrument", { instrument: "TB-303" }));
+  S.tracks.push(mk("FX 1-RoomWorks", "fx", { inserts: ["RoomWorks"] }));
+  S.nextFx = 2;
   var PN = window.__MCU_PORT_NAMES || { in: "Copilot MCU From Cubase", out: "Copilot MCU To Cubase" };
   var appIn = { name: PN.in, onmidimessage: null };
   var appOut = { name: PN.out, send: function (bytes) { var a = Array.prototype.slice.call(bytes); setTimeout(function () { host(a); }, 1); } };
   function emit(bytes) { setTimeout(function () { if (appIn.onmidimessage) appIn.onmidimessage({ data: new Uint8Array(bytes) }); }, 1); }
   function maxOff() { return Math.max(0, S.tracks.length - 8); }
   function strip(i) { return S.tracks[S.offset + i]; }
-  function pad(s) { return (s + "       ").slice(0, 7); }
+  function selected() { return S.tracks.filter(function (x) { return x.sel; })[0]; }
+  function cells(list) { return list.map(function (x) { return (String(x || "") + "       ").slice(0, 7); }).join(""); }
+  function center(x) { x = String(x); var p = Math.max(0, Math.floor((7 - x.length) / 2)); return (Array(p + 1).join(" ") + x + "       ").slice(0, 7); }
+  function at(parts) { var r = Array(57).join(" ").split(""); parts.forEach(function (p) { for (var i = 0; i < p[1].length && p[0] + i < 56; i++) r[p[0] + i] = p[1][i]; }); return r.join(""); }
+  function header(mode, name, page, pages) { return at([[0, mode], [16, name || ""], [45, "Page:" + ("0" + page).slice(-2) + "/" + ("0" + pages).slice(-2)]]); }
+  function panText(v) { return v === 0 ? "C" : (v < 0 ? "L" : "R") + Math.abs(v); }
+  function busName(t) { var m = t.name.match(/^FX (\d+)/); return m ? "FX " + m[1] + "-1" : abbrev(t.name); }
+  function busList() { return [null].concat(S.tracks.filter(function (t) { return t.type === "fx" || t.type === "group"; })); }
   function lcd() {
-    var up = "", low = "";
-    for (var i = 0; i < 8; i++) {
-      var t = strip(i), u = "", l = "";
-      if (t || S.mode === "plugin" || S.mode === "inst") {
-        if (S.mode === "plugin") { var sel = S.tracks.filter(function (x) { return x.sel; })[0]; u = ["Slot", "On", "Effect"][i] || ""; l = !sel ? "" : [ "Ins " + (S.plSlot + 1), "On", (sel.inserts[S.plSlot] || "No Effect").slice(0, 7) ][i] || ""; if (S.page !== 1) { u = "P" + S.page; l = ""; } }
-        else if (S.mode === "inst") { u = ["Slot", "", "Instr"][i] || ""; l = ["Slot " + (S.rackSlot + 1), "", (S.rack[S.rackSlot] || "No VST Instrument").slice(0, 7)][i] || ""; }
-        else if (S.mode === "pan") { u = t.name.slice(0, 6); l = t.pan === 0 ? "<C>" : (t.pan < 0 ? "L" + -t.pan : "R" + t.pan); }
-        else { u = t.name.slice(0, 6); l = "---"; }
+    var up = "", low = "", sel = selected(), showValues = S.values || Date.now() < S.valuesUntil;
+    var names = []; for (var i = 0; i < 8; i++) names.push(strip(i) ? abbrev(strip(i).name) : "");
+    if (S.mode === "pan" || S.mode === "first") {
+      low = cells(names);
+      if (S.mode === "first") up = header("Routing", "Output Bus", 1, 5);
+      else if (showValues) { var v = []; for (var j = 0; j < 8; j++) v.push(strip(j) ? center(panText(strip(j).pan)) : ""); up = v.map(function (x) { return (x + "       ").slice(0, 7); }).join(""); }
+      else up = header("Pan", S.page === 1 ? "Left-Right" : "Front-Rear", S.page, 2);
+    } else if (S.mode === "plugins" || S.mode === "master") {
+      var list = S.mode === "master" ? S.master : (sel ? sel.inserts : []), fx = list[S.slot];
+      up = fx ? at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [9, "On"], [17, fx]]) : at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [20, "No Effect"]]);
+      low = S.mode === "master" ? header("Master FX", "", 1, fx ? 25 : 1) : header("Inserts", sel ? sel.name : "", 1, fx ? 25 : 1);
+    } else if (S.mode === "instrument") {
+      up = sel && sel.instrument ? at([[2, "User"], [10, "On"], [19, sel.instrument]]) : at([[2, "User"], [19, "No VST Instrument"]]);
+      low = header("Instrument", sel ? sel.name : "", 1, sel && sel.instrument ? 20 : 1);
+    } else if (S.mode === "last") {
+      var c = [];
+      for (var k = 0; k < 8; k++) {
+        var sd = sel && sel.type !== "fx" ? sel.sends[k] : null;
+        if (!sd) { c.push(""); continue; }
+        if (S.page === 1) c.push(center(showValues ? sd.level : "Level"));
+        else if (S.page === 2) c.push(center(showValues ? (sd.on ? "On" : "Off") : "On"));
+        else if (S.page === 3) c.push(center(showValues ? "Post" : "Pre"));
+        else c.push(sd.bus ? busName(sd.bus) : "No Bus");
       }
-      up += pad(u); low += pad(l);
-    }
-    var text = up + low, bytes = [0xF0, 0, 0, 0x66, 0x14, 0x12, 0];
-    for (var k = 0; k < text.length; k++) bytes.push(text.charCodeAt(k) & 0x7F);
+      up = c.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
+      low = header("FX Send", sel ? sel.name : "", S.page, 4);
+    } else { up = header(S.mode.toUpperCase(), "", 1, 1); low = cells(names); }
+    var text = (up + Array(57).join(" ")).slice(0, 56) + (low + Array(57).join(" ")).slice(0, 56), bytes = [0xF0, 0, 0, 0x66, 0x14, 0x12, 0];
+    for (var n = 0; n < text.length; n++) bytes.push(text.charCodeAt(n) & 0x7F);
     bytes.push(0xF7); emit(bytes);
   }
   function feedback() {
@@ -43,64 +79,89 @@
       var t = strip(i);
       emit([0x90, 0x10 + i, t && t.mute ? 127 : 0]); emit([0x90, 0x08 + i, t && t.solo ? 127 : 0]);
       emit([0x90, 0x00 + i, t && t.rec ? 127 : 0]); emit([0x90, 0x18 + i, t && t.sel ? 127 : 0]);
-      if (t) emit([0xE0 | i, t.fader & 0x7F, t.fader >> 7]);
+      var f = t ? t.fader : 0; emit([0xE0 | i, f & 0x7F, f >> 7]);
     }
     emit([0x90, 0x5E, S.playing ? 127 : 0]);
   }
+  function selectOnly(t) { S.tracks.forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
+  function addTrack(type, choice) {
+    var count = S.tracks.filter(function (x) { return x.type === type; }).length + 1, nn = ("0" + count).slice(-2), t;
+    if (type === "instrument") { var inst = choice || "TB-303"; t = mk(inst + " " + nn, "instrument", { instrument: inst }); }
+    else if (type === "fx") { var eff = choice || null; t = mk("FX " + S.nextFx++ + (eff ? "-" + eff : ""), "fx", { inserts: eff ? [eff] : [] }); }
+    else if (type === "group") t = mk("Group " + nn, "group");
+    else if (type === "midi") t = mk("MIDI " + nn, "midi");
+    else t = mk("Audio " + nn, "audio");
+    t.fader = Math.round(0.787 * 16383);
+    S.tracks.push(t); selectOnly(t); S.undo.push({ type: "add", t: t }); S.redo = [];
+    S.offset = Math.min(Math.max(S.offset, S.tracks.length - 8), maxOff());
+  }
+  var DIALOG_TYPES = { 0x36: "audio", 0x37: "instrument", 0x38: "midi", 0x39: "group", 0x3A: "fx" };
+  function confirm(choice) {
+    if (!S.dialog) return false;
+    var d = S.dialog; S.dialog = null; addTrack(d.type, choice); feedback();
+    var q = S.queue; S.queue = []; q.forEach(host);
+    return true;
+  }
   function host(d) {
+    if (S.dialog) { S.queue.push(d); return; }
     S.log.push(d);
     var st = d[0] & 0xF0, ch = d[0] & 0x0F;
     if (d[0] === 0xF0) return;
-    if (st === 0x90 && d[1] === 0x46) { S.shift = d[2] > 0; return; }
+    if (st === 0x90 && d[1] === 0x53) { S.shift = d[2] > 0; return; }
     if (st === 0x90 && d[2] > 0) {
       var n = d[1];
-      var paged = S.mode === "plugin" || S.mode === "inst";
-      if (paged && (n === 0x30 || n === 0x31)) { S.page = Math.max(1, Math.min(3, S.page + (n === 0x31 ? 1 : -1))); lcd(); return; }
+      if (n === 0x30 || n === 0x31) {
+        var pages = S.mode === "pan" ? 2 : S.mode === "last" ? 4 : 1;
+        S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); lcd(); return;
+      }
+      if (n === 0x34) { S.values = !S.values; lcd(); return; }
       if (n < 0x20) {
         var t = strip(n & 7); if (!t) return;
         var kind = ["rec", "solo", "mute", "sel"][n >> 3];
-        if (kind === "sel") { S.tracks.forEach(function (x) { x.sel = false; }); t.sel = true; } else t[kind] = !t[kind];
+        if (kind === "sel") selectOnly(t); else t[kind] = !t[kind];
         feedback(); return;
       }
       if (n >= 0x68 && n <= 0x70) return;
-      if (n === 0x2E) S.offset = Math.max(0, S.offset - 8);
-      else if (n === 0x2F) S.offset = Math.min(maxOff(), S.offset + 8);
-      else if (n === 0x30) S.offset = Math.max(0, S.offset - 1);
-      else if (n === 0x31) S.offset = Math.min(maxOff(), S.offset + 1);
-      else if (n === 0x2A) S.mode = "pan";
-      else if (n === 0x2B) { S.mode = "plugin"; S.page = 1; }
-      else if (n === 0x2D && S.shift) { S.mode = "inst"; S.page = 1; }
-      else if (n === 0x28 || n === 0x29 || n === 0x2C || n === 0x2D) S.mode = "other";
+      if (DIALOG_TYPES[n]) { S.dialog = { title: "Add Track", type: DIALOG_TYPES[n] }; return; }
+      if (n === 0x2E) S.offset = Math.max(0, S.offset - (S.shift ? 1 : 8));
+      else if (n === 0x2F) S.offset = Math.min(maxOff(), S.offset + (S.shift ? 1 : 8));
+      else if (n === 0x2A) { S.mode = "pan"; S.page = 1; }
+      else if (n === 0x28) { S.mode = "first"; S.page = 1; }
+      else if (n === 0x29) { S.mode = "last"; S.page = 1; }
+      else if (n === 0x2B) { S.mode = "plugins"; S.page = 1; S.slot = 0; }
+      else if (n === 0x51) { S.mode = "master"; S.page = 1; S.slot = 0; }
+      else if (n === 0x50) { S.mode = S.shift ? "rack" : "instrument"; S.page = 1; }
+      else if (n === 0x2C || n === 0x2D) { S.mode = n === 0x2C ? "eq" : "dynfx"; S.page = 1; }
       else if (n === 0x5E) S.playing = true;
       else if (n === 0x5D) S.playing = false;
-      else if (n === 0x50) S.saved = true;
-      else if (n === 0x36) { var nt = { name: "Audio 0" + (S.tracks.length - 11), fader: Math.round(0.787 * 16383), mute: false, solo: false, rec: false, sel: true, pan: 0, inserts: [] }; S.tracks.forEach(function (x) { x.sel = false; }); S.tracks.push(nt); S.undo.push({ type: "add", t: nt }); }
-      else if (n === 0x3B) { var sel = S.tracks.filter(function (x) { return x.sel; })[0]; if (sel) { var idx = S.tracks.indexOf(sel); S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); } }
-      else if (n === 0x3D) S.mixerOpened = true;
-      else if (n === 0x51) { var u = S.undo.pop(); if (u && u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u && u.type === "del") S.tracks.splice(u.idx, 0, u.t); }
+      else if (n === 0x48) S.saved = true;
+      else if (n === 0x4E) S.mixerOpen = !S.mixerOpen;
+      else if (n === 0x3B) { var sel = selected(); if (sel) { var idx = S.tracks.indexOf(sel); S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); } }
+      else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }
+      else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
       S.offset = Math.min(S.offset, maxOff());
       feedback(); return;
     }
     if (st === 0xE0 && ch < 8) { var tf = strip(ch); if (tf) tf.fader = d[1] | (d[2] << 7); return; }
-    if (st === 0xB0 && d[1] >= 0x10 && d[1] <= 0x17 && (S.mode === "plugin" || S.mode === "inst") && S.page === 1) {
-      var v = d[1] - 0x10, tk = d[2] & 0x3F, dr = d[2] & 0x40 ? -1 : 1, selT = S.tracks.filter(function (x) { return x.sel; })[0];
-      var clamp = function (x, hi) { return Math.max(0, Math.min(hi, x)); };
-      if (S.mode === "plugin" && selT) {
-        if (v === 0) S.plSlot = clamp(S.plSlot + dr * tk, 7);
-        if (v === 2) { var ix = clamp(EFFECTS.indexOf(selT.inserts[S.plSlot] || "No Effect") + dr * tk, EFFECTS.length - 1); selT.inserts[S.plSlot] = ix ? EFFECTS[ix] : undefined; S.loads++; }
-      }
-      if (S.mode === "inst") {
-        if (v === 0) S.rackSlot = clamp(S.rackSlot + dr * tk, 15);
-        if (v === 2) { var iy = clamp(INSTRUMENTS.indexOf(S.rack[S.rackSlot] || "No VST Instrument") + dr * tk, INSTRUMENTS.length - 1); S.rack[S.rackSlot] = iy ? INSTRUMENTS[iy] : undefined; S.loads++; }
-      }
-      lcd(); return;
-    }
     if (st === 0xB0 && d[1] >= 0x10 && d[1] <= 0x17) {
-      var tp = strip(d[1] - 0x10); if (!tp || S.mode !== "pan") return;
-      var ticks = d[2] & 0x3F, dir = d[2] & 0x40 ? -1 : 1;
-      tp.pan = Math.max(-100, Math.min(100, tp.pan + dir * ticks * 2)); lcd(); return;
+      var v = d[1] - 0x10, dir = d[2] & 0x40 ? -1 : 1, ticks = d[2] & 0x3F, selT = selected();
+      if (S.mode === "pan") { var tp = strip(v); if (!tp) return; tp.pan = Math.max(-100, Math.min(100, tp.pan + dir * ticks * 2)); S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100); return; }
+      if (S.mode === "plugins" || S.mode === "master") {
+        if (v === 0) { S.slot = Math.max(0, Math.min(7, S.slot + dir)); lcd(); }
+        if (v === 2) { S.vpot3++; var lst = S.mode === "master" ? S.master : (selT ? selT.inserts : []); lst[S.slot] = dir > 0 ? "SuperVision" : undefined; lcd(); }
+        return;
+      }
+      if (S.mode === "last" && selT && selT.type !== "fx") {
+        var sd = selT.sends[v];
+        if (S.page === 4) { var buses = busList(), i0 = buses.indexOf(sd.bus); sd.bus = buses[Math.max(0, Math.min(buses.length - 1, i0 + dir))]; }
+        if (S.page === 2) sd.on = dir > 0;
+        if (S.page === 1) sd.level = dir > 0 ? "1.00" : "-1.00";
+        S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100);
+      }
     }
   }
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
-  window.__mcu = { S: S, emit: emit, feedback: feedback, byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
+  window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev,
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); return w; },
+    byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

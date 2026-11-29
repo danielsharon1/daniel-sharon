@@ -2,7 +2,7 @@
 # Audio passes through untouched. The plugin talks to Cubase over the same loopMIDI
 # Mackie Control ports the standalone app uses (opened from inside the plugin with JUCE).
 cmake_minimum_required(VERSION 3.22)
-project(CubaseCopilot VERSION 0.3.0)
+project(CubaseCopilot VERSION 0.4.0)
 
 set(CMAKE_CXX_STANDARD 20)
 
@@ -35,7 +35,8 @@ juce_add_binary_data(CopilotAssets SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../m1/app
 target_sources(CopilotPlugin PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/MidiBridge.cpp)
+    Source/MidiBridge.cpp
+    Source/HostWindows.cpp)
 
 target_compile_definitions(CopilotPlugin PUBLIC
     JUCE_WEB_BROWSER=1

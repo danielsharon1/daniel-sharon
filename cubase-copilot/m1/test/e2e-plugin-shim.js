@@ -20,6 +20,12 @@ const fakeBackend = `(function () {
       if (o.type === "list") fire({ type: "ports", inputs: ins.map(function (p) { return p.name; }), outputs: outs.map(function (p) { return p.name; }) });
       if (o.type === "open") ins.filter(function (p) { return p.name === o.port; }).forEach(function (p) { p.onmidimessage = function (ev) { fire({ type: "in", port: o.port, bytes: Array.from(ev.data) }); }; });
       if (o.type === "send") outs.filter(function (p) { return p.name === o.port; }).forEach(function (p) { p.send(o.bytes); });
+      // Host features, answered like the plugin's HostWindows.cpp would: only "Add Track" may be confirmed.
+      if (o.type === "windows") fire({ type: "reply", id: o.id, result: { ok: true, titles: window.__mcu.windows() } });
+      if (o.type === "confirmDialog") {
+        var res = o.title !== "Add Track" ? "notAllowed" : window.__mcu.windows().indexOf(o.title) < 0 ? "notFound" : (window.__mcu.confirm(), "pressed");
+        fire({ type: "reply", id: o.id, result: { ok: res === "pressed", result: res } });
+      }
     }); }
   } };
 })();`;
@@ -42,10 +48,18 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
   await check("connects to Cubase through the plugin's MIDI bridge", async () => {
     await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Mackie"), null, { timeout: 10000 });
   });
-  await check("lists 12 tracks", async () => { await page.waitForFunction(() => window.__copilot.P.channels.length === 12, null, { timeout: 10000 }); });
+  await check("lists 13 tracks", async () => { await page.waitForFunction(() => window.__copilot.P.channels.length === 13, null, { timeout: 10000 }); });
   await check("mute kick (LED round trip through the bridge)", async () => { await say("תשתיק את הקיק"); await until(`T("Kick").mute === true`); });
-  await check("reverb on vocal via Plug-Ins mode", async () => { await say("תשים רוורב על הווקאל"); await until(`T("Vocal Chop").inserts[0] === "RoomWorks"`); });
-  await check("HALion Sonic SE in the rack", async () => { await say("תפתח סינת"); await until(`S.rack.indexOf("HALion Sonic SE") >= 0`); });
+  await check("add audio track: the plugin confirms Cubase's Add Track dialog itself", async () => {
+    await say("תפתח ערוץ אודיו"); await until(`S.tracks.length === 14`, 20000);
+    await page.locator(".msg.bot", { hasText: "נוצר ערוץ" }).last().waitFor({ timeout: 20000 });
+    if (await page.locator(".msg.bot", { hasText: "ללחוץ שם Enter" }).count()) throw new Error("asked the user to press Enter");
+  });
+  await check("MixConsole: opened once, not toggled closed when already open (window check)", async () => {
+    await say("תפתח את המיקסר"); await until(`S.mixerOpen === true`);
+    await say("תפתח את המיקסר"); await page.locator(".msg.bot", { hasText: "ה-MixConsole פתוח" }).last().waitFor({ timeout: 10000 });
+    if (!(await page.evaluate(() => window.__mcu.S.mixerOpen))) throw new Error("MixConsole was toggled closed");
+  });
   results.push([errors.length ? "FAIL" : "PASS", "no page errors", errors.join(" | ")]);
   await browser.close();
   for (const r of results) console.log(r.join("  "));

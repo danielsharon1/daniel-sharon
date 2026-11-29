@@ -17,6 +17,7 @@ public:
 private:
     void onPageMessage (const juce::var& message);
     void emitToPage (const juce::var& message);
+    static juce::var hostReply (const juce::var& message);
 
     static juce::WebBrowserComponent::Options makeOptions (CopilotEditor&);
     static std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& url);

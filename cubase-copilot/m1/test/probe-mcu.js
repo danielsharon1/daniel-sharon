@@ -116,6 +116,30 @@ window.snap = () => ({ up: P.lcd.slice(0, 56).join(""), low: P.lcd.slice(56).joi
     await step(`${label}: dialog confirmed`, () => confirmDialog("Add Track"), { settle: 2000, windows: true });
   };
 
+  // PROBE=ticks: does one V-Pot message with N ticks move N entries (one plugin load) or one?
+  // Runs on Audio 02's first insert slot, which must be empty. Cubase's "Cubase Pro" confirmation
+  // ("Discard all changes…?") that can follow an unload is answered with Enter.
+  if (process.env.PROBE === "ticks") {
+    const fx = async () => { const s = await snap(); const m = s.up.match(/^\s*\S+ \d+\s+(?:(?:On|Off)\s+)?(.*?)\s*$/); return m ? m[1] : s.up.trim(); };
+    const dialog = async () => { const w = cubaseWindows(); if (/(^|\|\| )Cubase Pro( \|\||$)/.test(w)) { const r = confirmDialog("Cubase Pro"); await wait(1200); return `dialog "Cubase Pro" → ${r}`; } return ""; };
+    const backToEmpty = async () => { for (let k = 0; k < 12 && !/no effect/i.test(await fx()); k++) { await turn(2, -1); await wait(1500); await dialog(); } return fx(); };
+    await step("PAN", () => press(N.pan), { settle: 1200, windows: true });
+    await step("SELECT strip 2", () => press(N.select + 1));
+    await step("PLUG-INS", () => press(N.plugins), { settle: 1200 });
+    await step("slot to IFX 1", async () => { await turn(0, -63); await wait(500); await turn(0, -63); });
+    if (!/no effect/i.test(await fx())) { await step("STOP: IFX 1 of Audio 02 is not empty", () => ""); }
+    else {
+      await step("V-Pot 3: one message, +5 ticks", () => turn(2, 5), { settle: 2500, windows: true });
+      await step("dialog check", dialog, { settle: 300 });
+      await step("V-Pot 3: one message, -5 ticks", () => turn(2, -5), { settle: 2500, windows: true });
+      await step("dialog check", dialog, { settle: 300 });
+      await step("back to No Effect", backToEmpty, { settle: 500 });
+      await step("V-Pot 3: three messages of +1 within 30 ms", async () => { await turn(2, 1); await turn(2, 1); await turn(2, 1); }, { settle: 3000, windows: true });
+      await step("dialog check", dialog, { settle: 300 });
+      await step("back to No Effect", backToEmpty, { settle: 500, windows: true });
+    }
+    await step("PAN (end)", () => press(N.pan), { settle: 1200, windows: true });
+  } else {
   await step("connected, PAN", () => press(N.pan), { settle: 2500, windows: true });
   await step("PAN page left", () => press(N.pageL));
   await addTrack(N.f1, "audio track 1");
@@ -188,6 +212,7 @@ window.snap = () => ({ up: P.lcd.slice(0, 56).join(""), low: P.lcd.slice(56).joi
   await step("MIXER (0x4E)", () => press(N.mixer), { settle: 1500, windows: true });
   await step("MIXER again", () => press(N.mixer), { settle: 1500, windows: true });
   await step("PAN (end)", () => press(N.pan), { settle: 1200, windows: true });
+  }
 
   const rx = await page.evaluate(() => P.log);
   fs.writeFileSync(path.join(OUT, "probe.json"), JSON.stringify({ date: new Date().toISOString(), steps, rx: rx.slice(0, 4000) }, null, 1), "utf8");

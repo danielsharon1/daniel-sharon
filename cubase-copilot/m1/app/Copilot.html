@@ -276,14 +276,25 @@ function makeBridgeDriver(inp, out) {
    this app plays the role of an MCU. Feedback: scribble-strip LCD,
    button LEDs, fader positions.
    ================================================================== */
+/* Button layout of Cubase's own Mackie Control mode ("Cubase/Nuendo mode" in Steinberg's "Remote Control
+   Devices" manual, Mackie MCU Pro chapter). Note numbers are the standard MCU ones; the names are the labels
+   of Cubase's overlay. Cubase repurposes several MCU buttons: the MCU "ENTER" is SHIFT, "SHIFT" is UNDO. */
 const MCU = {
   rec: 0x00, solo: 0x08, mute: 0x10, select: 0x18, vpush: 0x20,
-  track: 0x28, send: 0x29, pan: 0x2A, plugin: 0x2B, eq: 0x2C, inst: 0x2D,
-  bankL: 0x2E, bankR: 0x2F, chL: 0x30, chR: 0x31, flip: 0x32, nameValue: 0x34,
-  f1: 0x36, shift: 0x46, save: 0x50, undo: 0x51, cycle: 0x56, stop: 0x5D, play: 0x5E, record: 0x5F, touch: 0x68,
+  first: 0x28,                       // routing of the selected channel
+  last: 0x29,                        // sends of the selected channel
+  pan: 0x2A, plugins: 0x2B, eq: 0x2C, dynfx: 0x2D,
+  bankL: 0x2E, bankR: 0x2F,          // 8 channels at a time; with SHIFT: 1 channel
+  pageL: 0x30, pageR: 0x31,          // the CHANNEL buttons switch display pages ("Page:01/02")
+  flip: 0x32, edit: 0x33, nameValue: 0x34, smpte: 0x35,
+  f1: 0x36,                          // F1–F8 carry User Commands (README, setup step 4)
+  undo: 0x46, redo: 0x47, save: 0x48, revert: 0x49, read: 0x4A, write: 0x4B, fxSends: 0x4C, project: 0x4D, mixer: 0x4E, motors: 0x4F,
+  instrument: 0x50, master: 0x51, soloDefeat: 0x52, shift: 0x53,
+  left: 0x54, right: 0x55, cycle: 0x56, punch: 0x57, markerPrev: 0x58, markerAdd: 0x59, markerNext: 0x5A,
+  rewind: 0x5B, forward: 0x5C, stop: 0x5D, play: 0x5E, record: 0x5F, touch: 0x68,
 };
-// Function keys F1–F8 carry "User Commands" assigned in Cubase's Mackie Control device panel (see README).
-const USER_KEYS = { addAudio: 0, addInstrument: 1, addMidi: 2, addGroup: 3, addFx: 4, removeSelected: 5, duplicate: 6, mixer: 7 };
+// Function keys F1–F7 carry "User Commands" assigned in Cubase's Mackie Control device panel (see README).
+const USER_KEYS = { addAudio: 0, addInstrument: 1, addMidi: 2, addGroup: 3, addFx: 4, removeSelected: 5, duplicate: 6 };
 // Fader law: fader position (0..1) -> dB. Starting estimate; replaced by calibration points and by values Cubase shows.
 const DEFAULT_LAW = [[0, -Infinity], [0.02, -80], [0.1, -60], [0.2, -45], [0.3, -33], [0.4, -24], [0.5, -16], [0.6, -10], [0.7, -4.5], [0.787, 0], [0.9, 3], [1, 6]];
 function lawPoints() {
@@ -321,7 +332,7 @@ function parsePanText(s) {
 function makeMackieDriver(inp, out) {
   const SERIAL = [0x43, 0x50, 0x4C, 0x54, 0x30, 0x30, 0x31]; // "CPLT001"
   const M = { lcd: Array(112).fill(" "), strips: Array.from({ length: 8 }, () => ({ fader: null, mute: false, solo: false, rec: false, select: false, ring: 0 })),
-    leds: {}, offset: 0, lastRx: 0, lcdAt: 0, gotLcd: false, all: [], queue: Promise.resolve(), sysexSeen: 0 };
+    masterFader: null, leds: {}, offset: 0, lastRx: 0, lcdAt: 0, gotLcd: false, all: [], queue: Promise.resolve(), sysexSeen: 0 };
   const send = (bytes) => { out.send(bytes); };
   inp.onmidimessage = (ev) => {
     const d = ev.data; if (!d || !d.length) return;
@@ -334,6 +345,7 @@ function makeMackieDriver(inp, out) {
       return;
     }
     if (st === 0xE0 && ch < 8) { M.strips[ch].fader = d[1] | (d[2] << 7); return; }
+    if (st === 0xE0 && ch === 8) { M.masterFader = d[1] | (d[2] << 7); return; }
     if (st === 0xB0 && d[1] >= 0x30 && d[1] <= 0x37) { M.strips[d[1] - 0x30].ring = d[2]; return; }
   };
   function onSysex(d) {
@@ -348,15 +360,33 @@ function makeMackieDriver(inp, out) {
   }
   const run = (fn) => { const p = M.queue.then(fn, fn); M.queue = p.catch(() => {}); return p; };
   async function press(note, holdMs = 30) { send([0x90, note, 0x7F]); await sleep(holdMs); send([0x90, note, 0x00]); }
+  async function withShift(note) { send([0x90, MCU.shift, 0x7F]); await sleep(25); await press(note); await sleep(25); send([0x90, MCU.shift, 0x00]); }
   async function settle(maxMs = 700, quietMs = 90) {
     const start = now(); await sleep(40);
     while (now() - start < maxMs) { if (now() - M.lastRx >= quietMs) break; await sleep(20); }
   }
-  const upper = (i) => M.lcd.slice(i * 7, i * 7 + 7).join("").trim();
-  const lower = (i) => M.lcd.slice(56 + i * 7, 56 + i * 7 + 7).join("").trim();
-  const names = () => Array.from({ length: 8 }, (_, i) => upper(i));
-  const lcdText = () => [M.lcd.slice(0, 56).join(""), M.lcd.slice(56).join("")];
+
+  /* ---- The display ----
+     Measured on Cubase 11.0.41 (docs/qa/M1-probe.md):
+     Channel modes (PAN): lower row = the names of the 8 channels, 7 characters per strip ("Audi01 Audi02 TB-301");
+       upper row = header "Pan   Left-Right   Page:01/02", replaced by the values ("R5", "C") for a few seconds
+       after an edit, or permanently while NAME/VALUE is on.
+     Selected-channel modes (PLUG-INS, MASTER, INSTRUMENT, LAST): lower row = "<mode>  <full channel name>  Page:NN/NN"
+       (the name starts at column 16); upper row = parameters ("IFX 1   On   Timeless 3", "Level  Level …"). */
+  const row = (r) => M.lcd.slice(r * 56, r * 56 + 56).join("");
+  const cellOf = (r, i) => row(r).slice(i * 7, i * 7 + 7).trim();
+  const lower = (i) => cellOf(1, i);
+  const names = () => Array.from({ length: 8 }, (_, i) => lower(i));
+  const lcdText = () => [row(0), row(1)];
+  const pageOf = () => { const m = (row(0) + " " + row(1)).match(/Page:\s*(\d+)\s*\/\s*(\d+)/i); return m ? { cur: +m[1], total: +m[2] } : null; };
+  const selectedName = () => row(1).slice(16, 45).trim();
   const same = (a, c) => a.length === c.length && a.every((x, i) => x === c[i]);
+  async function toPage1() { for (let k = 0; k < 10; k++) { const p = pageOf(); if (!p || p.cur <= 1) return; await press(MCU.pageL); await settle(400); } }
+  async function ensurePan() { await press(MCU.pan); await settle(500); await toPage1(); }
+  // Show parameter values instead of labels while fn runs (NAME/VALUE toggles).
+  async function withValues(fn) { await press(MCU.nameValue); await settle(400); try { return await fn(); } finally { await press(MCU.nameValue); await settle(400); } }
+
+  /* ---- Channels: banks of 8 (BANK), single steps (SHIFT+BANK) ---- */
   function alignShift(old, nw) {
     if (same(old, nw)) return 0;
     for (let s = 1; s < 8; s++) {
@@ -376,10 +406,8 @@ function makeMackieDriver(inp, out) {
     }
     return hits.length === 1 ? hits[0] : (hits.includes(M.offset) ? M.offset : (hits[0] ?? null));
   }
-  async function ensurePan() { await press(MCU.pan); await settle(500); }
   async function enumerate() {
     for (let k = 0; k < 64; k++) { const before = names(); await press(MCU.bankL); await settle(); if (same(before, names())) break; }
-    for (let k = 0; k < 8; k++) { const before = names(); await press(MCU.chL); await settle(400); if (same(before, names())) break; }
     M.offset = 0;
     const all = [];
     let cur = names();
@@ -402,12 +430,16 @@ function makeMackieDriver(inp, out) {
     for (let guard = 0; guard < 80; guard++) {
       const o = locate(); if (o != null) M.offset = o;
       if (idx >= M.offset && idx < M.offset + 8) return idx - M.offset;
-      if (idx < M.offset) await press(M.offset - idx >= 8 ? MCU.bankL : MCU.chL);
-      else await press(idx - (M.offset + 7) >= 8 ? MCU.bankR : MCU.chR);
+      const left = idx < M.offset, far = left ? M.offset - idx >= 8 : idx - (M.offset + 7) >= 8;
+      const note = left ? MCU.bankL : MCU.bankR;
+      if (far) await press(note); else await withShift(note);
       await settle(500);
     }
     return null;
   }
+  async function selectStrip(s) { if (!M.strips[s].select) { await press(MCU.select + s); await settle(500); } return M.strips[s].select; }
+
+  /* ---- Volume ---- */
   const to14 = (p) => Math.max(0, Math.min(16383, Math.round(p * 16383)));
   async function writeFader(s, v14) { send([0xE0 | s, v14 & 0x7F, (v14 >> 7) & 0x7F]); M.strips[s].fader = v14; }
   function learnPoint(p, db) {
@@ -417,7 +449,7 @@ function makeMackieDriver(inp, out) {
   async function setFaderDb(s, db) {
     let p = dbToPos(Math.min(6, db)), v14 = to14(p), shown = null;
     const pre = lower(s);
-    const readVol = () => { const txt = lower(s); return txt !== pre && /\d\.\d|db|∞|oo|inf/i.test(txt) ? parseDbText(txt) : null; };
+    const readVol = () => { const txt = lower(s); return txt !== pre && /\d|∞|oo|inf/i.test(txt) ? parseDbText(txt) : null; };
     send([0x90, MCU.touch + s, 0x7F]); await sleep(20);
     await writeFader(s, v14); await settle(350, 80);
     shown = readVol();
@@ -432,78 +464,72 @@ function makeMackieDriver(inp, out) {
   }
   const chOf = (idx) => M.all[idx] || { idx, title: `#${idx + 1}` };
 
-  /* ---- Plugin and instrument slots over Mackie Control ----
-     From Steinberg's "Remote Control Devices" manual (MCU chapter), page 01 of each mode:
-       PLUG-INS (selected channel): V-Pot 1 = insert slot, V-Pot 2 = on/off, V-Pot 3 = effect type
-       SHIFT+INSTRUMENT (VST Instruments rack): V-Pot 1 = rack slot, V-Pot 3 = instrument
-     The LCD layout per mode is an assumption until captured on the real Cubase 11
-     ("צילום מצבי התצוגה"). Values are read from the lower row under each V-Pot. */
-  const EMPTY_RE = /^(no\s*(eff|vst|ins|plu).*|none|empty|-+|)$/i;  // tolerant of 7-char truncation ("No Effe", "No VST ")
-  const val = (i) => lower(i);
+  /* ---- Insert slots (PLUG-INS), master inserts (MASTER), the channel's instrument (INSTRUMENT) ----
+     Page 01: V-Pot 1 = slot, V-Pot 2 = on/off, V-Pot 3 = effect. Upper row "IFX 1   On   Timeless 3"
+     ("MFX n" on MASTER, "IFX 1   No Effect" when empty). Copilot only reads these. Turning V-Pot 3 loads each
+     plugin it passes and opens its editor, and Cubase can then stop at modal dialogs (unsaved plugin changes,
+     plugin licenses) that freeze the Mackie link, so on Cubase 11 the user loads plugins and Copilot verifies. */
+  const EMPTY_RE = /^(|no\s*(eff|vst|ins|plu).*|none|empty|-+)$/i;
   const keyOf = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
-  const nameMatch = (shown, target) => { const a = keyOf(shown).replace(/ /g, ""), t = keyOf(target).replace(/ /g, ""); return a.length >= 3 && !EMPTY_RE.test(shown) && (t.startsWith(a) || a.startsWith(t)); };
+  const flat = (x) => keyOf(x).replace(/ /g, "");
+  // Exact name, a longer name that starts with what the user typed ("Valhalla" -> "ValhallaRoom"), or a name the display cut short.
+  const nameMatch = (shown, target) => { const a = flat(shown), t = flat(target); if (a.length < 3 || EMPTY_RE.test(shown || "")) return false; return a === t || a.startsWith(t) || (a.length >= 8 && t.startsWith(a)); };
+  const findIn = (list, target) => { let i = list.findIndex((n, k) => k > 0 && n && flat(n) === flat(target)); if (i < 0) i = list.findIndex((n, k) => k > 0 && n && nameMatch(n, target)); return i; };
+  function slotInfo() {
+    const toks = row(0).split(/\s{2,}/).map((x) => x.trim()).filter(Boolean);
+    if (!toks.length) return null;
+    let k = 1, on = null;
+    if (/^(on|off)$/i.test(toks[1] || "")) { on = /^on$/i.test(toks[1]); k = 2; }
+    const fx = toks.slice(k).join(" ");
+    return { slot: toks[0], on, fx, empty: EMPTY_RE.test(fx) };
+  }
   async function enterMode(note, shift) {
-    if (shift) { send([0x90, MCU.shift, 0x7F]); await sleep(20); }
-    await press(note);
-    if (shift) { await sleep(20); send([0x90, MCU.shift, 0x00]); }
-    await settle(600);
-    for (let k = 0; k < 6; k++) { const before = lcdText().join("|"); await press(MCU.chL); await settle(400); if (lcdText().join("|") === before) break; }
+    if (shift) await withShift(note); else await press(note);
+    await settle(700); await toPage1();
   }
-  async function turn(v, ticks) { send([0xB0, 0x10 + v, (ticks < 0 ? 0x40 : 0) | Math.max(1, Math.min(15, Math.abs(ticks)))]); await settle(350, 60); }
-  async function toFirst(v) { for (let k = 0; k < 8; k++) { const b = val(v); await turn(v, -15); if (val(v) === b) break; } }
-  // Find the target on V-Pot v. Galloping search, assuming an alphabetical list (an empty entry may come first).
-  // Every message may load a plugin in Cubase, so the number of moves is capped.
-  async function seek(v, target, cap = 30) {
-    const tk = keyOf(target).slice(0, 7);
-    let used = 0, step = 8, lastCmp = null;
-    if (nameMatch(val(v), target)) return { ok: true, used };
-    while (used < cap) {
-      const shown = val(v), cur = keyOf(shown).slice(0, 7);
-      const cmp = EMPTY_RE.test(shown) || cur < tk ? -1 : 1;
-      if (lastCmp !== null && cmp !== lastCmp) step = Math.max(1, Math.floor(step / 2));
-      lastCmp = cmp;
-      await turn(v, cmp < 0 ? step : -step); used++;
-      if (nameMatch(val(v), target)) return { ok: true, used };
-      if (val(v) === shown && step === 1) break;
-    }
-    return { ok: false, used };
-  }
-  async function seekEmpty(v) { for (let k = 0; k < 12 && !EMPTY_RE.test(val(v)); k++) { const b = val(v); await turn(v, -15); if (val(v) === b) break; } return EMPTY_RE.test(val(v)); }
-  async function firstEmptySlot(slotV, valueV, max = 16) {
-    await toFirst(slotV);
+  async function turn(v, ticks) { send([0xB0, 0x10 + v, (ticks < 0 ? 0x40 : 0) | Math.max(1, Math.min(63, Math.abs(ticks)))]); await settle(450, 80); }
+  async function slotsToStart() { for (let k = 0; k < 20; k++) { const b = slotInfo(); if (!b) return; await turn(0, -63); const a = slotInfo(); if (!a || a.slot === b.slot) return; } }
+  async function firstEmptySlot(max = 16) {
+    await slotsToStart();
     for (let k = 0; k < max; k++) {
-      if (EMPTY_RE.test(val(valueV))) return val(slotV) || String(k + 1);
-      const b = val(slotV); await turn(slotV, 1); if (val(slotV) === b) return null;
+      const s = slotInfo(); if (!s) return null;
+      if (s.empty) return s.slot;
+      await turn(0, 1); const n = slotInfo(); if (!n || n.slot === s.slot) return null;
     }
     return null;
   }
-  async function gotoSlot(slotV, label, max = 16) { await toFirst(slotV); for (let k = 0; k < max && val(slotV) !== label; k++) { const b = val(slotV); await turn(slotV, 1); if (val(slotV) === b) break; } return val(slotV) === label; }
-  async function loadInto(modeNote, shift, target, cap) {
-    await enterMode(modeNote, shift);
-    const raw = lcdText();
-    const slot = await firstEmptySlot(0, 2);
-    if (slot == null) { await ensurePan(); return { ok: false, error: "NO_FREE_SLOT", raw }; }
-    const r = await seek(2, target, cap);
-    if (!r.ok) { await seekEmpty(2); await ensurePan(); return { ok: false, error: "NOT_FOUND", moves: r.used, raw }; }
-    const shown = val(2);
-    await ensurePan();
-    return { ok: true, slot, shown, moves: r.used };
+  const enterInserts = (s) => async () => { await ensurePan(); await selectStrip(s); await enterMode(MCU.plugins); };
+  const enterMaster = () => enterMode(MCU.master);
+  // The names in every slot of the current mode, read by stepping V-Pot 1 only (V-Pot 3 would load plugins).
+  async function readSlots() {
+    await slotsToStart();
+    const list = [];
+    for (let k = 0; k < 16; k++) { const a = slotInfo(); if (!a) break; if (!a.empty) list.push(a.fx); await turn(0, 1); const n = slotInfo(); if (!n || n.slot === a.slot) break; }
+    return list;
   }
-  async function unloadFrom(modeNote, shift, slot) {
-    await enterMode(modeNote, shift);
-    const ok = (await gotoSlot(0, slot)) && (await seekEmpty(2));
-    await ensurePan(); return ok;
-  }
+
+  /* ---- Sends of the selected channel (LAST): one send slot per V-Pot.
+     Page 01 level, 02 on/off, 03 pre/post, 04 destination bus ("No Bus" when empty). ---- */
+  const abbrevMatch = (shown, full) => {           // "Audi01" ~ "Audio 01", "FX 1-Re" ~ "FX 1-Reverb"
+    const a = keyOf(shown).replace(/[\s\-_]/g, ""), f = keyOf(full).replace(/[\s\-_]/g, "");
+    if (a.length < 2 || /^nobus$/.test(a)) return false;
+    let j = 0; for (const ch of f) if (ch === a[j]) j++;
+    return j === a.length && a[0] === f[0];
+  };
+  const busKey = (x) => { const m = keyOf(x).match(/^(fx|group|grp|gr)\s*-?\s*(\d+)/); return m ? (m[1][0] === "g" ? "g" : "fx") + m[2] : null; };
+  const busMatch = (cell, title) => { const a = busKey(cell), t = busKey(title); return a && t ? a === t : abbrevMatch(cell, title); };   // "FX 1-1" ~ "FX1-Va"
+  async function toPage(n) { await toPage1(); for (let k = 1; k < n; k++) { await press(MCU.pageR); await settle(400); } const p = pageOf(); return !!p && p.cur === n; }
+
   return {
     kind: "mackie",
-    caps: { rename: false, plugins: "mcu", instruments: "mcu", exactDb: false, fullNames: false },
-    M, names, lcdText, press, settle, ensurePan, moveTo, enterMode,
+    caps: { rename: false, plugins: "verify", instruments: "verify", master: "verify", sends: true, exactDb: false, fullNames: false },
+    M, names, lcdText, press, settle, ensurePan, moveTo, enterMode, slotInfo,
     label: () => `${cubaseLabel()} · Mackie Control`,
     async connect() {
       return run(async () => {
-        await press(MCU.track); await settle(600);
-        await ensurePan();
-        if (!M.gotLcd) { await press(MCU.send); await settle(600); await ensurePan(); }
+        await press(MCU.pan); await settle(800);
+        if (!M.gotLcd) { await press(MCU.first); await settle(600); await press(MCU.pan); await settle(600); }
+        if (M.gotLcd) await ensurePan();
         return M.gotLcd;
       });
     },
@@ -540,14 +566,17 @@ function makeMackieDriver(inp, out) {
     setPan(ch, target) {
       return run(async () => {
         const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
-        const read = () => { const t = parsePanText(lower(s)); if (t != null) return { v: t, exact: true }; const pos = M.strips[s].ring & 0x0F; return pos ? { v: (pos - 6) * 20, exact: false } : null; };
-        const first = read(); if (!first) return { ok: false, error: "NO_PAN_FEEDBACK" };
+        const read = () => { const t = parsePanText(cellOf(0, s)); if (t != null) return { v: t, exact: true }; const pos = M.strips[s].ring & 0x0F; return pos ? { v: (pos - 6) * 20, exact: false } : null; };
+        // Cubase shows the pan values in the upper row right after an edit: nudge right and back to read it.
+        let first = read();
+        if (!first || !first.exact) { send([0xB0, 0x10 + s, 0x01]); await settle(300, 60); send([0xB0, 0x10 + s, 0x41]); await settle(300, 60); first = read() || first; }
+        if (!first) return { ok: false, error: "NO_PAN_FEEDBACK" };
         let cur = first, step = 1;
         for (let it = 0; it < 24 && Math.abs(cur.v - target) > (cur.exact ? 0 : 10); it++) {
-          const diff = target - cur.v; const ticks = Math.max(1, Math.min(15, Math.round(Math.abs(diff) / step)));
-          send([0xB0, 0x10 + s, (diff < 0 ? 0x40 : 0) | ticks]); await settle(300, 60);
+          const diff = target - cur.v; const tk = Math.max(1, Math.min(15, Math.round(Math.abs(diff) / step)));
+          send([0xB0, 0x10 + s, (diff < 0 ? 0x40 : 0) | tk]); await settle(300, 60);
           const nx = read(); if (!nx) break;
-          const moved = Math.abs(nx.v - cur.v); if (moved > 0) step = Math.max(0.5, moved / ticks);
+          const moved = Math.abs(nx.v - cur.v); if (moved > 0) step = Math.max(0.5, moved / tk);
           cur = nx;
         }
         const beforeV = first.v;
@@ -558,40 +587,69 @@ function makeMackieDriver(inp, out) {
     inserts(ch) {
       return run(async () => {
         const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
-        if (!M.strips[s].select) { await press(MCU.select + s); await settle(500); }
-        await enterMode(MCU.plugin);
-        const raw = lcdText(); logLine("lcd(plugin)", raw.join(" | "));
-        await toFirst(0);
-        const list = [];
-        for (let k = 0; k < 16; k++) { if (!EMPTY_RE.test(val(2))) list.push(val(2)); const b = val(0); await turn(0, 1); if (val(0) === b) break; }
+        await enterInserts(s)();
+        const raw = lcdText(); logLine("lcd(plugins)", raw.join(" | "));
+        const list = await readSlots();
         await ensurePan();
-        return { ok: true, list, raw, experimental: true };
+        return { ok: true, list, raw };
       });
     },
-    loadPlugin(ch, target) {
+    masterInserts() {
       return run(async () => {
-        if (!target) return { ok: false, error: "NO_TARGET" };
+        await enterMaster();
+        const raw = lcdText(); logLine("lcd(master)", raw.join(" | "));
+        const list = await readSlots();
+        await ensurePan();
+        return { ok: true, list, raw };
+      });
+    },
+    // The VST instrument of an instrument track: INSTRUMENT mode shows "User   On   HALion Sonic SE".
+    instrumentOf(ch) {
+      return run(async () => {
         const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
-        if (!M.strips[s].select) { await press(MCU.select + s); await settle(500); }
-        const r = await loadInto(MCU.plugin, false, target, 30);
-        logLine("mcu", `loadPlugin ${target} → ${JSON.stringify(r)}`);
-        if (!r.ok) return r;
-        return { ok: true, plugin: r.shown, slot: r.slot, meta: `Mackie Plug-Ins · ${r.moves} צעדים · אומת בתצוגה`,
-          restore: () => run(async () => { const s2 = await moveTo(ch.idx); if (s2 == null) return false; if (!M.strips[s2].select) { await press(MCU.select + s2); await settle(500); } return unloadFrom(MCU.plugin, false, r.slot); }) };
+        await selectStrip(s); await enterMode(MCU.instrument);
+        const raw = lcdText(), info = slotInfo(), track = raw[1].slice(16, 45).trim();
+        await ensurePan();
+        return info && !info.empty && /instrument/i.test(raw[1]) ? { ok: true, name: info.fx, track, raw } : { ok: false, error: "NO_INSTRUMENT", raw };
       });
     },
-    loadInstrument(target) {
+    // Route a send of `src` to the bus `dest` (an FX channel or group) and switch it on. Bus selection steps V-Pot n
+    // on page 04 ("No Bus", "FX 1-1", …); on/off and level are read with NAME/VALUE on pages 02 and 01.
+    setSend(src, dest) {
       return run(async () => {
-        const r = await loadInto(MCU.inst, true, target, 20);
-        logLine("mcu", `loadInstrument ${target} → ${JSON.stringify(r)}`);
-        if (!r.ok) return r;
-        return { ok: true, plugin: r.shown, slot: r.slot, restore: () => run(() => unloadFrom(MCU.inst, true, r.slot)) };
+        const s = await moveTo(src.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        await ensurePan(); await selectStrip(s); await enterMode(MCU.last);
+        if (!/send/i.test(row(1)) || !(await toPage(4))) { const raw = lcdText(); await ensurePan(); return { ok: false, error: "NO_SENDS", raw }; }
+        const busOf = (k) => cellOf(0, k), noBus = (k) => /^no\s*bus$/i.test(busOf(k)) || busOf(k) === "";
+        let slot = [...Array(8).keys()].find((k) => busMatch(busOf(k), dest.title));
+        const existed = slot != null;
+        if (slot == null) slot = [...Array(8).keys()].find(noBus);
+        if (slot == null) { const raw = lcdText(); await ensurePan(); return { ok: false, error: "NO_FREE_SEND", raw }; }
+        for (let k = 0; k < 40 && !busMatch(busOf(slot), dest.title); k++) { const b = busOf(slot); await turn(slot, 1); if (busOf(slot) === b) break; }
+        if (!busMatch(busOf(slot), dest.title)) {
+          for (let k = 0; k < 40 && !noBus(slot); k++) await turn(slot, -1);
+          const raw = lcdText(); await ensurePan(); return { ok: false, error: "BUS_NOT_FOUND", raw };
+        }
+        const bus = busOf(slot);
+        await toPage(2);
+        const on = await withValues(async () => { if (!/^on$/i.test(cellOf(0, slot))) await turn(slot, 1); return /^on$/i.test(cellOf(0, slot)); });
+        await toPage(1);
+        const level = await withValues(async () => cellOf(0, slot));
+        await ensurePan();
+        return { ok: true, slot: slot + 1, bus, on, level,
+          restore: existed ? null : () => run(async () => {
+            const s2 = await moveTo(src.idx); if (s2 == null) return false;
+            await ensurePan(); await selectStrip(s2); await enterMode(MCU.last);
+            await toPage(2); await withValues(async () => { if (/^on$/i.test(cellOf(0, slot))) await turn(slot, -1); });
+            await toPage(4); for (let k = 0; k < 40 && !noBus(slot); k++) { const b = busOf(slot); await turn(slot, -1); if (busOf(slot) === b) break; }
+            const ok = noBus(slot); await ensurePan(); return ok;
+          }) };
       });
     },
     command(key) {
       return run(async () => {
-        if (key in USER_KEYS) { await press(MCU.f1 + USER_KEYS[key]); await settle(600); return { ok: true, unverified: true }; }
-        if (key === "redo") return { ok: false, error: "UNSUPPORTED" };
+        if (key in USER_KEYS) { await press(MCU.f1 + USER_KEYS[key]); await settle(800); return { ok: true, unverified: true }; }
+        if (key === "mixer") { if (!M.leds[MCU.mixer]) { await press(MCU.mixer); await settle(500); } return { ok: true }; }
         if (!(key in MCU)) return { ok: false, error: "UNSUPPORTED" };
         await press(MCU[key]); await settle(400);
         if (key === "play") return { ok: !!M.leds[MCU.play] || null, led: M.leds[MCU.play] };
@@ -599,18 +657,19 @@ function makeMackieDriver(inp, out) {
         return { ok: true };
       });
     },
+    selected() { return run(async () => { await enterMode(MCU.plugins); const n = selectedName(); await ensurePan(); return n; }); },
     select(ch) { return this.setSwitch(ch, "select", true); },
     async diagnostics(mark) {
       mark(M.gotLcd, M.gotLcd ? "Cubase שולח לתצוגת ה-Mackie (LCD)" : "לא התקבלה תצוגה מ-Cubase. בדקו את הגדרת Mackie Control ב-Studio Setup");
       if (!M.gotLcd) return;
-      const chs = await this.channels(); mark(chs.length > 0, `קריאת רשימת ערוצים: ${chs.length}`);
+      const chs = await this.channels(); mark(chs.length > 0 ? true : null, chs.length ? `קריאת רשימת ערוצים: ${chs.length}` : "אין ערוצים בפרויקט (או שה-MixConsole מסתיר אותם)");
       logLine("#", "channels: " + chs.map((c) => c.title).join(" | "));
-      const faders = M.strips.filter((x) => x.fader != null).length;
-      mark(faders > 0, `מיקומי פיידרים התקבלו: ${faders}/8`);
+      const faders = M.strips.filter((x, i) => x.fader != null && names()[i]).length;
+      mark(chs.length ? faders > 0 : null, `מיקומי פיידרים התקבלו: ${faders}/${Math.min(8, chs.length)}`);
       const [up, low] = lcdText(); logLine("lcd(pan)", `${up} | ${low}`);
-      mark(lower(0) !== "" ? parsePanText(lower(0)) != null : null, `קריאת פאן מהתצוגה: "${esc(lower(0))}"`);
+      mark(/Pan/i.test(up) && /Page:/i.test(up) ? true : null, `כותרת מצב PAN: "${esc(up.trim())}"`);
       const law = lawPoints(); mark(law.calibrated ? true : null, law.calibrated ? "ווליום מכויל" : "ווליום לא מכויל: ערכי dB משוערים. אפשר לכייל בכפתור \"כיול ווליום\"");
-      mark(null, "פקודות F1–F8 (הוספת ערוץ וכו') לא נבדקות אוטומטית. נסו בצ'אט: \"תפתח ערוץ אודיו\" ואז \"בטל\"");
+      mark(null, "פקודות F1–F5 (הוספת ערוץ) לא נבדקות אוטומטית. נסו בצ'אט: \"תפתח ערוץ אודיו\" ואז \"בטל\"");
     },
   };
 }
@@ -649,14 +708,21 @@ async function boot() {
   try { access = await navigator.requestMIDIAccess({ sysex: true }); }
   catch (e) { setStatus("לא אושרה גישה ל-MIDI", "bad"); botErr("הדפדפן חסם גישה ל-MIDI. צריך לאשר את הבקשה (כולל SysEx) ולרענן את החלון."); return; }
   access.onstatechange = () => { if (!drv) setStatus(); };
+  let fails = 0;
   for (;;) {
     try {
       if (!drv) await tryConnect();
-      else if (!(await drv.ping())) { drv = null; setStatus("החיבור ל-Cubase נותק", "bad"); }
+      // Cubase goes silent on the Mackie link while one of its dialogs is open, so don't check then, and only give
+      // up after three silent checks in a row.
+      else if (!holdPing) {
+        fails = (await drv.ping()) ? 0 : fails + 1;
+        if (fails >= 3) { fails = 0; drv = null; setStatus("החיבור ל-Cubase נותק", "bad"); }
+      }
     } catch (e) { logLine("!", e.stack || String(e)); }
     await sleep(drv ? 15000 : 3000);
   }
 }
+let holdPing = 0;   // > 0 while Copilot waits for the user in a Cubase dialog
 async function refreshChannels() { if (!drv) return false; const list = await drv.channels(); if (list) P.channels = list; return !!list; }
 
 /* ==================================================================
@@ -673,6 +739,7 @@ const HE2EN = [
   [["הייהט", "הייהטים", "האטים", "היי-האט"], ["hat", "hh", "hihat", "hi-hat"]], [["סנר", "סנייר"], ["snare", "sd"]], [["קלאפ", "קלאפים"], ["clap"]],
   [["סינת", "סינט", "סינתים"], ["synth", "retro", "serum", "halion", "dsynth"]], [["גיטרה", "גיטרות"], ["guitar", "gtr"]], [["פסנתר", "קלידים"], ["piano", "keys"]],
   [["ארפ", "ארפגיו"], ["arp"]], [["אפקטים", "אפקט"], ["fx", "riser", "sweep"]], [["מאסטר", "סטריאו אאוט"], ["stereo out", "master", "main"]], [["פרקשן", "פרקשנים"], ["perc"]],
+  [["רוורב", "ריוורב"], ["reverb", "verb", "room", "hall"]], [["דיליי", "דילאי"], ["delay", "echo"]],
 ];
 function findChannels(t) {
   const L = (c) => c.title.toLowerCase();
@@ -685,13 +752,16 @@ function findChannels(t) {
     if (hit.length) return hit;
   }
   const m = t.match(/ערוץ (?:מספר )?(\d+)/); if (m) { const c = P.channels[+m[1] - 1]; if (c) return [c]; }
+  // Mackie Control shows names cut to 6 characters ("PadSyn", "HALi01"), so a word may only match their start or end.
+  const abbrevHit = (title, k) => { const tl = title.toLowerCase().replace(/\s+/g, ""), alpha = tl.replace(/[^a-z]/g, ""), cut = tl.length >= 6 && !/\s/.test(k);
+    return tl.includes(k) || (cut && alpha.length >= 4 && k.startsWith(alpha)) || (cut && k.length >= 4 && alpha.length >= 5 && alpha.endsWith(k.slice(0, 3))); };
   for (const [he, en] of HE2EN) {
-    if (hasAny(t, he)) { const hit = P.channels.filter((c) => en.some((k) => L(c).includes(k))); if (hit.length) return hit; return { missing: he[0] }; }
+    if (hasAny(t, he)) { const hit = P.channels.filter((c) => en.some((k) => abbrevHit(c.title, k))); if (hit.length) return hit; return { missing: he[0] }; }
   }
   return [];
 }
 const CATS = {
-  reverb: { he: "רוורב", words: ["רוורב", "ריוורב", "reverb"], re: /reverb|room|hall|plate|shimmer/i, prefer: ["RoomWorks", "REVerence", "Shimmer"] },
+  reverb: { he: "רוורב", words: ["רוורב", "ריוורב", "reverb"], re: /verb|room|hall|plate|shimmer/i, prefer: ["RoomWorks", "REVerence", "Shimmer"] },
   delay: { he: "דיליי", words: ["דיליי", "דילאי", "delay", "אקו", "echo"], re: /delay|echo/i, prefer: ["StereoDelay", "MonoDelay", "PingPongDelay"] },
   comp: { he: "קומפרסור", words: ["קומפרסור", "קומפרסיה", "compressor", "דחיסה"], re: /compress|dynamics/i, prefer: ["Compressor", "Vintage Compressor"] },
   eq: { he: "EQ", words: ["אקולייזר", "eq", "איקיו"], re: /\beq\b|equali|frequency/i, prefer: ["Frequency", "StudioEQ"] },
@@ -707,9 +777,13 @@ function pickPlugin(entries, query, cat) {
   if (cat) { const C = CATS[cat]; return C.prefer.map((p) => entries.find((e) => e.name === p)).find(Boolean) || entries.find((e) => C.re.test(e.sub || "") || C.re.test(e.name)); }
   return null;
 }
+let lastNamed = null;   // the plugin name the user typed in the last request, if any
+const explicitName = (name) => !!name && !!lastNamed && name === lastNamed;
 function guessPluginName(query, cat) {
   const named = (String(query).match(/[a-z][a-z0-9 \-]{2,}/gi) || []).map((x) => x.trim()).filter((x) => !P.channels.some((c) => c.title.toLowerCase().includes(x.toLowerCase())));
-  if (named.length) return named[0];
+  if (named.length) return (lastNamed = named[0]);
+  // "הקומפרסור של קיוביס": Cubase's own plugin of that category, by name.
+  lastNamed = cat && /(של (קיוב(י)?יס|cubase)|המובנה|של סטיינברג)/i.test(query) ? CATS[cat].prefer[0] : null;
   return cat ? CATS[cat].prefer[0] : null;
 }
 
@@ -728,7 +802,7 @@ const rbCard = (lines) => `<div class="card"><div class="rb">${esc(lines.join("\
 function greet() {
   if (msgs.dataset.greeted) return; msgs.dataset.greeted = "1";
   if (drv.kind === "mackie") {
-    bot(`מחובר ל-${b(cubaseLabel())} דרך Mackie Control. מצאתי ${P.channels.length} ערוצים. אפשר לשלוט בווליום, פאן, Mute, ‏Solo, הקלטה, בחירת ערוץ, ניגון ושמירה, ולפתוח ערוצים חדשים. טעינת פלאגינים ושינוי שם נעשים בהנחיה שלי, כי Cubase 11 לא מאפשר אותם מבחוץ.`,
+    bot(`מחובר ל-${b(cubaseLabel())} דרך Mackie Control. מצאתי ${P.channels.length} ערוצים. אני מבצע לבד: פתיחת ערוצים, Sends, ווליום, פאן, Mute, ‏Solo, הקלטה, בחירה, ניגון, שמירה ו-Undo. טעינת פלאגינים ושינוי שם עושים ביד בהנחיה שלי, כי Cubase 11 לא מאפשר אותם מבחוץ, ואני בודק את התוצאה מול Cubase.`,
       { meta: lawPoints().calibrated ? "ווליום מכויל" : "ערכי dB משוערים עד כיול (לשונית בדיקה ואבחון)" });
   } else {
     bot(`מחובר ל-${b(drv.label())}. מצאתי ${P.channels.length} ערוצים. אפשר לכתוב או ללחוץ על המיקרופון ולדבר.`);
@@ -823,74 +897,146 @@ async function rename(ch, name) {
   bot(ok ? `השם שונה: ${b(ch.title)} → ${b(name)}.` : `שלחתי שם חדש, אבל Cubase לא מחזיר אותו. ייתכן שזה לא נתמך.`, { err: !ok });
   if (ok) remember("שינוי שם", [r.restore]);
 }
+/* Host features of the Copilot VST3 plugin (absent in the Edge app): Cubase's own windows, and Enter on the
+   "Add Track" dialog. The plugin only does this for an allowlisted dialog that is Cubase's foreground window. */
+const native = {
+  available: () => typeof window.__copilotNative === "function",
+  async windows() { if (!native.available()) return null; const r = await window.__copilotNative("windows", {}); return r && r.ok ? r.titles : null; },
+  async confirm(title, waitMs = 5000) {
+    if (!native.available()) return { ok: false, error: "UNAVAILABLE" };
+    const end = now() + waitMs;
+    for (;;) {
+      const r = (await window.__copilotNative("confirmDialog", { title })) || {};
+      logLine("native", `confirm ${title} → ${JSON.stringify(r)}`);
+      if (r.ok || now() > end) return r;
+      await sleep(200);
+    }
+  },
+};
+// MIXER toggles the MixConsole and Cubase doesn't report its state, so inside the plugin check the windows first.
+async function openMixer() {
+  const titles = await native.windows();
+  if (titles && titles.some((t) => /^MixConsole/i.test(t))) return true;
+  await drv.command("mixer");
+  return !!titles;
+}
+const matchName = (shown, name) => { const a = String(shown || "").toLowerCase().replace(/\s+/g, ""), t = String(name || "").toLowerCase().replace(/\s+/g, ""); return a.length >= 3 && t.length >= 3 && (a === t || a.startsWith(t) || t.startsWith(a)); };
+// Cubase 11 can't load a plugin from outside without stepping through (and loading) every plugin before it, so the
+// user picks it in the MixConsole and Copilot reads the slots back from Cubase.
+function verifyLater(question, steps, check) {
+  return ask(question, [["done", "סיימתי, תבדוק", "primary"], ["skip", "דלג"]], async (v) => { if (v !== "done") return bot("בסדר."); await check(); },
+    { extra: guideCard(steps.concat(["ללחוץ כאן על \"סיימתי\""])) });
+}
+// A request by category ("רוורב") is met by any plugin of that category the user picked.
+const catHit = (x, cat) => !!cat && (CATS[cat].re.test(x) || CATS[cat].prefer.some((p) => matchName(x, p)));
+function reportSlots(where, r, name, cat) {
+  if (!r.ok) return botErr(`לא הצלחתי לקרוא את ה-Inserts של ${where} (${esc(r.error)}).`);
+  const hit = (name ? r.list.find((x) => matchName(x, name)) : null) || (!name && cat ? r.list.find((x) => catHit(x, cat)) : null);
+  if (!name && cat && !hit) return bot(r.list.length ? `ב-Inserts של ${where} יש: ${r.list.map(b).join(", ")}. לא ראיתי ${esc(CATS[cat].he)}.` : `ב-Inserts של ${where} אין פלאגינים.`, { err: true, meta: "נקרא מ-Cubase דרך Mackie" });
+  if (hit) return bot(`אומת: ${b(hit)} נמצא ב-Inserts של ${where}.`, { meta: "נקרא מ-Cubase דרך Mackie" });
+  bot(r.list.length ? `ב-Inserts של ${where} יש: ${r.list.map(b).join(", ")}.${name ? ` את ${b(name)} לא ראיתי.` : ""}` : `ב-Inserts של ${where} אין פלאגינים.`, { err: !!name, meta: "נקרא מ-Cubase דרך Mackie" });
+}
 async function loadPlugin(chs, text, cat) {
   for (const ch of chs) {
-    const name = guessPluginName(text, cat);
+    const name = guessPluginName(text, cat), named = explicitName(name);
     if (drv.caps.plugins === true) {
       const r = await drv.loadPlugin(ch, text, cat);
       if (r.ok) { bot(`טענתי ${b(r.plugin)} (${b(r.vendor)}) על ${b(ch.title)}.`, { meta: "אומת לפי הסלוט" }); remember(`טעינת ${r.plugin}`, [r.restore]); }
       else botErr(`Cubase לא טען את הפלאגין (${esc(r.error)}).`);
       continue;
     }
-    if (drv.caps.plugins === "mcu" && name) {
-      const r = await drv.loadPlugin(ch, name);
-      if (r.ok) { bot(`טענתי ${b(name)} על ${b(ch.title)} (${b(r.slot)}). Cubase מציג: ${b(r.plugin)}.`, { meta: r.meta }); remember(`טעינת ${name}`, [r.restore]); continue; }
-      const why = { NOT_FOUND: `לא מצאתי את ${b(name)} ברשימת האפקטים של Cubase`, NO_FREE_SLOT: `אין סלוט Insert פנוי ב-${b(ch.title)}` }[r.error] || `הטעינה דרך Mackie לא הצליחה (${esc(r.error)})`;
-      bot(`${why}. הסלוט הוחזר למצבו. אפשר לטעון ידנית:`, { err: true, card: r.raw ? rbCard(r.raw) : "" });
-    }
     if (drv.select) await drv.select(ch);
-    await drv.command("mixer");
-    ask(`טעינה ידנית: סימנתי את ${b(ch.title)} וביקשתי לפתוח את ה-MixConsole:`, [["done", "סיימתי, תבדוק", "primary"], ["skip", "דלג"]], async (v) => {
-      if (v !== "done") return bot("בסדר.");
-      const r = await drv.inserts(ch);
-      const found = name && r.ok && r.list.some((x) => x.toLowerCase().startsWith(name.toLowerCase().slice(0, 5)) || name.toLowerCase().startsWith(x.toLowerCase().trim()));
-      if (found) bot(`אומת: ${b(name)} מופיע ב-Inserts של ${b(ch.title)}.`);
-      else bot(`לא הצלחתי לאמת דרך תצוגת ה-Mackie. מה שהיא מראה:`, { card: rbCard(r.raw || [r.error || ""]), meta: "ניסיוני" });
-    }, { extra: guideCard([
-      `בערוץ ${b(ch.title)} ב-MixConsole: לחיצה על סלוט Insert ריק`,
-      name ? `להקליד <span class="path">${esc(name)}</span> בחיפוש ולבחור אותו` : `לבחור ${esc(CATS[cat] ? CATS[cat].he : "פלאגין")} מהרשימה`,
-      "ללחוץ כאן על \"סיימתי\"",
-    ]) });
+    await openMixer();
+    const what = name ? `<span class="path">${esc(name)}</span>` : esc(CATS[cat] ? CATS[cat].he : "פלאגין");
+    verifyLater(`סימנתי את ${b(ch.title)} ופתחתי את ה-MixConsole. ב-Cubase 11 את הפלאגין בוחרים ביד, ואני בודק אחר כך:`,
+      [`בערוץ ${b(ch.title)}: לחיצה על סלוט Insert ריק`, name ? `להקליד ${what} בחיפוש ולבחור` : `לבחור ${what} מהרשימה`],
+      async () => drv.inserts ? reportSlots(b(ch.title), await drv.inserts(ch), named ? name : null, cat) : bot("בחיבור הזה אין קריאה של ה-Inserts."));
   }
+}
+async function loadMaster(text, cat) {
+  const name = guessPluginName(text, cat) || "Limiter", named = explicitName(name);
+  await openMixer();
+  verifyLater(`פתחתי את ה-MixConsole. את ${b(name)} על ${b("Stereo Out")} בוחרים ביד, ואני בודק אחר כך:`,
+    [`בערוץ ${b("Stereo Out")} (בצד ימין של ה-MixConsole): לחיצה על סלוט Insert ריק`, `להקליד <span class="path">${esc(name)}</span> בחיפוש ולבחור`],
+    async () => drv.masterInserts ? reportSlots(b("Stereo Out"), await drv.masterInserts(), named ? name : null, cat || "limiter") : bot("בחיבור הזה אין קריאה של ה-Inserts של Stereo Out."));
 }
 const INSTRUMENTS = [
   [["הליון סוניק", "הליון", "halion"], "HALion Sonic SE"], [["רטרולוג", "retrologue"], "Retrologue"],
   [["פדשופ", "padshop"], "Padshop"], [["גרוב אייגנט", "גרוב", "groove agent"], "Groove Agent SE"],
 ];
 function instrumentOf(t) { for (const [ws, name] of INSTRUMENTS) if (ws.some((w) => t.includes(w))) return name; return null; }
-async function openInstrument(name) {
-  if (!drv.caps.instruments) return bot(`בחיבור הזה עוד אין טעינת אינסטרומנט אוטומטית. אפשר: "תפתח ערוץ אינסטרומנט" ולבחור ${b(name)} בדיאלוג.`);
-  const r = await drv.loadInstrument(name);
-  if (r.ok) { bot(`פתחתי ${b(name)} ב-VST Instruments (${b(r.slot)}). Cubase מציג: ${b(r.plugin)}. אם Cubase שואל על יצירת ערוץ MIDI, לאשר.`, { meta: "Mackie Instrument · אומת בתצוגה" }); remember(`פתיחת ${name}`, [r.restore]); return; }
-  bot(r.error === "NOT_FOUND" ? `לא מצאתי את ${b(name)} ברשימת האינסטרומנטים. הסלוט הוחזר למצבו.` : `הטעינה לא הצליחה (${esc(r.error)}).`, { err: true, card: r.raw ? rbCard(r.raw) : "",
-    meta: "אפשר גם: \"תפתח ערוץ אינסטרומנט\" ולבחור בדיאלוג" });
+const openInstrument = (name, raw) => addTrack(" ערוץ אינסטרומנט ", raw, { instrument: name });
+// "תשלח מהסינת לרוורב": the source follows מ/מה/from, the destination follows ל/אל/to.
+function sendParts(text) {
+  const t = norm(text).replace(/ (תשלח|שלח|send|סנד|תעשה|תוסיף|הוסף)( את)? /g, " ");
+  const m = t.match(/ (?:from )?(?:מה|מ)-?(\S.*?) (?:to |אל |ל-?|לה)(\S.*?) $/) || t.match(/ from (.+?) to (.+?) $/);
+  return m ? { src: " " + m[1] + " ", dest: " " + m[2] + " " } : null;
 }
-function guideMaster(text, cat) {
-  const name = guessPluginName(text, cat) || "Limiter";
-  bot(`טעינה על ${b("Stereo Out")} עוד בהנחיה, עד שאזהה איך Cubase 11 שלך מציג את מצב ה-Master ב-Mackie:`, { card: guideCard([`ב-MixConsole: ערוץ ${b("Stereo Out")} ← סלוט Insert ריק`, `להקליד <span class="path">${esc(name)}</span> ולבחור`]) });
+async function routeSend(text) {
+  const parts = sendParts(text);
+  if (!drv.caps.sends || !parts) {
+    return bot(parts ? "Send בין ערוצים בהנחיה:" : "מאיזה ערוץ לאיזה ערוץ? למשל: תשלח מהסינת לרוורב", { card: parts ? guideCard(["ב-MixConsole, בערוץ המקור: אזור Sends ← סלוט ריק", "לבחור את ערוץ ה-FX כיעד ולהדליק את ה-Send"]) : "" });
+  }
+  if (!P.channels.length) await refreshChannels();
+  const pick = (q) => { const r = findChannels(q); return Array.isArray(r) ? r : []; };
+  const src = pick(parts.src);
+  let dest = pick(parts.dest).filter((c) => !src.includes(c));
+  if (!dest.length && (catOf(parts.dest) || /(אפקט|fx|ריטרן|return)/.test(parts.dest))) dest = P.channels.filter((c) => /^fx\s*\d/i.test(c.title));
+  const list = rbCard(P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${c.title}`));
+  if (!src.length || src.length > 6) return bot(`לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או את המספר, למשל: תשלח מערוץ 3 ל-FX1`, { card: list });
+  if (src.length > 1) return ask("מאיזה ערוץ לשלוח?", src.map((c) => [c.idx, b(c.title)]), (v) => routeSendFrom(P.channels.find((c) => String(c.idx) === v), dest, list));
+  return routeSendFrom(src[0], dest, list);
 }
-function guideSend(text) {
-  bot("Send בין ערוצים עוד בהנחיה ב-Cubase 11:", { card: guideCard(["ב-MixConsole, בערוץ המקור: אזור Sends ← סלוט ריק", "לבחור את ערוץ ה-FX כיעד ולהדליק את ה-Send", "לכוון Level"]) });
+async function routeSendFrom(from, dest, list) {
+  const src = [from];
+  dest = dest.filter((c) => c !== from);
+  const go = async (d) => {
+    const r = await drv.setSend(src[0], d);
+    if (!r.ok) return bot(`ה-Send לא הוגדר (${esc(r.error)}).`, { err: true, card: r.raw ? rbCard(r.raw) : "" });
+    bot(`Send ${r.slot} של ${b(src[0].title)} נשלח אל ${b(r.bus)}${r.on ? " ופועל" : ", אבל הוא כבוי"}${r.level ? ` (Level ${esc(r.level)})` : ""}.`, { err: !r.on, meta: "Mackie Sends · נקרא בחזרה מ-Cubase" });
+    remember(`Send מ-${src[0].title}`, [r.restore]);
+  };
+  if (dest.length === 1) return go(dest[0]);
+  if (dest.length > 1 && dest.length <= 6) return ask("לאיזה ערוץ לשלוח?", dest.map((c) => [c.idx, b(c.title)]), (v) => go(P.channels.find((c) => String(c.idx) === v)));
+  return bot("לא מצאתי את ערוץ היעד. אפשר לכתוב את השם שלו כמו ב-Cubase או את המספר.", { card: list });
 }
 
-async function addTrack(t, raw) {
-  const type = /(אינסטרומנט|instrument|כלי)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
+async function addTrack(t, raw, opts = {}) {
+  const inst = opts.instrument || instrumentOf(t);
+  const type = inst || /(אינסטרומנט|instrument|כלי|סינת|סינט)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
+  const cat = catOf(t);
   const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim();
   const before = P.channels.map((c) => c.title);
   const r = await drv.command(type);
   if (!r.ok) return botErr(`הפקודה לא נשלחה (${esc(r.error)}).`);
-  if (type === "addInstrument" || type === "addFx") bot("Cubase פותח עכשיו דיאלוג. צריך לבחור ולאשר בו, ואני אמשיך משם.");
-  let added = null;
-  const tries = drv.kind === "mackie" ? 4 : 12;
-  for (let i = 0; i < tries && !added; i++) {
-    await sleep(drv.kind === "mackie" ? 1200 : 700); await refreshChannels();
-    if (P.channels.length > before.length) added = P.channels.find((c, k) => c.title !== before[k]) || P.channels[P.channels.length - 1];
+  // The F-key opens Cubase's "Add Track" dialog. For audio/MIDI/group tracks there is nothing to choose, so the
+  // plugin presses Enter; instrument and FX tracks need a plugin chosen in the dialog, which is left to the user.
+  const choose = type === "addInstrument" ? inst || "HALion Sonic SE" : type === "addFx" && cat ? guessPluginName(raw, cat) : null;
+  let waitMs = 30000;
+  if (choose) { waitMs = 120000; bot(`Cubase פתח את ${b("Add Track")}. בשדה ${b(type === "addInstrument" ? "Instrument" : "Effect")} לבחור ${b(choose)} וללחוץ ${b("Add Track")}. אני ממתין לערוץ החדש.`); }
+  else if (type === "addFx") { waitMs = 120000; bot(`Cubase פתח את ${b("Add Track")}. לבחור אפקט בשדה ${b("Effect")} (או בלי) וללחוץ ${b("Add Track")}.`); }
+  else {
+    const c = await native.confirm("Add Track");
+    if (!c.ok) { waitMs = 90000; bot(`Cubase פתח את ${b("Add Track")}. ללחוץ שם Enter או ${b("Add Track")}.`); }
   }
-  if (!added) return botErr(drv.kind === "mackie" ? "לא ראיתי ערוץ חדש. אולי F1–F8 עוד לא הוגדרו ב-Cubase (ראו המדריך), או שנפתח דיאלוג שצריך לאשר." : "לא ראיתי ערוץ חדש מופיע. אם נפתח דיאלוג, צריך לאשר אותו ואז לבקש שוב.");
-  remember("הוספת ערוץ", [async () => { await drv.command("undo"); await sleep(600); await refreshChannels(); return P.channels.length === before.length; }]);
+  let added = null;
+  holdPing++;
+  try {
+    for (const end = now() + waitMs; !added && now() < end;) {
+      await sleep(drv.kind === "mackie" ? 1500 : 700); await refreshChannels();
+      if (P.channels.length > before.length) added = P.channels.find((c, k) => c.title !== before[k]) || P.channels[P.channels.length - 1];
+    }
+  } finally { holdPing--; }
+  if (!added) return botErr(drv.kind === "mackie" ? "לא ראיתי ערוץ חדש. אם הדיאלוג עדיין פתוח, צריך לאשר אותו; אם לא נפתח כלום, ייתכן ש-F1–F5 לא הוגדרו ב-Cubase (ראו המדריך)." : "לא ראיתי ערוץ חדש מופיע. אם נפתח דיאלוג, צריך לאשר אותו ואז לבקש שוב.");
+  remember("הוספת ערוץ", [async () => { await drv.command("undo"); await sleep(800); await refreshChannels(); return P.channels.length === before.length; }]);
   bot(`נוצר ערוץ ${b(added.title)} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
+  if (type === "addInstrument" && drv.instrumentOf) {
+    const i = await drv.instrumentOf(added);
+    if (i.ok) bot(`האינסטרומנט בערוץ: ${b(i.name)}.${inst && !matchName(i.name, inst) ? ` ביקשת ${b(inst)}: אפשר להחליף ב-Inspector או ב-VST Instruments.` : ""}`, { err: !!inst && !matchName(i.name, inst), meta: "נקרא מ-Cubase דרך Mackie" });
+  }
+  if (type === "addFx" && drv.inserts) reportSlots(b(added.title), await drv.inserts(added), choose && explicitName(choose) ? choose : null, cat);
   if (name) await rename(added, name);
-  const cat = catOf(t); if (cat) await loadPlugin([added], raw, cat);
+  if (cat && type !== "addFx") await loadPlugin([added], raw, cat);
 }
 
 /* ==================================================================
@@ -937,9 +1083,9 @@ async function runCommand(text) {
     }
     const cat = catOf(t);
     const inst = instrumentOf(t) || (!cat && /(תפתח|פתח|תטען|טען)/.test(t) && hasAny(t, ["סינת", "סינט"]) && !/(ערוץ|טראק)/.test(t) ? "HALion Sonic SE" : null);
-    if (inst && !cat && /(תפתח|פתח|תטען|טען|תוסיף|הוסף|תשים|שים|open|load)/.test(t)) return openInstrument(inst);
-    if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && (cat || /(פלאגין|plugin)/.test(t))) return guideMaster(text, cat);
-    if (/(תשלח|שלח|סנד|send)/.test(t)) return guideSend(text);
+    if (inst && !cat && /(תפתח|פתח|תטען|טען|תוסיף|הוסף|תשים|שים|open|load)/.test(t)) return openInstrument(inst, text);
+    if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && (cat || /(פלאגין|plugin)/.test(t))) return loadMaster(text, cat);
+    if (/(תשלח|שלח|סנד|send)/.test(t)) return routeSend(text);
     if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && /(ערוץ|טראק|track)/.test(t)) return addTrack(t, text);
     if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));
     if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
@@ -949,12 +1095,12 @@ async function runCommand(text) {
     if (/(בטל הקלטה על|disarm)/.test(t)) return withTarget(t, "לבטל הקלטה", (chs) => switchOn(chs, "rec", false));
     if (/(תכין להקלטה|דרוך|arm)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
     if (/(תבחר|בחר|select)/.test(t)) return withTarget(t, "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true));
-    const n = num(t);
+    const n = num(t.replace(/ערוץ (?:מספר )?\d+/g, " "));   // the amount, not the channel number ("ערוץ 1 ב-3")
     if (/(תעמיד|קבע|תקבע|set)/.test(t) && n != null) return withTarget(t, "לקבוע ווליום", (chs) => changeVolume(chs, 0, /(מינוס|-)/.test(t) ? -n : n));
     if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => changeVolume(chs, Math.abs(n ?? 3)));
     if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => changeVolume(chs, -Math.abs(n ?? 3)));
     if (/(פאן|pan|תסובב|תזיז)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => pan(chs, v)); }
-    if (/(מיקסר|mixconsole|mixer)/.test(t)) { await drv.command("mixer"); return bot("ביקשתי לפתוח את ה-MixConsole."); }
+    if (/(מיקסר|mixconsole|mixer)/.test(t)) { const known = await openMixer(); return bot(known ? "ה-MixConsole פתוח." : "ביקשתי לפתוח את ה-MixConsole. אם הוא נסגר במקום להיפתח, לבקש שוב."); }
     if (/(רענן|refresh)/.test(t)) { await refreshChannels(); return bot(`רועננו ${P.channels.length} ערוצים.`); }
     bot("את זה עוד לא לימדתי את הגרסה הזו. אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
   } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }
@@ -1022,7 +1168,8 @@ $("#copyLog").onclick = async () => {
 $("#lcdModes").onclick = async () => {
   if (!drv || drv.kind !== "mackie") return;
   const mark = marker(); const D = drv;
-  for (const [mode, note, shift] of [["Pan", MCU.pan], ["Track", MCU.track], ["Send", MCU.send], ["Plug-In", MCU.plugin], ["EQ", MCU.eq], ["Instrument", MCU.inst], ["Shift+Instrument", MCU.inst, true]]) {
+  for (const [mode, note, shift] of [["Pan", MCU.pan], ["First (Routing)", MCU.first], ["Last (Sends)", MCU.last], ["Plug-Ins", MCU.plugins], ["EQ", MCU.eq], ["Dyn/FX/Aux", MCU.dynfx],
+    ["Instrument", MCU.instrument], ["Shift+Instrument (rack)", MCU.instrument, true], ["Master", MCU.master]]) {
     await D.enterMode(note, shift);
     const [up, low] = D.lcdText(); logLine(`lcd(${mode})`, `${up} | ${low}`); mark(null, `${mode}: ${esc(up.trim().slice(0, 40))}…`);
   }

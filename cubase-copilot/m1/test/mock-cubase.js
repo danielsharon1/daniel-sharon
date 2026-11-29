@@ -119,6 +119,7 @@
   var appOutput = { name: 'Copilot To Cubase', send: function (bytes) { setTimeout(function () { toScript(bytes); }, 1); } };
   function toApp(bytes) { setTimeout(function () { if (appInput.onmidimessage) appInput.onmidimessage({ data: new Uint8Array(bytes) }); }, 1); }
   function toScript(bytes) {
+    if (!script.input) return;   // script not loaded yet: like real MIDI with nobody listening, the message is lost
     if (bytes[0] === 0xF0) { script.input.mOnSysex(DEV, Array.prototype.slice.call(bytes)); return; }
     if ((bytes[0] & 0xF0) === 0xB0 && bytes[2] > 0) {
       var btn = script.buttons.filter(function (b) { return b.ch === (bytes[0] & 0x0F) && b.cc === bytes[1]; })[0];
