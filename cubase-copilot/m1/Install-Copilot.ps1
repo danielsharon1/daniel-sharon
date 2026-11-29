@@ -80,6 +80,19 @@ New-Item -ItemType Directory -Force -Path $scriptDir | Out-Null
 Copy-Item (Join-Path $here 'cubase-script\Copilot\Bridge\Copilot_Bridge.js') $scriptDir -Force
 Say "`nMIDI Remote script installed: $scriptDir\Copilot_Bridge.js" 'Green'
 
+# 3b) Install the Copilot VST3 plugin (chat window inside Cubase), if the package contains it.
+$vstZip = @((Join-Path $here 'Copilot-VST3.zip'), (Join-Path $here 'dist\Copilot-VST3.zip')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($vstZip) {
+  $vstDir = Join-Path $env:CommonProgramFiles 'VST3'
+  Say "`nInstalling the Copilot VST3 plugin into $vstDir (Windows will ask for permission)..." 'Yellow'
+  $cmd = "Expand-Archive -LiteralPath '$vstZip' -DestinationPath '$vstDir' -Force"
+  try {
+    $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd)
+    if (Test-Path (Join-Path $vstDir 'Copilot.vst3')) { Say "Copilot.vst3 installed. Restart Cubase so it finds the plugin." 'Green' }
+    else { Say "Copilot.vst3 was not installed (exit code $($p.ExitCode))." 'Red' }
+  } catch { Say "Plugin install was cancelled or failed: $($_.Exception.Message)" 'Red' }
+} else { Say "`nNo Copilot-VST3.zip next to the installer; skipping the plugin." 'Gray' }
+
 # 4) Copy the app and create a desktop shortcut (Edge app window)
 $appDir = Join-Path $env:LOCALAPPDATA 'CubaseCopilot'
 New-Item -ItemType Directory -Force -Path $appDir | Out-Null
@@ -106,5 +119,5 @@ Say "`nNext:" 'Yellow'
 Say " 1. Keep loopMIDI running. If Cubase was open while the ports were created, restart Cubase."
 Say " 2. Cubase 11/12: Studio > Studio Setup > + > Mackie Control. MIDI Input = 'Copilot MCU To Cubase', MIDI Output = 'Copilot MCU From Cubase'. Apply."
 Say "    Then assign F1-F8 in its User Commands (table in README.he.md) and untick the Copilot ports under MIDI Port Setup > 'In All MIDI Inputs'."
-Say " 3. Open a COPY of a project. Double-click 'Cubase Copilot' on the desktop and allow MIDI access (including SysEx)."
+Say " 3. Restart Cubase. In the Stereo Out channel, put 'Copilot' (Tools) in the last insert slot: its window is the chat. (Or use the 'Cubase Copilot' desktop shortcut.)"
 Say " 4. In the app: second tab (diagnostics) > run the automatic check > copy the report.`n"

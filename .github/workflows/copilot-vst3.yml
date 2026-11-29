@@ -34,7 +34,9 @@ jobs:
 
       - name: Configure
         shell: pwsh
-        run: cmake -S cubase-copilot/plugin -B build -G "Visual Studio 17 2022" -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:WEBVIEW2_DIR"
+        run: |
+          cmake --version
+          cmake -S cubase-copilot/plugin -B build -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:WEBVIEW2_DIR"
 
       - name: Build
         run: cmake --build build --config Release --target CopilotPlugin_VST3 --parallel
