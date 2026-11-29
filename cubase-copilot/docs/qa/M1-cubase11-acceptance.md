@@ -5,7 +5,7 @@ Daniel's test plan (2026-11-29). Run on a **copy** project; every step goes thro
 | # | Say in Copilot | Expected in Cubase | How it's done (Mackie Control) | Status |
 |---|---|---|---|---|
 | 1 | תפתח פרויקט חדש בשם "בדיקה של AI" | New empty project saved under that name | No MCU path; key command + Windows dialog: **guide** step or computer use | not run |
-| 2 | תפתח סינת' הליון סוניק | Instrument track with **HALion Sonic SE** (the Cubase 11 bundled edition, not full HALion Sonic) | F2 Add Track/Instrument dialog, or SHIFT+INSTRUMENT rack mode (V-Pot 1 slot, V-Pot 3 instrument) | not run |
+| 2 | תפתח סינת' הליון סוניק | Instrument track with **HALion Sonic SE** (the Cubase 11 bundled edition, not full HALion Sonic) | F2 Add Track/Instrument dialog, or SHIFT+INSTRUMENT rack mode (V-Pot 1 slot, V-Pot 3 instrument) | rack load implemented, simulator PASS; real Cubase not run |
 | 3 | תפתח ערוץ FX עם רוורב | FX channel whose first insert is a reverb (RoomWorks / REVerence) | F5 Add Track/FX Channel dialog, then SENDS mode V-Pot 3 = effect in the FX channel's first insert | not run |
 | 4 | תשלח מהסינת' לרוורב | Send 1 of the synth track routed to the reverb FX channel, on | Selected-channel send mode ("LAST"): bus-destination page, rotate that send's V-Pot | guide for now (LAST button not identified) |
 | 5 | תשים לימיטר על הסטריאו אאוט | Limiter in a Stereo Out insert | MASTER mode: slot / on / effect type | guide for now (MASTER button not identified) |
