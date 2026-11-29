@@ -139,6 +139,37 @@ window.snap = () => ({ up: P.lcd.slice(0, 56).join(""), low: P.lcd.slice(56).joi
       await step("back to No Effect", backToEmpty, { settle: 500, windows: true });
     }
     await step("PAN (end)", () => press(N.pan), { settle: 1200, windows: true });
+  } else if (process.env.PROBE === "sends") {
+    // PROBE=sends: what the LAST (sends) pages show with NAME/VALUE on and off, and after each V-Pot turn.
+    // Runs on strip 1 (its send 1 must be empty) with an FX channel in the project; ends with send 1 back on "No Bus".
+    await step("PAN", () => press(N.pan), { settle: 1200 });
+    await step("SELECT strip 1", () => press(N.select));
+    await step("LAST (sends), page 1", () => press(N.last), { settle: 1200 });
+    await step("NAME/VALUE on (page 1)", () => press(N.nameValue));
+    for (const pg of [2, 3, 4]) await step(`page right → ${pg} (values on)`, () => press(N.pageR));
+    await step("NAME/VALUE off (page 4)", () => press(N.nameValue));
+    await step("p4 V-Pot 1 -1 (reveal / No Bus?)", () => turn(0, -1), { settle: 900 });
+    await step("p4 V-Pot 1 -1 again (wrap?)", () => turn(0, -1), { settle: 900 });
+    await step("p4 V-Pot 1 +1", () => turn(0, 1), { settle: 900 });
+    await step("p4 V-Pot 1 +1 again", () => turn(0, 1), { settle: 900 });
+    await step("p4 V-Pot 1 +1 third (wrap?)", () => turn(0, 1), { settle: 900, again: 3000 });
+    await step("p4 NAME/VALUE on", () => press(N.nameValue));
+    await step("p4 NAME/VALUE off", () => press(N.nameValue));
+    await step("page left → 3", () => press(N.pageL));
+    await step("page left → 2", () => press(N.pageL));
+    await step("p2 NAME/VALUE on", () => press(N.nameValue));
+    await step("p2 V-Pot 1 -1 (values on)", () => turn(0, -1), { settle: 900 });
+    await step("p2 V-Pot 1 +1 (values on)", () => turn(0, 1), { settle: 900 });
+    await step("p2 NAME/VALUE off", () => press(N.nameValue));
+    await step("page left → 1", () => press(N.pageL));
+    await step("p1 NAME/VALUE on", () => press(N.nameValue));
+    await step("p1 NAME/VALUE off", () => press(N.nameValue));
+    await step("page right ×3 → 4", async () => { await press(N.pageR); await wait(300); await press(N.pageR); await wait(300); await press(N.pageR); });
+    for (let k = 1; k <= 8; k++) {
+      if (/^\s*no\s*bus/i.test((await snap()).up.slice(0, 7))) break;   // send 1 is back on "No Bus"
+      await step(`cleanup: p4 V-Pot 1 -1 (#${k})`, () => turn(0, -1), { settle: 900 });
+    }
+    await step("PAN (end)", () => press(N.pan), { settle: 1200, windows: true });
   } else {
   await step("connected, PAN", () => press(N.pan), { settle: 2500, windows: true });
   await step("PAN page left", () => press(N.pageL));
