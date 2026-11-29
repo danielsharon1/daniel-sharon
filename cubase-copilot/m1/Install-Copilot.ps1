@@ -84,13 +84,18 @@ Say "`nMIDI Remote script installed: $scriptDir\Copilot_Bridge.js" 'Green'
 $vstZip = @((Join-Path $here 'Copilot-VST3.zip'), (Join-Path $here 'dist\Copilot-VST3.zip')) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($vstZip) {
   $vstDir = Join-Path $env:CommonProgramFiles 'VST3'
-  Say "`nInstalling the Copilot VST3 plugin into $vstDir (Windows will ask for permission)..." 'Yellow'
-  $cmd = "Expand-Archive -LiteralPath '$vstZip' -DestinationPath '$vstDir' -Force"
-  try {
-    $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd)
-    if (Test-Path (Join-Path $vstDir 'Copilot.vst3')) { Say "Copilot.vst3 installed. Restart Cubase so it finds the plugin." 'Green' }
-    else { Say "Copilot.vst3 was not installed (exit code $($p.ExitCode))." 'Red' }
-  } catch { Say "Plugin install was cancelled or failed: $($_.Exception.Message)" 'Red' }
+  Say "`nInstalling the Copilot VST3 plugin into $vstDir ..." 'Yellow'
+  $installed = $false
+  # Many studio PCs already allow writing there; only ask Windows for permission when needed.
+  try { Expand-Archive -LiteralPath $vstZip -DestinationPath $vstDir -Force -ErrorAction Stop; $installed = $true } catch { }
+  if (-not $installed) {
+    $cmd = "Expand-Archive -LiteralPath '$vstZip' -DestinationPath '$vstDir' -Force"
+    try {
+      $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd)
+    } catch { Say "Plugin install was cancelled or failed: $($_.Exception.Message)" 'Red' }
+  }
+  if (Test-Path (Join-Path $vstDir 'Copilot.vst3\Contents\x86_64-win\Copilot.vst3')) { Say "Copilot.vst3 installed. Restart Cubase so it finds the plugin." 'Green' }
+  else { Say "Copilot.vst3 was not installed. Copy the Copilot.vst3 folder from Copilot-VST3.zip into $vstDir by hand." 'Red' }
 } else { Say "`nNo Copilot-VST3.zip next to the installer; skipping the plugin." 'Gray' }
 
 # 4) Copy the app and create a desktop shortcut (Edge app window)
