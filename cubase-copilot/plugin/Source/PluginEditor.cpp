@@ -114,9 +114,13 @@ std::optional<juce::WebBrowserComponent::Resource> CopilotEditor::getResource (c
 
     if (path == "config.js")
     {
+        // The host's file version gives the exact Cubase version for the status line ("Cubase 11.0.41").
+        const juce::String exe (copilot::hostExecutable().c_str()), version (copilot::hostVersion().c_str());
+        const juce::String cubase = version.isEmpty() ? "[]"
+            : "[{ \"folder\": " + juce::JSON::toString (exe) + ", \"version\": " + juce::JSON::toString (version) + " }]";
         const juce::String js = "window.COPILOT_ENV = { inPlugin: true, host: "
                               + juce::JSON::toString (juce::String (juce::PluginHostType().getHostDescription()))
-                              + " };";
+                              + ", cubase: " + cubase + " };";
         const auto utf8 = js.toStdString();
         return juce::WebBrowserComponent::Resource { toBytes (utf8.data(), utf8.size()), "text/javascript" };
     }

@@ -398,6 +398,13 @@ function makeMackieDriver(inp, out) {
     if (on() !== want) { await press(MCU.nameValue); await settle(400); }
     return on() === want;
   }
+  // Page 04 (buses) stays blank until Cubase redraws it; NAME/VALUE on and off again redraws it without changing
+  // anything (turning a V-Pot would change that send's bus). Call with values off, on page 04.
+  async function revealBuses() {
+    const any = () => [...Array(8).keys()].some((k) => cellOf(0, k) !== "");
+    if (!any()) { await press(MCU.nameValue); await settle(400); await press(MCU.nameValue); await settle(500); }
+    return any();
+  }
 
   /* ---- Channels: banks of 8 (BANK), single steps (SHIFT+BANK) ---- */
   function alignShift(old, nw) {
@@ -637,7 +644,7 @@ function makeMackieDriver(inp, out) {
         if (!/send/i.test(row(1)) || !(await sendValues(false))) return fail("NO_SENDS");
         if (!(await toPage(4))) return fail("NO_SENDS");
         const busOf = (k) => cellOf(0, k), noBus = (k) => /^no\s*bus$/i.test(busOf(k));
-        if (!busOf(0)) return fail("NO_BUS_DISPLAY");
+        if (!(await revealBuses())) return fail("NO_BUS_DISPLAY");
         let slot = [...Array(8).keys()].find((k) => busMatch(busOf(k), dest.title));
         const existed = slot != null;
         if (slot == null) slot = [...Array(8).keys()].find(noBus);
@@ -658,7 +665,7 @@ function makeMackieDriver(inp, out) {
             await sendValues(true); await toPage(2);
             if (/^on$/i.test(cellOf(0, slot))) await turn(slot, -1);
             const off = /^off$/i.test(cellOf(0, slot));
-            await sendValues(false); await toPage(4);
+            await sendValues(false); await toPage(4); await revealBuses();
             for (let k = 0; k < 40 && !noBus(slot); k++) { const b = busOf(slot); await turn(slot, -1); if (busOf(slot) === b) break; }
             const ok = off && noBus(slot); await ensurePan(); return ok;
           }) };

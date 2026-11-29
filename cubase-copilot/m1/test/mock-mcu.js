@@ -67,7 +67,7 @@
         if (S.page === 1) c.push(center(S.values ? sd.level : "Level"));
         else if (S.page === 2) c.push(center(S.values ? (sd.on ? "On" : "Off") : "On"));
         else if (S.page === 3) c.push(center(S.values ? "Post" : "Pre"));
-        else c.push(S.values ? "" : sd.bus ? busName(sd.bus) : "No Bus");
+        else c.push(S.values || !S.busShown ? "" : sd.bus ? busName(sd.bus) : "No Bus");   // blank until redrawn
       }
       up = c.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
       low = header("FX Send", sel ? sel.name : "", S.page, 4);
@@ -115,9 +115,9 @@
       var n = d[1];
       if (n === 0x30 || n === 0x31) {
         var pages = S.mode === "pan" ? 2 : S.mode === "last" ? 4 : 1;
-        S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); lcd(); return;
+        S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); S.busShown = false; lcd(); return;
       }
-      if (n === 0x34) { S.values = !S.values; lcd(); return; }
+      if (n === 0x34) { S.values = !S.values; S.busShown = true; lcd(); return; }
       if (n < 0x20) {
         var t = strip(n & 7); if (!t) return;
         var kind = ["rec", "solo", "mute", "sel"][n >> 3];
@@ -156,7 +156,7 @@
       }
       if (S.mode === "last" && selT && selT.type !== "fx") {
         var sd = selT.sends[v];
-        if (S.page === 4) { var buses = busList(), i0 = buses.indexOf(sd.bus); sd.bus = buses[Math.max(0, Math.min(buses.length - 1, i0 + dir))]; }
+        if (S.page === 4) { var buses = busList(), i0 = buses.indexOf(sd.bus); sd.bus = buses[Math.max(0, Math.min(buses.length - 1, i0 + dir))]; S.busShown = true; }
         if (S.page === 2) sd.on = dir > 0;
         if (S.page === 1) sd.level = dir > 0 ? "1.00" : "-1.00";
         S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100);
