@@ -1,0 +1,127 @@
+#include "PluginEditor.h"
+#include "BinaryData.h"
+
+namespace
+{
+    // Runs before the page's own scripts. Provides navigator.requestMIDIAccess backed by the
+    // plugin: port lists, input callbacks and output send() all go through "copilotMidi" events.
+    const char* webMidiShim = R"JS(
+(function () {
+  var be = window.__JUCE__ && window.__JUCE__.backend;
+  if (!be) return;
+  var inputs = new Map(), outputs = new Map(), waiting = [];
+  function makeInput(name) {
+    var port = { name: name, id: name, type: "input", state: "connected", _fn: null };
+    Object.defineProperty(port, "onmidimessage", {
+      get: function () { return port._fn; },
+      set: function (fn) { port._fn = fn; if (fn) be.emitEvent("copilotMidi", { type: "open", port: name }); }
+    });
+    return port;
+  }
+  function makeOutput(name) {
+    return { name: name, id: name, type: "output", state: "connected",
+      send: function (bytes) { be.emitEvent("copilotMidi", { type: "send", port: name, bytes: Array.prototype.slice.call(bytes) }); } };
+  }
+  be.addEventListener("copilotMidi", function (m) {
+    if (!m) return;
+    if (m.type === "ports") {
+      (m.inputs || []).forEach(function (n) { if (!inputs.has(n)) inputs.set(n, makeInput(n)); });
+      (m.outputs || []).forEach(function (n) { if (!outputs.has(n)) outputs.set(n, makeOutput(n)); });
+      var w = waiting; waiting = []; w.forEach(function (resolve) { resolve(); });
+    } else if (m.type === "in") {
+      var p = inputs.get(m.port);
+      if (p && p._fn) p._fn({ data: new Uint8Array(m.bytes) });
+    }
+  });
+  var access = { inputs: inputs, outputs: outputs, onstatechange: null, sysexEnabled: true };
+  navigator.requestMIDIAccess = function () {
+    return new Promise(function (resolve) {
+      waiting.push(function () { resolve(access); });
+      be.emitEvent("copilotMidi", { type: "list" });
+    });
+  };
+  window.__COPILOT_IN_PLUGIN__ = true;
+})();
+)JS";
+
+    std::vector<std::byte> toBytes (const void* data, size_t size)
+    {
+        const auto* p = static_cast<const std::byte*> (data);
+        return { p, p + size };
+    }
+}
+
+CopilotEditor::CopilotEditor (CopilotProcessor& p)
+    : AudioProcessorEditor (p), processor (p), web (makeOptions (*this))
+{
+    addAndMakeVisible (web);
+    setResizable (true, true);
+    setResizeLimits (360, 480, 1200, 1600);
+    setSize (440, 760);
+
+    processor.bridge.onIncoming = [this] (const juce::var& message) { emitToPage (message); };
+    web.goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
+}
+
+CopilotEditor::~CopilotEditor()
+{
+    processor.bridge.onIncoming = nullptr;
+}
+
+void CopilotEditor::resized()
+{
+    web.setBounds (getLocalBounds());
+}
+
+juce::WebBrowserComponent::Options CopilotEditor::makeOptions (CopilotEditor& editor)
+{
+    using Options = juce::WebBrowserComponent::Options;
+    const auto userData = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                              .getChildFile ("CubaseCopilot")
+                              .getChildFile ("WebView2");
+
+    return Options{}
+        .withBackend (Options::Backend::webview2)
+        .withWinWebView2Options (Options::WinWebView2{}.withUserDataFolder (userData))
+        .withNativeIntegrationEnabled()
+        .withKeepPageLoadedWhenBrowserIsHidden()
+        .withUserScript (webMidiShim)
+        .withResourceProvider ([] (const juce::String& url) { return getResource (url); })
+        .withEventListener ("copilotMidi", [&editor] (juce::var message) { editor.onPageMessage (message); });
+}
+
+std::optional<juce::WebBrowserComponent::Resource> CopilotEditor::getResource (const juce::String& url)
+{
+    const auto path = url.fromLastOccurrenceOf ("/", false, false);
+
+    if (path.isEmpty() || path == "index.html" || path == "Copilot.html")
+        return juce::WebBrowserComponent::Resource { toBytes (BinaryData::Copilot_html, (size_t) BinaryData::Copilot_htmlSize), "text/html" };
+
+    if (path == "config.js")
+    {
+        const juce::String js = "window.COPILOT_ENV = { inPlugin: true, host: "
+                              + juce::JSON::toString (juce::String (juce::PluginHostType().getHostDescription()))
+                              + " };";
+        const auto utf8 = js.toStdString();
+        return juce::WebBrowserComponent::Resource { toBytes (utf8.data(), utf8.size()), "text/javascript" };
+    }
+
+    return std::nullopt;
+}
+
+void CopilotEditor::onPageMessage (const juce::var& message)
+{
+    const auto type = message["type"].toString();
+
+    if (type == "list")
+        emitToPage (processor.bridge.listPorts());
+    else if (type == "open")
+        processor.bridge.openInput (message["port"].toString());
+    else if (type == "send")
+        processor.bridge.send (message["port"].toString(), message["bytes"]);
+}
+
+void CopilotEditor::emitToPage (const juce::var& message)
+{
+    web.emitEventIfBrowserIsVisible ("copilotMidi", message);
+}

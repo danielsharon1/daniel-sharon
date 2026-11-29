@@ -1,0 +1,65 @@
+name: Copilot VST3 (Windows)
+
+# Builds the Cubase Copilot VST3 plugin on Windows and commits the zipped plugin back to the
+# branch as cubase-copilot/m1/dist/Copilot-VST3.zip, so it can be installed from the repo.
+on:
+  push:
+    branches: ["claude/friendly-cannon-frh9gv"]
+    paths:
+      - "cubase-copilot/plugin/**"
+      - "cubase-copilot/m1/app/Copilot.html"
+      - ".github/workflows/copilot-vst3.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: copilot-vst3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the WebView2 SDK
+        shell: pwsh
+        run: |
+          $dir = (Join-Path $env:RUNNER_TEMP "webview2") -replace '\\','/'
+          nuget install Microsoft.Web.WebView2 -OutputDirectory $dir -NonInteractive
+          "WEBVIEW2_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S cubase-copilot/plugin -B build -G "Visual Studio 17 2022" -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:WEBVIEW2_DIR"
+
+      - name: Build
+        run: cmake --build build --config Release --target CopilotPlugin_VST3 --parallel
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $vst = Get-ChildItem build -Recurse -Directory -Filter "Copilot.vst3" | Select-Object -First 1
+          if (-not $vst) { throw "Copilot.vst3 was not produced" }
+          Compress-Archive -Path $vst.FullName -DestinationPath Copilot-VST3.zip -Force
+          Get-Item Copilot-VST3.zip | Format-List Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Copilot-VST3-Windows
+          path: Copilot-VST3.zip
+
+      - name: Commit the build to the branch
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          New-Item -ItemType Directory -Force cubase-copilot/m1/dist | Out-Null
+          Copy-Item Copilot-VST3.zip cubase-copilot/m1/dist/Copilot-VST3.zip -Force
+          git add cubase-copilot/m1/dist/Copilot-VST3.zip
+          git commit -m "Build Copilot VST3 for Windows [skip ci]"
+          git pull --rebase origin $env:GITHUB_REF_NAME
+          git push origin "HEAD:$env:GITHUB_REF_NAME"
