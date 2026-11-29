@@ -39,8 +39,10 @@
   function at(parts) { var r = Array(57).join(" ").split(""); parts.forEach(function (p) { for (var i = 0; i < p[1].length && p[0] + i < 56; i++) r[p[0] + i] = p[1][i]; }); return r.join(""); }
   function header(mode, name, page, pages) { return at([[0, mode], [16, name || ""], [45, "Page:" + ("0" + page).slice(-2) + "/" + ("0" + pages).slice(-2)]]); }
   function panText(v) { return v === 0 ? "C" : (v < 0 ? "L" : "R") + Math.abs(v); }
-  function busName(t) { var m = t.name.match(/^FX (\d+)/); return m ? "FX " + m[1] + "-1" : abbrev(t.name); }
-  function busList() { return [null].concat(S.tracks.filter(function (t) { return t.type === "fx" || t.type === "group"; })); }
+  function busName(t) { var m = t.name.match(/^FX (\d+)/); return m ? "FX " + m[1] + "-1" : t.name === "Stereo Out" ? "Stereo" : abbrev(t.name); }
+  var OUTPUTS = [{ name: "Stereo Out", type: "output" }, { name: "Left-Stereo Out", type: "output" }];
+  // "No Bus", then FX channels and groups, then the outputs; turning past either end stays there.
+  function busList() { return [null].concat(S.tracks.filter(function (t) { return t.type === "fx" || t.type === "group"; }), OUTPUTS); }
   function lcd() {
     var up = "", low = "", sel = selected(), showValues = S.values || Date.now() < S.valuesUntil;
     var names = []; for (var i = 0; i < 8; i++) names.push(strip(i) ? abbrev(strip(i).name) : "");
@@ -61,10 +63,11 @@
       for (var k = 0; k < 8; k++) {
         var sd = sel && sel.type !== "fx" ? sel.sends[k] : null;
         if (!sd) { c.push(""); continue; }
-        if (S.page === 1) c.push(center(showValues ? sd.level : "Level"));
-        else if (S.page === 2) c.push(center(showValues ? (sd.on ? "On" : "Off") : "On"));
-        else if (S.page === 3) c.push(center(showValues ? "Post" : "Pre"));
-        else c.push(sd.bus ? busName(sd.bus) : "No Bus");
+        // Measured (M1-probe-sends.md): labels with NAME/VALUE off, values with it on; the bus page is blank while it is on.
+        if (S.page === 1) c.push(center(S.values ? sd.level : "Level"));
+        else if (S.page === 2) c.push(center(S.values ? (sd.on ? "On" : "Off") : "On"));
+        else if (S.page === 3) c.push(center(S.values ? "Post" : "Pre"));
+        else c.push(S.values ? "" : sd.bus ? busName(sd.bus) : "No Bus");
       }
       up = c.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
       low = header("FX Send", sel ? sel.name : "", S.page, 4);

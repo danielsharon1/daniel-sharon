@@ -136,7 +136,7 @@ const store = {
 };
 function cubaseLabel() {
   const list = (ENV.cubase || []).filter((c) => c.version);
-  if (!list.length) return "Cubase";
+  if (!list.length) { const h = String(ENV.host || "").match(/Cubase\s*(\d+(?:\.\d+)*)/i); return h ? `Cubase ${h[1]}` : "Cubase"; }   // in the plugin: JUCE's host name, "Steinberg Cubase 11"
   const best = list.sort((a, c) => String(c.version).localeCompare(String(a.version), undefined, { numeric: true }))[0];
   return `Cubase ${best.version}`;
 }
@@ -390,8 +390,14 @@ function makeMackieDriver(inp, out) {
   const same = (a, c) => a.length === c.length && a.every((x, i) => x === c[i]);
   async function toPage1() { for (let k = 0; k < 10; k++) { const p = pageOf(); if (!p || p.cur <= 1) return; await press(MCU.pageL); await settle(400); } }
   async function ensurePan() { await press(MCU.pan); await settle(500); await toPage1(); }
-  // Show parameter values instead of labels while fn runs (NAME/VALUE toggles).
-  async function withValues(fn) { await press(MCU.nameValue); await settle(400); try { return await fn(); } finally { await press(MCU.nameValue); await settle(400); } }
+  // NAME/VALUE toggles between parameter labels and values, and Cubase keeps the state, so it is read before pressing.
+  // On page 01 of LAST the labels read "Level"; with values on they read "0.00" or "-oo" (docs/qa/M1-probe-sends.md).
+  async function sendValues(want) {
+    await toPage1();
+    const on = () => !/\bLevel\b/.test(row(0));
+    if (on() !== want) { await press(MCU.nameValue); await settle(400); }
+    return on() === want;
+  }
 
   /* ---- Channels: banks of 8 (BANK), single steps (SHIFT+BANK) ---- */
   function alignShift(old, nw) {
@@ -620,36 +626,41 @@ function makeMackieDriver(inp, out) {
         return info && !info.empty && /instrument/i.test(raw[1]) ? { ok: true, name: info.fx, track, raw } : { ok: false, error: "NO_INSTRUMENT", raw };
       });
     },
-    // Route a send of `src` to the bus `dest` (an FX channel or group) and switch it on. Bus selection steps V-Pot n
-    // on page 04 ("No Bus", "FX 1-1", …); on/off and level are read with NAME/VALUE on pages 02 and 01.
+    // Route a send of `src` to the bus `dest` (an FX channel or group) and switch it on. Measured on Cubase 11: LAST
+    // page 04 shows each send's bus ("No Bus", "FX 1-1", "Stereo") with NAME/VALUE off and is blank with it on; turning
+    // V-Pot n steps that send through the buses (no wrap-around). Page 02 with values on shows "On"/"Off"; +1 = on, -1 = off.
     setSend(src, dest) {
       return run(async () => {
         const s = await moveTo(src.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
         await ensurePan(); await selectStrip(s); await enterMode(MCU.last);
-        if (!/send/i.test(row(1)) || !(await toPage(4))) { const raw = lcdText(); await ensurePan(); return { ok: false, error: "NO_SENDS", raw }; }
-        const busOf = (k) => cellOf(0, k), noBus = (k) => /^no\s*bus$/i.test(busOf(k)) || busOf(k) === "";
+        const fail = async (error) => { const raw = lcdText(); await sendValues(false); await ensurePan(); return { ok: false, error, raw }; };
+        if (!/send/i.test(row(1)) || !(await sendValues(false))) return fail("NO_SENDS");
+        if (!(await toPage(4))) return fail("NO_SENDS");
+        const busOf = (k) => cellOf(0, k), noBus = (k) => /^no\s*bus$/i.test(busOf(k));
+        if (!busOf(0)) return fail("NO_BUS_DISPLAY");
         let slot = [...Array(8).keys()].find((k) => busMatch(busOf(k), dest.title));
         const existed = slot != null;
         if (slot == null) slot = [...Array(8).keys()].find(noBus);
-        if (slot == null) { const raw = lcdText(); await ensurePan(); return { ok: false, error: "NO_FREE_SEND", raw }; }
+        if (slot == null) return fail("NO_FREE_SEND");
         for (let k = 0; k < 40 && !busMatch(busOf(slot), dest.title); k++) { const b = busOf(slot); await turn(slot, 1); if (busOf(slot) === b) break; }
-        if (!busMatch(busOf(slot), dest.title)) {
-          for (let k = 0; k < 40 && !noBus(slot); k++) await turn(slot, -1);
-          const raw = lcdText(); await ensurePan(); return { ok: false, error: "BUS_NOT_FOUND", raw };
-        }
+        if (!busMatch(busOf(slot), dest.title)) { for (let k = 0; k < 40 && !noBus(slot); k++) await turn(slot, -1); return fail("BUS_NOT_FOUND"); }
         const bus = busOf(slot);
-        await toPage(2);
-        const on = await withValues(async () => { if (!/^on$/i.test(cellOf(0, slot))) await turn(slot, 1); return /^on$/i.test(cellOf(0, slot)); });
+        await sendValues(true); await toPage(2);
+        if (!/^on$/i.test(cellOf(0, slot))) await turn(slot, 1);
+        const on = /^on$/i.test(cellOf(0, slot));
         await toPage(1);
-        const level = await withValues(async () => cellOf(0, slot));
-        await ensurePan();
+        const level = cellOf(0, slot);
+        await sendValues(false); await ensurePan();
         return { ok: true, slot: slot + 1, bus, on, level,
           restore: existed ? null : () => run(async () => {
             const s2 = await moveTo(src.idx); if (s2 == null) return false;
             await ensurePan(); await selectStrip(s2); await enterMode(MCU.last);
-            await toPage(2); await withValues(async () => { if (/^on$/i.test(cellOf(0, slot))) await turn(slot, -1); });
-            await toPage(4); for (let k = 0; k < 40 && !noBus(slot); k++) { const b = busOf(slot); await turn(slot, -1); if (busOf(slot) === b) break; }
-            const ok = noBus(slot); await ensurePan(); return ok;
+            await sendValues(true); await toPage(2);
+            if (/^on$/i.test(cellOf(0, slot))) await turn(slot, -1);
+            const off = /^off$/i.test(cellOf(0, slot));
+            await sendValues(false); await toPage(4);
+            for (let k = 0; k < 40 && !noBus(slot); k++) { const b = busOf(slot); await turn(slot, -1); if (busOf(slot) === b) break; }
+            const ok = off && noBus(slot); await ensurePan(); return ok;
           }) };
       });
     },
@@ -833,7 +844,10 @@ msgs.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-pend]"); if (!btn || btn.disabled) return;
   const p = pend.get(+btn.dataset.pend); if (!p) return;
   btn.closest(".row").querySelectorAll("button").forEach((x) => (x.disabled = true));
-  pend.delete(+btn.dataset.pend); await p(btn.dataset.val);
+  pend.delete(+btn.dataset.pend);
+  // Answers run in the command queue too, so a command typed right after (e.g. "בטל") waits for them.
+  cmdChain = cmdChain.then(() => p(btn.dataset.val)).catch((err) => logLine("!", err.stack || String(err)));
+  await cmdChain;
 });
 function ask(question, options, cb, { danger = false, extra = "" } = {}) {
   const id = ++pendId; pend.set(id, cb);

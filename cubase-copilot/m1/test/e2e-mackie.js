@@ -117,6 +117,7 @@ const check = async (name, fn) => {
     await botHas("אומת: Limiter", 15000);
   });
   await check("send from synth to reverb (asks which synth): bus picked on page 04, switched on via NAME/VALUE, read back", async () => {
+    await page.evaluate(() => { window.__mcu.S.values = true; });   // NAME/VALUE left on (Cubase keeps the state): Copilot must detect it
     await say("תשלח מהסינת לרוורב");
     await botHas("מאיזה ערוץ לשלוח", 15000);   // two synths (LeadSy, PadSyn): Copilot asks instead of guessing
     await page.locator(".msg.bot button:not([disabled])", { hasText: "PadSyn" }).last().click();
@@ -124,8 +125,13 @@ const check = async (name, fn) => {
     await botHas("ופועל", 15000);
     await until(`S.mode === "pan" && !S.values`);
   });
-  await check("undo the send: off and back to No Bus", async () => {
+  await check("undo the send: off and back to No Bus, NAME/VALUE left off", async () => {
     await say("בטל"); await until(`!T("Pad Synth").sends[0].bus && !T("Pad Synth").sends[0].on`, 20000); await botHas("ביטלתי", 15000);
+    if (await M(`S.values`)) throw new Error("NAME/VALUE left on");
+    await say("תשלח מהסינת לרוורב");   // the same send again after Undo (failed on the real Cubase in live run 2)
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "PadSyn" }).last().click();
+    await until(`T("Pad Synth").sends[0].bus && T("Pad Synth").sends[0].bus.name === "FX 1-RoomWorks" && T("Pad Synth").sends[0].on`, 20000);
+    await say("בטל"); await until(`!T("Pad Synth").sends[0].bus && !T("Pad Synth").sends[0].on`, 20000);
   });
   await check("Copilot never turned V-Pot 3 in PLUG-INS or MASTER (that would load plugins)", async () => {
     if (await M(`S.vpot3`)) throw new Error(`V-Pot 3 turned ${await M(`S.vpot3`)} times`);
