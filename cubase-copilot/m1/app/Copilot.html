@@ -398,11 +398,12 @@ function makeMackieDriver(inp, out) {
     if (on() !== want) { await press(MCU.nameValue); await settle(400); }
     return on() === want;
   }
-  // Page 04 (buses) stays blank until Cubase redraws it; NAME/VALUE on and off again redraws it without changing
-  // anything (turning a V-Pot would change that send's bus). Call with values off, on page 04.
+  // Page 04 (buses) can be blank: on Cubase 11 each NAME/VALUE press there alternates between blank and the eight
+  // bus names (docs/qa/M1-live-run-4.md). Press until the names show, at most twice; this changes nothing in the
+  // project (turning a V-Pot would change that send's bus). sendValues() re-reads the state afterwards.
   async function revealBuses() {
     const any = () => [...Array(8).keys()].some((k) => cellOf(0, k) !== "");
-    if (!any()) { await press(MCU.nameValue); await settle(400); await press(MCU.nameValue); await settle(500); }
+    for (let k = 0; k < 2 && !any(); k++) { await press(MCU.nameValue); await settle(500); }
     return any();
   }
 
@@ -667,7 +668,7 @@ function makeMackieDriver(inp, out) {
             const off = /^off$/i.test(cellOf(0, slot));
             await sendValues(false); await toPage(4); await revealBuses();
             for (let k = 0; k < 40 && !noBus(slot); k++) { const b = busOf(slot); await turn(slot, -1); if (busOf(slot) === b) break; }
-            const ok = off && noBus(slot); await ensurePan(); return ok;
+            const ok = off && noBus(slot); await sendValues(false); await ensurePan(); return ok;
           }) };
       });
     },

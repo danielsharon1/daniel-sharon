@@ -4,6 +4,7 @@
 //   "Pan  Left-Right  Page:01/02", replaced by values ("R5", "C") for 2 s after a V-Pot edit or while NAME/VALUE is on.
 // - Selected-channel modes: lower row "<mode>  <full name>  Page:NN/NN"; PLUG-INS upper " IFX 1   No Effect",
 //   MASTER " MFX 1 …", INSTRUMENT "  User    On       <instrument>", LAST (sends) pages Level / On / Pre / bus.
+//   The bus page is blank after a page change; each NAME/VALUE press there alternates blank / names (M1-live-run-4.md).
 // - F1–F5 open the "Add Track" dialog; nothing happens until it is confirmed (window.__mcu.confirm, or the plugin's
 //   native confirm). MCU input that arrives while it is open is processed after it closes, as in Cubase.
 // - Faders are sent on bank changes and new tracks, not echoed after the device moves one. SHIFT = 0x53, UNDO = 0x46.
@@ -67,7 +68,7 @@
         if (S.page === 1) c.push(center(S.values ? sd.level : "Level"));
         else if (S.page === 2) c.push(center(S.values ? (sd.on ? "On" : "Off") : "On"));
         else if (S.page === 3) c.push(center(S.values ? "Post" : "Pre"));
-        else c.push(S.values || !S.busShown ? "" : sd.bus ? busName(sd.bus) : "No Bus");   // blank until redrawn
+        else c.push(!S.busShown ? "" : sd.bus ? busName(sd.bus) : "No Bus");   // blank after a page change; NAME/VALUE alternates it
       }
       up = c.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
       low = header("FX Send", sel ? sel.name : "", S.page, 4);
@@ -117,7 +118,7 @@
         var pages = S.mode === "pan" ? 2 : S.mode === "last" ? 4 : 1;
         S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); S.busShown = false; lcd(); return;
       }
-      if (n === 0x34) { S.values = !S.values; S.busShown = true; lcd(); return; }
+      if (n === 0x34) { S.values = !S.values; if (S.mode === "last" && S.page === 4) S.busShown = !S.busShown; lcd(); return; }
       if (n < 0x20) {
         var t = strip(n & 7); if (!t) return;
         var kind = ["rec", "solo", "mute", "sel"][n >> 3];

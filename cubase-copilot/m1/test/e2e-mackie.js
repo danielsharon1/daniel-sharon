@@ -127,7 +127,7 @@ const check = async (name, fn) => {
   });
   await check("undo the send: off and back to No Bus, NAME/VALUE left off", async () => {
     await say("בטל"); await until(`!T("Pad Synth").sends[0].bus && !T("Pad Synth").sends[0].on`, 20000); await botHas("ביטלתי", 15000);
-    if (await M(`S.values`)) throw new Error("NAME/VALUE left on");
+    await until(`!S.values && S.mode === "pan"`, 15000);   // NAME/VALUE back off once the undo has finished
     await say("תשלח מהסינת לרוורב");   // the same send again after Undo (failed on the real Cubase in live run 2)
     await page.locator(".msg.bot button:not([disabled])", { hasText: "PadSyn" }).last().click();
     await until(`T("Pad Synth").sends[0].bus && T("Pad Synth").sends[0].bus.name === "FX 1-RoomWorks" && T("Pad Synth").sends[0].on`, 20000);
