@@ -30,6 +30,7 @@
 2. **ליצור ב-loopMIDI שני פורטים בשמות האלה בדיוק:** להקליד כל שם בשדה "New port-name" וללחוץ **+**.
    - `Copilot MCU To Cubase`
    - `Copilot MCU From Cubase`
+   - **אפשרות בלי התקנה:** אם ב-Windows 11 יש כבל MIDI וירטואלי מובנה (Windows MIDI Services, פורטים בשם כמו "Loopback A/B"), ההתקנה מזהה אותו ומשתמשת בו במקום loopMIDI. ב-Cubase בוחרים אז את פורט **B**. אפשר גם לבחור פורטים ידנית בלשונית "בדיקה ואבחון" ← "פורטי MIDI".
 3. **להפעיל את Install.cmd** בלחיצה כפולה. אם Windows מזהיר: More info ← Run anyway.
    - ההתקנה מראה את גרסת Cubase ובודקת את הפורטים.
    - היא יוצרת בשולחן העבודה קיצור בשם **Cubase Copilot**.

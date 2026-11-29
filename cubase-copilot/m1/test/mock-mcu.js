@@ -7,8 +7,9 @@
   var names = ["Kick", "Bass", "Lead Synth", "Pad Synth", "Hats", "Vocal Chop", "FX Riser", "HN2_kick_sharpie", "TB-303 01", "Snare", "Clap", "Perc Loop"];
   var S = { tracks: [], offset: 0, mode: "pan", playing: false, undo: [], log: [], mixerOpened: false, saved: false };
   names.forEach(function (n) { S.tracks.push({ name: n, fader: Math.round(0.7 * 16383), mute: false, solo: false, rec: false, sel: false, pan: 0, inserts: [] }); });
-  var appIn = { name: "Copilot MCU From Cubase", onmidimessage: null };
-  var appOut = { name: "Copilot MCU To Cubase", send: function (bytes) { var a = Array.prototype.slice.call(bytes); setTimeout(function () { host(a); }, 1); } };
+  var PN = window.__MCU_PORT_NAMES || { in: "Copilot MCU From Cubase", out: "Copilot MCU To Cubase" };
+  var appIn = { name: PN.in, onmidimessage: null };
+  var appOut = { name: PN.out, send: function (bytes) { var a = Array.prototype.slice.call(bytes); setTimeout(function () { host(a); }, 1); } };
   function emit(bytes) { setTimeout(function () { if (appIn.onmidimessage) appIn.onmidimessage({ data: new Uint8Array(bytes) }); }, 1); }
   function maxOff() { return Math.max(0, S.tracks.length - 8); }
   function strip(i) { return S.tracks[S.offset + i]; }

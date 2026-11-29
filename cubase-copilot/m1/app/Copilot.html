@@ -101,6 +101,15 @@ form#form input { flex: 1; min-width: 0; height: 40px; background: var(--surface
       <button class="btn" id="writeTest">בדיקת כתיבה (Mute הלוך ושוב)</button>
       <button class="btn" id="calibrate">כיול ווליום</button>
     </div>
+    <details id="portsBox">
+      <summary class="help">פורטי MIDI (למשל כבל וירטואלי מובנה של Windows במקום loopMIDI)</summary>
+      <div class="row" style="margin-top:8px">
+        <label class="help" for="mcuInSel">Copilot קורא מ:</label><select id="mcuInSel" class="field" style="width:auto"></select>
+        <label class="help" for="mcuOutSel">Copilot שולח אל:</label><select id="mcuOutSel" class="field" style="width:auto"></select>
+        <button class="btn" id="savePorts">שמירה וחיבור</button><button class="btn" id="resetPorts">ברירת מחדל</button>
+      </div>
+      <p class="help">ב-Mackie Control של Cubase בוחרים את הצד השני של אותו כבל (למשל B אם כאן נבחר A).</p>
+    </details>
     <ul class="checks" id="checks"></ul>
     <div class="log" id="log"></div>
   </div>
@@ -528,15 +537,24 @@ function makeMackieDriver(inp, out) {
    ================================================================== */
 let access = null, drv = null;
 const P = { channels: [] };
-function portBy(map, needle) { for (const p of map.values()) if (p.name.toLowerCase().includes(needle)) return p; return null; }
+function portBy(map, needle) { const n = String(needle || "").toLowerCase(); if (!n) return null; for (const p of map.values()) if (p.name.toLowerCase() === n) return p; for (const p of map.values()) if (p.name.toLowerCase().includes(n)) return p; return null; }
+// Port names: user choice (diagnostics tab) > config.js (COPILOT_ENV.ports) > loopMIDI defaults.
+function portNames() {
+  const user = store.get("copilot.ports", null) || {}, cfg = ENV.ports || {};
+  return {
+    mcuIn: user.mcuIn || cfg.mcuIn || "copilot mcu from cubase", mcuOut: user.mcuOut || cfg.mcuOut || "copilot mcu to cubase",
+    brIn: cfg.bridgeIn || "copilot from cubase", brOut: cfg.bridgeOut || "copilot to cubase",
+  };
+}
 function setStatus(text, cls) {
   const s = $("#status"), led = $("#led");
   if (drv) { s.innerHTML = `מחובר · <bdi dir="ltr">${esc(drv.label())}</bdi>`; s.className = "status ok"; led.className = "led on"; $("#mackieTools").hidden = drv.kind !== "mackie"; return; }
   s.textContent = text || "מחפש את Cubase…"; s.className = "status" + (cls ? " " + cls : ""); led.className = "led";
 }
 async function tryConnect() {
-  const brIn = portBy(access.inputs, "copilot from cubase"), brOut = portBy(access.outputs, "copilot to cubase");
-  const mcIn = portBy(access.inputs, "copilot mcu from cubase"), mcOut = portBy(access.outputs, "copilot mcu to cubase");
+  const N = portNames();
+  const brIn = portBy(access.inputs, N.brIn), brOut = portBy(access.outputs, N.brOut);
+  const mcIn = portBy(access.inputs, N.mcuIn), mcOut = portBy(access.outputs, N.mcuOut);
   if (!brIn && !mcIn) return setStatus("לא נמצאו פורטי Copilot ב-loopMIDI", "bad");
   setStatus("הפורטים נמצאו. ממתין ל-Cubase…");
   if (brIn && brOut) { const d = makeBridgeDriver(brIn, brOut); if (await d.connect()) { drv = d; } else brIn.onmidimessage = null; }
@@ -864,7 +882,10 @@ $("#runChecks").onclick = async () => {
   const mark = marker();
   mark(!!access, "גישה ל-Web MIDI עם SysEx");
   if (!access) return;
-  const ports = [["copilot mcu to cubase", "outputs"], ["copilot mcu from cubase", "inputs"], ["copilot to cubase", "outputs"], ["copilot from cubase", "inputs"]];
+  const N = portNames();
+  const ports = [[N.mcuOut, "outputs"], [N.mcuIn, "inputs"], [N.brOut, "outputs"], [N.brIn, "inputs"]];
+  logLine("#", "midi inputs: " + [...access.inputs.values()].map((p) => p.name).join(" | "));
+  logLine("#", "midi outputs: " + [...access.outputs.values()].map((p) => p.name).join(" | "));
   for (const [n, kind] of ports) { const p = portBy(access[kind], n); mark(p ? true : null, `פורט "${esc(n)}": ${p ? b(p.name) : "לא נמצא"}`); }
   mark((ENV.cubase || []).length ? true : null, `גרסאות Cubase שנמצאו בהתקנה: ${esc((ENV.cubase || []).map((c) => `${c.folder} ${c.version}`).join(", ") || "לא ידוע")}`);
   if (!drv) await tryConnect();
@@ -903,13 +924,29 @@ $("#calibrate").onclick = async () => {
     const v14 = Math.round(p * 16383); drv.M.strips[s].fader = v14;
     await new Promise((resolve) => {
       const id = ++pendId; const el = bot(`מה Cubase מראה עכשיו?`, { card: `<div class="card"><div class="row"><input class="field" id="cal${id}" inputmode="decimal" placeholder="-6.0"><button class="btn primary" id="calok${id}">אישור</button></div></div>` });
-      const outp = portBy(access.outputs, "copilot mcu to cubase"); outp.send([0x90, MCU.touch + s, 0x7F]); outp.send([0xE0 | s, v14 & 0x7F, v14 >> 7]); outp.send([0x90, MCU.touch + s, 0]);
+      const outp = portBy(access.outputs, portNames().mcuOut); outp.send([0x90, MCU.touch + s, 0x7F]); outp.send([0xE0 | s, v14 & 0x7F, v14 >> 7]); outp.send([0x90, MCU.touch + s, 0]);
       el.querySelector(`#calok${id}`).onclick = () => { const v = parseDbText(el.querySelector(`#cal${id}`).value.replace("−", "-")); if (v != null) cal.push([p, v]); el.querySelector(`#calok${id}`).disabled = true; resolve(); };
     });
   }
-  if (orig != null) { const outp = portBy(access.outputs, "copilot mcu to cubase"); outp.send([0x90, MCU.touch + s, 0x7F]); outp.send([0xE0 | s, orig & 0x7F, orig >> 7]); outp.send([0x90, MCU.touch + s, 0]); }
+  if (orig != null) { const outp = portBy(access.outputs, portNames().mcuOut); outp.send([0x90, MCU.touch + s, 0x7F]); outp.send([0xE0 | s, orig & 0x7F, orig >> 7]); outp.send([0x90, MCU.touch + s, 0]); }
   if (cal.length >= 2) { store.set("copilot.calib", cal); bot(`הכיול נשמר (${cal.length} נקודות). הפיידר חזר למקומו.`); } else bot("הכיול לא נשמר: צריך לפחות 2 ערכים.");
 };
+
+function fillPortPickers() {
+  if (!access) return;
+  const N = portNames();
+  const opts = (map, cur) => [...map.values()].map((p) => `<option value="${esc(p.name)}"${p.name.toLowerCase() === cur || p.name.toLowerCase().includes(cur) ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+  $("#mcuInSel").innerHTML = `<option value="">—</option>` + opts(access.inputs, N.mcuIn);
+  $("#mcuOutSel").innerHTML = `<option value="">—</option>` + opts(access.outputs, N.mcuOut);
+}
+$("#portsBox").addEventListener("toggle", fillPortPickers);
+$("#savePorts").onclick = async () => {
+  const mcuIn = $("#mcuInSel").value, mcuOut = $("#mcuOutSel").value;
+  if (!mcuIn || !mcuOut) return;
+  store.set("copilot.ports", { mcuIn, mcuOut }); logLine("#", `ports set: in=${mcuIn} out=${mcuOut}`);
+  drv = null; setStatus("מתחבר בפורטים החדשים…"); await tryConnect();
+};
+$("#resetPorts").onclick = () => { store.set("copilot.ports", null); fillPortPickers(); };
 
 window.__copilot = { get drv() { return drv; }, P, handle, posToDb, dbToPos };
 boot();

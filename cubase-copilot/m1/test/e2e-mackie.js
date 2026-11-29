@@ -92,6 +92,18 @@ const check = async (name, fn) => {
     const bad = await page.locator("#checks li.bad").allInnerTexts(); if (bad.length) throw new Error(bad.join(" | "));
     if (await M(`T("Kick").mute`)) throw new Error("mute left on");
   });
+  await check("custom port names (Windows MIDI Services loopback) via the port picker", async () => {
+    const p2 = await browser.newPage();
+    p2.on("pageerror", (e) => errors.push("p2: " + e.message));
+    await p2.addInitScript({ content: 'window.__MCU_PORT_NAMES = { in: "Default App Loopback (A)", out: "Default App Loopback (A)" };' + mockSrc });
+    await p2.goto("file://" + path.join(ROOT, "app/Copilot.html"));
+    await p2.waitForFunction(() => document.querySelector("#status").textContent.includes("לא נמצאו"), null, { timeout: 8000 });
+    await p2.click('.tab[data-view="diag"]'); await p2.click("#portsBox summary");
+    await p2.selectOption("#mcuInSel", "Default App Loopback (A)"); await p2.selectOption("#mcuOutSel", "Default App Loopback (A)");
+    await p2.click("#savePorts");
+    await p2.waitForFunction(() => document.querySelector("#status").textContent.includes("Mackie"), null, { timeout: 10000 });
+    await p2.close();
+  });
   if (process.argv[2]) { await page.click('.tab[data-view="chat"]'); await page.screenshot({ path: process.argv[2] }); }
   results.push([errors.length ? "FAIL" : "PASS", "no page errors", errors.join(" | ")]);
   await browser.close();

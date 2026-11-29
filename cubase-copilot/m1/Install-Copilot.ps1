@@ -59,6 +59,15 @@ function Has($n) { return [bool](($ins + $outs) | Where-Object { $_ -eq $n -or $
 $need = @('Copilot MCU To Cubase', 'Copilot MCU From Cubase')
 if ($major -ge 13) { $need += @('Copilot To Cubase', 'Copilot From Cubase') }
 $missing = $need | Where-Object { -not (Has $_) }
+$loopA = $ins | Where-Object { $_ -match 'loopback' -and $_ -match '\(A\)|\bA$' } | Select-Object -First 1
+$loopB = $ins | Where-Object { $_ -match 'loopback' -and $_ -match '\(B\)|\bB$' } | Select-Object -First 1
+$portsJson = ''
+if ($missing -and $loopA -and $loopB -and ($outs -contains $loopA)) {
+  Say "`nFound a built-in Windows MIDI loopback: '$loopA' <-> '$loopB'. Using it instead of loopMIDI." 'Green'
+  Say "In Cubase, set Mackie Control MIDI Input and Output to: $loopB" 'Yellow'
+  $portsJson = (ConvertTo-Json -InputObject ([ordered]@{ mcuIn = $loopA; mcuOut = $loopA }) -Compress)
+  $missing = $missing | Where-Object { $_ -notlike 'Copilot MCU*' }
+}
 if ($missing) {
   Say "`nMissing loopMIDI ports: $($missing -join ', ')" 'Red'
   Say "Open loopMIDI, type each name exactly in 'New port-name' and press +. Then run Install.cmd again." 'Red'
@@ -79,7 +88,8 @@ $appFile = Join-Path $appDir 'Copilot.html'
 $list = @($cubases | ForEach-Object { [ordered]@{ folder = $_.Folder; version = $_.Version } })
 $json = if ($list.Count -gt 0) { ConvertTo-Json -InputObject $list -Compress } else { '[]' }
 if ($list.Count -eq 1 -and $json -notmatch '^\[') { $json = "[$json]" }
-Set-Content -Path (Join-Path $appDir 'config.js') -Value "window.COPILOT_ENV = { cubase: $json };" -Encoding UTF8
+$portsPart = if ($portsJson) { ", ports: $portsJson" } else { '' }
+Set-Content -Path (Join-Path $appDir 'config.js') -Value "window.COPILOT_ENV = { cubase: $json$portsPart };" -Encoding UTF8
 $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 $url = 'file:///' + ($appFile -replace '\\', '/')
 $desktop = [Environment]::GetFolderPath('Desktop')
