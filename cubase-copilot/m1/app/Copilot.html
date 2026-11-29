@@ -714,7 +714,9 @@ function makeMackieDriver(inp, out) {
    Connection manager
    ================================================================== */
 let access = null, drv = null;
-const P = { channels: [] };
+// kinds: what Copilot knows about a channel's type from having created it ("instrument", "fx"), keyed by title.
+// Cubase names those after the plugin ("TB-301", "FX1-Va"), so "הסינת" / "הרוורב" can't be found by name alone.
+const P = { channels: [], kinds: {} };
 function portBy(map, needle) { const n = String(needle || "").toLowerCase(); if (!n) return null; for (const p of map.values()) if (p.name.toLowerCase() === n) return p; for (const p of map.values()) if (p.name.toLowerCase().includes(n)) return p; return null; }
 // Port names: user choice (diagnostics tab) > config.js (COPILOT_ENV.ports) > loopMIDI defaults.
 function portNames() {
@@ -773,9 +775,9 @@ const HE2EN = [
   [["קיק", "בעיטה"], ["kick", "kik", "bd", "bass drum"]], [["בס", "באס"], ["bass", "sub"]], [["ליד"], ["lead"]], [["פד", "פדים"], ["pad"]],
   [["ווקאל", "ווקאלים", "שירה", "קולות"], ["vocal", "vox", "voc", "voice"]], [["תופים", "דראמס"], ["drum", "drums", "groove"]],
   [["הייהט", "הייהטים", "האטים", "היי-האט"], ["hat", "hh", "hihat", "hi-hat"]], [["סנר", "סנייר"], ["snare", "sd"]], [["קלאפ", "קלאפים"], ["clap"]],
-  [["סינת", "סינט", "סינתים"], ["synth", "retro", "serum", "halion", "dsynth"]], [["גיטרה", "גיטרות"], ["guitar", "gtr"]], [["פסנתר", "קלידים"], ["piano", "keys"]],
+  [["סינת", "סינט", "סינתים"], ["synth", "retro", "serum", "halion", "dsynth"], "instrument"], [["גיטרה", "גיטרות"], ["guitar", "gtr"]], [["פסנתר", "קלידים"], ["piano", "keys"]],
   [["ארפ", "ארפגיו"], ["arp"]], [["אפקטים", "אפקט"], ["fx", "riser", "sweep"]], [["מאסטר", "סטריאו אאוט"], ["stereo out", "master", "main"]], [["פרקשן", "פרקשנים"], ["perc"]],
-  [["רוורב", "ריוורב"], ["reverb", "verb", "room", "hall"]], [["דיליי", "דילאי"], ["delay", "echo"]],
+  [["רוורב", "ריוורב"], ["reverb", "verb", "room", "hall"], "fx"], [["דיליי", "דילאי"], ["delay", "echo"], "fx"],
 ];
 function findChannels(t) {
   const L = (c) => c.title.toLowerCase();
@@ -792,8 +794,11 @@ function findChannels(t) {
   // Mackie Control shows names cut to 6 characters ("PadSyn", "HALi01"), so a word may only match their start or end.
   const abbrevHit = (title, k) => { const tl = title.toLowerCase().replace(/\s+/g, ""), alpha = tl.replace(/[^a-z]/g, ""), cut = tl.length >= 6 && !/\s/.test(k);
     return tl.includes(k) || (cut && alpha.length >= 4 && k.startsWith(alpha)) || (cut && k.length >= 4 && alpha.length >= 5 && alpha.endsWith(k.slice(0, 3))); };
-  for (const [he, en] of HE2EN) {
-    if (hasAny(t, he)) { const hit = P.channels.filter((c) => en.some((k) => abbrevHit(c.title, k))); if (hit.length) return hit; return { missing: he[0] }; }
+  for (const [he, en, kind] of HE2EN) {
+    if (hasAny(t, he)) {
+      const hit = P.channels.filter((c) => en.some((k) => abbrevHit(c.title, k)) || (kind && P.kinds[c.title] === kind));
+      if (hit.length) return hit; return { missing: he[0] };
+    }
   }
   return [];
 }
@@ -1072,6 +1077,8 @@ async function addTrack(t, raw, opts = {}) {
   } finally { holdPing--; }
   if (!added) return botErr(drv.kind === "mackie" ? "לא ראיתי ערוץ חדש. אם הדיאלוג עדיין פתוח, צריך לאשר אותו; אם לא נפתח כלום, ייתכן ש-F1–F5 לא הוגדרו ב-Cubase (ראו המדריך)." : "לא ראיתי ערוץ חדש מופיע. אם נפתח דיאלוג, צריך לאשר אותו ואז לבקש שוב.");
   remember("הוספת ערוץ", [async () => { await drv.command("undo"); await sleep(800); await refreshChannels(); return P.channels.length === before.length; }]);
+  if (type === "addInstrument") P.kinds[added.title] = "instrument";
+  if (type === "addFx") P.kinds[added.title] = "fx";
   bot(`נוצר ערוץ ${b(added.title)} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
   if (type === "addInstrument" && drv.instrumentOf) {
     const i = await drv.instrumentOf(added);

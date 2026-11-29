@@ -102,11 +102,28 @@ const check = async (name, fn) => {
     await botHas("ביקשת HALion Sonic SE", 20000);
     await say("בטל"); await until(`S.tracks.length === 13`, 15000);
   });
+  await check("Daniel's scenario: 'send from the synth to the reverb' finds the tracks Copilot created (TB-302, FX2-RE)", async () => {
+    const k = await countBot("בשדה Instrument");
+    await say("תפתח ערוץ אינסטרומנט"); await botMore("בשדה Instrument", k);
+    await page.evaluate(() => window.__mcu.confirm()); await until(`S.tracks.length === 14`, 20000);
+    const n = await countBot("בשדה Effect");
+    await say("תפתח ערוץ אפקט עם רוורב"); await botMore("בשדה Effect", n);
+    await page.evaluate(() => window.__mcu.confirm("REVerence")); await until(`S.tracks.length === 15`, 20000);
+    await botHas("אומת: REVerence", 20000);
+    await say("תשלח מהסינת לרוורב");
+    await botHas("מאיזה ערוץ לשלוח", 15000);   // LeadSy, PadSyn by name, TB-302 because Copilot created it as an instrument track
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "TB-302" }).last().click();
+    await until(`T("TB-303 02").sends[0].bus && T("TB-303 02").sends[0].bus.name === "FX 2-REVerence" && T("TB-303 02").sends[0].on`, 25000);
+    await say("בטל"); await until(`!T("TB-303 02").sends[0].bus`, 20000);
+    await say("בטל"); await until(`S.tracks.length === 14`, 20000);
+    await say("בטל"); await until(`S.tracks.length === 13`, 20000);
+  });
   await check("FX channel with reverb: F5, the user picks the effect, Copilot reads the insert", async () => {
+    const k = await countBot("בשדה Effect"), v = await countBot("אומת: REVerence");
     await say("תפתח ערוץ אפקט עם רוורב");
-    await botHas("בשדה Effect", 15000);
+    await botMore("בשדה Effect", k);
     await page.evaluate(() => window.__mcu.confirm("REVerence"));
-    await botHas("REVerence", 20000);
+    await botMore("אומת: REVerence", v, 20000);
     await say("בטל"); await until(`S.tracks.length === 13`, 15000);
   });
   await check("limiter on Stereo Out: guided, verified through MASTER (MFX slots)", async () => {
