@@ -10,9 +10,9 @@ Daniel's test plan (2026-11-29). Run on a **copy** project; every step goes thro
 | 4 | תשלח מהסינת לרוורב | Send of the synth track routed to the FX channel, on | LAST: bus page 04 (redrawn with NAME/VALUE), on/off page 02 | **REAL-OK** (runs 5, 6): send 1 = FX 1, active, in the Inspector |
 | 5 | תשים לימיטר על הסטריאו אאוט | Limiter in a Stereo Out insert | **Guided** load in the MixConsole; verified in MASTER mode | **REAL-OK** (runs 3, 6): "אומת: Limiter" |
 | 6 | תטען את הקומפרסור של קיוביס על הבס | Cubase's **Compressor** in a free insert of the bass track | **Guided** load; verified in PLUG-INS mode by stepping V-Pot 1 | read-back REAL-OK (runs 2, 6); not run with the Compressor itself |
-| 7 | בטל (after each of 2–6) | The step is undone | UNDO (0x46) for tracks; sends set off and back to "No Bus" | tracks REAL-OK; send undo works in Cubase (runs 5, 6), the "couldn't verify" reply is fixed in the next build |
+| 7 | בטל (after each of 2–6) | The step is undone | UNDO (0x46) for tracks; sends set off and back to "No Bus" | **REAL-OK**: tracks (runs 2–7); send undo verified in the Inspector and reported correctly (run 7) |
 
-Also verified on the real Cubase 11.0.41 inside the plugin (runs 3–6): Add Track confirmed by the plugin itself, channel list, mute/unmute, pan (R30, L20), volume (−3.14 for −3), MixConsole kept open, reconnect after closing and reopening the Copilot window, status line "Cubase 11.0.41". Reports: `M1-live-run-2.md` … `M1-live-run-6.md`.
+Also verified on the real Cubase 11.0.41 inside the plugin (runs 3–6): Add Track confirmed by the plugin itself, channel list, mute/unmute, pan (R30, L20), volume (−3.14 for −3), MixConsole kept open, reconnect after closing and reopening the Copilot window, status line "Cubase 11.0.41". Reports: `M1-live-run-2.md` … `M1-live-run-7.md`.
 
 ## Pass criteria
 - Each step's result is read back from the Mackie display (or the LED, for switches) and shown in the chat. No step reports success without read-back.
