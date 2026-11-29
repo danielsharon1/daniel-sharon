@@ -18,6 +18,9 @@ param(
     [string]$Type = 'other',
     [string]$Description = '',
     [string]$Root = '',
+    # Permission mode for Remote Control sessions of this project; stored in .claude\remote-control.json.
+    [ValidateSet('default', 'acceptEdits', 'auto', 'bypassPermissions')]
+    [string]$PermissionMode = 'default',
     [switch]$NoGit,
     [switch]$StartRemoteControl
 )
@@ -76,6 +79,9 @@ New-Item -ItemType Directory -Path $rootPath -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $rootPath '_archive') -Force | Out-Null
 New-Item -ItemType Directory -Path $projectPath | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $projectPath 'docs') | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $projectPath '.claude') | Out-Null
+
+Write-TextFile (Join-Path $projectPath '.claude\remote-control.json') ([pscustomobject]@{ permissionMode = $PermissionMode } | ConvertTo-Json)
 
 $descriptionLine = $Description
 if (-not $descriptionLine) { $descriptionLine = 'TODO: one-line description.' }
@@ -176,16 +182,17 @@ if ($existing.Length -gt 0 -and -not $existing.EndsWith("`n")) { $row = "`n" + $
 # --- Optional: Remote Control -------------------------------------------------
 $remoteControl = 'not started'
 if ($StartRemoteControl) {
-    & (Join-Path $PSScriptRoot 'start-remote.ps1') -Path $projectPath -Name $Title | Out-Null
+    & (Join-Path $PSScriptRoot 'start-remote.ps1') -Path $projectPath -Name $Title -PermissionMode $PermissionMode | Out-Null
     $remoteControl = 'started'
 }
 
 [pscustomobject]@{
-    path          = $projectPath
-    name          = $Name
-    title         = $Title
-    type          = $Type
-    git           = $gitStatus
-    registry      = $registryPath
-    remoteControl = $remoteControl
+    path           = $projectPath
+    name           = $Name
+    title          = $Title
+    type           = $Type
+    permissionMode = $PermissionMode
+    git            = $gitStatus
+    registry       = $registryPath
+    remoteControl  = $remoteControl
 } | ConvertTo-Json -Compress

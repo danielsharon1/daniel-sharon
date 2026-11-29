@@ -8,6 +8,7 @@
   3. Adds the default-workflow block to %USERPROFILE%\.claude\CLAUDE.md (replaces only that block on reinstall).
   4. Sets "remoteControlAtStartup": true in %USERPROFILE%\.claude\settings.json, so every Claude Code CLI session connects to Remote Control.
   5. Adds a "Claude Projects HQ" shortcut to the Windows Startup folder. At login it serves the projects root through Remote Control, so new projects can be started from the phone.
+     Its sessions use -HQPermissionMode (default: auto), stored in <ProjectsRoot>\.claude\remote-control.json.
   6. Starts Projects HQ now.
 
   Files it changes are backed up first to %USERPROFILE%\.claude\backups\claude-setup-<timestamp>.
@@ -22,6 +23,8 @@
 [CmdletBinding()]
 param(
     [string]$ProjectsRoot = '',
+    [ValidateSet('default', 'acceptEdits', 'auto', 'bypassPermissions')]
+    [string]$HQPermissionMode = 'auto',
     [switch]$NoStartup,
     [switch]$NoAutoRemoteControl,
     [switch]$NoLaunch
@@ -77,6 +80,15 @@ if (-not (Test-Path -LiteralPath $registryPath)) {
     Write-TextFile $registryPath "# Projects`n`n| Project | Type | Created | Status | Description |`n|---|---|---|---|---|`n"
 }
 Write-Step "Projects root: $ProjectsRoot"
+
+# Permission mode for Projects HQ sessions. Keep an existing choice unless -HQPermissionMode is passed.
+$hqModeDir = Join-Path $ProjectsRoot '.claude'
+$hqModeFile = Join-Path $hqModeDir 'remote-control.json'
+if ($PSBoundParameters.ContainsKey('HQPermissionMode') -or -not (Test-Path -LiteralPath $hqModeFile)) {
+    New-Item -ItemType Directory -Path $hqModeDir -Force | Out-Null
+    Write-TextFile $hqModeFile ([pscustomobject]@{ permissionMode = $HQPermissionMode } | ConvertTo-Json)
+    Write-Step "Projects HQ permission mode: $HQPermissionMode"
+}
 
 # --- 2. Skill -----------------------------------------------------------------
 $skillTarget = Join-Path $claudeDir 'skills\new-project'
@@ -189,5 +201,6 @@ Write-Host ''
 Write-Host 'Done. Remaining one-time steps:'
 Write-Host '  1. In the Projects HQ window, if it asks "Enable Remote Control? (y/n)", answer y.'
 Write-Host '  2. Claude Desktop app: Settings > Claude Code > turn on "Connect new sessions to Remote Control".'
-Write-Host '  3. On the phone: Claude app > Code > open "Projects HQ" and say "new project".'
+Write-Host '  3. Chrome fallback for logins: install and sign in to the Claude in Chrome extension, then in Claude Code run /chrome and choose "Enabled by default".'
+Write-Host '  4. On the phone: Claude app > Code > open "Projects HQ" and say "new project".'
 if (Test-Path -LiteralPath $backupDir) { Write-Host "Backups: $backupDir" }

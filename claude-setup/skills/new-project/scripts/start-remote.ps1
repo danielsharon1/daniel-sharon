@@ -6,6 +6,11 @@
   By default opens a new PowerShell window that runs "claude remote-control" in the folder.
   With -InPlace it runs in the current console instead (used by that new window and by the
   "Claude Projects HQ" startup shortcut).
+
+  Permission mode for the sessions this server creates: -PermissionMode if given, otherwise
+  "permissionMode" from <folder>\.claude\remote-control.json, otherwise Claude Code's default.
+  Project settings files cannot turn on auto mode, so this flag is how a project gets it.
+
   Compatible with Windows PowerShell 5.1 and PowerShell 7+.
 
 .EXAMPLE
@@ -15,9 +20,13 @@
 param(
     [Parameter(Mandatory = $true)][string]$Path,
     [string]$Name = '',
+    [ValidateSet('default', 'acceptEdits', 'auto', 'bypassPermissions')]
+    [string]$PermissionMode = '',
     [switch]$InPlace,
     [switch]$Minimized,
-    [switch]$Force
+    [switch]$Force,
+    # Sessions get Claude in Chrome by default, so a blocked login can fall back to the signed-in Chrome.
+    [switch]$NoChrome
 )
 
 Set-StrictMode -Version 2.0
@@ -33,6 +42,24 @@ if ($folder.Length -gt 3) { $folder = $folder.TrimEnd('\') }
 if (-not $Name) { $Name = Split-Path -Leaf $folder }
 $Name = ($Name -replace '[\r\n\t"`$]', ' ').Trim()
 
+if (-not $PermissionMode) {
+    $modeFile = Join-Path $folder '.claude\remote-control.json'
+    if (Test-Path -LiteralPath $modeFile) {
+        try {
+            $modeConfig = [System.IO.File]::ReadAllText($modeFile) | ConvertFrom-Json
+            if ($modeConfig.PSObject.Properties['permissionMode']) {
+                $candidate = [string]$modeConfig.permissionMode
+                if (@('default', 'acceptEdits', 'auto', 'bypassPermissions') -contains $candidate) {
+                    $PermissionMode = $candidate
+                }
+            }
+        }
+        catch {
+            Write-Warning "Ignoring unreadable $modeFile"
+        }
+    }
+}
+
 $claude = Get-Command claude -ErrorAction SilentlyContinue
 if (-not $claude) {
     throw "Claude Code CLI ('claude') was not found in PATH. Install Claude Code, open a new terminal and check with: claude --version"
@@ -41,8 +68,14 @@ if (-not $claude) {
 if ($InPlace) {
     try { $Host.UI.RawUI.WindowTitle = "Claude Remote Control - $Name" } catch { }
     Set-Location -LiteralPath $folder
-    Write-Host "Serving '$folder' as '$Name' through Remote Control. Close this window to stop."
-    & $claude.Source remote-control --name $Name
+    $rcArgs = @('remote-control', '--name', $Name)
+    # Options must come after the subcommand, or remote-control does not pass them to its sessions.
+    if ($PermissionMode) { $rcArgs += @('--permission-mode', $PermissionMode) }
+    if (-not $NoChrome) { $rcArgs += '--chrome' }
+    $modeText = $PermissionMode
+    if (-not $modeText) { $modeText = 'Claude Code default' }
+    Write-Host "Serving '$folder' as '$Name' through Remote Control (permission mode: $modeText). Close this window to stop."
+    & $claude.Source @rcArgs
     return
 }
 
@@ -64,23 +97,27 @@ if (-not $Force) {
     }
     if ($running -and $running.Count -gt 0) {
         [pscustomobject]@{
-            started = $false
-            path    = $folder
-            name    = $Name
-            note    = 'A Remote Control window for this folder is already open. If the phone does not show it, close that window and run again (or use -Force).'
+            started        = $false
+            path           = $folder
+            name           = $Name
+            permissionMode = $PermissionMode
+            note           = 'A Remote Control window for this folder is already open. If the phone does not show it, or the permission mode changed, close that window and run again (or use -Force).'
         } | ConvertTo-Json -Compress
         return
     }
 }
 
 $argLine = '-NoExit -NoProfile -ExecutionPolicy Bypass -File "{0}" -Path "{1}" -Name "{2}" -InPlace' -f $PSCommandPath, $folder, $Name
+if ($PermissionMode) { $argLine += ' -PermissionMode ' + $PermissionMode }
+if ($NoChrome) { $argLine += ' -NoChrome' }
 $windowStyle = 'Normal'
 if ($Minimized) { $windowStyle = 'Minimized' }
 Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -WorkingDirectory $folder -WindowStyle $windowStyle
 
 [pscustomobject]@{
-    started = $true
-    path    = $folder
-    name    = $Name
-    note    = 'A new PowerShell window runs claude remote-control. It appears in the Claude app under Code.'
+    started        = $true
+    path           = $folder
+    name           = $Name
+    permissionMode = $PermissionMode
+    note           = 'A new PowerShell window runs claude remote-control. It appears in the Claude app under Code.'
 } | ConvertTo-Json -Compress
