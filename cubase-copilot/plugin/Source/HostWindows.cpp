@@ -282,6 +282,15 @@ namespace
     }
 }
 
+bool raiseWindowOf (void* nativeHandle)
+{
+    auto root = nativeHandle != nullptr ? GetAncestor (static_cast<HWND> (nativeHandle), GA_ROOT) : nullptr;
+    if (root == nullptr)
+        return false;
+    BringWindowToTop (root);
+    return SetForegroundWindow (root) != FALSE;
+}
+
 std::vector<ChildInfo> ownWindowChildren (const std::wstring& title)
 {
     std::vector<ChildInfo> children;
@@ -411,6 +420,7 @@ InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool) { return 
 InputResult setEditText (const std::wstring&, const std::wstring&, bool) { return InputResult::unsupported; }
 InputResult closeOwnWindow (const std::wstring&) { return InputResult::unsupported; }
 std::vector<ChildInfo> ownWindowChildren (const std::wstring&) { return {}; }
+bool raiseWindowOf (void*) { return false; }
 InputResult pressButton (const std::wstring&, const std::wstring&) { return InputResult::unsupported; }
 InputResult typeText (const std::wstring&) { return InputResult::unsupported; }
 InputResult pressKey (const std::wstring&) { return InputResult::unsupported; }

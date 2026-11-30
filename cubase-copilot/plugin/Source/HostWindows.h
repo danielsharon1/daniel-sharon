@@ -36,6 +36,8 @@ namespace copilot
     // get their "Button"s and "Edit"s a moment after the dialog itself appears.
     struct ChildInfo { std::wstring cls, text; };
     std::vector<ChildInfo> ownWindowChildren (const std::wstring& title);
+    // Bring the top-level window that contains this native window (the Copilot editor) back to the front.
+    bool raiseWindowOf (void* nativeHandle);
     // Close this process's window with exactly this title (WM_CLOSE). Never matches by part of a title.
     InputResult closeOwnWindow (const std::wstring& title);
     // Click a real button (Win32 class "Button") with this label inside this process's window with this title, by

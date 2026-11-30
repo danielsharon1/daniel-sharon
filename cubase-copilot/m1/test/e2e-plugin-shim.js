@@ -26,6 +26,7 @@ const fakeBackend = `(function () {
       if (o.type === "foreground") fire({ type: "reply", id: o.id, result: U.foreground() });
       if (o.type === "click") fire({ type: "reply", id: o.id, result: U.click(o.title, o.x, o.y, o.real, o.double) });
       if (o.type === "setText") fire({ type: "reply", id: o.id, result: U.setText(o.title, o.text, o.enter) });
+      if (o.type === "raise") { window.__raised = (window.__raised || 0) + 1; fire({ type: "reply", id: o.id, result: { ok: true } }); }
       if (o.type === "children") fire({ type: "reply", id: o.id, result: U.children(o.title) });
       if (o.type === "close") fire({ type: "reply", id: o.id, result: U.close(o.title) });
       if (o.type === "button") fire({ type: "reply", id: o.id, result: U.button(o.title, o.label) });
@@ -120,6 +121,17 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     if (await page.evaluate(() => window.__mcu.S.chs)) throw new Error("Channel Settings left open");
     await say("תשתיק את בס עמוק");
     await page.waitForFunction(() => window.__mcu.S.tracks[1].mute === true, null, { timeout: 15000 });
+  });
+  await check("Copilot comes back to the front after a command (mute), not after opening a synth", async () => {
+    let n = await page.evaluate(() => window.__raised || 0);
+    await say("תשתיק את הקיק"); await say("תבטל מיוט לקיק");
+    await page.waitForFunction((k) => (window.__raised || 0) >= k + 2, n, { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    n = await page.evaluate(() => window.__raised || 0);
+    await say("תפתח סינת רטרולוג");
+    await page.locator(".msg.bot", { hasText: "פתחתי Retrologue" }).last().waitFor({ timeout: 25000 });
+    await page.waitForTimeout(1500);
+    if ((await page.evaluate(() => window.__raised || 0)) !== n) throw new Error("raised after opening a synth");
   });
   await check("unknown request is saved through the plugin (requests-to-teach.jsonl)", async () => {
     await say("תעשה לי משהו מוזר"); await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("תעשה לי משהו מוזר")), null, { timeout: 10000 });

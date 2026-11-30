@@ -913,7 +913,7 @@ msgs.addEventListener("click", async (e) => {
   btn.closest(".row").querySelectorAll("button").forEach((x) => (x.disabled = true));
   pend.delete(+btn.dataset.pend);
   // Answers run in the command queue too, so a command typed right after (e.g. "בטל") waits for them.
-  cmdChain = cmdChain.then(() => p(btn.dataset.val)).catch((err) => logLine("!", err.stack || String(err)));
+  cmdChain = cmdChain.then(() => p(btn.dataset.val)).catch((err) => logLine("!", err.stack || String(err))).then(afterCommand);
   await cmdChain;
 });
 function ask(question, options, cb, { danger = false, extra = "" } = {}) {
@@ -941,13 +941,13 @@ async function changeVolume(chs, delta, absolute) {
     let target = absolute;
     if (target == null) {
       const cur = await drv.getVolume(ch);
-      if (!cur.ok || cur.db == null) { lines.push(`${ch.title}: לא הצלחתי לקרוא את הווליום (${cur.error || ""})`); continue; }
+      if (!cur.ok || cur.db == null) { lines.push(`${nameOf(ch)}: לא הצלחתי לקרוא את הווליום (${cur.error || ""})`); continue; }
       target = Math.round(((cur.db === -Infinity ? -60 : cur.db) + delta) * 10) / 10;
     }
     const r = await drv.setVolume(ch, target);
-    if (!r.ok) { lines.push(`${ch.title}: ${r.error} ${r.message || ""}`); continue; }
+    if (!r.ok) { lines.push(`${nameOf(ch)}: ${r.error} ${r.message || ""}`); continue; }
     approx = approx || r.approx;
-    lines.push(`${ch.title}: ${r.before} → ${r.approx ? "≈" : ""}${r.after} dB`);
+    lines.push(`${nameOf(ch)}: ${r.before} → ${r.approx ? "≈" : ""}${r.after} dB`);
     restores.push(r.restore);
   }
   bot("", { card: rbCard(lines), meta: approx ? "Volume · לפי עקומת הפיידר של Cubase 11 (Cubase לא מחזיר את הערך)" : "Volume · נקרא בחזרה מ-Cubase" });
@@ -957,7 +957,7 @@ async function switchOn(chs, kind, on) {
   const lines = [], restores = [];
   for (const ch of chs) {
     const r = await drv.setSwitch(ch, kind, on);
-    lines.push(r.ok ? `${ch.title}: ${kind} = ${r.after}` : `${ch.title}: ${r.error} ${r.message || ""}`);
+    lines.push(r.ok ? `${nameOf(ch)}: ${kind} = ${r.after}` : `${nameOf(ch)}: ${r.error} ${r.message || ""}`);
     if (r.ok) restores.push(r.restore);
   }
   bot("", { card: rbCard(lines), meta: `${kind} · אומת מול Cubase` });
@@ -967,8 +967,8 @@ async function pan(chs, v) {
   const lines = [], restores = []; let approx = false;
   for (const ch of chs) {
     const r = await drv.setPan(ch, v);
-    if (!r.ok) { lines.push(`${ch.title}: ${r.error}`); continue; }
-    approx = approx || r.approx; lines.push(`${ch.title}: Pan ${r.before} → ${r.approx ? "≈" : ""}${r.after}`); restores.push(r.restore);
+    if (!r.ok) { lines.push(`${nameOf(ch)}: ${r.error}`); continue; }
+    approx = approx || r.approx; lines.push(`${nameOf(ch)}: Pan ${r.before} → ${r.approx ? "≈" : ""}${r.after}`); restores.push(r.restore);
   }
   bot("", { card: rbCard(lines), meta: approx ? "Pan · משוער" : "Pan · נקרא בחזרה" });
   remember("פאן", restores);
@@ -992,8 +992,18 @@ async function renameInCubase(ch, name) {
   await native.click(title, CHANNEL_SETTINGS.nameField[0] * info.width, CHANNEL_SETTINGS.nameField[1] * info.height, false, true);
   for (let k = 0; k < 10 && !(await native.children(title)).some((c) => /^edit$/i.test(c.cls)); k++) await sleep(150);   // the inline name field
   const r = await native.setText(title, name, true);
-  let done = null;
-  for (let k = 0; k < 15 && r.ok && !done; k++) { await sleep(200); done = await find((t) => t.startsWith(CHANNEL_SETTINGS.prefix + name + " [")); }
+  // Confirmed when the title shows the new name; Hebrew may come back with direction marks or another normal form
+  // (live run 11), so those are ignored, and a title that changed from the old name also counts.
+  const clean = (x) => String(x || "").normalize("NFC").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
+  const want = clean(CHANNEL_SETTINGS.prefix + name + " [");
+  let done = null, changed = null;
+  for (let k = 0; k < 15 && r.ok && !done; k++) {
+    await sleep(200);
+    const t = await find();
+    if (t && clean(t).startsWith(want)) done = t; else if (t && t !== title) changed = t;
+  }
+  done = done || changed;
+  logLine("native", `rename title: ${JSON.stringify(title)} → ${JSON.stringify(done)}`);
   await native.close(done || title);
   return done ? { ok: true, old } : { ok: false, error: r.ok ? "NOT_CONFIRMED" : "NO_FIELD", old };
 }
@@ -1239,6 +1249,7 @@ async function addTrack(t, raw, opts = {}) {
   if (type === "addInstrument") P.kinds[added.title] = "instrument";
   if (type === "addFx") P.kinds[added.title] = "fx";
   if (filled && filled.named && name) P.alias[added.idx] = name;
+  if (filled && filled.ok && (type === "addInstrument" || (type === "addFx" && effect))) P.leaveFocus = true;   // the plugin's editor stays in front
   bot(`נוצר ערוץ ${b(nameOf(added))} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
   if (type === "addInstrument" && drv.instrumentOf) {
     const want = inst || (filled && filled.ok ? choose : null);
@@ -1265,8 +1276,14 @@ let cmdChain = Promise.resolve();
 function handle(raw) {
   const text = String(raw || "").trim(); if (!text) return Promise.resolve();
   addUser(text);
-  cmdChain = cmdChain.then(() => runCommand(text)).catch((e) => logLine("!", e.stack || String(e)));
+  cmdChain = cmdChain.then(() => runCommand(text)).catch((e) => logLine("!", e.stack || String(e))).then(afterCommand);
   return cmdChain;
+}
+// Cubase brings its MixConsole to the front after some actions, hiding Copilot (live run 11): put Copilot back, except
+// right after a synth or effect was opened, whose editor is what the user asked to see.
+async function afterCommand() {
+  const keep = P.leaveFocus; P.leaveFocus = false;
+  if (native.available() && !keep) { await sleep(300); await window.__copilotNative("raise", {}).catch(() => {}); }
 }
 async function runCommand(text) {
   if (!drv) return botErr("אין חיבור ל-Cubase. בלשונית \"בדיקה ואבחון\" יש פירוט מה חסר.");

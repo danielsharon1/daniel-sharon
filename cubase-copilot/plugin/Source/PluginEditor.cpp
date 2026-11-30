@@ -38,7 +38,7 @@ namespace
     }
   });
   // Host features of the plugin: windows, windowInfo {title}, foreground, confirmDialog {title}, button {title, label},
-  // setText {title, text, enter}, close {title}, children {title}, click {title, x, y, real, double},
+  // setText {title, text, enter}, close {title}, children {title}, raise, click {title, x, y, real, double},
   // type {text}, key {key}, logRequest {line}. Input goes only to Cubase's own windows (see HostWindows.h).
   var pending = {}, nextId = 1;
   window.__copilotNative = function (type, payload) {
@@ -140,6 +140,17 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         processor.bridge.openInput (message["port"].toString());
     else if (type == "send")
         processor.bridge.send (message["port"].toString(), message["bytes"]);
+    else if (type == "raise")
+    {
+        // Cubase pulls its MixConsole to the front after some actions; put the Copilot window back for the next request.
+        auto* reply = new juce::DynamicObject();
+        auto* result = new juce::DynamicObject();
+        result->setProperty ("ok", copilot::raiseWindowOf (getPeer() != nullptr ? getPeer()->getNativeHandle() : nullptr));
+        reply->setProperty ("type", "reply");
+        reply->setProperty ("id", message["id"]);
+        reply->setProperty ("result", juce::var (result));
+        emitToPage (juce::var (reply));
+    }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
              || type == "setText" || type == "close" || type == "children")
