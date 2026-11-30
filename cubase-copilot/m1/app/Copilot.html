@@ -1454,6 +1454,14 @@ function handle(raw) {
 // Cubase brings its MixConsole to the front after some actions, hiding Copilot (live run 11): put Copilot back, except
 // right after a synth or effect was opened, whose editor is what the user asked to see.
 let raiseLater = null;
+// Inside Cubase a click into the chat doesn't always activate its window: the web view runs in another process, and
+// Cubase can keep the MixConsole active, so typed keys go there (live run 16). A click while the page has no focus
+// activates the Copilot window first.
+let lastRaise = 0;
+document.addEventListener("pointerdown", () => {
+  if (!native.available() || document.hasFocus() || now() - lastRaise < 400) return;
+  lastRaise = now(); window.__copilotNative("raise", {}).catch(() => {});
+}, true);
 async function afterCommand() {
   const keep = P.leaveFocus; P.leaveFocus = false;
   if (native.available() && !keep) {

@@ -146,6 +146,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         auto* reply = new juce::DynamicObject();
         auto* result = new juce::DynamicObject();
         result->setProperty ("ok", copilot::raiseWindowOf (getPeer() != nullptr ? getPeer()->getNativeHandle() : nullptr));
+        web.grabKeyboardFocus();   // keys go to the chat, not to the window Cubase had active (live run 16)
         reply->setProperty ("type", "reply");
         reply->setProperty ("id", message["id"]);
         reply->setProperty ("result", juce::var (result));

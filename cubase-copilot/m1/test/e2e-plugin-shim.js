@@ -191,6 +191,13 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     const S = await page.evaluate(() => ({ vpot3: window.__mcu.S.vpot3, shiftEdit: window.__mcu.S.shiftEdit }));
     if (S.vpot3 || S.shiftEdit) throw new Error(JSON.stringify(S));
   });
+  await check("a click into the chat while Copilot's window isn't active brings it to the front", async () => {
+    const n = await page.evaluate(() => window.__raised || 0);
+    await page.evaluate(() => { document.hasFocus = () => false; });
+    await page.click("#input");
+    await page.waitForFunction((k) => (window.__raised || 0) === k + 1, n, { timeout: 5000 });
+    await page.evaluate(() => { delete document.hasFocus; });
+  });
   await check("unknown request is saved through the plugin (requests-to-teach.jsonl)", async () => {
     await say("תעשה לי משהו מוזר"); await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("תעשה לי משהו מוזר")), null, { timeout: 10000 });
   });
