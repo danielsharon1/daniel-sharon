@@ -13,6 +13,27 @@ namespace copilot
     std::wstring hostExecutable();
     std::wstring hostVersion();
 
+    // Size (physical pixels), DPI and foreground state of this process's visible window with exactly this title.
+    struct WindowInfo { bool found = false; int width = 0, height = 0, dpi = 96; bool foreground = false; };
+    WindowInfo ownWindowInfo (const std::wstring& title);
+
+    // The foreground window: whether it belongs to this process, its title and client size (physical pixels).
+    // Cubase's plug-in selector is an untitled window of this process.
+    struct ForegroundInfo { bool own = false; std::wstring title; int width = 0, height = 0; };
+    ForegroundInfo foregroundInfo();
+
+    // Input for Cubase's own dialogs (Add Track, plug-in selector). Nothing is sent unless the target is a window of
+    // this process: clickOwnWindow brings that window to the front first; typeText and pressKey only act while the
+    // foreground window belongs to this process, so keys can never land in another application.
+    enum class InputResult { sent, notFound, notCubase, unsupported };
+    // Click at client coordinates (pixels). realMouse = false posts the click to the window without moving the cursor;
+    // true moves the cursor there, clicks, and puts it back.
+    InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse);
+    InputResult typeText (const std::wstring& text);
+    // "enter", "escape", "tab", "space", "up", "down", "left", "right", "home", "end", "backspace", "delete",
+    // optionally with "ctrl+" / "shift+" / "alt+" in front ("ctrl+a").
+    InputResult pressKey (const std::wstring& key);
+
     enum class ConfirmResult { pressed, notFound, notForeground, notAllowed, unsupported };
 
     // Presses Enter in the visible window of this process with exactly this title, only if it is (or can be made)

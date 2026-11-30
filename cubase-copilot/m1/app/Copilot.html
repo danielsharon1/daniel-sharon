@@ -982,6 +982,12 @@ async function rename(ch, name) {
 const native = {
   available: () => typeof window.__copilotNative === "function",
   async windows() { if (!native.available()) return null; const r = await window.__copilotNative("windows", {}); return r && r.ok ? r.titles : null; },
+  // Building blocks for driving Cubase's own dialogs (the plugin refuses anything outside Cubase's windows).
+  windowInfo: (title) => (native.available() ? window.__copilotNative("windowInfo", { title }) : Promise.resolve({ ok: false })),
+  foreground: () => window.__copilotNative("foreground", {}),
+  click: (title, x, y, real) => window.__copilotNative("click", { title, x: Math.round(x), y: Math.round(y), real: !!real }),
+  type: (text) => window.__copilotNative("type", { text }),
+  key: (key) => window.__copilotNative("key", { key }),
   async confirm(title, waitMs = 5000) {
     if (!native.available()) return { ok: false, error: "UNAVAILABLE" };
     const end = now() + waitMs;
@@ -1046,8 +1052,43 @@ async function loadMaster(text, cat) {
 const INSTRUMENTS = [
   [["הליון סוניק", "הליון", "halion"], "HALion Sonic SE"], [["רטרולוג", "retrologue"], "Retrologue"],
   [["פדשופ", "padshop"], "Padshop"], [["גרוב אייגנט", "גרוב", "groove agent"], "Groove Agent SE"],
+  [["סרום", "serum"], "Serum"], [["ויטל", "vital"], "Vital"], [["סילנת", "sylenth"], "Sylenth1"], [["מסיב", "massive"], "Massive"],
+  [["אומניספר", "omnisphere"], "Omnisphere"], [["קונטקט", "kontakt"], "Kontakt"], [["דיווה", "diva"], "Diva"], [["ספייר", "spire"], "Spire"],
+  [["פיגמנטס", "pigments"], "Pigments"], [["סינטרוניק", "syntronik"], "Syntronik"], [["טי בי 303", "טיבי", "tb-303", "tb303", "303"], "TB-303"],
+  [["סינת מאסטר", "סינתמאסטר", "synthmaster"], "SynthMaster"],
 ];
-function instrumentOf(t) { for (const [ws, name] of INSTRUMENTS) if (ws.some((w) => t.includes(w))) return name; return null; }
+// A named instrument: from the list above, or any Latin name the user typed ("תפתח סינת Hive").
+function instrumentOf(t) {
+  for (const [ws, name] of INSTRUMENTS) if (ws.some((w) => t.includes(w))) return name;
+  const latin = (t.match(/[a-z][a-z0-9 \-]{2,}/gi) || []).map((x) => x.trim()).filter((x) => !/^(synth|instrument|track)$/i.test(x));
+  return /(סינת|סינט|אינסטרומנט|instrument|synth)/.test(t) && latin.length ? latin[0] : null;
+}
+
+/* Inside the plugin Copilot fills Cubase's Add Track dialog itself (measured on Cubase 11.0.41,
+   docs/qa/M1-probe-addtrack.md): the Instrument field has no keyboard path, so it is clicked (a posted click, the
+   cursor doesn't move); the plug-in selector opens in front with its search field focused; the name is typed and
+   Enter picks the match. "Add Track" is then clicked, not Entered: Enter may hit Cancel. Positions are fractions of
+   the dialog's client area, so they hold at any display scaling. */
+const ADD_TRACK = { title: "Add Track", field: [0.698, 0.488], ok: [0.638, 0.924], cancel: [0.871, 0.924] };
+async function fillAddTrack(name) {
+  if (!native.available()) return { ok: false, error: "UNAVAILABLE" };
+  const D = ADD_TRACK;
+  let info = null;
+  for (let k = 0; k < 25 && !(info && info.ok && info.width > 0); k++) { info = await native.windowInfo(D.title); if (!(info && info.ok)) await sleep(200); }
+  if (!(info && info.ok && info.width > 0)) return { ok: false, error: "NO_DIALOG" };
+  const at = (f) => [f[0] * info.width, f[1] * info.height];
+  const selectorOpen = async () => { const fg = await native.foreground(); return !!(fg && fg.own && !fg.title); };
+  await native.click(D.title, ...at(D.field), false);
+  let open = false;
+  for (let k = 0; k < 15 && !open; k++) { await sleep(150); open = await selectorOpen(); }
+  logLine("native", `Add Track ${info.width}x${info.height} @${info.dpi} · selector ${open ? "open" : "not open"}`);
+  if (!open) return { ok: false, error: "NO_SELECTOR" };
+  await native.type(name); await sleep(500);
+  await native.key("enter"); await sleep(450);
+  if (await selectorOpen()) { await native.click(D.title, ...at(D.cancel), false); return { ok: false, error: "NOT_FOUND" }; }   // nothing matched
+  const r = await native.click(D.title, ...at(D.ok), false);
+  return r && r.ok ? { ok: true } : { ok: false, error: "NO_CONFIRM" };
+}
 const openInstrument = (name, raw) => addTrack(" ערוץ אינסטרומנט ", raw, { instrument: name });
 // "תשלח מהסינת לרוורב": the source follows מ/מה/from, the destination follows ל/אל/to.
 function sendParts(text) {
@@ -1085,7 +1126,7 @@ async function routeSendFrom(from, dest, list) {
 }
 
 async function addTrack(t, raw, opts = {}) {
-  const inst = opts.instrument || instrumentOf(t);
+  const inst = opts.instrument || instrumentOf(t.replace(/ בשם .*$/, " "));   // "...בשם 303" is a name, not an instrument
   const type = inst || /(אינסטרומנט|instrument|כלי|סינת|סינט)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
   const cat = catOf(t);
   const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim();
@@ -1095,8 +1136,14 @@ async function addTrack(t, raw, opts = {}) {
   // The F-key opens Cubase's "Add Track" dialog. For audio/MIDI/group tracks there is nothing to choose, so the
   // plugin presses Enter; instrument and FX tracks need a plugin chosen in the dialog, which is left to the user.
   const choose = type === "addInstrument" ? inst || "HALion Sonic SE" : type === "addFx" && cat ? guessPluginName(raw, cat) : null;
-  let waitMs = 30000;
-  if (choose) { waitMs = 120000; bot(`Cubase פתח את ${b("Add Track")}. בשדה ${b(type === "addInstrument" ? "Instrument" : "Effect")} לבחור ${b(choose)} וללחוץ ${b("Add Track")}. אני ממתין לערוץ החדש.`); }
+  let waitMs = 30000, filled = null;
+  if (type === "addInstrument" && native.available()) {
+    filled = await fillAddTrack(choose);
+    logLine("native", `fillAddTrack ${choose} → ${JSON.stringify(filled)}`);
+    if (filled.error === "NOT_FOUND") return bot(`לא מצאתי את ${b(choose)} ברשימת האינסטרומנטים של Cubase, אז ביטלתי את הדיאלוג. אפשר לכתוב את השם כמו שהוא מופיע ב-Cubase, למשל "תפתח סינת Retrologue".`, { err: true });
+  }
+  if (filled && filled.ok) { /* the dialog is done: just wait for the new track */ }
+  else if (choose) { waitMs = 120000; bot(`Cubase פתח את ${b("Add Track")}. בשדה ${b(type === "addInstrument" ? "Instrument" : "Effect")} לבחור ${b(choose)} וללחוץ ${b("Add Track")}. אני ממתין לערוץ החדש.`); }
   else if (type === "addFx") { waitMs = 120000; bot(`Cubase פתח את ${b("Add Track")}. לבחור אפקט בשדה ${b("Effect")} (או בלי) וללחוץ ${b("Add Track")}.`); }
   else {
     const c = await native.confirm("Add Track");
@@ -1116,8 +1163,10 @@ async function addTrack(t, raw, opts = {}) {
   if (type === "addFx") P.kinds[added.title] = "fx";
   bot(`נוצר ערוץ ${b(added.title)} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
   if (type === "addInstrument" && drv.instrumentOf) {
+    const want = inst || (filled && filled.ok ? choose : null);
     const i = await drv.instrumentOf(added);
-    if (i.ok) bot(`האינסטרומנט בערוץ: ${b(i.name)}.${inst && !matchName(i.name, inst) ? ` ביקשת ${b(inst)}: אפשר להחליף ב-Inspector או ב-VST Instruments.` : ""}`, { err: !!inst && !matchName(i.name, inst), meta: "נקרא מ-Cubase דרך Mackie" });
+    if (i.ok) bot(want && matchName(i.name, want) ? `פתחתי ${b(i.name)} בערוץ ${b(added.title)}.` : `האינסטרומנט בערוץ: ${b(i.name)}.${want ? ` ביקשת ${b(want)}: אפשר להחליף ב-Inspector או ב-VST Instruments.` : ""}`,
+      { err: !!want && !matchName(i.name, want), meta: "נקרא בחזרה מ-Cubase" });
   }
   if (type === "addFx" && drv.inserts) reportSlots(b(added.title), await drv.inserts(added), choose && explicitName(choose) ? choose : null, cat);
   if (name) await rename(added, name);

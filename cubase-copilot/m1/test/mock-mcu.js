@@ -182,8 +182,31 @@
   }
   if (window.__MCU_PRESET) window.__MCU_PRESET(S);   // tests: project state before the app connects
   feedback();   // Cubase already shows PAN to the device (as for an earlier client); the app gets only later changes
+  // Cubase's Add Track dialog and plug-in selector as the plugin's native calls see them (M1-probe-addtrack.md):
+  // client 473x330, Instrument field at (0.698, 0.488), Add Track (0.638, 0.924), Cancel (0.871, 0.924); the selector
+  // is an untitled window with its search focused; Enter picks the first case-insensitive substring match.
+  var PLUGINS = ["Groove Agent SE", "HALion Sonic SE", "Padshop", "Retrologue", "Serum", "Syntronik 2", "TB-303"];
+  var DLG = { w: 473, h: 330 };
+  function near(x, y, fx, fy) { return Math.abs(x - fx * DLG.w) < 20 && Math.abs(y - fy * DLG.h) < 12; }
+  var ui = {
+    windowInfo: function (title) { return S.dialog && title === S.dialog.title ? { ok: true, width: DLG.w, height: DLG.h, dpi: 120, foreground: !S.selector } : { ok: false }; },
+    foreground: function () { return S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : { ok: true, own: true, title: "Stereo Out: Ins. 8 - Copilot" }; },
+    click: function (title, x, y) {
+      if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
+      if (S.selector) S.selector = null;   // a click elsewhere closes the selector
+      if (S.dialog.type === "instrument" && near(x, y, 0.698, 0.488)) S.selector = { query: "" };
+      else if (near(x, y, 0.638, 0.924)) confirm(S.dialog.choice);
+      else if (near(x, y, 0.871, 0.924)) { S.dialog = null; var q = S.queue; S.queue = []; q.forEach(host); }
+      return { ok: true, result: "sent" };
+    },
+    type: function (text) { if (S.selector) S.selector.query += text; return { ok: true, result: "sent" }; },
+    key: function (k) {
+      if (k === "enter" && S.selector) { var q = S.selector.query.toLowerCase(); var hit = PLUGINS.filter(function (n) { return n.toLowerCase().indexOf(q) >= 0; })[0]; if (hit) { S.dialog.choice = hit; S.selector = null; } }
+      return { ok: true, result: "sent" };
+    },
+  };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
-  window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev,
+  window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
     windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); return w; },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

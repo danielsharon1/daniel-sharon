@@ -37,7 +37,8 @@ namespace
       if (f) { delete pending[m.id]; f(m.result || {}); }
     }
   });
-  // Host features of the plugin: { type: "windows" }, { type: "confirmDialog", title }, { type: "logRequest", line }.
+  // Host features of the plugin: windows, windowInfo {title}, foreground, confirmDialog {title}, click {title, x, y, real},
+  // type {text}, key {key}, logRequest {line}. Input goes only to Cubase's own windows (see HostWindows.h).
   var pending = {}, nextId = 1;
   window.__copilotNative = function (type, payload) {
     return new Promise(function (resolve) {
@@ -138,7 +139,8 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         processor.bridge.openInput (message["port"].toString());
     else if (type == "send")
         processor.bridge.send (message["port"].toString(), message["bytes"]);
-    else if (type == "windows" || type == "confirmDialog" || type == "logRequest")
+    else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
+             || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key")
         emitToPage (hostReply (message));
 }
 
@@ -153,6 +155,34 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
             titles.add (juce::String (t.c_str()));
         result->setProperty ("ok", true);
         result->setProperty ("titles", titles);
+    }
+    else if (message["type"].toString() == "windowInfo")
+    {
+        const auto info = copilot::ownWindowInfo (message["title"].toString().toWideCharPointer());
+        result->setProperty ("ok", info.found);
+        result->setProperty ("width", info.width);
+        result->setProperty ("height", info.height);
+        result->setProperty ("dpi", info.dpi);
+        result->setProperty ("foreground", info.foreground);
+    }
+    else if (message["type"].toString() == "foreground")
+    {
+        const auto fg = copilot::foregroundInfo();
+        result->setProperty ("ok", true);
+        result->setProperty ("own", fg.own);
+        result->setProperty ("title", juce::String (fg.title.c_str()));
+        result->setProperty ("width", fg.width);
+        result->setProperty ("height", fg.height);
+    }
+    else if (message["type"].toString() == "click" || message["type"].toString() == "type" || message["type"].toString() == "key")
+    {
+        static const char* const names[] = { "sent", "notFound", "notCubase", "unsupported" };
+        const auto kind = message["type"].toString();
+        const auto r = kind == "click" ? copilot::clickOwnWindow (message["title"].toString().toWideCharPointer(), (int) message["x"], (int) message["y"], (bool) message["real"])
+                     : kind == "type"  ? copilot::typeText (message["text"].toString().toWideCharPointer())
+                                       : copilot::pressKey (message["key"].toString().toWideCharPointer());
+        result->setProperty ("ok", r == copilot::InputResult::sent);
+        result->setProperty ("result", names[(int) r]);
     }
     else if (message["type"].toString() == "logRequest")
     {

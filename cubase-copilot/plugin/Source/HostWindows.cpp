@@ -1,6 +1,8 @@
 #include "HostWindows.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <cwctype>
 #include <iterator>
 #include <string>
 #include <utility>
@@ -88,6 +90,179 @@ std::wstring hostVersion()
          + L"." + std::to_wstring (HIWORD (info->dwFileVersionLS));
 }
 
+namespace
+{
+    HWND findOwn (const std::wstring& title)
+    {
+        HWND found = nullptr;
+        for (const auto& w : ownWindows())
+            if (w.second == title)
+                found = w.first;
+        return found;
+    }
+
+    // Cubase's windows take physical pixels; this thread may run with another DPI awareness (the plugin's), so sizes
+    // and click positions are computed per-monitor aware, as Cubase sees them.
+    // Declared with plain HANDLEs and looked up at run time (Windows 10 1703+), so older SDK targets still build.
+    struct PhysicalPixels
+    {
+        using SetFn = HANDLE (WINAPI*) (HANDLE);
+        SetFn set = reinterpret_cast<SetFn> (GetProcAddress (GetModuleHandleW (L"user32.dll"), "SetThreadDpiAwarenessContext"));
+        HANDLE previous = set != nullptr ? set (reinterpret_cast<HANDLE> (static_cast<intptr_t> (-4))) : nullptr;   // PER_MONITOR_AWARE_V2
+        ~PhysicalPixels() { if (set != nullptr && previous != nullptr) set (previous); }
+    };
+
+    bool cubaseInFront()
+    {
+        DWORD pid = 0;
+        GetWindowThreadProcessId (GetForegroundWindow(), &pid);
+        return pid == GetCurrentProcessId();
+    }
+
+    void sendKey (WORD vk, bool up)
+    {
+        INPUT in {};
+        in.type = INPUT_KEYBOARD;
+        in.ki.wVk = vk;
+        in.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+        SendInput (1, &in, sizeof (INPUT));
+    }
+}
+
+ForegroundInfo foregroundInfo()
+{
+    PhysicalPixels physical;
+    ForegroundInfo info;
+    const auto h = GetForegroundWindow();
+    DWORD pid = 0;
+    GetWindowThreadProcessId (h, &pid);
+    info.own = h != nullptr && pid == GetCurrentProcessId();
+    if (info.own)
+    {
+        wchar_t title[256] {};
+        GetWindowTextW (h, title, 256);
+        info.title = title;
+        RECT r {};
+        GetClientRect (h, &r);
+        info.width = r.right - r.left;
+        info.height = r.bottom - r.top;
+    }
+    return info;
+}
+
+WindowInfo ownWindowInfo (const std::wstring& title)
+{
+    PhysicalPixels physical;
+    WindowInfo info;
+    if (auto h = findOwn (title))
+    {
+        RECT r {};
+        GetClientRect (h, &r);
+        info.found = true;
+        info.width = r.right - r.left;
+        info.height = r.bottom - r.top;
+        // GetDpiForWindow exists from Windows 10 1607; looked up at run time so older SDK targets still build.
+        using DpiFn = UINT (WINAPI*) (HWND);
+        static const auto dpiFn = reinterpret_cast<DpiFn> (GetProcAddress (GetModuleHandleW (L"user32.dll"), "GetDpiForWindow"));
+        info.dpi = dpiFn != nullptr ? (int) dpiFn (h) : 96;
+        info.foreground = GetForegroundWindow() == h;
+    }
+    return info;
+}
+
+InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse)
+{
+    PhysicalPixels physical;
+    auto h = findOwn (title);
+    if (h == nullptr)
+        return InputResult::notFound;
+
+    if (GetForegroundWindow() != h)
+        SetForegroundWindow (h);
+
+    if (! realMouse)
+    {
+        const auto pos = MAKELPARAM (x, y);
+        PostMessageW (h, WM_MOUSEMOVE, 0, pos);
+        PostMessageW (h, WM_LBUTTONDOWN, MK_LBUTTON, pos);
+        PostMessageW (h, WM_LBUTTONUP, 0, pos);
+        return InputResult::sent;
+    }
+
+    if (GetForegroundWindow() != h)
+        return InputResult::notCubase;
+
+    POINT target { x, y }, saved {};
+    ClientToScreen (h, &target);
+    GetCursorPos (&saved);
+    SetCursorPos (target.x, target.y);
+    INPUT clicks[2] {};
+    clicks[0].type = INPUT_MOUSE;
+    clicks[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+    clicks[1] = clicks[0];
+    clicks[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    SendInput (2, clicks, sizeof (INPUT));
+    SetCursorPos (saved.x, saved.y);
+    return InputResult::sent;
+}
+
+InputResult typeText (const std::wstring& text)
+{
+    if (! cubaseInFront())
+        return InputResult::notCubase;
+
+    std::vector<INPUT> keys;
+    for (const auto ch : text)
+    {
+        INPUT in {};
+        in.type = INPUT_KEYBOARD;
+        in.ki.wScan = ch;
+        in.ki.dwFlags = KEYEVENTF_UNICODE;
+        keys.push_back (in);
+        in.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+        keys.push_back (in);
+    }
+    if (! keys.empty())
+        SendInput ((UINT) keys.size(), keys.data(), sizeof (INPUT));
+    return InputResult::sent;
+}
+
+InputResult pressKey (const std::wstring& key)
+{
+    static const std::pair<const wchar_t*, WORD> names[] = {
+        { L"enter", VK_RETURN }, { L"escape", VK_ESCAPE }, { L"tab", VK_TAB }, { L"space", VK_SPACE },
+        { L"up", VK_UP }, { L"down", VK_DOWN }, { L"left", VK_LEFT }, { L"right", VK_RIGHT },
+        { L"home", VK_HOME }, { L"end", VK_END }, { L"backspace", VK_BACK }, { L"delete", VK_DELETE } };
+
+    static const std::pair<const wchar_t*, WORD> modifierNames[] = { { L"ctrl+", VK_CONTROL }, { L"shift+", VK_SHIFT }, { L"alt+", VK_MENU } };
+
+    std::wstring rest = key;
+    std::vector<WORD> modifiers;
+    for (const auto& m : modifierNames)
+    {
+        const std::wstring prefix (m.first);
+        if (rest.rfind (prefix, 0) == 0) { modifiers.push_back (m.second); rest = rest.substr (prefix.size()); }
+    }
+
+    WORD vk = 0;
+    for (const auto& n : names)
+        if (rest == n.first)
+            vk = n.second;
+    if (vk == 0 && rest.size() == 1 && iswalnum (rest[0]))
+        vk = (WORD) towupper (rest[0]);
+    if (vk == 0)
+        return InputResult::unsupported;
+
+    if (! cubaseInFront())
+        return InputResult::notCubase;
+
+    for (auto m : modifiers) sendKey (m, false);
+    sendKey (vk, false);
+    sendKey (vk, true);
+    for (auto it = modifiers.rbegin(); it != modifiers.rend(); ++it) sendKey (*it, true);
+    return InputResult::sent;
+}
+
 ConfirmResult confirmOwnDialog (const std::wstring& title)
 {
     // Cubase 11 opens this dialog for the "Add Track" User Commands; its default button is "Add Track".
@@ -122,6 +297,11 @@ ConfirmResult confirmOwnDialog (const std::wstring& title)
 std::vector<std::wstring> ownWindowTitles() { return {}; }
 std::wstring hostExecutable() { return {}; }
 std::wstring hostVersion() { return {}; }
+WindowInfo ownWindowInfo (const std::wstring&) { return {}; }
+ForegroundInfo foregroundInfo() { return {}; }
+InputResult clickOwnWindow (const std::wstring&, int, int, bool) { return InputResult::unsupported; }
+InputResult typeText (const std::wstring&) { return InputResult::unsupported; }
+InputResult pressKey (const std::wstring&) { return InputResult::unsupported; }
 ConfirmResult confirmOwnDialog (const std::wstring&) { return ConfirmResult::unsupported; }
 #endif
 }
