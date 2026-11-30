@@ -129,8 +129,8 @@ const check = async (name, fn) => {
     await page.evaluate(() => window.__mcu.confirm("REVerence")); await until(`S.tracks.length === 15`, 20000);
     await botHas("אומת: REVerence", 20000);
     await say("תשלח מהסינת לרוורב");
-    await botHas("מאיזה ערוץ לשלוח", 15000);   // LeadSy, PadSyn by name, TB-302 because Copilot created it as an instrument track
-    await page.locator(".msg.bot button:not([disabled])", { hasText: "TB-302" }).last().click();
+    await botHas("מאיזה ערוץ לשלוח", 15000);   // LeadSy, PadSyn by name, TB-303 02 (display TB-302) because Copilot created it as an instrument track
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "TB-303 02" }).last().click();   // Cubase's full name, from the instrument read back
     await until(`T("TB-303 02").sends[0].bus && T("TB-303 02").sends[0].bus.name === "FX 2-REVerence" && T("TB-303 02").sends[0].on`, 25000);
     await say("בטל"); await until(`!T("TB-303 02").sends[0].bus`, 20000);
     await say("בטל"); await until(`S.tracks.length === 14`, 20000);

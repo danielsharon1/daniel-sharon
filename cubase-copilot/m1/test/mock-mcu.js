@@ -212,7 +212,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Saturn 2", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
+    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Quadrafuzz v2", "Saturn 2", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
@@ -298,6 +298,7 @@
       return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
         effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: "Fx" }; }) };
     },
+    moveOutFromUnder: function (title) { if (S.editors.indexOf(title) < 0) return { ok: false }; (S.moved = S.moved || []).push(title); return { ok: true }; },
     activate: function (title) { var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
     key: function (k) {
       if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window
@@ -308,6 +309,7 @@
         S.selector = null;
         if (old) { var e = S.editors.indexOf(editorTitle(c.track, c.n, old)); if (e >= 0) S.editors.splice(e, 1); }
         if (pick === "No Effect") delete ins[c.n - 1];
+        else if (S.slowSlotOnce) { var ms = S.slowSlotOnce; S.slowSlotOnce = 0; S.editors.push(editorTitle(c.track, c.n, pick)); setTimeout(function () { ins[c.n - 1] = pick; lcd(); }, ms); }   // a plugin that shows in its slot late
         else { ins[c.n - 1] = pick; S.editors.push(editorTitle(c.track, c.n, pick)); }
         S.inserted = (S.inserted || 0) + 1; lcd();
       } else if (k === "enter" && S.selector) { var hit = search(LISTS[S.dialog.type] || [], S.selector.query); if (hit) { S.dialog.choice = hit; S.selector = null; } }

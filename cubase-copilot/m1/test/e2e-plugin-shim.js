@@ -35,6 +35,7 @@ const fakeBackend = `(function () {
       if (o.type === "popup") fire({ type: "reply", id: o.id, result: U.popup(o.activate) });
       if (o.type === "activate") fire({ type: "reply", id: o.id, result: U.activate(o.title) });
       if (o.type === "plugins") fire({ type: "reply", id: o.id, result: U.plugins() });
+      if (o.type === "moveOutFromUnder") fire({ type: "reply", id: o.id, result: U.moveOutFromUnder(o.title) });
       if (o.type === "logRequest") { (window.__logged = window.__logged || []).push(o.line); fire({ type: "reply", id: o.id, result: { ok: true } }); }
       if (o.type === "windows") fire({ type: "reply", id: o.id, result: { ok: true, titles: window.__mcu.windows() } });
       if (o.type === "confirmDialog") {
@@ -261,9 +262,36 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await page.locator(".msg.bot", { hasText: "פתחתי Saturn 2" }).last().waitFor({ timeout: 20000 });
     await say("בטל"); await until(`!S.tracks[1].inserts.includes("Saturn 2")`, 25000);
   });
-  await check("'תפתח ערוץ אפקט עם סאטורן' opens an FX channel with Saturn 2", async () => {
+  await check("'תפתח ערוץ אפקט עם סאטורן' opens an FX channel with Saturn 2, named in the chat with Cubase's full name", async () => {
     await say("תפתח ערוץ אפקט עם סאטורן");
     await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "Saturn 2"), null, { timeout: 25000 });
+    await page.locator(".msg.bot", { hasText: /פתחתי Saturn 2 בערוץ האפקט FX \d+-Saturn 2/ }).last().waitFor({ timeout: 20000 });
+  });
+  await check("'תפתח גרופ' (without the word channel) opens a group (live run 22)", async () => {
+    const n = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => t.type === "group").length);
+    await say("תפתח גרופ");
+    await page.waitForFunction((k) => window.__mcu.S.tracks.filter((t) => t.type === "group").length === k + 1, n, { timeout: 25000 });
+    await page.locator(".msg.bot", { hasText: /נוצר ערוץ Group \d/ }).last().waitFor({ timeout: 20000 });
+  });
+  await check("an unknown effect on a channel ('תשים קוואדרפאז על ערוץ 2') gets the effect question; the suggestion loads it (live run 22)", async () => {
+    await say("תשים קוואדרפאז על ערוץ 2");
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "Quadrafuzz v2" }).last().click();
+    await until(`S.tracks[1].inserts.includes("Quadrafuzz v2")`, 25000);
+    await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("קוואדרפאז") && l.includes("unknown-effect")), null, { timeout: 5000 });
+    await page.waitForFunction(() => (window.__mcu.S.moved || []).some((t) => /Quadrafuzz/.test(t)), null, { timeout: 5000 })
+      .catch(async () => { throw new Error("editor not moved out from under Copilot: " + JSON.stringify(await page.evaluate(() => ({ moved: window.__mcu.S.moved, editors: window.__mcu.S.editors, log: window.__copilot.LOG.slice(-12) })))); });
+    await say("בטל"); await until(`!S.tracks[1].inserts.includes("Quadrafuzz v2")`, 25000);
+  });
+  await check("'תפתח קוואדרפאז' (no channel) offers the close effect as an FX channel", async () => {
+    await say("תפתח קוואדרפאז");
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "Quadrafuzz v2" }).last().waitFor({ timeout: 15000 });
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
+  });
+  await check("a plugin that is slow to show in its slot: read back again, not reported as failed (Replika, live run 22)", async () => {
+    await page.evaluate(() => { window.__mcu.S.slowSlotOnce = 3000; });
+    await say("תשים קומפרסור על ערוץ 4");
+    await page.locator(".msg.bot", { hasText: "פתחתי Compressor ב-Insert 1" }).last().waitFor({ timeout: 30000 });
+    await say("בטל"); await until(`!S.tracks[3].inserts[0]`, 25000);
   });
   await check("'תשים לימיטר על הסטריאו אאוט' (Cubase closes the window by itself 4 times first): Brickwall Limiter in Stereo Out's first free slot (slot 1 = Copilot), views restored; 'בטל' removes it even when a view switch is lost", async () => {
     await page.evaluate(() => { window.__mcu.S.chsAutoClose = 4; });

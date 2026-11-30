@@ -768,8 +768,12 @@ function makeMackieDriver(inp, out) {
 let access = null, drv = null;
 // kinds: what Copilot knows about a channel's type from having created it ("instrument", "fx"), keyed by title.
 // Cubase names those after the plugin ("TB-301", "FX1-Va"), so "הסינת" / "הרוורב" can't be found by name alone.
-const P = { channels: [], kinds: {}, alias: {}, installed: null };   // installed: { instruments, effects } from Cubase's plug-in caches   // alias: names Copilot set, by channel index (Mackie shows Hebrew as "???")
-const nameOf = (c) => P.alias[c.idx] || c.title;
+const P = { channels: [], kinds: {}, alias: {}, aliasTitle: {}, installed: null };   // installed: { instruments, effects } from Cubase's plug-in caches   // alias: names Copilot set, by channel index (Mackie shows Hebrew as "???")
+// Names Copilot knows better than the display (Hebrew, full names), by channel position. One counts only while that
+// position still shows the same display name, so an undo or a removed track never moves a name to another channel.
+function setAlias(idx, name) { P.alias[idx] = name; P.aliasTitle[idx] = (P.channels[idx] || {}).title; }
+const aliasOf = (c) => { const a = P.alias[c.idx]; if (!a) return null; const t = P.aliasTitle[c.idx]; return t == null || t === c.title ? a : null; };
+const nameOf = (c) => aliasOf(c) || c.title;
 function portBy(map, needle) { const n = String(needle || "").toLowerCase(); if (!n) return null; for (const p of map.values()) if (p.name.toLowerCase() === n) return p; for (const p of map.values()) if (p.name.toLowerCase().includes(n)) return p; return null; }
 // Port names: user choice (diagnostics tab) > config.js (COPILOT_ENV.ports) > loopMIDI defaults.
 function portNames() {
@@ -846,7 +850,7 @@ const HE2EN = [
 ];
 function findChannels(t) {
   const L = (c) => c.title.toLowerCase();
-  const byTitle = P.channels.filter((c) => (c.title.length > 1 && t.includes(" " + L(c) + " ")) || (P.alias[c.idx] && word(P.alias[c.idx].toLowerCase()).test(t)));
+  const byTitle = P.channels.filter((c) => (c.title.length > 1 && t.includes(" " + L(c) + " ")) || (aliasOf(c) && word(aliasOf(c).toLowerCase()).test(t)));
   if (byTitle.length) return byTitle;
   const m = t.match(/ערוץ (?:מספר )?(\d+)/); if (m) { const c = P.channels[+m[1] - 1]; if (c) return [c]; }
   // Latin words with at least one letter ("tb-303", "vocal"); bare numbers are amounts ("ימינה 30"), not names.
@@ -1153,10 +1157,10 @@ async function rename(ch, name) {
     const r = await renameInCubase(ch, name);
     logLine("native", `rename ${ch.title} → ${name}: ${JSON.stringify(r)}`);
     if (r.ok) {
-      P.alias[ch.idx] = name;   // Mackie shows non-ASCII names as "???": remember the name Copilot set
       await refreshChannels();
+      setAlias(ch.idx, name);   // Mackie shows non-ASCII names as "???": remember the name Copilot set (with the display name it now has)
       bot(`השם שונה: ${b(r.old || ch.title)} → ${b(name)}.`, { meta: "אומת בכותרת חלון Channel Settings" });
-      return remember("שינוי שם", [async () => { const back = await renameInCubase(P.channels[ch.idx] || ch, r.old); if (back.ok) delete P.alias[ch.idx]; return back.ok; }]);
+      return remember("שינוי שם", [async () => { const back = await renameInCubase(P.channels[ch.idx] || ch, r.old); if (back.ok) { delete P.alias[ch.idx]; delete P.aliasTitle[ch.idx]; } return back.ok; }]);
     }
     botErr(r.error === "DIALOG_OPEN" ? "דיאלוג Add Track עדיין פתוח ב-Cubase, ובזמן הזה Cubase לא מקבל פקודות. אחרי שהוא נסגר אפשר לבקש שוב." : `שינוי השם לא הצליח (${esc(r.error)}).`);
   }
@@ -1228,13 +1232,15 @@ async function insertInCubase(ch, plugin) {
   const notFound = await selectorOpen(false);   // nothing matched: the selector stays; closing Channel Settings closes it
   await closeChannelSettings(opened);
   if (notFound) return { ok: false, error: "NOT_FOUND" };
-  const got = await slotRow(ch, n);
+  // A heavy plugin keeps Cubase busy for a while (Replika: no read-back at first, live run 22): try again for ~6 s.
+  let got = await slotRow(ch, n);
+  for (let k = 0; k < 4 && !(got && !got.empty); k++) { await sleep(1500); got = await slotRow(ch, n); }
   logLine("native", `insert ${plugin} → slot ${n}: ${JSON.stringify(got)}`);
   if (!(got && !got.empty)) return { ok: false, error: "NOT_CONFIRMED", slot: n };
   // The plugin's editor opened, but closing Channel Settings often leaves the MixConsole in front (live run 15).
   const track = title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "");
   const editor = ((await native.windows()) || []).find((t) => t.startsWith(`${track}: Ins. ${n} - `));
-  if (editor) await native.activate(editor);
+  if (editor) { await native.activate(editor); await native.moveOutFromUnder(editor); }
   return { ok: true, slot: n, name: got.fx };
 }
 async function removeInsert(ch, n) {
@@ -1260,6 +1266,12 @@ async function autoInsert(ch, name, named, cat) {
     if (r.error === "NOT_FOUND") { bot(`לא מצאתי את ${b(name)} ברשימת הפלאגינים של Cubase, אז לא שיניתי כלום. אפשר לכתוב את השם כמו שהוא מופיע ב-Cubase.`, { err: true }); return true; }
     if (r.error === "NO_FREE_SLOT") { botErr(`אין סלוט Insert פנוי ב-${b(where)} (1–14 תפוסים).`); return true; }
     if (r.error === "DIALOG_OPEN") { botErr("דיאלוג Add Track עדיין פתוח ב-Cubase, ובזמן הזה Cubase לא מקבל פקודות. אחרי שהוא נסגר אפשר לבקש שוב."); return true; }
+    if (r.error === "NOT_CONFIRMED") {   // chosen and Enter pressed, but the slot didn't read back: it may well be there
+      P.leaveFocus = true;
+      remember(`${name} ב-${where}`, [() => removeInsert(ch, r.slot)]);
+      bot(`בחרתי ${b(name)} ל-Insert ${r.slot} של ${b(where)}, אבל Cubase עוד לא הראה אותו בסלוט. כדאי להציץ בחלון שנפתח. "בטל" יסיר אותו.`, { err: true });
+      return true;
+    }
     return false;
   }
   P.leaveFocus = true;   // the plugin's editor stays in front
@@ -1296,6 +1308,8 @@ const native = {
     return r;
   },
   activate: (title) => window.__copilotNative("activate", { title }),
+  // Move a window Copilot opened (a plug-in editor) beside the Copilot window instead of over it (live run 22).
+  moveOutFromUnder: (title) => (native.available() ? window.__copilotNative("moveOutFromUnder", { title }) : Promise.resolve({ ok: false })),
   type: (text) => window.__copilotNative("type", { text }),
   key: (key) => window.__copilotNative("key", { key }),
   async confirm(title, waitMs = 5000) {
@@ -1427,8 +1441,10 @@ function soundMatch(query, names) {
   const rank = (n) => (/_x64|\(x64\)|64 bit/i.test(n) ? 1 : 0) + String(n).length / 1000;   // the VST3 name first
   return out.sort((a, b) => b.score - a.score || rank(a.name) - rank(b.name));
 }
+// How far a skeleton is from a name: the nearest of the name's first words ("Quadrafuzz v2" is near "קוואדרפאז").
+const nameDist = (q, n) => { const words = String(n).split(/[\s\-_]+/).filter(Boolean); return Math.min(...words.map((_, k) => lev(q, skel(words.slice(0, k + 1).join(" "))))); };
 // Suggestions for a name Copilot didn't find: names that start like it first ("ולהאלה" → the Valhalla ones), then the nearest.
-const closestNames = (query, names, k = 3) => { const q = skel(query); const seen = new Set(); return names.map((n) => ({ n, d: (skel(n).startsWith(q) ? 0 : 100) + lev(q, skel(n)) })).sort((a, b) => a.d - b.d)
+const closestNames = (query, names, k = 3) => { const q = skel(query); const seen = new Set(); return names.map((n) => ({ n, d: (skel(n).startsWith(q) ? 0 : 100) + nameDist(q, n) })).sort((a, b) => a.d - b.d)
   .filter((x) => { const p = productOf(x.n); if (seen.has(p)) return false; seen.add(p); return true; }).slice(0, k).map((x) => x.n); };
 
 // Words around the instrument's name that aren't part of it.
@@ -1592,6 +1608,7 @@ async function addTrack(t, raw, opts = {}) {
   const choose = type === "addInstrument" ? inst || defaultInstrument() : effect;
   await refreshChannels();   // a stale list made Copilot misread which track was new (live run 9)
   const before = P.channels.map((c) => c.title);
+  const winBefore = native.available() ? (await native.windows()) || [] : [];
   const r = await drv.command(type);
   if (!r.ok) return botErr(`הפקודה לא נשלחה (${esc(r.error)}).`);
   // The F-key opens Cubase's "Add Track" dialog. Inside the plugin Copilot fills and confirms it; in the Edge app
@@ -1619,18 +1636,32 @@ async function addTrack(t, raw, opts = {}) {
   remember("הוספת ערוץ", [async () => { await drv.command("undo"); await sleep(800); await refreshChannels(); return P.channels.length === before.length; }]);
   if (type === "addInstrument") P.kinds[added.title] = "instrument";
   if (type === "addFx") P.kinds[added.title] = "fx";
-  if (filled && filled.named && name) P.alias[added.idx] = name;
-  if (filled && filled.ok && (type === "addInstrument" || (type === "addFx" && effect))) P.leaveFocus = true;   // the plugin's editor stays in front
+  if (filled && filled.named && name) setAlias(added.idx, name);
+  // Cubase's own names for new tracks, so the chat shows "Audio 01" rather than the display's "Audi01".
+  // The track number ends the display name; a name that ends in digits itself runs into it ("TB-303 02" → "TB-302").
+  const nn = ((added.title.match(/(\d+)$/) || [])[1] || "").slice(-2) || null;
+  if (!aliasOf(added) && nn) {
+    const guess = { addAudio: ["Audi", `Audio ${nn.padStart(2, "0")}`], addMidi: ["MIDI", `MIDI ${nn.padStart(2, "0")}`], addGroup: ["Grou", `Group ${+nn}`] }[type];
+    if (guess && added.title.toLowerCase().startsWith(guess[0].toLowerCase())) setAlias(added.idx, guess[1]);
+  }
+  if (filled && filled.ok && (type === "addInstrument" || (type === "addFx" && effect))) {
+    P.leaveFocus = true;   // the plugin's editor stays in front, beside the Copilot window rather than over it (live run 22)
+    for (const w of ((await native.windows()) || []).filter((x) => !winBefore.includes(x) && !/^(Add Track|Channel Settings|MixConsole)/.test(x))) await native.moveOutFromUnder(w);
+  }
   bot(`נוצר ערוץ ${b(nameOf(added))} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
   if (type === "addInstrument" && drv.instrumentOf) {
     const want = inst || (filled && filled.ok ? choose : null);
     const i = await drv.instrumentOf(added);
+    const head = (x) => String(x).replace(/[^a-z0-9]/gi, "").slice(0, 4).toLowerCase();
+    if (i.ok && !aliasOf(added) && nn && head(added.title) === head(i.name)) setAlias(added.idx, `${i.name} ${nn.padStart(2, "0")}`);   // "HALion Sonic SE 01"
     if (i.ok && want && !matchName(i.name, want) && filled && filled.ok) return offerKeep(added, i.name, want, "אינסטרומנט");
     if (i.ok) bot(!want || matchName(i.name, want) ? `פתחתי ${b(i.name)} בערוץ ${b(nameOf(added))}.` : `האינסטרומנט בערוץ: ${b(i.name)}. ביקשת ${b(want)}: אפשר להחליף ב-Inspector או ב-VST Instruments.`,
       { err: !!want && !matchName(i.name, want), meta: "נקרא בחזרה מ-Cubase" });
   }
   if (type === "addFx" && drv.inserts) {
     const r2 = await drv.inserts(added);
+    const fxNo = (added.title.match(/^FX\s*(\d+)/i) || [])[1];
+    if (r2.ok && r2.list.length && fxNo && !aliasOf(added)) setAlias(added.idx, `FX ${fxNo}-${r2.list[0]}`);   // "FX 5-Timeless 3", not "FX 5-3"
     if (r2.ok && effect && filled && filled.ok && explicitName(effect) && r2.list.length && !r2.list.some((x) => matchName(x, effect))) return offerKeep(added, r2.list[0], effect, "אפקט");
     if (r2.ok && effect && filled && filled.ok && r2.list.some((x) => matchName(x, effect) || catHit(x, cat))) bot(`פתחתי ${b(r2.list.find((x) => matchName(x, effect) || catHit(x, cat)))} בערוץ האפקט ${b(nameOf(added))}.`, { meta: "נקרא בחזרה מ-Cubase" });
     else reportSlots(b(nameOf(added)), r2, effect && explicitName(effect) ? effect : null, cat);
@@ -1639,6 +1670,24 @@ async function addTrack(t, raw, opts = {}) {
   if (cat && type !== "addFx") await loadPlugin([added], raw, cat);
 }
 
+// "תפתח X" where X is no clear name: the installed instruments and effects that sound like it, if any.
+function askOpen(t, text) {
+  const words = t.trim().split(/\s+/).filter((w) => w && !INST_FILLER.test(w) && !INST_KEYWORD_WORD.test(w) && !FX_FILLER.test(w));
+  if (!words.length) return false;
+  const query = words.join(" "), q = skel(query);
+  const inst = installedInstruments() || KNOWN_INSTRUMENTS, fx = installedEffects() ? installedEffects().map((x) => x.name) : KNOWN_EFFECTS();
+  const near = (n) => nameDist(q, n) <= Math.max(1, Math.floor(q.length / 3)) || (q.length >= 3 && skel(n).startsWith(q));
+  const options = closestNames(query, inst, 2).filter(near).map((n) => [`i:${n}`, `${b(n)} (סינת)`])
+    .concat(closestNames(query, fx, 2).filter(near).map((n) => [`f:${n}`, `${b(n)} (אפקט)`]));
+  if (!options.length) return false;
+  toTeach(text, "unknown-name");
+  ask(`לא בטוח למה התכוונת ב"${esc(query)}". אחד מאלה?`, options.concat([["-", "ביטול"]]), (v) => {
+    if (v === "-") return bot("בסדר, לא פתחתי כלום.");
+    lastNamed = v.slice(2);
+    return v[0] === "i" ? openInstrument(v.slice(2), text) : addTrack(" ערוץ אפקט ", text, { effect: v.slice(2) });
+  });
+  return true;
+}
 // "תשים X על Y": an unknown X is asked about before any channel is touched.
 function insertRequest(t, text, cat) {
   const r = effectRequest(text, cat || null);
@@ -1738,7 +1787,7 @@ async function runCommand(text) {
       return addTrack(" ערוץ אפקט ", text, { effect: guessPluginName(text, cat) });
     }
     if (cat && /(תפתח|פתח|open)/.test(t) && / (על|on) /.test(t)) return insertRequest(t, text, cat);   // "תפתח קומפרסור על ערוץ 2"
-    if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && /(ערוץ|טראק|track)/.test(t)) return addTrack(t, text);
+    if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && (/(ערוץ|טראק|track)/.test(t) || (!cat && / (גרופ|group|קבוצה|מידי|midi|אודיו|audio) /.test(t)))) return addTrack(t, text);   // "תפתח גרופ" (live run 22)
     if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text) || effectNamed(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return insertRequest(t, text, cat);
     if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
     if (/(תשתיק|השתק|מיוט|mute)/.test(t)) return withTarget(t, "להשתיק", (chs) => switchOn(chs, "mute", true));
@@ -1763,6 +1812,13 @@ async function runCommand(text) {
       return bot("לחצתי על MIXER. הכפתור מחליף מצב: אם ה-MixConsole היה פתוח, הוא נסגר עכשיו, ואפשר לבקש שוב.");
     }
     if (/(רענן|refresh)/.test(t)) { await refreshChannels(); return bot(`רועננו ${P.channels.length} ערוצים.`); }
+    // "תשים קוואדרפאז על ערוץ 1": a name Copilot doesn't know, put on a channel, is an effect to ask about (live run 22).
+    if (/(תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|put|add|insert|load)/.test(t) && /( על | on | לערוץ | ל\S+ $)/.test(t)) {
+      const r = effectRequest(text, null);
+      if (r.unknown) return askEffect(r, text, (v) => withTarget(t, "לשים", (chs) => loadPlugin(chs, text, null, v)));
+    }
+    // "תפתח קוואדרפאז": close to an installed instrument or effect.
+    if (/(תפתח|פתח|open)/.test(t) && !/(ערוץ|טראק|track)/.test(t) && (await askOpen(t, text))) return;
     toTeach(text, "not-understood");
     bot("את זה עוד לא למדתי. שמרתי את הבקשה ברשימת \"ללמד\" (בלשונית בדיקה ואבחון), ו-Claude ישאל אותך איך לבצע אותה. בינתיים אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
   } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }

@@ -156,6 +156,17 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         reply->setProperty ("result", juce::var (result));
         emitToPage (juce::var (reply));
     }
+    else if (type == "moveOutFromUnder")
+    {
+        auto* reply = new juce::DynamicObject();
+        auto* result = new juce::DynamicObject();
+        result->setProperty ("ok", copilot::moveOutFromUnder (message["title"].toString().toWideCharPointer(),
+                                                              getPeer() != nullptr ? getPeer()->getNativeHandle() : nullptr));
+        reply->setProperty ("type", "reply");
+        reply->setProperty ("id", message["id"]);
+        reply->setProperty ("result", juce::var (result));
+        emitToPage (juce::var (reply));
+    }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
              || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins")
