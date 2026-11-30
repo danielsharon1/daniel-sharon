@@ -45,8 +45,9 @@ namespace copilot
     bool activateOwnWindow (const std::wstring& title);
     // Move this process's window with exactly this title out from under the window that contains copilotHandle (the
     // Copilot editor): beside it, left or right, within that monitor's work area. Nothing moves when they don't
-    // overlap or there's no room. A plug-in editor Copilot opened covered its input box (live run 22).
-    bool moveOutFromUnder (const std::wstring& title, void* copilotHandle);
+    // overlap (clear) or there's no room beside it (noRoom). A plug-in editor covered Copilot's input box (live run 22).
+    enum class MoveResult { notFound, clear, moved, noRoom };
+    MoveResult moveOutFromUnder (const std::wstring& title, void* copilotHandle);
     // Bring the top-level window that contains this native window (the Copilot editor) back to the front.
     bool raiseWindowOf (void* nativeHandle);
     // Close this process's window with exactly this title (WM_CLOSE). Never matches by part of a title.

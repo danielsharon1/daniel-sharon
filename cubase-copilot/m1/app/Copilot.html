@@ -528,13 +528,16 @@ function makeMackieDriver(inp, out) {
     await settle(700); await toPage1();
   }
   async function turn(v, ticks) { send([0xB0, 0x10 + v, (ticks < 0 ? 0x40 : 0) | Math.max(1, Math.min(63, Math.abs(ticks)))]); await settle(450, 80); }
-  async function slotsToStart() { for (let k = 0; k < 20; k++) { const b = slotInfo(); if (!b) return; await turn(0, -63); const a = slotInfo(); if (!a || a.slot === b.slot) return; } }
+  // A slot line ("IFX 2  On  Replika", "MFX 1 …"). While Cubase is busy loading a plugin the display can still show
+  // the PAN page, whose header would otherwise read as a slot (live run 23).
+  const slotLine = () => { const a = slotInfo(); return a && /^[IM]FX\s*\d+$/i.test(a.slot) ? a : null; };
+  async function slotsToStart() { for (let k = 0; k < 20; k++) { const b = slotLine(); if (!b) return; await turn(0, -63); const a = slotLine(); if (!a || a.slot === b.slot) return; } }
   async function firstEmptySlot(max = 16) {
     await slotsToStart();
     for (let k = 0; k < max; k++) {
-      const s = slotInfo(); if (!s) return null;
+      const s = slotLine(); if (!s) return null;
       if (s.empty) return s.slot;
-      await turn(0, 1); const n = slotInfo(); if (!n || n.slot === s.slot) return null;
+      await turn(0, 1); const n = slotLine(); if (!n || n.slot === s.slot) return null;
     }
     return null;
   }
@@ -543,9 +546,11 @@ function makeMackieDriver(inp, out) {
   // The names in every slot of the current mode, read by stepping V-Pot 1 only (V-Pot 3 would load plugins).
   // Every slot in order, [{ slot: "IFX 1", fx, empty }], read with V-Pot 1 only.
   async function readSlotTable() {
+    for (let k = 0; k < 4 && !slotLine(); k++) await settle(500);
     await slotsToStart();
     const table = [];
-    for (let k = 0; k < 16; k++) { const a = slotInfo(); if (!a) break; table.push({ slot: a.slot, fx: a.fx, empty: a.empty }); await turn(0, 1); const n = slotInfo(); if (!n || n.slot === a.slot) break; }
+    for (let k = 0; k < 4 && !slotLine(); k++) await settle(500);   // the mode switch may land late while Cubase is busy
+    for (let k = 0; k < 16; k++) { const a = slotLine(); if (!a) break; table.push({ slot: a.slot, fx: a.fx, empty: a.empty }); await turn(0, 1); const n = slotLine(); if (!n || n.slot === a.slot) break; }
     return table;
   }
   async function readSlots() { return (await readSlotTable()).filter((x) => !x.empty).map((x) => x.fx); }
@@ -1240,8 +1245,9 @@ async function insertInCubase(ch, plugin) {
   // The plugin's editor opened, but closing Channel Settings often leaves the MixConsole in front (live run 15).
   const track = title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "");
   const editor = ((await native.windows()) || []).find((t) => t.startsWith(`${track}: Ins. ${n} - `));
-  if (editor) { await native.activate(editor); await native.moveOutFromUnder(editor); }
-  return { ok: true, slot: n, name: got.fx };
+  let covered = false;
+  if (editor) { await native.activate(editor); covered = await placeEditor(editor); }
+  return { ok: true, slot: n, name: got.fx, covered };
 }
 async function removeInsert(ch, n) {
   let opened = await openChannelSettings(ch);
@@ -1255,6 +1261,13 @@ async function removeInsert(ch, n) {
   const row = await slotRow(ch, n);
   logLine("native", `remove slot ${n} of ${ch ? ch.title : "Stereo Out"}: selector ${open ? "open" : "not open"} · now ${JSON.stringify(row)}`);
   return !!(open && row && row.empty);
+}
+// A plug-in editor Copilot opened goes beside the Copilot window. One too wide for that (Pro-Q 3 is wider than the
+// screen, live run 23) stays where it is, and Copilot is brought back on top of it afterwards. Returns whether it covers Copilot.
+async function placeEditor(title) {
+  const r = await native.moveOutFromUnder(title);
+  logLine("native", `editor ${JSON.stringify(title)}: ${r && r.result}`);
+  return !!(r && r.result === "noRoom");
 }
 // Loads `name` into the first free insert slot of `ch` (null = Stereo Out) end to end. Returns false when the automatic
 // path isn't possible, so the caller falls back to guiding the user.
@@ -1274,7 +1287,7 @@ async function autoInsert(ch, name, named, cat) {
     }
     return false;
   }
-  P.leaveFocus = true;   // the plugin's editor stays in front
+  P.leaveFocus = !r.covered;   // the plugin's editor stays in front, unless it covers Copilot (then Copilot comes back on top)
   remember(`${r.name} ב-${where}`, [() => removeInsert(ch, r.slot)]);
   if (named && !matchName(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט");
   else bot(`פתחתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
@@ -1645,15 +1658,20 @@ async function addTrack(t, raw, opts = {}) {
     if (guess && added.title.toLowerCase().startsWith(guess[0].toLowerCase())) setAlias(added.idx, guess[1]);
   }
   if (filled && filled.ok && (type === "addInstrument" || (type === "addFx" && effect))) {
-    P.leaveFocus = true;   // the plugin's editor stays in front, beside the Copilot window rather than over it (live run 22)
-    for (const w of ((await native.windows()) || []).filter((x) => !winBefore.includes(x) && !/^(Add Track|Channel Settings|MixConsole)/.test(x))) await native.moveOutFromUnder(w);
+    // The plugin's editor stays in front, beside the Copilot window rather than over it (live runs 22–23).
+    let covered = false;
+    for (const w of ((await native.windows()) || []).filter((x) => !winBefore.includes(x) && !/^(Add Track|Channel Settings|MixConsole)/.test(x))) covered = (await placeEditor(w)) || covered;
+    P.leaveFocus = !covered;
   }
-  bot(`נוצר ערוץ ${b(nameOf(added))} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
+  // The full name is known only after the read-back below for instruments and FX channels (live run 23).
+  const created = () => bot(`נוצר ערוץ ${b(nameOf(added))} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
+  if (!(type === "addInstrument" && drv.instrumentOf) && !(type === "addFx" && drv.inserts)) created();
   if (type === "addInstrument" && drv.instrumentOf) {
     const want = inst || (filled && filled.ok ? choose : null);
     const i = await drv.instrumentOf(added);
     const head = (x) => String(x).replace(/[^a-z0-9]/gi, "").slice(0, 4).toLowerCase();
     if (i.ok && !aliasOf(added) && nn && head(added.title) === head(i.name)) setAlias(added.idx, `${i.name} ${nn.padStart(2, "0")}`);   // "HALion Sonic SE 01"
+    created();
     if (i.ok && want && !matchName(i.name, want) && filled && filled.ok) return offerKeep(added, i.name, want, "אינסטרומנט");
     if (i.ok) bot(!want || matchName(i.name, want) ? `פתחתי ${b(i.name)} בערוץ ${b(nameOf(added))}.` : `האינסטרומנט בערוץ: ${b(i.name)}. ביקשת ${b(want)}: אפשר להחליף ב-Inspector או ב-VST Instruments.`,
       { err: !!want && !matchName(i.name, want), meta: "נקרא בחזרה מ-Cubase" });
@@ -1662,6 +1680,7 @@ async function addTrack(t, raw, opts = {}) {
     const r2 = await drv.inserts(added);
     const fxNo = (added.title.match(/^FX\s*(\d+)/i) || [])[1];
     if (r2.ok && r2.list.length && fxNo && !aliasOf(added)) setAlias(added.idx, `FX ${fxNo}-${r2.list[0]}`);   // "FX 5-Timeless 3", not "FX 5-3"
+    created();
     if (r2.ok && effect && filled && filled.ok && explicitName(effect) && r2.list.length && !r2.list.some((x) => matchName(x, effect))) return offerKeep(added, r2.list[0], effect, "אפקט");
     if (r2.ok && effect && filled && filled.ok && r2.list.some((x) => matchName(x, effect) || catHit(x, cat))) bot(`פתחתי ${b(r2.list.find((x) => matchName(x, effect) || catHit(x, cat)))} בערוץ האפקט ${b(nameOf(added))}.`, { meta: "נקרא בחזרה מ-Cubase" });
     else reportSlots(b(nameOf(added)), r2, effect && explicitName(effect) ? effect : null, cat);

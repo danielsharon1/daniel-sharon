@@ -335,31 +335,31 @@ bool activateOwnWindow (const std::wstring& title)
     return GetForegroundWindow() == h;
 }
 
-bool moveOutFromUnder (const std::wstring& title, void* copilotHandle)
+MoveResult moveOutFromUnder (const std::wstring& title, void* copilotHandle)
 {
     PhysicalPixels physical;
     const auto h = findOwn (title);
     const auto copilot = copilotHandle != nullptr ? GetAncestor (static_cast<HWND> (copilotHandle), GA_ROOT) : nullptr;
     if (h == nullptr || copilot == nullptr || h == copilot)
-        return false;
+        return MoveResult::notFound;
 
     RECT c {}, t {}, overlap {};
     GetWindowRect (copilot, &c);
     GetWindowRect (h, &t);
     if (! IntersectRect (&overlap, &c, &t))
-        return false;
+        return MoveResult::clear;
 
     MONITORINFO mi { sizeof (MONITORINFO) };
     if (! GetMonitorInfoW (MonitorFromWindow (copilot, MONITOR_DEFAULTTONEAREST), &mi))
-        return false;
+        return MoveResult::noRoom;
     const auto& work = mi.rcWork;
     const int w = t.right - t.left, gap = 8;
     int x = t.left;
     if (c.left - gap - w >= work.left)        x = c.left - gap - w;   // left of Copilot
     else if (c.right + gap + w <= work.right) x = c.right + gap;      // right of Copilot
-    else                                      return false;           // no room beside it: leave it
+    else                                      return MoveResult::noRoom;   // too wide to go beside it: leave it
     const int y = std::max ((int) work.top, std::min ((int) t.top, (int) work.bottom - (int) (t.bottom - t.top)));
-    return SetWindowPos (h, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) != FALSE;
+    return SetWindowPos (h, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) != FALSE ? MoveResult::moved : MoveResult::noRoom;
 }
 
 bool raiseWindowOf (void* nativeHandle)
@@ -497,7 +497,7 @@ std::wstring hostVersion() { return {}; }
 WindowInfo ownWindowInfo (const std::wstring&) { return {}; }
 ForegroundInfo foregroundInfo() { return {}; }
 PopupInfo ownPopup (bool) { return {}; }
-bool moveOutFromUnder (const std::wstring&, void*) { return false; }
+MoveResult moveOutFromUnder (const std::wstring&, void*) { return MoveResult::notFound; }
 bool activateOwnWindow (const std::wstring&) { return false; }
 InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool) { return InputResult::unsupported; }
 InputResult setEditText (const std::wstring&, const std::wstring&, bool) { return InputResult::unsupported; }

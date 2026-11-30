@@ -134,6 +134,9 @@
   }
   function host(d) {
     if (S.dialog) { S.queue.push(d); return; }
+    // Cubase busy loading a heavy plugin (S.busyAfterInsert ms after an insert): MCU input waits, in order, and the
+    // display keeps showing what it showed (live run 23: the PAN page while Replika loaded).
+    if (Date.now() < (S.busyUntil || 0)) { S.busyQueue = S.busyQueue || []; S.busyQueue.push(d); if (S.busyQueue.length === 1) setTimeout(function () { var q = S.busyQueue; S.busyQueue = []; q.forEach(host); }, S.busyUntil - Date.now() + 5); return; }
     S.log.push(d);
     var st = d[0] & 0xF0, ch = d[0] & 0x0F;
     if (d[0] === 0xF0) return;
@@ -212,7 +215,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Quadrafuzz v2", "Saturn 2", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
+    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
@@ -298,7 +301,11 @@
       return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
         effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: "Fx" }; }) };
     },
-    moveOutFromUnder: function (title) { if (S.editors.indexOf(title) < 0) return { ok: false }; (S.moved = S.moved || []).push(title); return { ok: true }; },
+    moveOutFromUnder: function (title) {
+      if (S.editors.indexOf(title) < 0) return { ok: false, result: "notFound" };
+      if (/Pro-Q/.test(title)) return { ok: false, result: "noRoom" };   // wider than the screen (live run 23)
+      (S.moved = S.moved || []).push(title); return { ok: true, result: "moved" };
+    },
     activate: function (title) { var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
     key: function (k) {
       if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window
@@ -312,6 +319,7 @@
         else if (S.slowSlotOnce) { var ms = S.slowSlotOnce; S.slowSlotOnce = 0; S.editors.push(editorTitle(c.track, c.n, pick)); setTimeout(function () { ins[c.n - 1] = pick; lcd(); }, ms); }   // a plugin that shows in its slot late
         else { ins[c.n - 1] = pick; S.editors.push(editorTitle(c.track, c.n, pick)); }
         S.inserted = (S.inserted || 0) + 1; lcd();
+        if (S.busyAfterInsert && pick !== "No Effect") S.busyUntil = Date.now() + S.busyAfterInsert;
       } else if (k === "enter" && S.selector) { var hit = search(LISTS[S.dialog.type] || [], S.selector.query); if (hit) { S.dialog.choice = hit; S.selector = null; } }
       return { ok: true, result: "sent" };
     },

@@ -266,6 +266,7 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await say("תפתח ערוץ אפקט עם סאטורן");
     await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "Saturn 2"), null, { timeout: 25000 });
     await page.locator(".msg.bot", { hasText: /פתחתי Saturn 2 בערוץ האפקט FX \d+-Saturn 2/ }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: /נוצר ערוץ FX \d+-Saturn 2 \(/ }).last().waitFor({ timeout: 5000 });   // the full name already in the first line (live run 23)
   });
   await check("'תפתח גרופ' (without the word channel) opens a group (live run 22)", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => t.type === "group").length);
@@ -286,6 +287,16 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await say("תפתח קוואדרפאז");
     await page.locator(".msg.bot button:not([disabled])", { hasText: "Quadrafuzz v2" }).last().waitFor({ timeout: 15000 });
     await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
+  });
+  await check("Cubase busy, PLUG-INS lands late: the PAN header is never read as a slot (Replika, live run 23); a too-wide editor leaves Copilot on top", async () => {
+    await page.evaluate(() => { window.__mcu.S.busyAfterInsert = 2500; });
+    const n = await page.evaluate(() => window.__raised || 0);
+    await say("תשים פרו קיו על ערוץ 5");
+    await page.locator(".msg.bot", { hasText: "פתחתי Pro-Q 3 ב-Insert 1" }).last().waitFor({ timeout: 40000 });
+    await page.evaluate(() => { window.__mcu.S.busyAfterInsert = 0; });
+    if (await page.locator(".msg.bot", { hasText: "Left-Right" }).count()) throw new Error("read the PAN header as a slot");
+    await page.waitForFunction((k) => (window.__raised || 0) > k, n, { timeout: 5000 }).catch(() => { throw new Error("Copilot not raised above the too-wide editor"); });
+    await say("בטל"); await until(`!S.tracks[4].inserts[0]`, 30000);
   });
   await check("a plugin that is slow to show in its slot: read back again, not reported as failed (Replika, live run 22)", async () => {
     await page.evaluate(() => { window.__mcu.S.slowSlotOnce = 3000; });

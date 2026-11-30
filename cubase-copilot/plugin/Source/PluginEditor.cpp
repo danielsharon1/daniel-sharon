@@ -160,8 +160,11 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     {
         auto* reply = new juce::DynamicObject();
         auto* result = new juce::DynamicObject();
-        result->setProperty ("ok", copilot::moveOutFromUnder (message["title"].toString().toWideCharPointer(),
-                                                              getPeer() != nullptr ? getPeer()->getNativeHandle() : nullptr));
+        static const char* const names[] = { "notFound", "clear", "moved", "noRoom" };
+        const auto r = copilot::moveOutFromUnder (message["title"].toString().toWideCharPointer(),
+                                                  getPeer() != nullptr ? getPeer()->getNativeHandle() : nullptr);
+        result->setProperty ("ok", r == copilot::MoveResult::moved || r == copilot::MoveResult::clear);
+        result->setProperty ("result", names[(int) r]);
         reply->setProperty ("type", "reply");
         reply->setProperty ("id", message["id"]);
         reply->setProperty ("result", juce::var (result));
