@@ -144,7 +144,7 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     catch (e) { throw new Error("left behind: " + JSON.stringify(await page.evaluate(() => ({ chs: !!window.__mcu.S.chs, sel: !!window.__mcu.S.selector, view: window.__mcu.S.view })))); }
   };
   await check("'תשים קומפרסור על ערוץ 1' (selector opens behind, as the first one after Cubase starts): Compressor in Kick's slot 1, editor brought to the front", async () => {
-    await page.evaluate(() => { window.__mcu.S.selectorBehindOnce = true; });
+    await page.evaluate(() => { window.__mcu.S.selectorBehindOnce = true; window.__mcu.S.chsAutoCloseOnce = true; });
     await say("תשים קומפרסור על ערוץ 1");
     await until(`T("Kick").inserts[0] === "Compressor"`, 25000);
     await page.locator(".msg.bot", { hasText: "פתחתי Compressor ב-Insert 1" }).last().waitFor({ timeout: 20000 });
@@ -187,6 +187,21 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await noWindowsLeft();
     await page.waitForFunction(() => window.__copilot.P.channels.length === window.__mcu.S.tracks.length, null, { timeout: 15000 });
   });
+  await check("a failed undo keeps its entry: the next 'בטל' retries it, not an earlier action (live run 17)", async () => {
+    await say("תשים קומפרסור על ערוץ 3");
+    await until(`T("Lead Synth").inserts[0] === "Compressor"`, 25000);
+    await page.locator(".msg.bot", { hasText: "פתחתי Compressor ב-Insert 1 של" }).last().waitFor({ timeout: 20000 });
+    await page.evaluate(() => { window.__mcu.S.editDeaf = true; });
+    const k = await page.locator(".msg.bot", { hasText: "ניסיתי לבטל" }).count();
+    await say("בטל");
+    await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].filter((m) => m.textContent.includes("ניסיתי לבטל")).length > n, k, { timeout: 60000 });
+    await page.evaluate(() => { window.__mcu.S.editDeaf = false; });
+    if ((await page.evaluate(() => window.__mcu.byName("Kick").inserts[0])) !== "Compressor") throw new Error("Kick's insert touched");
+    await say("בטל");
+    await until(`!T("Lead Synth").inserts[0]`, 30000);
+    if ((await page.evaluate(() => window.__mcu.byName("Kick").inserts[0])) !== "Compressor") throw new Error("an earlier action was undone");
+    await noWindowsLeft();
+  });
   await check("never turned V-Pot 3 (loads plugins) and never sent EDIT with SHIFT held", async () => {
     const S = await page.evaluate(() => ({ vpot3: window.__mcu.S.vpot3, shiftEdit: window.__mcu.S.shiftEdit }));
     if (S.vpot3 || S.shiftEdit) throw new Error(JSON.stringify(S));
@@ -195,6 +210,13 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     const n = await page.evaluate(() => window.__raised || 0);
     await page.evaluate(() => { document.hasFocus = () => false; });
     await page.click("#input");
+    await page.waitForFunction((k) => (window.__raised || 0) === k + 1, n, { timeout: 5000 });
+    await page.evaluate(() => { delete document.hasFocus; });
+  });
+  await check("Cubase takes the focus right after a click into the chat: Copilot takes it back", async () => {
+    await page.click("#input");   // the page has focus: no raise for the click itself
+    const n = await page.evaluate(() => window.__raised || 0);
+    await page.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); });
     await page.waitForFunction((k) => (window.__raised || 0) === k + 1, n, { timeout: 5000 });
     await page.evaluate(() => { delete document.hasFocus; });
   });

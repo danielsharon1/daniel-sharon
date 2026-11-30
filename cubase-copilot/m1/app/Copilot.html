@@ -651,7 +651,8 @@ function makeMackieDriver(inp, out) {
     },
     // Open Cubase's Channel Settings of Stereo Out (docs/qa/M1-probe-inserts.md §6): SHIFT+button 7 puts the I/O busses
     // on the strips (the MixConsole doesn't change); each one is selected until PLUG-INS names it "Stereo Out"; EDIT
-    // (pressed alone: SHIFT+EDIT closes windows) opens its window; SHIFT+button 1 brings back all channels.
+    // (pressed alone: SHIFT+EDIT closes windows) opens its window. The strips stay on the I/O busses: SHIFT+button 1
+    // right after EDIT closed the new window again (live run 17), so the caller calls allChannels() when done with it.
     editStereoOut() {
       return run(async () => {
         let found = false; const seen = [];
@@ -665,10 +666,14 @@ function makeMackieDriver(inp, out) {
           }
         }
         if (found) { await press(MCU.edit); await settle(400); }
-        await withShift(MCU.view1, 80); await settle(800); await ensurePan();
-        logLine("mcu", `Stereo Out ${found ? "selected, EDIT sent" : "not found"} · ${seen.join(" · ")} · back: ${names().map((x) => x || "-").join("|")}`);
+        else { await withShift(MCU.view1, 80); await settle(800); await ensurePan(); }
+        logLine("mcu", `Stereo Out ${found ? "selected, EDIT sent" : "not found"} · ${seen.join(" · ")}`);
         return found ? { ok: true } : { ok: false, error: "NO_STEREO_OUT", seen };
       });
+    },
+    // SHIFT+button 1: all channels on the strips again (after editStereoOut).
+    allChannels() {
+      return run(async () => { await withShift(MCU.view1, 80); await settle(800); await ensurePan(); logLine("mcu", `all channels: ${names().map((x) => x || "-").join("|")}`); return { ok: true }; });
     },
     masterInserts() {
       return run(async () => {
@@ -946,7 +951,8 @@ async function undoLast() {
   const j = journal.pop();
   if (!j) return bot("אין פעולה של Copilot לבטל.");
   const ok = await j.undo();
-  bot(ok ? `ביטלתי: ${j.label}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase.`, { err: !ok, meta: "Undo של Copilot" });
+  if (!ok) journal.push(j);   // still the last action: the next "בטל" tries it again, never an earlier one (live run 17)
+  bot(ok ? `ביטלתי: ${j.label}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase. "בטל" ינסה שוב את אותה פעולה.`, { err: !ok, meta: "Undo של Copilot" });
 }
 
 /* ---- Pending questions ---- */
@@ -1029,14 +1035,27 @@ async function openChannelSettings(ch) {
   // While a Cubase dialog is open, Cubase holds all Mackie input, so EDIT would do nothing (live run 10).
   if (((await native.windows()) || []).includes("Add Track")) return { ok: false, error: "DIALOG_OPEN" };
   const open = await findChannelSettings(); if (open) { await native.close(open); await sleep(400); }   // EDIT toggles: start from closed
-  if (ch) { await drv.select(ch); await drv.command("edit"); }   // never with SHIFT: SHIFT+EDIT closes windows / opens "Save As"
-  else { const r = await drv.editStereoOut(); if (!r.ok) return r; }
-  const pred = ch ? null : (t) => /^Channel Settings : Stereo Out \[/i.test(t);
-  let title = null;
-  for (let k = 0; k < 30 && !title; k++) { await sleep(200); title = await findChannelSettings(pred); }
-  if (!title) logLine("native", `Channel Settings for ${ch ? ch.title : "Stereo Out"} did not open · windows: ${JSON.stringify(await native.windows())}`);
-  return title ? { ok: true, title } : { ok: false, error: "NO_WINDOW" };
+  if (ch) await drv.select(ch);
+  else { const r = await drv.editStereoOut(); if (!r.ok) return r; }   // it sends the first EDIT
+  const pred = ch ? null : (t) => /^Channel Settings : Stereo Out \[/i.test(t), who = ch ? ch.title : "Stereo Out";
+  // Cubase sometimes closes a Channel Settings window right after opening it (the first one after Cubase starts, and
+  // Stereo Out: live run 17), so it counts once it has stayed open for 0.7 s. When it didn't come, or went away again,
+  // EDIT is sent again (it toggles the window).
+  for (let edit = 1; edit <= 3; edit++) {
+    if (ch || edit > 1) await drv.command("edit");   // never with SHIFT: SHIFT+EDIT closes windows / opens "Save As"
+    let title = null;
+    for (let k = 0; k < 15 && !title; k++) { await sleep(200); title = await findChannelSettings(pred); }
+    if (title) {
+      await sleep(700);
+      if (await findChannelSettings((t) => t === title)) return { ok: true, title, view: !ch };
+      logLine("native", `${title} closed again by itself (EDIT ${edit})`);
+    } else logLine("native", `Channel Settings for ${who} did not open (EDIT ${edit}) · windows: ${JSON.stringify(await native.windows())}`);
+  }
+  if (!ch) await drv.allChannels();
+  return { ok: false, error: "NO_WINDOW" };
 }
+// Close Channel Settings, and bring all channels back on the Mackie strips after Stereo Out.
+async function closeChannelSettings(opened) { await native.close(opened.title); if (opened.view) await drv.allChannels(); }
 async function renameInCubase(ch, name) {
   const find = findChannelSettings;
   const opened = await openChannelSettings(ch);
@@ -1133,21 +1152,22 @@ async function insertInCubase(ch, plugin) {
   const k = tbl.table.findIndex((x, i) => x.empty && slotNo(x, i) <= CS_INSERTS.preFader);
   if (k < 0) return { ok: false, error: "NO_FREE_SLOT" };
   const n = slotNo(tbl.table[k], k);
-  let title = null;
-  for (let round = 1; round <= 2 && !title; round++) {
-    const opened = await openChannelSettings(ch);
-    if (!opened.ok) { if (round === 2 || opened.error === "DIALOG_OPEN") return opened; continue; }
-    const info = await native.windowInfo(opened.title);
-    if (info && info.ok && info.width > 0 && (await openSelector(opened.title, CS_INSERTS.x * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height))) { title = opened.title; break; }
+  let opened = null;
+  for (let round = 1; round <= 2 && !opened; round++) {
+    const o = await openChannelSettings(ch);
+    if (!o.ok) { if (round === 2 || o.error === "DIALOG_OPEN") return o; continue; }
+    const info = await native.windowInfo(o.title);
+    if (info && info.ok && info.width > 0 && (await openSelector(o.title, CS_INSERTS.x * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height))) { opened = o; break; }
     logLine("native", `insert ${plugin}: no selector in round ${round}`);
-    await native.close(opened.title);   // a selector left open behind closes with it
+    await closeChannelSettings(o);   // a selector left open behind closes with it
     await sleep(800);
   }
-  if (!title) return { ok: false, error: "NO_SELECTOR" };
+  if (!opened) return { ok: false, error: "NO_SELECTOR" };
+  const title = opened.title;
   await native.type(plugin); await sleep(500);
   await native.key("enter"); await sleep(600);
   const notFound = await selectorOpen(false);   // nothing matched: the selector stays; closing Channel Settings closes it
-  await native.close(title);
+  await closeChannelSettings(opened);
   if (notFound) return { ok: false, error: "NOT_FOUND" };
   const got = await slotRow(ch, n);
   logLine("native", `insert ${plugin} → slot ${n}: ${JSON.stringify(got)}`);
@@ -1166,7 +1186,7 @@ async function removeInsert(ch, n) {
   let open = false;
   if (info && info.ok && info.width > 0) open = await openSelector(title, CS_INSERTS.arrowX * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height);
   if (open) { await native.type("No Effect"); await sleep(500); await native.key("enter"); await sleep(500); }
-  await native.close(title);
+  await closeChannelSettings(opened);
   const row = await slotRow(ch, n);
   logLine("native", `remove slot ${n} of ${ch ? ch.title : "Stereo Out"}: selector ${open ? "open" : "not open"} · now ${JSON.stringify(row)}`);
   return !!(open && row && row.empty);
@@ -1457,11 +1477,19 @@ let raiseLater = null;
 // Inside Cubase a click into the chat doesn't always activate its window: the web view runs in another process, and
 // Cubase can keep the MixConsole active, so typed keys go there (live run 16). A click while the page has no focus
 // activates the Copilot window first.
-let lastRaise = 0;
+// Cubase may also activate the MixConsole a moment after such a click (live run 17): when the page loses focus within
+// a second of a click into it, Copilot takes it back, twice at most per click.
+let lastRaise = 0, lastPointer = 0, takeBacks = 0;
+const raiseNow = () => { lastRaise = now(); return window.__copilotNative("raise", {}).catch(() => {}); };
 document.addEventListener("pointerdown", () => {
+  lastPointer = now(); takeBacks = 0;
   if (!native.available() || document.hasFocus() || now() - lastRaise < 400) return;
-  lastRaise = now(); window.__copilotNative("raise", {}).catch(() => {});
+  raiseNow();
 }, true);
+window.addEventListener("blur", () => {
+  if (!native.available() || now() - lastPointer > 1000 || takeBacks >= 2) return;
+  takeBacks++; setTimeout(() => { if (!document.hasFocus()) { logLine("focus", "Cubase took the focus right after a click: taking it back"); raiseNow(); } }, 60);
+});
 async function afterCommand() {
   const keep = P.leaveFocus; P.leaveFocus = false;
   if (native.available() && !keep) {

@@ -16,6 +16,8 @@
 //   held is counted in S.shiftEdit (in Cubase it closes windows or opens "Save As"). S.loseShiftOnce: the next SHIFT
 //   combination arrives without SHIFT (a lost view switch). S.selectorBehindOnce: the next plug-in selector opens
 //   behind Channel Settings, so typed keys don't reach it until it is brought to the front (live run 15).
+//   S.chsAutoCloseOnce: the next Channel Settings window closes itself 300 ms after opening; switching the strips back
+//   to all channels (SHIFT+button 1) closes Stereo Out's window; S.editDeaf: EDIT does nothing (live run 17).
 (function () {
   var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
     mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1,
@@ -150,7 +152,11 @@
         feedback(); return;
       }
       if (n >= 0x68 && n <= 0x70) return;
-      if (n >= 0x3E && n <= 0x45 && S.shift) { if (n === 0x44) S.view = "io"; if (n === 0x3E) S.view = "all"; feedback(); return; }
+      if (n >= 0x3E && n <= 0x45 && S.shift) {
+        if (n === 0x44) S.view = "io";
+        if (n === 0x3E) { S.view = "all"; if (S.chs && S.io.indexOf(S.chs.track) >= 0) { S.chs = null; if (S.selector && S.selector.cs) S.selector = null; } }
+        feedback(); return;
+      }
       if (DIALOG_TYPES[n]) { S.dialog = { title: "Add Track", type: DIALOG_TYPES[n], readyAt: Date.now() + (S.childrenAfter || 0) }; return; }
       if (n === 0x2E) S.offset = Math.max(0, S.offset - (S.shift ? 1 : 8));
       else if (n === 0x2F) S.offset = Math.min(maxOff(), S.offset + (S.shift ? 1 : 8));
@@ -166,7 +172,12 @@
       else if (n === 0x48) S.saved = true;
       else if (n === 0x4E) S.mixerOpen = !S.mixerOpen;
       else if (n === 0x33 && S.shift) S.shiftEdit++;
-      else if (n === 0x33) { S.chs = S.chs ? null : (function () { var t = selected(); return t ? { track: t, editing: false } : null; })(); if (!S.chs && S.selector && S.selector.cs) S.selector = null; }
+      else if (n === 0x33 && S.editDeaf) S.editIgnored = (S.editIgnored || 0) + 1;
+      else if (n === 0x33) {
+        S.chs = S.chs ? null : (function () { var t = selected(); return t ? { track: t, editing: false } : null; })();
+        if (!S.chs && S.selector && S.selector.cs) S.selector = null;
+        if (S.chs && S.chsAutoCloseOnce) { S.chsAutoCloseOnce = false; var opened = S.chs; setTimeout(function () { if (S.chs === opened) S.chs = null; }, 300); }
+      }
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
       else if (n === 0x3B) { var sel = selected(); if (sel) { var idx = S.tracks.indexOf(sel); S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); } }
       else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }

@@ -146,7 +146,10 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         auto* reply = new juce::DynamicObject();
         auto* result = new juce::DynamicObject();
         result->setProperty ("ok", copilot::raiseWindowOf (getPeer() != nullptr ? getPeer()->getNativeHandle() : nullptr));
-        web.grabKeyboardFocus();   // keys go to the chat, not to the window Cubase had active (live run 16)
+        // Keys go to the chat, not to the window Cubase had active (live runs 16–17). Unfocusing first makes JUCE move
+        // the keyboard focus into WebView2 again even when it believes the web view still has it.
+        juce::Component::unfocusAllComponents();
+        web.grabKeyboardFocus();
         reply->setProperty ("type", "reply");
         reply->setProperty ("id", message["id"]);
         reply->setProperty ("result", juce::var (result));
