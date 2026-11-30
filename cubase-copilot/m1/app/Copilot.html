@@ -1199,13 +1199,13 @@ async function rename(ch, name) {
   }
   if (!drv.caps.rename) {
     if (drv.select) await drv.select(ch);
-    return bot(`ב-Cubase 11 אין דרך לשנות שם מבחוץ. סימנתי את ${b(ch.title)}:`, { card: guideCard([`לחיצה כפולה על שם הערוץ ברשימת הערוצים`, `להקליד ${b(name)} וללחוץ Enter`]) });
+    return bot(`ב-Cubase 11 אין דרך לשנות שם מבחוץ. סימנתי את ${b(nameOf(ch))}:`, { card: guideCard([`לחיצה כפולה על שם הערוץ ברשימת הערוצים`, `להקליד ${b(name)} וללחוץ Enter`]) });
   }
   const r = await drv.rename(ch, name);
   if (!r.ok) return botErr(`שינוי השם נכשל: ${esc(r.error)}`);
   await refreshChannels();
   const ok = P.channels.some((c) => c.title === name);
-  bot(ok ? `השם שונה: ${b(ch.title)} → ${b(name)}.` : `שלחתי שם חדש, אבל Cubase לא מחזיר אותו. ייתכן שזה לא נתמך.`, { err: !ok });
+  bot(ok ? `השם שונה: ${b(nameOf(ch))} → ${b(name)}.` : `שלחתי שם חדש, אבל Cubase לא מחזיר אותו. ייתכן שזה לא נתמך.`, { err: !ok });
   if (ok) remember("שינוי שם", [r.restore]);
 }
 /* Inserts on an existing channel or on Stereo Out, inside the plugin (docs/qa/M1-probe-inserts.md). Channel Settings
@@ -1395,7 +1395,7 @@ async function loadPlugin(chs, text, cat, chosen) {
     const name = chosen || guessPluginName(text, cat), named = !!chosen || explicitName(name);
     if (drv.caps.plugins === true) {
       const r = await drv.loadPlugin(ch, text, cat);
-      if (r.ok) { bot(`טענתי ${b(r.plugin)} (${b(r.vendor)}) על ${b(ch.title)}.`, { meta: "אומת לפי הסלוט" }); remember(`טעינת ${r.plugin}`, [r.restore]); }
+      if (r.ok) { bot(`טענתי ${b(r.plugin)} (${b(r.vendor)}) על ${b(nameOf(ch))}.`, { meta: "אומת לפי הסלוט" }); remember(`טעינת ${r.plugin}`, [r.restore]); }
       else botErr(`Cubase לא טען את הפלאגין (${esc(r.error)}).`);
       continue;
     }
@@ -1403,9 +1403,9 @@ async function loadPlugin(chs, text, cat, chosen) {
     if (drv.select) await drv.select(ch);
     const mx = await openMixer();
     const what = name ? `<span class="path">${esc(name)}</span>` : esc(CATS[cat] ? CATS[cat].he : "פלאגין");
-    verifyLater(`סימנתי את ${b(ch.title)}${mx === "manual" ? "" : " וה-MixConsole פתוח"}. ב-Cubase 11 את הפלאגין בוחרים ביד, ואני בודק אחר כך:`,
-      [...mixerStep(mx), `בערוץ ${b(ch.title)}: לחיצה על סלוט Insert ריק`, name ? `להקליד ${what} בחיפוש ולבחור` : `לבחור ${what} מהרשימה`],
-      async () => drv.inserts ? reportSlots(b(ch.title), await drv.inserts(ch), named ? name : null, cat) : bot("בחיבור הזה אין קריאה של ה-Inserts."));
+    verifyLater(`סימנתי את ${b(nameOf(ch))}${mx === "manual" ? "" : " וה-MixConsole פתוח"}. ב-Cubase 11 את הפלאגין בוחרים ביד, ואני בודק אחר כך:`,
+      [...mixerStep(mx), `בערוץ ${b(nameOf(ch))}: לחיצה על סלוט Insert ריק`, name ? `להקליד ${what} בחיפוש ולבחור` : `לבחור ${what} מהרשימה`],
+      async () => drv.inserts ? reportSlots(b(nameOf(ch)), await drv.inserts(ch), named ? name : null, cat) : bot("בחיבור הזה אין קריאה של ה-Inserts."));
   }
 }
 async function loadMaster(text, cat, chosen) {
@@ -1598,7 +1598,7 @@ function offerKeep(track, got, want, what, undoLabel = "להסיר את הערו
   const entry = journal[journal.length - 1];
   if (entry) (entry.cards = entry.cards || []).push(pendId + 1);   // ask() below takes this id
   return ask(`ביקשת ${b(want)}, אבל ב-Cubase אין ${what} בשם הזה, והחיפוש שלו טען את הקרוב ביותר: ${b(got)}. להשאיר אותו?`,
-    [["keep", `להשאיר את ${esc(got)}`, "primary"], ["undo", undoLabel, "danger"]], async (v) => { if (v === "undo") return undoLast(); bot(`השארתי את ${b(got)} בערוץ ${b(track.title)}.`); });
+    [["keep", `להשאיר את ${esc(got)}`, "primary"], ["undo", undoLabel, "danger"]], async (v) => { if (v === "undo") return undoLast(); bot(`השארתי את ${b(got)} בערוץ ${b(track.idx != null ? nameOf(track) : track.title)}.`); });
 }
 const openInstrument = (name, raw) => addTrack(" ערוץ אינסטרומנט ", raw, { instrument: name });
 // "תשלח מהסינת לרוורב": the source follows מ/מה/from, the destination follows ל/אל/to.
@@ -1796,10 +1796,10 @@ async function runCommand(text) {
     if (/^\s*(תשמור|שמור|save)\s*$/.test(t)) { await drv.command("save"); return bot("שמרתי את הפרויקט."); }
     if (/^\s*(תקליט|הקלט|record)\s*$/.test(t)) return ask("להתחיל הקלטה?", [["yes", "הקלטה", "danger"], ["no", "ביטול"]], async (v) => { if (v === "yes") { await drv.command("record"); bot("הקלטה התחילה."); } else bot("לא הקלטתי."); }, { danger: true });
     if (/(אילו|איזה|רשימת|תראה).*(ערוצים|טראקים|tracks)/.test(t)) { await refreshChannels(); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
-    if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await drv.inserts(ch); bot(s.ok ? `${b(ch.title)}: ${s.list.map(b).join(", ") || "אין פלאגינים"}` : `שגיאה: ${esc(s.error)}`, { card: s.raw ? rbCard(s.raw) : "", meta: s.experimental ? "נקרא מתצוגת ה-Mackie (ניסיוני)" : "" }); } });
+    if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await drv.inserts(ch); bot(s.ok ? `${b(nameOf(ch))}: ${s.list.map(b).join(", ") || "אין פלאגינים"}` : `שגיאה: ${esc(s.error)}`, { card: s.raw ? rbCard(s.raw) : "", meta: s.experimental ? "נקרא מתצוגת ה-Mackie (ניסיוני)" : "" }); } });
     // Whole words only: "הסר" is inside "מהסרום", and a send was once taken for a delete (live run 26).
     if (/ [וה]?(תמחק|תמחוק|מחק|delete|remove|תסיר|הסר) /.test(t) && !catOf(t) && !effectNamed(text) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t)) {
-      const go = (chs) => ask(chs ? `למחוק את ${chs.map((c) => b(c.title)).join(", ")}? אפשר לבטל עם "בטל".` : "למחוק את הערוצים שמסומנים כרגע ב-Cubase? אפשר לבטל עם \"בטל\".", [["yes", "מחיקה", "danger"], ["no", "ביטול"]], async (v) => {
+      const go = (chs) => ask(chs ? `למחוק את ${chs.map((c) => b(nameOf(c))).join(", ")}? אפשר לבטל עם "בטל".` : "למחוק את הערוצים שמסומנים כרגע ב-Cubase? אפשר לבטל עם \"בטל\".", [["yes", "מחיקה", "danger"], ["no", "ביטול"]], async (v) => {
         if (v !== "yes") return bot("לא מחקתי כלום.");
         if (chs && drv.select) await drv.select(chs[0]);
         const before = P.channels.length; await drv.command("removeSelected");
@@ -1956,7 +1956,7 @@ $("#lcdModes").onclick = async () => {
 $("#writeTest").onclick = async () => {
   if (!drv || drv.kind !== "mackie" || !P.channels.length) return;
   const mark = marker(); const ch = P.channels[0];
-  const a = await drv.setSwitch(ch, "mute", !drv.M.strips[0].mute); mark(a.ok, `Mute ב-${b(ch.title)}: ${a.ok ? "Cubase אישר בנורית" : esc(a.error)}`);
+  const a = await drv.setSwitch(ch, "mute", !drv.M.strips[0].mute); mark(a.ok, `Mute ב-${b(nameOf(ch))}: ${a.ok ? "Cubase אישר בנורית" : esc(a.error)}`);
   if (a.ok && a.restore) { const r = await a.restore(); mark(r.ok, "החזרה למצב הקודם"); }
 };
 $("#calibrate").onclick = async () => {
@@ -1964,7 +1964,7 @@ $("#calibrate").onclick = async () => {
   const ch = P.channels[0]; const s = await drv.moveTo(ch.idx); if (s == null) return;
   const orig = drv.M.strips[s].fader; const points = [0.55, 0.7, 0.787, 0.9]; const cal = [];
   $("#chat").hidden = false; $("#diag").hidden = true; document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.view === "chat")));
-  bot(`כיול ווליום על ${b(ch.title)}: אזיז את הפיידר ל-4 מקומות. בכל פעם כתבו מה Cubase מראה (dB) בפיידר של הערוץ.`);
+  bot(`כיול ווליום על ${b(nameOf(ch))}: אזיז את הפיידר ל-4 מקומות. בכל פעם כתבו מה Cubase מראה (dB) בפיידר של הערוץ.`);
   for (const p of points) {
     const v14 = Math.round(p * 16383); drv.M.strips[s].fader = v14;
     await new Promise((resolve) => {
