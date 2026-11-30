@@ -211,18 +211,59 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await page.locator(".msg.bot", { hasText: "ביטלתי: RoomWorks ב-" }).last().waitFor({ timeout: 15000 });
     await noWindowsLeft();
   });
-  await check("a plugin Cubase doesn't have ('תשים Qwxyz על ערוץ 1'): nothing loaded, selector and window closed, clear message", async () => {
+  await check("an effect that isn't installed ('תשים Qwxyz על ערוץ 1'): asked before anything opens, kept for teaching", async () => {
     await say("תשים Qwxyz על ערוץ 1");
-    await page.locator(".msg.bot", { hasText: "לא מצאתי את Qwxyz ברשימת הפלאגינים" }).last().waitFor({ timeout: 25000 });
+    await page.locator(".msg.bot", { hasText: 'לא מצאתי אפקט בשם "qwxyz" בפלאגינים שמותקנים אצלך' }).last().waitFor({ timeout: 25000 });
+    if (await page.evaluate(() => window.__mcu.S.chs)) throw new Error("Channel Settings opened");
     if ((await page.evaluate(() => window.__mcu.byName("Kick").inserts.filter(Boolean).length)) !== 1) throw new Error("inserts changed");
+    await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("Qwxyz") && l.includes("unknown-effect")), null, { timeout: 5000 });
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
     await noWindowsLeft();
   });
-  await check("fuzzy match ('Compresor' → Compressor): Copilot asks, and 'remove' takes the effect out again", async () => {
-    await say("תשים Compresor על ערוץ 1");
+  await check("without the installed list, Cubase's fuzzy match ('Compxyz' → Compressor) is asked about, and 'remove' takes the effect out", async () => {
+    await page.evaluate(() => { window.__savedFx = window.__copilot.P.installed; window.__copilot.P.installed = null; setTimeout(() => { window.__copilot.P.installed = window.__savedFx; }, 20000); });
+    await say("תשים Compxyz על ערוץ 1");
     await until(`T("Kick").inserts[1] === "Compressor"`, 25000);
     await page.locator(".msg.bot button:not([disabled])", { hasText: "להסיר את האפקט" }).last().click();
     await until(`!T("Kick").inserts[1] && T("Kick").inserts[0] === "Compressor"`, 25000);
+    await page.evaluate(() => { window.__copilot.P.installed = window.__savedFx; });
     await noWindowsLeft();
+  });
+  await check("Hebrew names of Daniel's installed effects (live run 20 inventory) and categories are recognised", async () => {
+    const bad = await page.evaluate(() => {
+      const saved = window.__copilot.P.installed;
+      const fx = { "Fx|Reverb": ["RoomWorks", "RoomWorks SE", "REVerence", "REVelation", "ValhallaRoom", "ValhallaShimmer", "Pro-R", "pureVerb", "TR5 CSR Hall"],
+        "Fx|Delay": ["StereoDelay", "MonoDelay", "PingPongDelay", "ModMachine", "Replika", "Timeless 3", "ValhallaDelay", "ValhallaFreqEcho"],
+        "Fx|Dynamics": ["Compressor", "Limiter", "Gate", "MultibandCompressor", "Squasher", "Pro-C 2", "Pro-L 2", "Supercharger", "TR5 Brickwall Limiter"],
+        "Channel Limiter": ["Brickwall Limiter", "Maximizer", "Standard Limiter"], "Fx|EQ": ["Frequency", "StudioEQ", "Pro-Q 3", "CurveEQ"],
+        "Fx|Distortion": ["Distortion", "Distroyer", "Quadrafuzz v2", "Saturn 2", "DaTube", "Bitcrusher"], "Fx|Modulation": ["Chorus", "StudioChorus", "Chopper", "Flanger", "Phaser", "ValhallaSpaceModulator"],
+        "Fx|Modulation|Delay|Reverb": ["VORTEX Trip"], "Fx": ["ValhallaVintageVerb", "ValhallaSupermassive", "ValhallaPlate", "TAL-Reverb-2"] };
+      window.__copilot.P.installed = { instruments: saved.instruments, effects: Object.entries(fx).flatMap(([sub, ns]) => ns.map((name) => ({ name, sub }))) };
+      const out = [];
+      const want = (text, name) => { const cat = catOf(norm(text)); const r = effectRequest(text, cat || null); if (!r || r.name !== name) out.push(`${text} → ${JSON.stringify(r)}`); };
+      want("תשים סאטורן על הבס", "Saturn 2"); want("תשים את הסאטורן על הבס", "Saturn 2"); want("תשים רפליקה על הבס", "Replika");
+      want("תשים דיסטרויר על הבס", "Distroyer"); want("תשים וורטקס טריפ על הבס", "VORTEX Trip"); want("תשים פרו קיו על הבס", "Pro-Q 3");
+      want("תשים ולהאלה רום על הבס", "ValhallaRoom"); want("תשים צופר על הבס", "Chopper"); want("תשים סופרצ'רג'ר על הבס", "Supercharger");
+      want("תשים רוורב על הבס", "RoomWorks"); want("תוסיף רוורב לבס", "RoomWorks"); want("תשים דיליי על הבס", "StereoDelay"); want("תשים קומפרסור על הבס", "Compressor");
+      want("תשים כורוס על הבס", "StudioChorus"); want("תשים לימיטר על הסטריאו אאוט", "Brickwall Limiter"); want("תטען את הקומפרסור של קיוביס על הבס", "Compressor");
+      want("תפתח ערוץ אפקט עם טיימלס", "Timeless 3"); want("תפתח ערוץ אפקט עם ולהאלה וינטג בשם Big Verb", "ValhallaVintageVerb");
+      const amb = effectRequest("תשים ולהאלה על הבס", null); if (!(amb.unknown && amb.suggestions.length === 3 && amb.suggestions.every((n) => /^Valhalla/.test(n)))) out.push("ולהאלה should offer Valhalla effects: " + JSON.stringify(amb));
+      const q = effectRequest("תשים קוואדרפאז על הבס", null); if (!(q.unknown && q.suggestions.includes("Quadrafuzz v2"))) out.push("קוואדרפאז should suggest Quadrafuzz v2: " + JSON.stringify(q));
+      for (const t of ["תשים מיוט על הבס", "תשים את הווליום של ערוץ 2 על מינוס 10", "תשים סולו על הקיק", "תשים פאן שמאלה על הבס"]) if (effectNamed(t)) out.push(`${t} must not be an effect: ${JSON.stringify(effectNamed(t))}`);
+      window.__copilot.P.installed = saved;
+      return out;
+    });
+    if (bad.length) throw new Error(bad.join(" | "));
+  });
+  await check("'תשים סאטורן על ערוץ 2' (no category word) loads Saturn 2 into Bass", async () => {
+    await say("תשים סאטורן על ערוץ 2");
+    await until(`S.tracks[1].inserts.includes("Saturn 2")`, 25000);
+    await page.locator(".msg.bot", { hasText: "פתחתי Saturn 2" }).last().waitFor({ timeout: 20000 });
+    await say("בטל"); await until(`!S.tracks[1].inserts.includes("Saturn 2")`, 25000);
+  });
+  await check("'תפתח ערוץ אפקט עם סאטורן' opens an FX channel with Saturn 2", async () => {
+    await say("תפתח ערוץ אפקט עם סאטורן");
+    await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "Saturn 2"), null, { timeout: 25000 });
   });
   await check("'תשים לימיטר על הסטריאו אאוט' (Cubase closes the window by itself 4 times first): Brickwall Limiter in Stereo Out's first free slot (slot 1 = Copilot), views restored; 'בטל' removes it even when a view switch is lost", async () => {
     await page.evaluate(() => { window.__mcu.S.chsAutoClose = 4; });

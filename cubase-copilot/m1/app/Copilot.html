@@ -895,13 +895,66 @@ const EFFECTS = [
   [["מונו דיליי", "monodelay"], "MonoDelay"], [["קומפרסור וינטג", "vintage compressor"], "Vintage Compressor"], [["מקסימייזר", "maximizer"], "Maximizer"],
 ];
 const explicitName = (name) => !!name && !!lastNamed && name === lastNamed;
+const installedEffects = () => (P.installed && P.installed.effects.length ? P.installed.effects : null);
+const KNOWN_EFFECTS = () => [...new Set(EFFECTS.map(([, n]) => n).concat(...Object.values(CATS).map((c) => c.prefer)))];
+// The effect a category stands for ("רוורב"): Cubase's own first, among the installed effects when they are known.
+function categoryDefault(cat) {
+  const C = CATS[cat], list = installedEffects();
+  if (!list) return C.prefer[0];
+  return C.prefer.find((p) => list.some((x) => x.name === p)) || (list.find((x) => C.re.test(x.sub || "") || C.re.test(x.name)) || {}).name || C.prefer[0];
+}
+const FX_FILLER = /^(תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|\d+)$/;
+// The effect a request names: { name, named }, { unknown, suggestions, cat } or { name: null }. The channel part
+// ("על הבס", "בשם Big Verb") is left out first; any run of the remaining words may be the name ("תשים את הסאטורן לבס").
+function effectRequest(text, cat) {
+  const low = String(text).toLowerCase();
+  const pool = installedEffects() ? installedEffects().map((x) => x.name) : KNOWN_EFFECTS();
+  for (const [ws, nm] of EFFECTS) if (ws.some((w) => low.includes(w))) {
+    const m = soundMatch(nm, pool);
+    if (!installedEffects() || (m.length && m[0].score >= 2.5)) return { name: installedEffects() ? m[0].name : nm, named: true, strong: true };
+    return { unknown: nm, suggestions: closestNames(nm, pool), cat };
+  }
+  if (cat && /(של (קיוב(י)?יס|cubase)|המובנה|של סטיינברג)/i.test(text)) return { name: categoryDefault(cat), named: true, strong: true };   // "הקומפרסור של קיוביס"
+  const catWord = cat ? new RegExp("^[והבלמש]{0,2}(" + CATS[cat].words.map(reEsc).join("|") + ")$", "i") : null;
+  const words = norm(String(text).replace(/בשם\s+.*$/, " ")).replace(/ (על|on|to) .*$/, " ").trim().split(/\s+/)
+    .filter((w) => w && !FX_FILLER.test(w) && !(catWord && catWord.test(w)) && !/^(ה|ל)?(סטריאו|stereo|אאוט|out|מאסטר|master)$/.test(w));
+  let best = null;
+  for (let a = 0; a < words.length; a++) for (let z = a + 1; z <= words.length; z++) {
+    const q = words.slice(a, z).join(" "), m = soundMatch(q, pool);
+    if (m.length && (!best || m[0].score > best.score || (m[0].score === best.score && z - a > best.len))) best = { ...m[0], len: z - a, q, all: m };
+  }
+  if (best && best.score >= (cat ? 2.5 : 2)) {
+    const top = best.all.filter((x) => x.score === best.score), products = [...new Set(top.map((x) => productOf(x.name)))];
+    if (products.length === 1) return { name: top[0].name, named: true, strong: best.score >= 2.5 };
+    return { unknown: best.q, suggestions: products.map((p) => top.find((x) => productOf(x.name) === p).name).slice(0, 4), cat, ambiguous: true };
+  }
+  // A Latin name Copilot can't check (the Edge app has no installed list): Cubase's own search tries it.
+  const latin = words.filter((w) => /[a-z]/.test(w) && !P.channels.some((c) => c.title.toLowerCase().includes(w)));
+  if (latin.length && !installedEffects()) return { name: (String(text).match(new RegExp(reEsc(latin[0]), "i")) || [latin[0]])[0], named: true };
+  // With a category word, other Hebrew words are the channel ("תוסיף רוורב לבס"): the category's effect. A Latin
+  // word there is a name that isn't installed.
+  if (cat && !latin.length) return { name: categoryDefault(cat), named: false };
+  if (!words.length) return { name: null };
+  const query = cat ? latin.join(" ") : (best && best.q) || words.join(" ");
+  const inCat = (n) => !cat || CATS[cat].re.test(n) || CATS[cat].re.test((installedEffects() || []).find((x) => x.name === n)?.sub || "");
+  return { unknown: query, suggestions: (best ? best.all.map((x) => x.name) : closestNames(query, pool, 6)).filter(inCat).slice(0, 3), cat };
+}
+// Only a clear name of an installed effect, for requests without a category word ("תשים סאטורן על הבס").
+function effectNamed(text) { const r = effectRequest(text, null); return r.name && r.strong ? r : null; }
+function askEffect(r, raw, cont) {
+  toTeach(raw, "unknown-effect");
+  const where = installedEffects() ? " בפלאגינים שמותקנים אצלך" : "";
+  const options = r.suggestions.slice(0, 3).map((n) => [n, b(n)]);
+  if (r.cat && !r.suggestions.includes(categoryDefault(r.cat))) options.push([categoryDefault(r.cat), `${b(categoryDefault(r.cat))} (${esc(CATS[r.cat].he)} של Cubase)`]);
+  options.push(["-", "ביטול"]);
+  return ask(r.ambiguous ? `יש כמה אפקטים שמתאימים ל"${esc(r.unknown)}". איזה מהם?` : `לא מצאתי אפקט בשם "${esc(r.unknown)}"${where}. התכוונת לאחד מאלה?`,
+    options, (v) => { if (v === "-") return bot("בסדר, לא שיניתי כלום."); lastNamed = v; return cont(v); });
+}
 function guessPluginName(query, cat) {
-  const named = (String(query).match(/[a-z][a-z0-9 \-]{2,}/gi) || []).map((x) => x.trim()).filter((x) => !P.channels.some((c) => c.title.toLowerCase().includes(x.toLowerCase())));
-  for (const [ws, nm] of EFFECTS) if (ws.some((w) => String(query).toLowerCase().includes(w))) return (lastNamed = nm);
-  if (named.length) return (lastNamed = named[0]);
-  // "הקומפרסור של קיוביס": Cubase's own plugin of that category, by name.
-  lastNamed = cat && /(של (קיוב(י)?יס|cubase)|המובנה|של סטיינברג)/i.test(query) ? CATS[cat].prefer[0] : null;
-  return cat ? CATS[cat].prefer[0] : null;
+  const r = effectRequest(query, cat);
+  if (r.unknown) return (lastNamed = null);
+  lastNamed = r.named ? r.name : null;
+  return r.name;
 }
 
 /* ==================================================================
@@ -964,7 +1017,8 @@ msgs.addEventListener("click", async (e) => {
   btn.closest(".row").querySelectorAll("button").forEach((x) => (x.disabled = true));
   pend.delete(+btn.dataset.pend);
   // Answers run in the command queue too, so a command typed right after (e.g. "בטל") waits for them.
-  cmdChain = cmdChain.then(() => p(btn.dataset.val)).catch((err) => logLine("!", err.stack || String(err))).then(afterCommand);
+  busy++;
+  cmdChain = cmdChain.then(() => p(btn.dataset.val)).catch((err) => logLine("!", err.stack || String(err))).then(afterCommand).finally(() => busy--);
   await cmdChain;
 });
 function ask(question, options, cb, { danger = false, extra = "" } = {}) {
@@ -1281,9 +1335,9 @@ function reportSlots(where, r, name, cat) {
   if (hit) return bot(`אומת: ${b(hit)} נמצא ב-Inserts של ${where}.`, { meta: "נקרא מ-Cubase דרך Mackie" });
   bot(r.list.length ? `ב-Inserts של ${where} יש: ${r.list.map(b).join(", ")}.${name ? ` את ${b(name)} לא ראיתי.` : ""}` : `ב-Inserts של ${where} אין פלאגינים.`, { err: !!name, meta: "נקרא מ-Cubase דרך Mackie" });
 }
-async function loadPlugin(chs, text, cat) {
+async function loadPlugin(chs, text, cat, chosen) {
   for (const ch of chs) {
-    const name = guessPluginName(text, cat), named = explicitName(name);
+    const name = chosen || guessPluginName(text, cat), named = !!chosen || explicitName(name);
     if (drv.caps.plugins === true) {
       const r = await drv.loadPlugin(ch, text, cat);
       if (r.ok) { bot(`טענתי ${b(r.plugin)} (${b(r.vendor)}) על ${b(ch.title)}.`, { meta: "אומת לפי הסלוט" }); remember(`טעינת ${r.plugin}`, [r.restore]); }
@@ -1299,8 +1353,8 @@ async function loadPlugin(chs, text, cat) {
       async () => drv.inserts ? reportSlots(b(ch.title), await drv.inserts(ch), named ? name : null, cat) : bot("בחיבור הזה אין קריאה של ה-Inserts."));
   }
 }
-async function loadMaster(text, cat) {
-  const name = guessPluginName(text, cat) || "Limiter", named = explicitName(name);
+async function loadMaster(text, cat, chosen) {
+  const name = chosen || guessPluginName(text, cat) || categoryDefault("limiter"), named = !!chosen || explicitName(name);
   if (canAutoInsert() && drv.editStereoOut && (await autoInsert(null, name, named, cat || "limiter"))) return;
   const mx = await openMixer();
   verifyLater(`את ${b(name)} על ${b("Stereo Out")} בוחרים ביד${mx === "manual" ? "" : " (ה-MixConsole פתוח)"}, ואני בודק אחר כך:`,
@@ -1327,15 +1381,16 @@ const KNOWN_INSTRUMENTS = INSTRUMENTS.map(([, n]) => n).concat(["Zebra2", "Zebra
 const HE_SKEL = { "ב": "B", "ג": "G", "ד": "D", "ז": "S", "ח": "K", "ט": "T", "כ": "K", "ך": "K", "ל": "L", "מ": "M", "ם": "M", "נ": "N", "ן": "N",
   "ס": "S", "פ": "P", "ף": "P", "צ": "S", "ץ": "S", "ק": "K", "ר": "R", "ש": "S", "ת": "T" };
 const LA_SKEL = { b: "B", v: "B", w: "B", f: "P", p: "P", k: "K", q: "K", g: "G", j: "G", s: "S", z: "S", x: "KS", d: "D", t: "T", l: "L", m: "M", n: "N", r: "R" };
-function skel(name) {
+function skel(name, ch = "K") {
   const s = String(name || "").toLowerCase().replace(/_x64|\(x64\)|\(64 bit\)|\bx64\b|\bvst3?\b/g, " ");
   let out = "";
   for (let i = 0; i < s.length; i++) {
-    const c = s[i], n = s[i + 1] || "", two = c + n;
-    if (c === "ו") { if (n === "ו") { out += "B"; i++; } continue; }   // וו = v / w; a single vav is a vowel
+    const c = s[i], n = s[i + 1] || "", two = c + n, start = i === 0 || s[i - 1] === " ";
+    if (c === "ו") { if (n === "ו") { out += "B"; i++; } else if (start) out += "B"; continue; }   // וו, or ו starting a word = v / w; else a vowel
     if (HE_SKEL[c]) { out += HE_SKEL[c]; continue; }
     if (/[0-9]/.test(c)) { out += c; continue; }
-    if (two === "ch" || two === "ck") { out += "K"; i++; continue; }
+    if (two === "ch") { out += ch; i++; continue; }   // "Chorus" כורוס, "Chopper" צ'ופר: both spellings are tried
+    if (two === "ck") { out += "K"; i++; continue; }
     if (two === "sh") { out += "S"; i++; continue; }
     if (two === "ph") { out += "P"; i++; continue; }
     if (two === "th") { out += "T"; i++; continue; }
@@ -1360,7 +1415,8 @@ function soundMatch(query, names) {
   for (const name of names) {
     const words = String(name).split(/[\s\-_]+/).filter(Boolean);
     const variants = words.map((_, k) => skel(words.slice(0, k + 1).join(" ")));
-    const full = variants[variants.length - 1] || "";
+    if (/ch/i.test(name)) words.forEach((_, k) => variants.push(skel(words.slice(0, k + 1).join(" "), "S")));
+    const full = variants[words.length - 1] || "";
     let score = 0;
     if (variants.includes(q)) score = 3;
     else if (!/\d/.test(q) && variants.some((v) => v.replace(/\d/g, "") === q)) score = 2.5;
@@ -1371,7 +1427,8 @@ function soundMatch(query, names) {
   const rank = (n) => (/_x64|\(x64\)|64 bit/i.test(n) ? 1 : 0) + String(n).length / 1000;   // the VST3 name first
   return out.sort((a, b) => b.score - a.score || rank(a.name) - rank(b.name));
 }
-const closestNames = (query, names, k = 3) => { const q = skel(query); const seen = new Set(); return names.map((n) => ({ n, d: lev(q, skel(n)) })).sort((a, b) => a.d - b.d)
+// Suggestions for a name Copilot didn't find: names that start like it first ("ולהאלה" → the Valhalla ones), then the nearest.
+const closestNames = (query, names, k = 3) => { const q = skel(query); const seen = new Set(); return names.map((n) => ({ n, d: (skel(n).startsWith(q) ? 0 : 100) + lev(q, skel(n)) })).sort((a, b) => a.d - b.d)
   .filter((x) => { const p = productOf(x.n); if (seen.has(p)) return false; seen.add(p); return true; }).slice(0, k).map((x) => x.n); };
 
 // Words around the instrument's name that aren't part of it.
@@ -1527,7 +1584,11 @@ async function addTrack(t, raw, opts = {}) {
   const type = inst || /(אינסטרומנט|instrument|כלי|סינת|סינט)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
   const cat = catOf(t);
   const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim();
-  const effect = type === "addFx" ? opts.effect || guessPluginName(raw.replace(/בשם\s+.*$/, " "), cat) : null;   // "בשם Big Verb" is the track's name
+  if (type === "addFx" && !opts.effect) {
+    const er = effectRequest(raw.replace(/בשם\s+.*$/, " "), cat);   // "בשם Big Verb" is the track's name
+    if (er.unknown) return askEffect(er, raw, (v) => addTrack(t, raw, { ...opts, effect: v }));
+  }
+  const effect = type === "addFx" ? opts.effect || guessPluginName(raw.replace(/בשם\s+.*$/, " "), cat) : null;
   const choose = type === "addInstrument" ? inst || defaultInstrument() : effect;
   await refreshChannels();   // a stale list made Copilot misread which track was new (live run 9)
   const before = P.channels.map((c) => c.title);
@@ -1578,16 +1639,24 @@ async function addTrack(t, raw, opts = {}) {
   if (cat && type !== "addFx") await loadPlugin([added], raw, cat);
 }
 
+// "תשים X על Y": an unknown X is asked about before any channel is touched.
+function insertRequest(t, text, cat) {
+  const r = effectRequest(text, cat || null);
+  if (r.unknown) return askEffect(r, text, (v) => withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat, v)));
+  return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));
+}
+
 /* ==================================================================
    Router
    ================================================================== */
 // Commands run one at a time, in the order they were given, so "בטל" never overtakes an action still running.
-let cmdChain = Promise.resolve();
+let cmdChain = Promise.resolve(), busy = 0;   // busy: commands queued or running
 function handle(raw) {
   const text = String(raw || "").trim(); if (!text) return Promise.resolve();
   addUser(text);
   clearTimeout(raiseLater);
-  cmdChain = cmdChain.then(() => runCommand(text)).catch((e) => logLine("!", e.stack || String(e))).then(afterCommand);
+  busy++;
+  cmdChain = cmdChain.then(() => runCommand(text)).catch((e) => logLine("!", e.stack || String(e))).then(afterCommand).finally(() => busy--);
   return cmdChain;
 }
 // Cubase brings its MixConsole to the front after some actions, hiding Copilot (live run 11): put Copilot back, except
@@ -1606,7 +1675,7 @@ document.addEventListener("pointerdown", () => {
   raiseNow();
 }, true);
 window.addEventListener("blur", () => {
-  if (!native.available() || now() - lastPointer > 1000 || takeBacks >= 2) return;
+  if (!native.available() || busy > 0 || now() - lastPointer > 1000 || takeBacks >= 2) return;   // Copilot's own dialogs take the focus too
   takeBacks++; setTimeout(() => { if (!document.hasFocus()) { logLine("focus", "Cubase took the focus right after a click: taking it back"); raiseNow(); } }, 60);
 });
 async function afterCommand() {
@@ -1656,12 +1725,21 @@ async function runCommand(text) {
       return openInstrument(r ? r.name : defaultInstrument(), text);
     }
     if (!cat && /(תפתח|פתח|תטען|טען|open|load)/.test(t) && !/(ערוץ|טראק|track)/.test(t)) { const r = instrumentRequest(t, { strict: true }); if (r && r.name) return openInstrument(r.name, text); }   // "תפתח זברה"
-    if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && (cat || /(פלאגין|plugin)/.test(t))) return loadMaster(text, cat);
+    if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && (cat || /(פלאגין|plugin)/.test(t) || effectNamed(text))) {
+      const r = effectRequest(text, cat || null);
+      if (r.unknown) return askEffect(r, text, (v) => loadMaster(text, cat, v));
+      return loadMaster(text, cat);
+    }
     if (/(תשלח|שלח|סנד|send)/.test(t)) return routeSend(text);
-    if (cat && /(תפתח|פתח|open)/.test(t) && !/ (על|ערוץ|לערוץ) /.test(t)) return addTrack(" ערוץ אפקט ", text, { effect: guessPluginName(text, cat) });   // "תפתח ריוורב"
-    if (cat && /(תפתח|פתח|open)/.test(t) && / (על|on) /.test(t)) return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));   // "תפתח קומפרסור על ערוץ 2"
+    // "תפתח ריוורב" / "תפתח ולהאלה רום": an FX channel with that effect.
+    if ((cat || effectNamed(text)) && /(תפתח|פתח|open)/.test(t) && !/ (על|ערוץ|לערוץ) /.test(t)) {
+      const r = effectRequest(text, cat || null);
+      if (r.unknown) return askEffect(r, text, (v) => addTrack(" ערוץ אפקט ", text, { effect: v }));
+      return addTrack(" ערוץ אפקט ", text, { effect: guessPluginName(text, cat) });
+    }
+    if (cat && /(תפתח|פתח|open)/.test(t) && / (על|on) /.test(t)) return insertRequest(t, text, cat);   // "תפתח קומפרסור על ערוץ 2"
     if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && /(ערוץ|טראק|track)/.test(t)) return addTrack(t, text);
-    if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));
+    if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text) || effectNamed(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return insertRequest(t, text, cat);
     if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
     if (/(תשתיק|השתק|מיוט|mute)/.test(t)) return withTarget(t, "להשתיק", (chs) => switchOn(chs, "mute", true));
     if (/(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => switchOn(chs, "solo", false));
