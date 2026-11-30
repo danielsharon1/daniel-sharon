@@ -559,8 +559,9 @@ function makeMackieDriver(inp, out) {
     M, names, lcdText, press, settle, ensurePan, moveTo, enterMode, slotInfo,
     label: () => `${cubaseLabel()} · Mackie Control`,
     async connect() { return run(async () => { await resync(); return M.gotLcd; }); },
-    // Cubase sends nothing while nothing changes, so the check switches display modes to get an answer.
-    async ping() { if (now() - M.lastRx < 20000) return true; return run(async () => { await press(MCU.master); await settle(400); await ensurePan(); return now() - M.lastRx < 3000; }); },
+    // Cubase sends nothing while nothing changes, so the check toggles NAME/VALUE twice (the PAN header becomes values
+    // and back), which only touches the Mackie display. Switching modes would pull the MixConsole to the front (live run 12).
+    async ping() { if (now() - M.lastRx < 20000) return true; return run(async () => { await press(MCU.nameValue); await settle(400); await press(MCU.nameValue); await settle(400); return now() - M.lastRx < 3000; }); },
     channels() { return run(async () => { await ensurePan(); return enumerate(); }); },
     getVolume(ch) {
       return run(async () => {
@@ -1005,6 +1006,14 @@ async function renameInCubase(ch, name) {
   done = done || changed;
   logLine("native", `rename title: ${JSON.stringify(title)} → ${JSON.stringify(done)}`);
   await native.close(done || title);
+  // For a Hebrew name Cubase renames the track but keeps the old window title (live run 12). Then the full name of the
+  // selected channel on the Mackie display decides; it shows non-ASCII letters as "?", so the pattern is compared.
+  if (!done && r.ok && drv.selected) {
+    const mask = (x) => String(x || "").replace(/[^\x00-\x7F]/g, "?").replace(/\s+/g, " ").trim();
+    const shown = mask(await drv.selected());
+    logLine("native", `rename check on the Mackie display: ${JSON.stringify(shown)} vs ${JSON.stringify(mask(name))}`);
+    if (shown && (shown === mask(name) || (shown.length >= 20 && mask(name).startsWith(shown)))) done = "mackie";
+  }
   return done ? { ok: true, old } : { ok: false, error: r.ok ? "NOT_CONFIRMED" : "NO_FIELD", old };
 }
 async function rename(ch, name) {

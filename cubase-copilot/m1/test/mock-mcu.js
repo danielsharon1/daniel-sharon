@@ -194,7 +194,7 @@
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
   function dlg() { return DLG[S.dialog.type]; }
   function near(x, y, w, h, f) { return Math.abs(x - f[0] * w) < 20 && Math.abs(y - f[1] * h) < 12; }
-  function chsTitle() { return S.chs ? "Channel Settings : " + S.chs.track.name + " [stereo]" : null; }
+  function chsTitle() { return S.chs ? S.chs.title || "Channel Settings : " + S.chs.track.name + " [stereo]" : null; }
   // Cubase's search: case-insensitive substring, else the closest name (same first four letters): "Zebra7" -> "Zebra2(x64)".
   function search(list, q) { q = q.toLowerCase(); return list.filter(function (n) { return n.toLowerCase().indexOf(q) >= 0; })[0] || list.filter(function (n) { return n.toLowerCase().slice(0, 4) === q.slice(0, 4); })[0]; }
   var ui = {
@@ -224,7 +224,10 @@
     // WM_SETTEXT into the window's Edit: the Add Track Name field, or Channel Settings' inline name field after a double-click.
     setText: function (title, text, enter) {
       if (S.dialog && title === S.dialog.title && dlg().name) { if (Date.now() < (S.dialog.readyAt || 0)) return { ok: false, result: "notFound" }; S.dialog.name = text; return { ok: true, result: "sent" }; }
-      if (S.chs && title === chsTitle() && S.chs.editing) { if (enter) { S.chs.track.name = text; S.chs.editing = false; feedback(); } return { ok: true, result: "sent" }; }
+      if (S.chs && title === chsTitle() && S.chs.editing) {
+        if (enter) { if (/[^\x00-\x7F]/.test(text)) S.chs.title = chsTitle(); S.chs.track.name = text; S.chs.editing = false; feedback(); }   // Hebrew: the old title stays (live run 12)
+        return { ok: true, result: "sent" };
+      }
       return { ok: false, result: "notFound" };
     },
     // The dialog's Win32 children appear a moment after the dialog (S.childrenAfter ms); clicks before that are lost.
