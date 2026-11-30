@@ -176,7 +176,8 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await until(`!T("Kick").inserts[1] && T("Kick").inserts[0] === "Compressor"`, 25000);
     await noWindowsLeft();
   });
-  await check("'תשים לימיטר על הסטריאו אאוט': Brickwall Limiter in Stereo Out's first free slot (slot 1 = Copilot), views restored; 'בטל' removes it even when a view switch is lost", async () => {
+  await check("'תשים לימיטר על הסטריאו אאוט' (Cubase closes the window by itself 4 times first): Brickwall Limiter in Stereo Out's first free slot (slot 1 = Copilot), views restored; 'בטל' removes it even when a view switch is lost", async () => {
+    await page.evaluate(() => { window.__mcu.S.chsAutoClose = 4; });
     await say("תשים לימיטר על הסטריאו אאוט");
     await until(`S.master[1] === "Brickwall Limiter" && S.master[0] === "Copilot"`, 30000);
     await page.locator(".msg.bot", { hasText: "פתחתי Brickwall Limiter ב-Insert 2 של Stereo Out" }).last().waitFor({ timeout: 20000 });

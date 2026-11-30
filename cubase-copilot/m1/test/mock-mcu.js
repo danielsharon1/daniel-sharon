@@ -16,7 +16,7 @@
 //   held is counted in S.shiftEdit (in Cubase it closes windows or opens "Save As"). S.loseShiftOnce: the next SHIFT
 //   combination arrives without SHIFT (a lost view switch). S.selectorBehindOnce: the next plug-in selector opens
 //   behind Channel Settings, so typed keys don't reach it until it is brought to the front (live run 15).
-//   S.chsAutoCloseOnce: the next Channel Settings window closes itself 300 ms after opening; switching the strips back
+//   S.chsAutoCloseOnce / S.chsAutoClose = n: the next (n) Channel Settings windows close themselves 200 ms after opening; switching the strips back
 //   to all channels (SHIFT+button 1) closes Stereo Out's window; S.editDeaf: EDIT does nothing (live run 17).
 (function () {
   var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
@@ -176,7 +176,8 @@
       else if (n === 0x33) {
         S.chs = S.chs ? null : (function () { var t = selected(); return t ? { track: t, editing: false } : null; })();
         if (!S.chs && S.selector && S.selector.cs) S.selector = null;
-        if (S.chs && S.chsAutoCloseOnce) { S.chsAutoCloseOnce = false; var opened = S.chs; setTimeout(function () { if (S.chs === opened) S.chs = null; }, 300); }
+        if (S.chs && S.chsAutoCloseOnce) { S.chsAutoCloseOnce = false; S.chsAutoClose = (S.chsAutoClose || 0) + 1; }
+        if (S.chs && S.chsAutoClose > 0) { S.chsAutoClose--; var opened = S.chs; setTimeout(function () { if (S.chs === opened) S.chs = null; }, 200); }
       }
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
       else if (n === 0x3B) { var sel = selected(); if (sel) { var idx = S.tracks.indexOf(sel); S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); } }

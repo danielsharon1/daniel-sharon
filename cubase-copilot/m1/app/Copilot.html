@@ -1038,18 +1038,22 @@ async function openChannelSettings(ch) {
   if (ch) await drv.select(ch);
   else { const r = await drv.editStereoOut(); if (!r.ok) return r; }   // it sends the first EDIT
   const pred = ch ? null : (t) => /^Channel Settings : Stereo Out \[/i.test(t), who = ch ? ch.title : "Stereo Out";
-  // Cubase sometimes closes a Channel Settings window right after opening it (the first one after Cubase starts, and
-  // Stereo Out: live run 17), so it counts once it has stayed open for 0.7 s. When it didn't come, or went away again,
-  // EDIT is sent again (it toggles the window).
-  for (let edit = 1; edit <= 3; edit++) {
+  // Cubase sometimes closes a Channel Settings window 0.1–0.2 s after opening it (the first one after Cubase starts,
+  // and Stereo Out about 2 times in 3: live runs 17–18), so it counts once it has stayed open for 0.7 s. When it didn't
+  // come, or went away again, EDIT is sent again after a pause (it toggles the window); in live run 18 a window always
+  // held within a few EDITs.
+  const fgTitle = async () => { const f = await native.foreground(); return f && f.own ? JSON.stringify(f.title) : "another app"; };
+  for (let edit = 1; edit <= 6; edit++) {
+    if (edit > 1) await sleep(600);
+    const fg = await fgTitle();
     if (ch || edit > 1) await drv.command("edit");   // never with SHIFT: SHIFT+EDIT closes windows / opens "Save As"
     let title = null;
-    for (let k = 0; k < 15 && !title; k++) { await sleep(200); title = await findChannelSettings(pred); }
+    for (let k = 0; k < 25 && !title; k++) { await sleep(100); title = await findChannelSettings(pred); }
     if (title) {
       await sleep(700);
-      if (await findChannelSettings((t) => t === title)) return { ok: true, title, view: !ch };
-      logLine("native", `${title} closed again by itself (EDIT ${edit})`);
-    } else logLine("native", `Channel Settings for ${who} did not open (EDIT ${edit}) · windows: ${JSON.stringify(await native.windows())}`);
+      if (await findChannelSettings((t) => t === title)) { if (edit > 1) logLine("native", `${title} held after EDIT ${edit}`); return { ok: true, title, view: !ch }; }
+      logLine("native", `${title} closed again by itself (EDIT ${edit}; in front before: ${fg}, now: ${await fgTitle()})`);
+    } else logLine("native", `Channel Settings for ${who} did not open or closed unseen (EDIT ${edit}; in front before: ${fg}) · windows: ${JSON.stringify(await native.windows())}`);
   }
   if (!ch) await drv.allChannels();
   return { ok: false, error: "NO_WINDOW" };
