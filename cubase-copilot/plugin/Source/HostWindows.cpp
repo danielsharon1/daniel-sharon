@@ -171,7 +171,7 @@ WindowInfo ownWindowInfo (const std::wstring& title)
     return info;
 }
 
-InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse)
+InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse, bool doubleClick)
 {
     PhysicalPixels physical;
     auto h = findOwn (title);
@@ -187,6 +187,11 @@ InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMo
         PostMessageW (h, WM_MOUSEMOVE, 0, pos);
         PostMessageW (h, WM_LBUTTONDOWN, MK_LBUTTON, pos);
         PostMessageW (h, WM_LBUTTONUP, 0, pos);
+        if (doubleClick)
+        {
+            PostMessageW (h, WM_LBUTTONDBLCLK, MK_LBUTTON, pos);
+            PostMessageW (h, WM_LBUTTONUP, 0, pos);
+        }
         return InputResult::sent;
     }
 
@@ -226,6 +231,50 @@ namespace
         }
         return TRUE;
     }
+}
+
+namespace
+{
+    BOOL CALLBACK findEdit (HWND child, LPARAM param)
+    {
+        wchar_t cls[64] {};
+        GetClassNameW (child, cls, 64);
+        if (_wcsicmp (cls, L"Edit") == 0 && IsWindowVisible (child))
+        {
+            *reinterpret_cast<HWND*> (param) = child;
+            return FALSE;
+        }
+        return TRUE;
+    }
+}
+
+InputResult setEditText (const std::wstring& title, const std::wstring& text, bool pressEnter)
+{
+    auto h = findOwn (title);
+    if (h == nullptr)
+        return InputResult::notFound;
+
+    HWND edit = nullptr;
+    EnumChildWindows (h, findEdit, reinterpret_cast<LPARAM> (&edit));
+    if (edit == nullptr)
+        return InputResult::notFound;
+
+    SendMessageW (edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM> (text.c_str()));
+    if (pressEnter)
+    {
+        PostMessageW (edit, WM_KEYDOWN, VK_RETURN, 0);
+        PostMessageW (edit, WM_KEYUP, VK_RETURN, 0);
+    }
+    return InputResult::sent;
+}
+
+InputResult closeOwnWindow (const std::wstring& title)
+{
+    auto h = findOwn (title);
+    if (h == nullptr)
+        return InputResult::notFound;
+    PostMessageW (h, WM_CLOSE, 0, 0);
+    return InputResult::sent;
 }
 
 InputResult pressButton (const std::wstring& title, const std::wstring& label)
@@ -336,7 +385,9 @@ std::wstring hostExecutable() { return {}; }
 std::wstring hostVersion() { return {}; }
 WindowInfo ownWindowInfo (const std::wstring&) { return {}; }
 ForegroundInfo foregroundInfo() { return {}; }
-InputResult clickOwnWindow (const std::wstring&, int, int, bool) { return InputResult::unsupported; }
+InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool) { return InputResult::unsupported; }
+InputResult setEditText (const std::wstring&, const std::wstring&, bool) { return InputResult::unsupported; }
+InputResult closeOwnWindow (const std::wstring&) { return InputResult::unsupported; }
 InputResult pressButton (const std::wstring&, const std::wstring&) { return InputResult::unsupported; }
 InputResult typeText (const std::wstring&) { return InputResult::unsupported; }
 InputResult pressKey (const std::wstring&) { return InputResult::unsupported; }

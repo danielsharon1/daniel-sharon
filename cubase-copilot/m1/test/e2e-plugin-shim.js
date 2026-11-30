@@ -24,7 +24,9 @@ const fakeBackend = `(function () {
       var U = window.__mcu.ui;
       if (o.type === "windowInfo") fire({ type: "reply", id: o.id, result: U.windowInfo(o.title) });
       if (o.type === "foreground") fire({ type: "reply", id: o.id, result: U.foreground() });
-      if (o.type === "click") fire({ type: "reply", id: o.id, result: U.click(o.title, o.x, o.y) });
+      if (o.type === "click") fire({ type: "reply", id: o.id, result: U.click(o.title, o.x, o.y, o.real, o.double) });
+      if (o.type === "setText") fire({ type: "reply", id: o.id, result: U.setText(o.title, o.text, o.enter) });
+      if (o.type === "close") fire({ type: "reply", id: o.id, result: U.close(o.title) });
       if (o.type === "button") fire({ type: "reply", id: o.id, result: U.button(o.title, o.label) });
       if (o.type === "type") fire({ type: "reply", id: o.id, result: U.type(o.text) });
       if (o.type === "key") fire({ type: "reply", id: o.id, result: U.key(o.key) });
@@ -80,12 +82,42 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.instrument === "HALion Sonic SE"), null, { timeout: 20000 });
     await page.locator(".msg.bot", { hasText: "פתחתי HALion Sonic SE" }).last().waitFor({ timeout: 20000 });
   });
-  await check("an instrument Cubase doesn't have: dialog cancelled, clear message, no track", async () => {
+  await check("first Add Track press lost (as after Cubase starts): pressed again, Retrologue opens", async () => {
+    await page.evaluate(() => { window.__mcu.S.loseFirstPress = true; });
+    await say("תפתח סינת רטרולוג");
+    await page.locator(".msg.bot", { hasText: "פתחתי Retrologue" }).last().waitFor({ timeout: 25000 });
+    if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("dialog left open");
+  });
+  await check("an instrument Cubase doesn't have, no close match: dialog cancelled, clear message, no track", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
-    await say("תפתח סינת Zebra2");
-    await page.locator(".msg.bot", { hasText: "לא מצאתי את zebra2" }).last().waitFor({ timeout: 20000 });
+    await say("תפתח סינת Qwxyz");
+    await page.locator(".msg.bot", { hasText: "לא מצאתי את qwxyz" }).last().waitFor({ timeout: 20000 });
     if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("dialog left open");
     if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n) throw new Error("a track was added");
+  });
+  await check("Cubase's fuzzy match ('Zebra7' → Zebra2(x64)): Copilot asks, and 'remove' takes the track out", async () => {
+    const n = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await say("תפתח סינת Zebra7");
+    await page.locator(".msg.bot", { hasText: "Zebra2(x64)" }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "להסיר את הערוץ" }).last().click();
+    await page.waitForFunction((k) => window.__mcu.S.tracks.length === k, n, { timeout: 15000 });
+  });
+  await check("'תפתח ריוורב' opens an FX channel with RoomWorks, no manual step", async () => {
+    await say("תפתח ריוורב");
+    await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "RoomWorks"), null, { timeout: 25000 });
+    await page.locator(".msg.bot", { hasText: "פתחתי RoomWorks" }).last().waitFor({ timeout: 20000 });
+  });
+  await check("'תפתח ערוץ אפקט עם ולהאלה וינטג בשם Big Verb': named FX channel with ValhallaVintageVerb", async () => {
+    await say("תפתח ערוץ אפקט עם ולהאלה וינטג בשם Big Verb");
+    await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.name === "Big Verb" && t.inserts[0] === "ValhallaVintageVerb"), null, { timeout: 25000 });
+  });
+  await check("rename through Channel Settings: 'תשנה את השם של ערוץ 2 לבס עמוק', then use the Hebrew name", async () => {
+    await say("תשנה את השם של ערוץ 2 לבס עמוק");
+    await page.waitForFunction(() => window.__mcu.S.tracks[1].name === "בס עמוק", null, { timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: "השם שונה" }).last().waitFor({ timeout: 15000 });
+    if (await page.evaluate(() => window.__mcu.S.chs)) throw new Error("Channel Settings left open");
+    await say("תשתיק את בס עמוק");
+    await page.waitForFunction(() => window.__mcu.S.tracks[1].mute === true, null, { timeout: 15000 });
   });
   await check("unknown request is saved through the plugin (requests-to-teach.jsonl)", async () => {
     await say("תעשה לי משהו מוזר"); await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("תעשה לי משהו מוזר")), null, { timeout: 10000 });

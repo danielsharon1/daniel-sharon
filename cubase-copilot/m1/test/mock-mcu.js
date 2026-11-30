@@ -75,7 +75,7 @@
       up = c.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
       low = header("FX Send", sel ? sel.name : "", S.page, 4);
     } else { up = header(S.mode.toUpperCase(), "", 1, 1); low = cells(names); }
-    var text = (up + Array(57).join(" ")).slice(0, 56) + (low + Array(57).join(" ")).slice(0, 56);
+    var text = ((up + Array(57).join(" ")).slice(0, 56) + (low + Array(57).join(" ")).slice(0, 56)).replace(/[^\x00-\x7F]/g, "?");   // 7-bit LCD
     // Like Cubase, send only what differs from what the device is believed to show (runs of changed characters).
     if (shown.lcd === null) { shown.lcd = text; return; }   // first call: the display a previous client already had
     for (var a = 0; a < 112;) {
@@ -103,7 +103,7 @@
     if (first) shown.led[0x5E] = S.playing ? 127 : 0; else led(0x5E, S.playing ? 127 : 0);
   }
   function selectOnly(t) { S.tracks.forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
-  function addTrack(type, choice) {
+  function addTrack(type, choice, name) {
     var count = S.tracks.filter(function (x) { return x.type === type; }).length + 1, nn = ("0" + count).slice(-2), t;
     if (type === "instrument") { var inst = choice || "TB-303"; t = mk(inst + " " + nn, "instrument", { instrument: inst }); }
     else if (type === "fx") { var eff = choice || null; t = mk("FX " + S.nextFx++ + (eff ? "-" + eff : ""), "fx", { inserts: eff ? [eff] : [] }); }
@@ -111,13 +111,14 @@
     else if (type === "midi") t = mk("MIDI " + nn, "midi");
     else t = mk("Audio " + nn, "audio");
     t.fader = Math.round(0.787 * 16383);
+    if (name) t.name = name;
     S.tracks.push(t); selectOnly(t); S.undo.push({ type: "add", t: t }); S.redo = [];
     S.offset = Math.min(Math.max(S.offset, S.tracks.length - 8), maxOff());
   }
   var DIALOG_TYPES = { 0x36: "audio", 0x37: "instrument", 0x38: "midi", 0x39: "group", 0x3A: "fx" };
   function confirm(choice) {
     if (!S.dialog) return false;
-    var d = S.dialog; S.dialog = null; addTrack(d.type, choice); feedback();
+    var d = S.dialog; S.dialog = null; addTrack(d.type, choice, d.name); feedback();
     var q = S.queue; S.queue = []; q.forEach(host);
     return true;
   }
@@ -155,6 +156,7 @@
       else if (n === 0x5D) S.playing = false;
       else if (n === 0x48) S.saved = true;
       else if (n === 0x4E) S.mixerOpen = !S.mixerOpen;
+      else if (n === 0x33) S.chs = S.chs ? null : (function () { var t = S.tracks.filter(function (x) { return x.sel; })[0]; return t ? { track: t, editing: false } : null; })();
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
       else if (n === 0x3B) { var sel = selected(); if (sel) { var idx = S.tracks.indexOf(sel); S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); } }
       else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }
@@ -185,34 +187,54 @@
   // Cubase's Add Track dialog and plug-in selector as the plugin's native calls see them (M1-probe-addtrack.md):
   // client 473x330, Instrument field at (0.698, 0.488), Add Track (0.638, 0.924), Cancel (0.871, 0.924); the selector
   // is an untitled window with its search focused; Enter picks the first case-insensitive substring match.
-  var PLUGINS = ["Groove Agent SE", "HALion Sonic SE", "Padshop", "Retrologue", "Serum", "Syntronik 2", "TB-303"];
-  var DLG = { w: 473, h: 330 };
-  function near(x, y, fx, fy) { return Math.abs(x - fx * DLG.w) < 20 && Math.abs(y - fy * DLG.h) < 12; }
+  var LISTS = { instrument: ["Groove Agent SE", "HALion Sonic SE", "Padshop", "Retrologue", "Serum", "Syntronik 2", "TB-303", "Zebra2(x64)"],
+    fx: ["Compressor", "Limiter", "PingPongDelay", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
+  var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
+    audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
+  var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
+  function dlg() { return DLG[S.dialog.type]; }
+  function near(x, y, w, h, f) { return Math.abs(x - f[0] * w) < 20 && Math.abs(y - f[1] * h) < 12; }
+  function chsTitle() { return S.chs ? "Channel Settings : " + S.chs.track.name + " [stereo]" : null; }
+  // Cubase's search: case-insensitive substring, else the closest name (same first four letters): "Zebra7" -> "Zebra2(x64)".
+  function search(list, q) { q = q.toLowerCase(); return list.filter(function (n) { return n.toLowerCase().indexOf(q) >= 0; })[0] || list.filter(function (n) { return n.toLowerCase().slice(0, 4) === q.slice(0, 4); })[0]; }
   var ui = {
-    windowInfo: function (title) { return S.dialog && title === S.dialog.title ? { ok: true, width: DLG.w, height: DLG.h, dpi: 120, foreground: !S.selector } : { ok: false }; },
+    windowInfo: function (title) {
+      if (S.dialog && title === S.dialog.title) return { ok: true, width: dlg().w, height: dlg().h, dpi: 120, foreground: !S.selector };
+      if (S.chs && title === chsTitle()) return { ok: true, width: CHS.w, height: CHS.h, dpi: 120, foreground: true };
+      return { ok: false };
+    },
     foreground: function () { return S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : { ok: true, own: true, title: "Stereo Out: Ins. 8 - Copilot" }; },
-    click: function (title, x, y) {
+    click: function (title, x, y, real, dbl) {
+      if (S.chs && title === chsTitle()) { if (dbl && near(x, y, CHS.w, CHS.h, CHS.name)) S.chs.editing = true; return { ok: true, result: "sent" }; }
       if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
       if (S.selector) S.selector = null;   // a click elsewhere closes the selector
-      if (S.dialog.type === "instrument" && near(x, y, 0.698, 0.488)) S.selector = { query: "" };
+      if (dlg().field && near(x, y, dlg().w, dlg().h, dlg().field)) S.selector = { query: "" };
       // A click posted to the dialog over its buttons does nothing: they are child windows (live run 8).
       return { ok: true, result: "sent" };
     },
-    // BM_CLICK on the dialog's real buttons.
+    // BM_CLICK on the dialog's real buttons. S.loseFirstPress: the first press after start is lost (live run 9).
     button: function (title, label) {
       if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
+      if (S.loseFirstPress) { S.loseFirstPress = false; return { ok: true, result: "sent" }; }
       if (label === "Add Track") { S.selector = null; confirm(S.dialog.choice); return { ok: true, result: "sent" }; }
       if (label === "Cancel") { S.selector = null; S.dialog = null; var q = S.queue; S.queue = []; q.forEach(host); return { ok: true, result: "sent" }; }
       return { ok: false, result: "notFound" };
     },
+    // WM_SETTEXT into the window's Edit: the Add Track Name field, or Channel Settings' inline name field after a double-click.
+    setText: function (title, text, enter) {
+      if (S.dialog && title === S.dialog.title && dlg().name) { S.dialog.name = text; return { ok: true, result: "sent" }; }
+      if (S.chs && title === chsTitle() && S.chs.editing) { if (enter) { S.chs.track.name = text; S.chs.editing = false; feedback(); } return { ok: true, result: "sent" }; }
+      return { ok: false, result: "notFound" };
+    },
+    close: function (title) { if (S.chs && title === chsTitle()) { S.chs = null; return { ok: true, result: "sent" }; } return { ok: false, result: "notFound" }; },
     type: function (text) { if (S.selector) S.selector.query += text; return { ok: true, result: "sent" }; },
     key: function (k) {
-      if (k === "enter" && S.selector) { var q = S.selector.query.toLowerCase(); var hit = PLUGINS.filter(function (n) { return n.toLowerCase().indexOf(q) >= 0; })[0]; if (hit) { S.dialog.choice = hit; S.selector = null; } }
+      if (k === "enter" && S.selector) { var hit = search(LISTS[S.dialog.type] || [], S.selector.query); if (hit) { S.dialog.choice = hit; S.selector = null; } }
       return { ok: true, result: "sent" };
     },
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
-    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); return w; },
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); return w; },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();
