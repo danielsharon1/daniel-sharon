@@ -293,6 +293,7 @@ const MCU = {
   pageL: 0x30, pageR: 0x31,          // the CHANNEL buttons switch display pages ("Page:01/02")
   flip: 0x32, edit: 0x33, nameValue: 0x34, smpte: 0x35,
   f1: 0x36,                          // F1–F8 carry User Commands (README, setup step 4)
+  view1: 0x3E,                       // buttons 1–8: with SHIFT, channel types on the strips (1 = all, 7 = I/O busses)
   undo: 0x46, redo: 0x47, save: 0x48, revert: 0x49, read: 0x4A, write: 0x4B, fxSends: 0x4C, project: 0x4D, mixer: 0x4E, motors: 0x4F,
   instrument: 0x50, master: 0x51, soloDefeat: 0x52, shift: 0x53,
   left: 0x54, right: 0x55, cycle: 0x56, punch: 0x57, markerPrev: 0x58, markerAdd: 0x59, markerNext: 0x5A,
@@ -643,6 +644,26 @@ function makeMackieDriver(inp, out) {
         const table = await readSlotTable();
         await ensurePan();
         return { ok: true, table };
+      });
+    },
+    masterSlotTable() {
+      return run(async () => { await enterMaster(); const table = await readSlotTable(); await ensurePan(); return { ok: true, table }; });
+    },
+    // Open Cubase's Channel Settings of Stereo Out (docs/qa/M1-probe-inserts.md §6): SHIFT+button 7 puts the I/O busses
+    // on the strips (the MixConsole doesn't change); each one is selected until PLUG-INS names it "Stereo Out"; EDIT
+    // (pressed alone: SHIFT+EDIT closes windows) opens its window; SHIFT+button 1 brings back all channels.
+    editStereoOut() {
+      return run(async () => {
+        await withShift(MCU.view1 + 6); await settle(700); await ensurePan();
+        let found = false;
+        for (let s = 0; s < 8 && !found; s++) {
+          if (!names()[s]) continue;
+          await press(MCU.select + s); await settle(500);
+          await enterMode(MCU.plugins); found = /^stereo out$/i.test(selectedName()); await ensurePan();
+        }
+        if (found) { await press(MCU.edit); await settle(400); }
+        await withShift(MCU.view1); await settle(700); await ensurePan();
+        return found ? { ok: true } : { ok: false, error: "NO_STEREO_OUT" };
       });
     },
     masterInserts() {
@@ -998,14 +1019,17 @@ function guideCard(steps) { return `<div class="card"><ol>${steps.map((s) => `<l
    title "Channel Settings : <name> [<config>]" confirms the result, and the window is closed again. */
 const CHANNEL_SETTINGS = { prefix: "Channel Settings : ", nameField: [0.421, 0.0366] };
 const findChannelSettings = async (pred) => ((await native.windows()) || []).find((t) => t.startsWith(CHANNEL_SETTINGS.prefix) && (!pred || pred(t)));
-// Open Cubase's Channel Settings for a channel: select it over Mackie, then EDIT. Returns the window title or an error.
+// Open Cubase's Channel Settings for a channel (select it over Mackie, then EDIT), or for Stereo Out when ch is null.
+// Returns the window title or an error.
 async function openChannelSettings(ch) {
   // While a Cubase dialog is open, Cubase holds all Mackie input, so EDIT would do nothing (live run 10).
   if (((await native.windows()) || []).includes("Add Track")) return { ok: false, error: "DIALOG_OPEN" };
   const open = await findChannelSettings(); if (open) { await native.close(open); await sleep(400); }   // EDIT toggles: start from closed
-  await drv.select(ch); await drv.command("edit");   // never with SHIFT: SHIFT+EDIT closes windows / opens "Save As"
+  if (ch) { await drv.select(ch); await drv.command("edit"); }   // never with SHIFT: SHIFT+EDIT closes windows / opens "Save As"
+  else { const r = await drv.editStereoOut(); if (!r.ok) return r; }
+  const pred = ch ? null : (t) => /^Channel Settings : Stereo Out \[/i.test(t);
   let title = null;
-  for (let k = 0; k < 30 && !title; k++) { await sleep(200); title = await findChannelSettings(); }
+  for (let k = 0; k < 30 && !title; k++) { await sleep(200); title = await findChannelSettings(pred); }
   return title ? { ok: true, title } : { ok: false, error: "NO_WINDOW" };
 }
 async function renameInCubase(ch, name) {
@@ -1064,6 +1088,80 @@ async function rename(ch, name) {
   bot(ok ? `השם שונה: ${b(ch.title)} → ${b(name)}.` : `שלחתי שם חדש, אבל Cubase לא מחזיר אותו. ייתכן שזה לא נתמך.`, { err: !ok });
   if (ok) remember("שינוי שם", [r.restore]);
 }
+/* Inserts on an existing channel or on Stereo Out, inside the plugin (docs/qa/M1-probe-inserts.md). Channel Settings
+   shows the 16 insert slots in its left column; a posted click on an EMPTY slot opens Cubase's plug-in selector with its
+   search focused; the name is typed and Enter loads Cubase's (fuzzy) match, whose editor then opens in front. A click on
+   an occupied slot would toggle its editor instead, so the slot is chosen from the Mackie slot table (PLUG-INS or MASTER,
+   V-Pot 1 only) and the result is read back the same way. The slot's arrow opens the same selector with "No Effect" on
+   top: that removes the plugin (Copilot's undo). Slots 15–16 are post-fader, so they are not used. */
+const CS_INSERTS = { x: 0.091, y1: 0.160, pitch: 0.0498, arrowX: 0.160, preFader: 14 };
+const slotNo = (row, k) => +((String(row && row.slot).match(/\d+/) || [])[0] || k + 1);
+const selectorOpen = async () => { const fg = await native.foreground(); return !!(fg && fg.own && !fg.title); };
+// Posted clicks until the plug-in selector is in front; the last try moves the real cursor.
+async function openSelector(title, x, y) {
+  let open = false;
+  for (let attempt = 1; attempt <= 3 && !open; attempt++) {
+    const c = await native.click(title, x, y, attempt === 3);
+    for (let k = 0; k < 8 && !open; k++) { await sleep(150); open = await selectorOpen(); }
+    logLine("native", `${title} click ${attempt} (${Math.round(x)},${Math.round(y)}) ${c && c.result} · selector ${open ? "open" : "not open"}`);
+  }
+  return open;
+}
+const slotTableOf = (ch) => (ch ? drv.slotTable(ch) : drv.masterSlotTable());
+async function slotRow(ch, n) { const t = await slotTableOf(ch); return t.ok ? t.table.find((x, i) => slotNo(x, i) === n) || null : null; }
+async function insertInCubase(ch, plugin) {
+  const tbl = await slotTableOf(ch);
+  if (!tbl.ok) return tbl;
+  if (!tbl.table.length) return { ok: false, error: "NO_SLOT_DISPLAY" };   // Cubase didn't show the slots: guide instead
+  const k = tbl.table.findIndex((x, i) => x.empty && slotNo(x, i) <= CS_INSERTS.preFader);
+  if (k < 0) return { ok: false, error: "NO_FREE_SLOT" };
+  const n = slotNo(tbl.table[k], k);
+  const opened = await openChannelSettings(ch);
+  if (!opened.ok) return opened;
+  const title = opened.title, info = await native.windowInfo(title);
+  if (!(info && info.ok && info.width > 0)) { await native.close(title); return { ok: false, error: "NO_WINDOW" }; }
+  const y = (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height;
+  if (!(await openSelector(title, CS_INSERTS.x * info.width, y))) { await native.close(title); return { ok: false, error: "NO_SELECTOR" }; }
+  await native.type(plugin); await sleep(500);
+  await native.key("enter"); await sleep(600);
+  const notFound = await selectorOpen();   // nothing matched: the selector stays; closing Channel Settings closes it
+  await native.close(title);
+  if (notFound) return { ok: false, error: "NOT_FOUND" };
+  const got = await slotRow(ch, n);
+  logLine("native", `insert ${plugin} → slot ${n}: ${JSON.stringify(got)}`);
+  return got && !got.empty ? { ok: true, slot: n, name: got.fx } : { ok: false, error: "NOT_CONFIRMED", slot: n };
+}
+async function removeInsert(ch, n) {
+  const opened = await openChannelSettings(ch);
+  if (!opened.ok) return false;
+  const title = opened.title, info = await native.windowInfo(title);
+  let open = false;
+  if (info && info.ok && info.width > 0) open = await openSelector(title, CS_INSERTS.arrowX * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height);
+  if (open) { await native.type("No Effect"); await sleep(500); await native.key("enter"); await sleep(500); }
+  await native.close(title);
+  const row = await slotRow(ch, n);
+  return !!(open && row && row.empty);
+}
+// Loads `name` into the first free insert slot of `ch` (null = Stereo Out) end to end. Returns false when the automatic
+// path isn't possible, so the caller falls back to guiding the user.
+async function autoInsert(ch, name, named, cat) {
+  const where = ch ? nameOf(ch) : "Stereo Out";
+  const r = await insertInCubase(ch, name);
+  logLine("native", `insert ${name} on ${where}: ${JSON.stringify(r)}`);
+  if (!r.ok) {
+    if (r.error === "NOT_FOUND") { bot(`לא מצאתי את ${b(name)} ברשימת הפלאגינים של Cubase, אז לא שיניתי כלום. אפשר לכתוב את השם כמו שהוא מופיע ב-Cubase.`, { err: true }); return true; }
+    if (r.error === "NO_FREE_SLOT") { botErr(`אין סלוט Insert פנוי ב-${b(where)} (1–14 תפוסים).`); return true; }
+    if (r.error === "DIALOG_OPEN") { botErr("דיאלוג Add Track עדיין פתוח ב-Cubase, ובזמן הזה Cubase לא מקבל פקודות. אחרי שהוא נסגר אפשר לבקש שוב."); return true; }
+    return false;
+  }
+  P.leaveFocus = true;   // the plugin's editor stays in front
+  remember(`${r.name} ב-${where}`, [() => removeInsert(ch, r.slot)]);
+  if (named && !matchName(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט");
+  else bot(`פתחתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
+  return true;
+}
+const canAutoInsert = () => native.available() && drv.kind === "mackie" && !!drv.slotTable;
+
 /* Host features of the Copilot VST3 plugin (absent in the Edge app): Cubase's own windows, and Enter on the
    "Add Track" dialog. The plugin only does this for an allowlisted dialog that is Cubase's foreground window. */
 const native = {
@@ -1129,6 +1227,7 @@ async function loadPlugin(chs, text, cat) {
       else botErr(`Cubase לא טען את הפלאגין (${esc(r.error)}).`);
       continue;
     }
+    if (name && canAutoInsert() && (await autoInsert(ch, name, named, cat))) continue;
     if (drv.select) await drv.select(ch);
     const mx = await openMixer();
     const what = name ? `<span class="path">${esc(name)}</span>` : esc(CATS[cat] ? CATS[cat].he : "פלאגין");
@@ -1139,6 +1238,7 @@ async function loadPlugin(chs, text, cat) {
 }
 async function loadMaster(text, cat) {
   const name = guessPluginName(text, cat) || "Limiter", named = explicitName(name);
+  if (canAutoInsert() && drv.editStereoOut && (await autoInsert(null, name, named, cat || "limiter"))) return;
   const mx = await openMixer();
   verifyLater(`את ${b(name)} על ${b("Stereo Out")} בוחרים ביד${mx === "manual" ? "" : " (ה-MixConsole פתוח)"}, ואני בודק אחר כך:`,
     [...mixerStep(mx), `בערוץ ${b("Stereo Out")} (בצד ימין של ה-MixConsole): לחיצה על סלוט Insert ריק`, `להקליד <span class="path">${esc(name)}</span> בחיפוש ולבחור`],
@@ -1206,9 +1306,9 @@ async function fillAddTrack(type, plugin, trackName) {
   return { ok: false, error: "NO_CONFIRM", named };
 }
 // Cubase's search picks the closest plugin when the exact one isn't there ("Zebra7" → "Zebra2(x64)"): ask before keeping it.
-function offerKeep(track, got, want, what) {
+function offerKeep(track, got, want, what, undoLabel = "להסיר את הערוץ") {
   return ask(`ביקשת ${b(want)}, אבל ב-Cubase אין ${what} בשם הזה, והחיפוש שלו טען את הקרוב ביותר: ${b(got)}. להשאיר אותו?`,
-    [["keep", `להשאיר את ${esc(got)}`, "primary"], ["undo", "להסיר את הערוץ", "danger"]], async (v) => { if (v === "undo") return undoLast(); bot(`השארתי את ${b(got)} בערוץ ${b(track.title)}.`); });
+    [["keep", `להשאיר את ${esc(got)}`, "primary"], ["undo", undoLabel, "danger"]], async (v) => { if (v === "undo") return undoLast(); bot(`השארתי את ${b(got)} בערוץ ${b(track.title)}.`); });
 }
 const openInstrument = (name, raw) => addTrack(" ערוץ אינסטרומנט ", raw, { instrument: name });
 // "תשלח מהסינת לרוורב": the source follows מ/מה/from, the destination follows ל/אל/to.
@@ -1362,6 +1462,7 @@ async function runCommand(text) {
     if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && (cat || /(פלאגין|plugin)/.test(t))) return loadMaster(text, cat);
     if (/(תשלח|שלח|סנד|send)/.test(t)) return routeSend(text);
     if (cat && /(תפתח|פתח|open)/.test(t) && !/ (על|ערוץ|לערוץ) /.test(t)) return addTrack(" ערוץ אפקט ", text, { effect: guessPluginName(text, cat) });   // "תפתח ריוורב"
+    if (cat && /(תפתח|פתח|open)/.test(t) && / (על|on) /.test(t)) return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));   // "תפתח קומפרסור על ערוץ 2"
     if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && /(ערוץ|טראק|track)/.test(t)) return addTrack(t, text);
     if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));
     if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));

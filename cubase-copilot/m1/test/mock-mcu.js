@@ -11,9 +11,13 @@
 //   the app connects to a display Cubase already drew (M1-live-run-5.md). MOTORS (0x4F) off/on resends the faders.
 //   Faders are not echoed after the device moves one. SHIFT = 0x53, UNDO = 0x46.
 // - Turning V-Pot 3 in PLUG-INS/MASTER loads plugins; Copilot must not do that, so it is counted in S.vpot3.
+// - SHIFT + button 7 (0x44) puts the I/O busses (Stereo In, Stereo Out) on the strips, SHIFT + button 1 (0x3E) all
+//   channels again (M1-probe-inserts.md §6). EDIT toggles Channel Settings of the selected channel; EDIT while SHIFT is
+//   held is counted in S.shiftEdit (in Cubase it closes windows or opens "Save As").
 (function () {
   var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
-    mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1 };
+    mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1,
+    view: "all", io: [], editors: [], shiftEdit: 0 };
   var abbrev = function (name) {        // "Audio 01" -> "Audi01", "TB-303 01" -> "TB-301", "FX 1-ValhallaVintageVerb" -> "FX1-Va"
     var m = name.match(/^(.*\S)\s+(\d+)$/);
     if (m) { var head = m[1].replace(/\s+/g, ""); return head.slice(0, Math.max(0, 6 - m[2].length)) + m[2]; }
@@ -30,13 +34,15 @@
   S.tracks.splice(8, 0, mk("TB-303 01", "instrument", { instrument: "TB-303" }));
   S.tracks.push(mk("FX 1-RoomWorks", "fx", { inserts: ["RoomWorks"] }));
   S.nextFx = 2;
+  S.master[0] = "Copilot";   // the plugin itself sits on Stereo Out
+  S.io = [mk("Stereo In", "input"), mk("Stereo Out", "output", { inserts: S.master })];
   var PN = window.__MCU_PORT_NAMES || { in: "Copilot MCU From Cubase", out: "Copilot MCU To Cubase" };
   var appIn = { name: PN.in, onmidimessage: null };
   var appOut = { name: PN.out, send: function (bytes) { var a = Array.prototype.slice.call(bytes); setTimeout(function () { host(a); }, 1); } };
   function emit(bytes) { setTimeout(function () { if (appIn.onmidimessage) appIn.onmidimessage({ data: new Uint8Array(bytes) }); }, 1); }
   function maxOff() { return Math.max(0, S.tracks.length - 8); }
-  function strip(i) { return S.tracks[S.offset + i]; }
-  function selected() { return S.tracks.filter(function (x) { return x.sel; })[0]; }
+  function strip(i) { return S.view === "io" ? S.io[i] : S.tracks[S.offset + i]; }
+  function selected() { return S.tracks.concat(S.io).filter(function (x) { return x.sel; })[0]; }
   function cells(list) { return list.map(function (x) { return (String(x || "") + "       ").slice(0, 7); }).join(""); }
   function center(x) { x = String(x); var p = Math.max(0, Math.floor((7 - x.length) / 2)); return (Array(p + 1).join(" ") + x + "       ").slice(0, 7); }
   function at(parts) { var r = Array(57).join(" ").split(""); parts.forEach(function (p) { for (var i = 0; i < p[1].length && p[0] + i < 56; i++) r[p[0] + i] = p[1][i]; }); return r.join(""); }
@@ -102,7 +108,7 @@
     }
     if (first) shown.led[0x5E] = S.playing ? 127 : 0; else led(0x5E, S.playing ? 127 : 0);
   }
-  function selectOnly(t) { S.tracks.forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
+  function selectOnly(t) { S.tracks.concat(S.io).forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
   function addTrack(type, choice, name) {
     var count = S.tracks.filter(function (x) { return x.type === type; }).length + 1, nn = ("0" + count).slice(-2), t;
     if (type === "instrument") { var inst = choice || "TB-303"; t = mk(inst + " " + nn, "instrument", { instrument: inst }); }
@@ -142,6 +148,7 @@
         feedback(); return;
       }
       if (n >= 0x68 && n <= 0x70) return;
+      if (n >= 0x3E && n <= 0x45 && S.shift) { if (n === 0x44) S.view = "io"; if (n === 0x3E) S.view = "all"; feedback(); return; }
       if (DIALOG_TYPES[n]) { S.dialog = { title: "Add Track", type: DIALOG_TYPES[n], readyAt: Date.now() + (S.childrenAfter || 0) }; return; }
       if (n === 0x2E) S.offset = Math.max(0, S.offset - (S.shift ? 1 : 8));
       else if (n === 0x2F) S.offset = Math.min(maxOff(), S.offset + (S.shift ? 1 : 8));
@@ -156,7 +163,8 @@
       else if (n === 0x5D) S.playing = false;
       else if (n === 0x48) S.saved = true;
       else if (n === 0x4E) S.mixerOpen = !S.mixerOpen;
-      else if (n === 0x33) S.chs = S.chs ? null : (function () { var t = S.tracks.filter(function (x) { return x.sel; })[0]; return t ? { track: t, editing: false } : null; })();
+      else if (n === 0x33 && S.shift) S.shiftEdit++;
+      else if (n === 0x33) { S.chs = S.chs ? null : (function () { var t = selected(); return t ? { track: t, editing: false } : null; })(); if (!S.chs && S.selector && S.selector.cs) S.selector = null; }
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
       else if (n === 0x3B) { var sel = selected(); if (sel) { var idx = S.tracks.indexOf(sel); S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); } }
       else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }
@@ -169,7 +177,7 @@
       var v = d[1] - 0x10, dir = d[2] & 0x40 ? -1 : 1, ticks = d[2] & 0x3F, selT = selected();
       if (S.mode === "pan") { var tp = strip(v); if (!tp) return; tp.pan = Math.max(-100, Math.min(100, tp.pan + dir * ticks * 2)); S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100); return; }
       if (S.mode === "plugins" || S.mode === "master") {
-        if (v === 0) { S.slot = Math.max(0, Math.min(7, S.slot + dir)); lcd(); }
+        if (v === 0) { S.slot = Math.max(0, Math.min(15, S.slot + dir)); lcd(); }
         if (v === 2) { S.vpot3++; var lst = S.mode === "master" ? S.master : (selT ? selT.inserts : []); lst[S.slot] = dir > 0 ? "SuperVision" : undefined; lcd(); }
         return;
       }
@@ -192,6 +200,18 @@
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
+  // Channel Settings' insert rack (M1-probe-inserts.md): 16 slots, slot 1 centre (0.091, 0.160), pitch 0.0498 of the
+  // height, arrow at x 0.160. Centre of an empty slot -> selector; centre of an occupied one -> toggles its editor;
+  // arrow -> selector with "No Effect" on top.
+  function chsSlot(x, y) {
+    var n = Math.round((y / CHS.h - 0.160) / 0.0498) + 1, cy = (0.160 + (n - 1) * 0.0498) * CHS.h;
+    if (n < 1 || n > 16 || Math.abs(y - cy) > 10) return null;
+    if (Math.abs(x - 0.091 * CHS.w) < 40) return { n: n, part: "centre" };
+    if (Math.abs(x - 0.160 * CHS.w) < 12) return { n: n, part: "arrow" };
+    return null;
+  }
+  function editorTitle(t, n, fx) { return t.name + ": Ins. " + n + " - " + fx; }
+  function toggleEditor(title) { var i = S.editors.indexOf(title); if (i >= 0) S.editors.splice(i, 1); else S.editors.push(title); }
   function dlg() { return DLG[S.dialog.type]; }
   function near(x, y, w, h, f) { return Math.abs(x - f[0] * w) < 20 && Math.abs(y - f[1] * h) < 12; }
   function chsTitle() { return S.chs ? S.chs.title || "Channel Settings : " + S.chs.track.name + " [stereo]" : null; }
@@ -203,9 +223,16 @@
       if (S.chs && title === chsTitle()) return { ok: true, width: CHS.w, height: CHS.h, dpi: 120, foreground: true };
       return { ok: false };
     },
-    foreground: function () { return S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : { ok: true, own: true, title: "Stereo Out: Ins. 8 - Copilot" }; },
+    foreground: function () { return S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : S.editors.length ? { ok: true, own: true, title: S.editors[S.editors.length - 1] } : { ok: true, own: true, title: "Stereo Out: Ins. 1 - Copilot" }; },
     click: function (title, x, y, real, dbl) {
-      if (S.chs && title === chsTitle()) { if (dbl && near(x, y, CHS.w, CHS.h, CHS.name)) S.chs.editing = true; return { ok: true, result: "sent" }; }
+      if (S.chs && title === chsTitle()) {
+        if (S.selector) { S.selector = null; return { ok: true, result: "sent" }; }   // a click elsewhere closes the selector
+        if (dbl && near(x, y, CHS.w, CHS.h, CHS.name)) S.chs.editing = true;
+        var hit = !dbl && chsSlot(x, y), tr = S.chs.track;
+        if (hit && (hit.part === "arrow" || !tr.inserts[hit.n - 1])) S.selector = { query: "", cs: { track: tr, n: hit.n, remove: hit.part === "arrow" } };
+        else if (hit) toggleEditor(editorTitle(tr, hit.n, tr.inserts[hit.n - 1]));
+        return { ok: true, result: "sent" };
+      }
       if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
       if (Date.now() < (S.dialog.readyAt || 0)) return { ok: true, result: "sent" };   // not built yet: the click is lost
       if (S.selector) S.selector = null;   // a click elsewhere closes the selector
@@ -237,15 +264,28 @@
       var c = [{ cls: "Button", text: "Add Track" }, { cls: "Button", text: "Cancel" }]; if (dlg().name) c.push({ cls: "Edit", text: S.dialog.name || "" });
       return { ok: true, children: c };
     },
-    close: function (title) { if (S.chs && title === chsTitle()) { S.chs = null; return { ok: true, result: "sent" }; } return { ok: false, result: "notFound" }; },
+    close: function (title) {
+      if (S.chs && title === chsTitle()) { S.chs = null; if (S.selector && S.selector.cs) S.selector = null; return { ok: true, result: "sent" }; }
+      var i = S.editors.indexOf(title); if (i >= 0) { S.editors.splice(i, 1); return { ok: true, result: "sent" }; }
+      return { ok: false, result: "notFound" };
+    },
     type: function (text) { if (S.selector) S.selector.query += text; return { ok: true, result: "sent" }; },
     key: function (k) {
-      if (k === "enter" && S.selector) { var hit = search(LISTS[S.dialog.type] || [], S.selector.query); if (hit) { S.dialog.choice = hit; S.selector = null; } }
+      if (k === "enter" && S.selector && S.selector.cs) {
+        var c = S.selector.cs, ins = c.track.inserts, old = ins[c.n - 1];
+        var pick = /^no ?eff/i.test(S.selector.query) && c.remove ? "No Effect" : search(LISTS.fx, S.selector.query);
+        if (!pick) return { ok: true, result: "sent" };   // nothing matches: the selector stays open
+        S.selector = null;
+        if (old) { var e = S.editors.indexOf(editorTitle(c.track, c.n, old)); if (e >= 0) S.editors.splice(e, 1); }
+        if (pick === "No Effect") delete ins[c.n - 1];
+        else { ins[c.n - 1] = pick; S.editors.push(editorTitle(c.track, c.n, pick)); }
+        S.inserted = (S.inserted || 0) + 1; lcd();
+      } else if (k === "enter" && S.selector) { var hit = search(LISTS[S.dialog.type] || [], S.selector.query); if (hit) { S.dialog.choice = hit; S.selector = null; } }
       return { ok: true, result: "sent" };
     },
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
-    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); return w; },
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); return w.concat(S.editors); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

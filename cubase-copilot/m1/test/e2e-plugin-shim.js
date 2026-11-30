@@ -135,6 +135,57 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await page.waitForTimeout(1500);
     if ((await page.evaluate(() => window.__raised || 0)) !== n) throw new Error("raised after opening a synth");
   });
+  // Inserts on existing channels and on Stereo Out, through Channel Settings (M1-probe-inserts.md).
+  // Copilot closes Channel Settings right after the change it waits for, so this allows a few seconds.
+  const noWindowsLeft = async () => {
+    try { await page.waitForFunction(() => !window.__mcu.S.chs && !window.__mcu.S.selector && window.__mcu.S.view === "all", null, { timeout: 5000 }); }
+    catch (e) { throw new Error("left behind: " + JSON.stringify(await page.evaluate(() => ({ chs: !!window.__mcu.S.chs, sel: !!window.__mcu.S.selector, view: window.__mcu.S.view })))); }
+  };
+  await check("'תשים קומפרסור על ערוץ 1': Compressor loaded into Kick's first insert, editor left open, read back", async () => {
+    await say("תשים קומפרסור על ערוץ 1");
+    await until(`T("Kick").inserts[0] === "Compressor"`, 25000);
+    await page.locator(".msg.bot", { hasText: "פתחתי Compressor ב-Insert 1" }).last().waitFor({ timeout: 20000 });
+    await noWindowsLeft();
+    if (!(await page.evaluate(() => window.__mcu.S.editors.includes("Kick: Ins. 1 - Compressor")))) throw new Error("editor not open");
+  });
+  await check("'תשים רוורב על ערוץ 6' with slot 1 taken: RoomWorks goes to slot 2, slot 1's editor untouched; 'בטל' removes it", async () => {
+    await page.evaluate(() => { window.__mcu.byName("Vocal Chop").inserts[0] = "StereoDelay"; });
+    await say("תשים רוורב על ערוץ 6");
+    await until(`T("Vocal Chop").inserts[1] === "RoomWorks"`, 25000);
+    await page.locator(".msg.bot", { hasText: "פתחתי RoomWorks ב-Insert 2" }).last().waitFor({ timeout: 20000 });
+    if (await page.evaluate(() => window.__mcu.S.editors.some((e) => e.includes("Ins. 1 - StereoDelay")))) throw new Error("toggled slot 1's editor");
+    await say("בטל");
+    await until(`!T("Vocal Chop").inserts[1] && T("Vocal Chop").inserts[0] === "StereoDelay"`, 25000);
+    await page.locator(".msg.bot", { hasText: "ביטלתי: RoomWorks ב-" }).last().waitFor({ timeout: 15000 });
+    await noWindowsLeft();
+  });
+  await check("a plugin Cubase doesn't have ('תשים Qwxyz על ערוץ 1'): nothing loaded, selector and window closed, clear message", async () => {
+    await say("תשים Qwxyz על ערוץ 1");
+    await page.locator(".msg.bot", { hasText: "לא מצאתי את Qwxyz ברשימת הפלאגינים" }).last().waitFor({ timeout: 25000 });
+    if ((await page.evaluate(() => window.__mcu.byName("Kick").inserts.filter(Boolean).length)) !== 1) throw new Error("inserts changed");
+    await noWindowsLeft();
+  });
+  await check("fuzzy match ('Compresor' → Compressor): Copilot asks, and 'remove' takes the effect out again", async () => {
+    await say("תשים Compresor על ערוץ 1");
+    await until(`T("Kick").inserts[1] === "Compressor"`, 25000);
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "להסיר את האפקט" }).last().click();
+    await until(`!T("Kick").inserts[1] && T("Kick").inserts[0] === "Compressor"`, 25000);
+    await noWindowsLeft();
+  });
+  await check("'תשים לימיטר על הסטריאו אאוט': Limiter in Stereo Out's first free slot (slot 1 = Copilot), views restored; 'בטל' removes it", async () => {
+    await say("תשים לימיטר על הסטריאו אאוט");
+    await until(`S.master[1] === "Limiter" && S.master[0] === "Copilot"`, 30000);
+    await page.locator(".msg.bot", { hasText: "פתחתי Limiter ב-Insert 2 של Stereo Out" }).last().waitFor({ timeout: 20000 });
+    await noWindowsLeft();
+    await say("בטל");
+    await until(`!S.master[1] && S.master[0] === "Copilot"`, 30000);
+    await noWindowsLeft();
+    await page.waitForFunction(() => window.__copilot.P.channels.length === window.__mcu.S.tracks.length, null, { timeout: 15000 });
+  });
+  await check("never turned V-Pot 3 (loads plugins) and never sent EDIT with SHIFT held", async () => {
+    const S = await page.evaluate(() => ({ vpot3: window.__mcu.S.vpot3, shiftEdit: window.__mcu.S.shiftEdit }));
+    if (S.vpot3 || S.shiftEdit) throw new Error(JSON.stringify(S));
+  });
   await check("unknown request is saved through the plugin (requests-to-teach.jsonl)", async () => {
     await say("תעשה לי משהו מוזר"); await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("תעשה לי משהו מוזר")), null, { timeout: 10000 });
   });
