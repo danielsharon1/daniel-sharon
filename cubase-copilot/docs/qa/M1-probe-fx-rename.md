@@ -46,3 +46,13 @@ Result: **FX channel "Verb Test" with RoomWorks** on insert 1 (editor "Verb Test
 After the rename to "קיק", Copilot's "אילו ערוצים יש?" lists track 1 as **"???"**. The Mackie LCD is 7-bit ASCII, so Cubase sends "?" for Hebrew, and Copilot can't recognize Hebrew track names by name. It can only use the number or position, or a name map it keeps for names it set itself.
 
 Other names shown: "BassPa", "HALi01", "Zebr01", "HALi02", "VerbTe" (6-character LCD names). After closing and reopening the Copilot window, the list had all 6 channels (the reconnect fix holds).
+
+## D. Rename path via MCU EDIT (probe on 2026-11-30, about 14:30, Copilot window closed)
+
+1. **MCU EDIT (note 0x33) opens Channel Settings for the selected track.** SELECT strip 2 → EDIT → new window **"Channel Settings : Serum_x64 01 [stereo]"** (same format as via the "e" button: `Channel Settings : <name> [<config>]`, client 1400×656 at 120 DPI). A **second EDIT closes it.** Window list before: Project, MixConsole. After EDIT #1: + Channel Settings. After EDIT #2: back to before.
+2. **Full rename through it works**: EDIT → posted double-click at client (590,24) (≈ 0.421, 0.037) → inline Win32 `Edit` with the current name → WM_SETTEXT "Main Synth" + posted VK_RETURN → title becomes **"Channel Settings : Main Synth [stereo]"** (confirms the result), and the track list and Inspector show "Main Synth" → EDIT again closes the window.
+3. ⚠ **SHIFT+EDIT is dangerous.** SHIFT (0x53) + EDIT #1 closed the MixConsole (a "close windows" function). SHIFT+EDIT #2 opened a Windows **"Save As"** dialog (#32770) for the never-saved project. It was cancelled with WM_COMMAND IDCANCEL, and nothing was saved (no .cpr written). Never send EDIT while SHIFT may be held.
+4. Key Commands (read-only, `Key Commands.xml`): "Edit Channel Settings", "Rename" and "Rename First Selected Track" exist, but **no key is assigned** to any of them. They could be assigned to an MCU F-key user command, but that's a settings change and was not done.
+5. Inspector name field: shows the **selected** track's name at project-window client (90,272) ≈ (0.026, 0.196). A **double-click there does NOT open an Edit**, so it's not usable for renaming.
+
+**Recommendation:** SELECT the strip over MCU → EDIT → wait for a top-level window whose title starts with "Channel Settings : " → double-click (0.421, 0.037) of its client area → wait for the visible `Edit` child → WM_SETTEXT + VK_RETURN → wait for the title "Channel Settings : <new name> [" → EDIT (or WM_CLOSE on that exact title) to close. In run 10 the plugin's rename reported NO_WINDOW: check that the strip is selected first and that the wait for the title prefix is long enough (it appeared within about 2.5 s here).
