@@ -871,10 +871,30 @@ function findChannels(t) {
   for (const [he, en, kind] of HE2EN) {
     if (hasAny(t, he)) {
       const hit = P.channels.filter((c) => en.some((k) => abbrevHit(c.title, k)) || (kind && P.kinds[c.title] === kind));
+      // "לרוורב" among several FX channels Copilot made: the ones whose effect is a reverb ("FX 1-RoomWorks").
+      const cat = kind === "fx" ? catOf(" " + he[0] + " ") : null;
+      const narrow = cat ? hit.filter((c) => fxInCat(fxEffectOf(c), cat)) : [];
+      if (narrow.length) return narrow;
       if (hit.length) return hit; return { missing: he[0] };
     }
   }
-  return [];
+  // Names by sound: "מהזברה" → "Zebra2(x64) 01", "לטיימלס" → "FX 2-Timeless 3" (any run of a name's words, 3+ consonants).
+  const byName = new Map();
+  for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[והבלמש]{1,2}/, "")]) {
+    const q = skel(v); if (q.length < 3) continue;
+    for (const c of P.channels) {
+      const words = nameOf(c).split(/[\s\-_]+/).filter(Boolean);
+      for (let a = 0; a < words.length; a++) for (let z = a + 1; z <= words.length; z++) { const n = skel(words.slice(a, z).join(" ")); if (n === q || (n.startsWith(q) && n.length - q.length <= 2)) byName.set(c.idx, c); }
+    }
+  }
+  return [...byName.values()];
+}
+// The effect of an FX channel Copilot named "FX n-<effect>", and whether it belongs to a category ("RoomWorks" is a reverb).
+const fxEffectOf = (c) => ((aliasOf(c) || "").match(/^FX\s*\d+-(.+)$/i) || [])[1] || null;
+function fxInCat(effect, cat) {
+  if (!effect || !CATS[cat]) return false;
+  const sub = ((installedEffects() || []).find((x) => x.name === effect) || {}).sub || "";
+  return CATS[cat].re.test(effect) || CATS[cat].re.test(sub);
 }
 const CATS = {
   reverb: { he: "רוורב", words: ["רוורב", "ריוורב", "reverb"], re: /verb|room|hall|plate|shimmer/i, prefer: ["RoomWorks", "REVerence", "Shimmer"] },
@@ -1588,7 +1608,11 @@ async function routeSend(text) {
   const pick = (q) => { const r = findChannels(q); return Array.isArray(r) ? r : []; };
   const src = pick(parts.src);
   let dest = pick(parts.dest).filter((c) => !src.includes(c));
-  if (!dest.length && (catOf(parts.dest) || /(אפקט|fx|ריטרן|return)/.test(parts.dest))) dest = P.channels.filter((c) => /^fx\s*\d/i.test(c.title));
+  if (!dest.length && (catOf(parts.dest) || /(אפקט|fx|ריטרן|return)/.test(parts.dest))) {
+    const fxs = P.channels.filter((c) => /^fx\s*\d/i.test(c.title) || P.kinds[c.title] === "fx"), cat = catOf(parts.dest);
+    const inCat = cat ? fxs.filter((c) => fxInCat(fxEffectOf(c), cat)) : [];
+    dest = inCat.length ? inCat : fxs;
+  }
   const list = rbCard(P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`));
   if (!src.length || src.length > 6) return bot(`לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או את המספר, למשל: תשלח מערוץ 3 ל-FX1`, { card: list });
   if (src.length > 1) return ask("מאיזה ערוץ לשלוח?", src.map((c) => [c.idx, b(nameOf(c))]), (v) => routeSendFrom(P.channels.find((c) => String(c.idx) === v), dest, list));

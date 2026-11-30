@@ -331,6 +331,22 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     if ((await page.evaluate(() => window.__mcu.byName("Kick").inserts[0])) !== "Compressor") throw new Error("an earlier action was undone");
     await noWindowsLeft();
   });
+  // Step 3 (Daniel, 2026-11-30): sends from several synths to several FX channels, by the names Copilot gave them.
+  const pickIfAsked = async (label) => { const q = page.locator(".msg.bot button:not([disabled])", { hasText: label }); if (await q.count()) await q.last().click(); };
+  await check("sends: 'תשלח מהסרום לרוורב', 'תשלח מהזברה לדיליי', 'תשלח מהסרום לדיליי' (second send slot), each read back; 'בטל' ×3", async () => {
+    await say("תפתח דיליי");
+    await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "StereoDelay"), null, { timeout: 25000 });
+    await page.locator(".msg.bot", { hasText: /פתחתי StereoDelay בערוץ האפקט FX \d+-StereoDelay/ }).last().waitFor({ timeout: 20000 });
+    const sendsOf = (re) => page.evaluate((src) => window.__mcu.S.tracks.filter((t) => new RegExp(src).test(t.name)).map((t) => t.sends.filter((x) => x.bus).map((x) => x.bus.name + (x.on ? ":on" : ":off"))), re);
+    const said = async (text, done) => { const k = await page.locator(".msg.bot").count(); await say(text); await page.waitForFunction((n) => document.querySelectorAll(".msg.bot").length > n, k, { timeout: 15000 }); await page.waitForTimeout(400); await pickIfAsked(/Serum|Zebra2/); await page.waitForFunction(done, null, { timeout: 30000 }); };
+    await said("תשלח מהסרום לרוורב", () => window.__mcu.S.tracks.some((t) => /^Serum/.test(t.name) && t.sends.some((x) => x.bus && /RoomWorks/.test(x.bus.name) && x.on)));
+    await said("תשלח מהזברה לדיליי", () => window.__mcu.S.tracks.some((t) => /^Zebra/.test(t.name) && t.sends.some((x) => x.bus && /StereoDelay/.test(x.bus.name) && x.on)));
+    await said("תשלח מהסרום לדיליי", () => window.__mcu.S.tracks.some((t) => /^Serum/.test(t.name) && t.sends.filter((x) => x.bus && x.on).length === 2));
+    const serum = await sendsOf("^Serum");
+    if (!serum.some((l) => l.some((x) => /RoomWorks/.test(x)) && l.some((x) => /StereoDelay/.test(x)))) throw new Error("Serum sends: " + JSON.stringify(serum));
+    for (let k = 0; k < 3; k++) { await say("בטל"); await page.waitForTimeout(300); }
+    await page.waitForFunction(() => window.__mcu.S.tracks.every((t) => !/^(Serum|Zebra)/.test(t.name) || t.sends.every((x) => !x.bus)), null, { timeout: 60000 });
+  });
   await check("never turned V-Pot 3 (loads plugins) and never sent EDIT with SHIFT held", async () => {
     const S = await page.evaluate(() => ({ vpot3: window.__mcu.S.vpot3, shiftEdit: window.__mcu.S.shiftEdit }));
     if (S.vpot3 || S.shiftEdit) throw new Error(JSON.stringify(S));
