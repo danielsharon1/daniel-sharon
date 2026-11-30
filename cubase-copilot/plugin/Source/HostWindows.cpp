@@ -268,6 +268,28 @@ InputResult setEditText (const std::wstring& title, const std::wstring& text, bo
     return InputResult::sent;
 }
 
+namespace
+{
+    BOOL CALLBACK collectChild (HWND child, LPARAM param)
+    {
+        if (! IsWindowVisible (child))
+            return TRUE;
+        wchar_t cls[64] {}, text[256] {};
+        GetClassNameW (child, cls, 64);
+        GetWindowTextW (child, text, 256);
+        reinterpret_cast<std::vector<ChildInfo>*> (param)->push_back ({ cls, text });
+        return TRUE;
+    }
+}
+
+std::vector<ChildInfo> ownWindowChildren (const std::wstring& title)
+{
+    std::vector<ChildInfo> children;
+    if (auto h = findOwn (title))
+        EnumChildWindows (h, collectChild, reinterpret_cast<LPARAM> (&children));
+    return children;
+}
+
 InputResult closeOwnWindow (const std::wstring& title)
 {
     auto h = findOwn (title);
@@ -388,6 +410,7 @@ ForegroundInfo foregroundInfo() { return {}; }
 InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool) { return InputResult::unsupported; }
 InputResult setEditText (const std::wstring&, const std::wstring&, bool) { return InputResult::unsupported; }
 InputResult closeOwnWindow (const std::wstring&) { return InputResult::unsupported; }
+std::vector<ChildInfo> ownWindowChildren (const std::wstring&) { return {}; }
 InputResult pressButton (const std::wstring&, const std::wstring&) { return InputResult::unsupported; }
 InputResult typeText (const std::wstring&) { return InputResult::unsupported; }
 InputResult pressKey (const std::wstring&) { return InputResult::unsupported; }

@@ -32,6 +32,10 @@ namespace copilot
     // Put text into the first visible Win32 Edit inside this process's window with this title (WM_SETTEXT), and press
     // Enter in it if asked. Cubase's Name field in Add Track and its inline rename fields are such Edits.
     InputResult setEditText (const std::wstring& title, const std::wstring& text, bool pressEnter);
+    // The visible Win32 child windows (class and text) of this process's window with this title: Cubase's dialogs
+    // get their "Button"s and "Edit"s a moment after the dialog itself appears.
+    struct ChildInfo { std::wstring cls, text; };
+    std::vector<ChildInfo> ownWindowChildren (const std::wstring& title);
     // Close this process's window with exactly this title (WM_CLOSE). Never matches by part of a title.
     InputResult closeOwnWindow (const std::wstring& title);
     // Click a real button (Win32 class "Button") with this label inside this process's window with this title, by

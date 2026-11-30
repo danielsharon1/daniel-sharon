@@ -38,7 +38,7 @@ namespace
     }
   });
   // Host features of the plugin: windows, windowInfo {title}, foreground, confirmDialog {title}, button {title, label},
-  // setText {title, text, enter}, close {title}, click {title, x, y, real, double},
+  // setText {title, text, enter}, close {title}, children {title}, click {title, x, y, real, double},
   // type {text}, key {key}, logRequest {line}. Input goes only to Cubase's own windows (see HostWindows.h).
   var pending = {}, nextId = 1;
   window.__copilotNative = function (type, payload) {
@@ -142,7 +142,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         processor.bridge.send (message["port"].toString(), message["bytes"]);
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close")
+             || type == "setText" || type == "close" || type == "children")
         emitToPage (hostReply (message));
 }
 
@@ -166,6 +166,19 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         result->setProperty ("height", info.height);
         result->setProperty ("dpi", info.dpi);
         result->setProperty ("foreground", info.foreground);
+    }
+    else if (message["type"].toString() == "children")
+    {
+        juce::Array<juce::var> list;
+        for (const auto& c : copilot::ownWindowChildren (message["title"].toString().toWideCharPointer()))
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("cls", juce::String (c.cls.c_str()));
+            o->setProperty ("text", juce::String (c.text.c_str()));
+            list.add (juce::var (o));
+        }
+        result->setProperty ("ok", true);
+        result->setProperty ("children", list);
     }
     else if (message["type"].toString() == "foreground")
     {

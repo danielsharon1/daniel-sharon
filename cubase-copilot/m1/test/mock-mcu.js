@@ -142,7 +142,7 @@
         feedback(); return;
       }
       if (n >= 0x68 && n <= 0x70) return;
-      if (DIALOG_TYPES[n]) { S.dialog = { title: "Add Track", type: DIALOG_TYPES[n] }; return; }
+      if (DIALOG_TYPES[n]) { S.dialog = { title: "Add Track", type: DIALOG_TYPES[n], readyAt: Date.now() + (S.childrenAfter || 0) }; return; }
       if (n === 0x2E) S.offset = Math.max(0, S.offset - (S.shift ? 1 : 8));
       else if (n === 0x2F) S.offset = Math.min(maxOff(), S.offset + (S.shift ? 1 : 8));
       else if (n === 0x2A) { S.mode = "pan"; S.page = 1; }
@@ -207,6 +207,7 @@
     click: function (title, x, y, real, dbl) {
       if (S.chs && title === chsTitle()) { if (dbl && near(x, y, CHS.w, CHS.h, CHS.name)) S.chs.editing = true; return { ok: true, result: "sent" }; }
       if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
+      if (Date.now() < (S.dialog.readyAt || 0)) return { ok: true, result: "sent" };   // not built yet: the click is lost
       if (S.selector) S.selector = null;   // a click elsewhere closes the selector
       if (dlg().field && near(x, y, dlg().w, dlg().h, dlg().field)) S.selector = { query: "" };
       // A click posted to the dialog over its buttons does nothing: they are child windows (live run 8).
@@ -222,9 +223,15 @@
     },
     // WM_SETTEXT into the window's Edit: the Add Track Name field, or Channel Settings' inline name field after a double-click.
     setText: function (title, text, enter) {
-      if (S.dialog && title === S.dialog.title && dlg().name) { S.dialog.name = text; return { ok: true, result: "sent" }; }
+      if (S.dialog && title === S.dialog.title && dlg().name) { if (Date.now() < (S.dialog.readyAt || 0)) return { ok: false, result: "notFound" }; S.dialog.name = text; return { ok: true, result: "sent" }; }
       if (S.chs && title === chsTitle() && S.chs.editing) { if (enter) { S.chs.track.name = text; S.chs.editing = false; feedback(); } return { ok: true, result: "sent" }; }
       return { ok: false, result: "notFound" };
+    },
+    // The dialog's Win32 children appear a moment after the dialog (S.childrenAfter ms); clicks before that are lost.
+    children: function (title) {
+      if (!S.dialog || title !== S.dialog.title || Date.now() < (S.dialog.readyAt || 0)) return { ok: true, children: [] };
+      var c = [{ cls: "Button", text: "Add Track" }, { cls: "Button", text: "Cancel" }]; if (dlg().name) c.push({ cls: "Edit", text: S.dialog.name || "" });
+      return { ok: true, children: c };
     },
     close: function (title) { if (S.chs && title === chsTitle()) { S.chs = null; return { ok: true, result: "sent" }; } return { ok: false, result: "notFound" }; },
     type: function (text) { if (S.selector) S.selector.query += text; return { ok: true, result: "sent" }; },

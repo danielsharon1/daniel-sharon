@@ -26,6 +26,7 @@ const fakeBackend = `(function () {
       if (o.type === "foreground") fire({ type: "reply", id: o.id, result: U.foreground() });
       if (o.type === "click") fire({ type: "reply", id: o.id, result: U.click(o.title, o.x, o.y, o.real, o.double) });
       if (o.type === "setText") fire({ type: "reply", id: o.id, result: U.setText(o.title, o.text, o.enter) });
+      if (o.type === "children") fire({ type: "reply", id: o.id, result: U.children(o.title) });
       if (o.type === "close") fire({ type: "reply", id: o.id, result: U.close(o.title) });
       if (o.type === "button") fire({ type: "reply", id: o.id, result: U.button(o.title, o.label) });
       if (o.type === "type") fire({ type: "reply", id: o.id, result: U.type(o.text) });
@@ -102,7 +103,8 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await page.locator(".msg.bot button:not([disabled])", { hasText: "להסיר את הערוץ" }).last().click();
     await page.waitForFunction((k) => window.__mcu.S.tracks.length === k, n, { timeout: 15000 });
   });
-  await check("'תפתח ריוורב' opens an FX channel with RoomWorks, no manual step", async () => {
+  await check("'תפתח ריוורב' opens an FX channel with RoomWorks, no manual step (dialog controls appear 600 ms late)", async () => {
+    await page.evaluate(() => { window.__mcu.S.childrenAfter = 600; });
     await say("תפתח ריוורב");
     await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "RoomWorks"), null, { timeout: 25000 });
     await page.locator(".msg.bot", { hasText: "פתחתי RoomWorks" }).last().waitFor({ timeout: 20000 });

@@ -1033,6 +1033,7 @@ const native = {
   },
   click: (title, x, y, real, dbl) => window.__copilotNative("click", { title, x: Math.round(x), y: Math.round(y), real: !!real, double: !!dbl }),
   setText: (title, text, enter) => window.__copilotNative("setText", { title, text, enter: !!enter }),
+  children: async (title) => { const r = await window.__copilotNative("children", { title }); return r && r.ok ? r.children : []; },
   close: (title) => window.__copilotNative("close", { title }),
   type: (text) => window.__copilotNative("type", { text }),
   key: (key) => window.__copilotNative("key", { key }),
@@ -1125,14 +1126,27 @@ async function fillAddTrack(type, plugin, trackName) {
   let info = null;
   for (let k = 0; k < 25 && !(info && info.ok && info.width > 0); k++) { info = await native.windowInfo(D); if (!(info && info.ok)) await sleep(200); }
   if (!(info && info.ok && info.width > 0)) return { ok: false, error: "NO_DIALOG" };
+  // The dialog exists a moment before its controls do, and a click in that moment is lost (live run 10): wait for its
+  // "Add Track" button (and the Name field, where there is one), then a little more.
+  for (let k = 0; k < 20; k++) {
+    const kids = await native.children(D);
+    if (kids.some((c) => /^button$/i.test(c.cls) && c.text.replace(/&/g, "") === "Add Track") && (!L.name || kids.some((c) => /^edit$/i.test(c.cls)))) break;
+    await sleep(150);
+  }
+  await sleep(300);
   let named = false;
-  if (trackName && L.name) { const r = await native.setText(D, trackName, false); named = !!(r && r.ok); }
+  if (trackName && L.name) {
+    for (let k = 0; k < 5 && !named; k++) { const r = await native.setText(D, trackName, false); named = !!(r && r.ok); if (!named) await sleep(200); }
+    logLine("native", `Add Track name "${trackName}": ${named ? "set" : "not set"}`);
+  }
   if (plugin && L.field) {
     const selectorOpen = async () => { const fg = await native.foreground(); return !!(fg && fg.own && !fg.title); };
-    await native.click(D, L.field[0] * info.width, L.field[1] * info.height, false);
     let open = false;
-    for (let k = 0; k < 15 && !open; k++) { await sleep(150); open = await selectorOpen(); }
-    logLine("native", `Add Track ${info.width}x${info.height} @${info.dpi} · selector ${open ? "open" : "not open"}`);
+    for (let attempt = 1; attempt <= 3 && !open; attempt++) {
+      const c = await native.click(D, L.field[0] * info.width, L.field[1] * info.height, attempt === 3);   // the last try moves the real cursor
+      for (let k = 0; k < 8 && !open; k++) { await sleep(150); open = await selectorOpen(); }
+      logLine("native", `Add Track ${info.width}x${info.height} @${info.dpi} · click ${attempt} ${c && c.result} · selector ${open ? "open" : "not open"}`);
+    }
     if (!open) return { ok: false, error: "NO_SELECTOR", named };
     await native.type(plugin); await sleep(500);
     await native.key("enter"); await sleep(450);
