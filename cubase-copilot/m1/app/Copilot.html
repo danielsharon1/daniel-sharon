@@ -930,10 +930,10 @@ function ask(question, options, cb, { danger = false, extra = "" } = {}) {
 async function withTarget(t, verb, cont) {
   if (!P.channels.length) await refreshChannels();
   const r = findChannels(t);
-  const list = () => P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${c.title}`);
-  if (r.missing) return ask(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". על איזה ערוץ ${verb}?`, P.channels.slice(0, 12).map((c) => [c.idx, b(c.title)]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
+  const list = () => P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`);
+  if (r.missing) return ask(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". על איזה ערוץ ${verb}?`, P.channels.slice(0, 12).map((c) => [c.idx, b(nameOf(c))]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
   if (!r.length) return bot(`על איזה ערוץ ${verb}? אפשר לכתוב את השם שלו כמו ב-Cubase, או "ערוץ 3".`, { card: rbCard(list()) });
-  if (r.length > 1 && r.length <= 4) return ask(`יש כמה ערוצים מתאימים. על איזה ${verb}?`, [...r.map((c) => [c.idx, b(c.title)]), ["*", "על כולם"]], (v) => cont(v === "*" ? r : r.filter((c) => String(c.idx) === v)));
+  if (r.length > 1 && r.length <= 4) return ask(`יש כמה ערוצים מתאימים. על איזה ${verb}?`, [...r.map((c) => [c.idx, b(nameOf(c))]), ["*", "על כולם"]], (v) => cont(v === "*" ? r : r.filter((c) => String(c.idx) === v)));
   if (r.length > 4) return bot(`יש ${r.length} ערוצים מתאימים. אפשר לדייק עם השם המלא או "ערוץ N"?`);
   return cont(r);
 }
@@ -1208,9 +1208,9 @@ async function routeSend(text) {
   const src = pick(parts.src);
   let dest = pick(parts.dest).filter((c) => !src.includes(c));
   if (!dest.length && (catOf(parts.dest) || /(אפקט|fx|ריטרן|return)/.test(parts.dest))) dest = P.channels.filter((c) => /^fx\s*\d/i.test(c.title));
-  const list = rbCard(P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${c.title}`));
+  const list = rbCard(P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`));
   if (!src.length || src.length > 6) return bot(`לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או את המספר, למשל: תשלח מערוץ 3 ל-FX1`, { card: list });
-  if (src.length > 1) return ask("מאיזה ערוץ לשלוח?", src.map((c) => [c.idx, b(c.title)]), (v) => routeSendFrom(P.channels.find((c) => String(c.idx) === v), dest, list));
+  if (src.length > 1) return ask("מאיזה ערוץ לשלוח?", src.map((c) => [c.idx, b(nameOf(c))]), (v) => routeSendFrom(P.channels.find((c) => String(c.idx) === v), dest, list));
   return routeSendFrom(src[0], dest, list);
 }
 async function routeSendFrom(from, dest, list) {
@@ -1223,7 +1223,7 @@ async function routeSendFrom(from, dest, list) {
     remember(`Send מ-${src[0].title}`, [r.restore]);
   };
   if (dest.length === 1) return go(dest[0]);
-  if (dest.length > 1 && dest.length <= 6) return ask("לאיזה ערוץ לשלוח?", dest.map((c) => [c.idx, b(c.title)]), (v) => go(P.channels.find((c) => String(c.idx) === v)));
+  if (dest.length > 1 && dest.length <= 6) return ask("לאיזה ערוץ לשלוח?", dest.map((c) => [c.idx, b(nameOf(c))]), (v) => go(P.channels.find((c) => String(c.idx) === v)));
   return bot("לא מצאתי את ערוץ היעד. אפשר לכתוב את השם שלו כמו ב-Cubase או את המספר.", { card: list });
 }
 

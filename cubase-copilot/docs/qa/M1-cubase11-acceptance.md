@@ -12,6 +12,15 @@ Daniel's test plan (2026-11-29). Run on a **copy** project; every step goes thro
 | 6 | תטען את הקומפרסור של קיוביס על הבס | Cubase's **Compressor** in a free insert of the bass track | **Guided** load; verified in PLUG-INS mode by stepping V-Pot 1 | read-back REAL-OK (runs 2, 6); not run with the Compressor itself |
 | 7 | בטל (after each of 2–6) | The step is undone | UNDO (0x46) for tracks; sends set off and back to "No Bus" | **REAL-OK**: tracks (runs 2–7); send undo verified in the Inspector and reported correctly (run 7) |
 
+## Fully automatic inside the plugin (runs 8–14, 2026-11-30)
+Daniel's request: no dropdown and no manual step. Inside the Copilot VST3 these now run end to end on Cubase 11.0.41, verified live:
+- **תפתח סינת [שם]**: the plugin fills Cubase's Add Track dialog (posted click on the Instrument field, the name typed into the plug-in search, Enter, BM_CLICK on "Add Track") and reads the instrument back. HALion Sonic SE, Serum, Retrologue and Padshop opened. A name Cubase only matches fuzzily ("Zebra7" → Zebra2) makes Copilot ask whether to keep or remove it.
+- **תפתח ריוורב / תפתח ערוץ אפקט עם X בשם Y**: an FX channel with the effect and the name (WM_SETTEXT on the Name field).
+- **תשנה את השם של ערוץ N ל-X**: via Channel Settings (MCU EDIT, double-click the name, WM_SETTEXT + Enter), confirmed by the window title or, for Hebrew on instrument tracks, by the Mackie display. Hebrew names are remembered, because Mackie shows them as "???".
+- **תזיז את הפיידר של X ל-6-**: −6.13 dB, from the measured fader table.
+- Requests Copilot doesn't understand go to `%APPDATA%\CubaseCopilot\requests-to-teach.jsonl`.
+Still guided: an effect on an existing channel ("תשים קומפרסור על הבס"), and a new project.
+
 Also verified on the real Cubase 11.0.41 inside the plugin (runs 3–6): Add Track confirmed by the plugin itself, channel list, mute/unmute, pan (R30, L20), volume (−3.14 for −3), MixConsole kept open, reconnect after closing and reopening the Copilot window, status line "Cubase 11.0.41". Reports: `M1-live-run-2.md` … `M1-live-run-7.md`.
 
 ## Pass criteria

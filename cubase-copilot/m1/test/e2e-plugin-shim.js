@@ -121,6 +121,8 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     if (await page.evaluate(() => window.__mcu.S.chs)) throw new Error("Channel Settings left open");
     await say("תשתיק את בס עמוק");
     await page.waitForFunction(() => window.__mcu.S.tracks[1].mute === true, null, { timeout: 15000 });
+    await say("תשתיק את הגיטרה");   // unknown: the choice card shows remembered names, not the LCD's "??????"
+    await page.locator(".msg.bot button", { hasText: "בס עמוק" }).last().waitFor({ timeout: 15000 });
   });
   await check("Copilot comes back to the front after a command (mute), not after opening a synth", async () => {
     let n = await page.evaluate(() => window.__raised || 0);
