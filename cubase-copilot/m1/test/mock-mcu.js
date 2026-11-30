@@ -229,6 +229,7 @@
     },
     // The dialog's Win32 children appear a moment after the dialog (S.childrenAfter ms); clicks before that are lost.
     children: function (title) {
+      if (S.chs && title === chsTitle()) return { ok: true, children: S.chs.editing ? [{ cls: "Edit", text: S.chs.track.name }] : [] };
       if (!S.dialog || title !== S.dialog.title || Date.now() < (S.dialog.readyAt || 0)) return { ok: true, children: [] };
       var c = [{ cls: "Button", text: "Add Track" }, { cls: "Button", text: "Cancel" }]; if (dlg().name) c.push({ cls: "Edit", text: S.dialog.name || "" });
       return { ok: true, children: c };

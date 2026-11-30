@@ -980,15 +980,17 @@ function guideCard(steps) { return `<div class="card"><ol>${steps.map((s) => `<l
 const CHANNEL_SETTINGS = { prefix: "Channel Settings : ", nameField: [0.421, 0.0366] };
 async function renameInCubase(ch, name) {
   const find = async (pred) => ((await native.windows()) || []).find((t) => t.startsWith(CHANNEL_SETTINGS.prefix) && (!pred || pred(t)));
+  // While a Cubase dialog is open, Cubase holds all Mackie input, so EDIT would do nothing (live run 10).
+  if (((await native.windows()) || []).includes("Add Track")) return { ok: false, error: "DIALOG_OPEN" };
   const open = await find(); if (open) { await native.close(open); await sleep(400); }   // EDIT toggles: start from closed
-  await drv.select(ch); await drv.command("edit");
+  await drv.select(ch); await drv.command("edit");   // never with SHIFT: SHIFT+EDIT closes windows / opens "Save As"
   let title = null;
-  for (let k = 0; k < 20 && !title; k++) { await sleep(200); title = await find(); }
+  for (let k = 0; k < 30 && !title; k++) { await sleep(200); title = await find(); }
   if (!title) return { ok: false, error: "NO_WINDOW" };
   const old = title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "");
   const info = await native.windowInfo(title);
   await native.click(title, CHANNEL_SETTINGS.nameField[0] * info.width, CHANNEL_SETTINGS.nameField[1] * info.height, false, true);
-  await sleep(350);
+  for (let k = 0; k < 10 && !(await native.children(title)).some((c) => /^edit$/i.test(c.cls)); k++) await sleep(150);   // the inline name field
   const r = await native.setText(title, name, true);
   let done = null;
   for (let k = 0; k < 15 && r.ok && !done; k++) { await sleep(200); done = await find((t) => t.startsWith(CHANNEL_SETTINGS.prefix + name + " [")); }
@@ -1005,7 +1007,7 @@ async function rename(ch, name) {
       bot(`השם שונה: ${b(r.old || ch.title)} → ${b(name)}.`, { meta: "אומת בכותרת חלון Channel Settings" });
       return remember("שינוי שם", [async () => { const back = await renameInCubase(P.channels[ch.idx] || ch, r.old); if (back.ok) delete P.alias[ch.idx]; return back.ok; }]);
     }
-    botErr(`שינוי השם לא הצליח (${esc(r.error)}).`);
+    botErr(r.error === "DIALOG_OPEN" ? "דיאלוג Add Track עדיין פתוח ב-Cubase, ובזמן הזה Cubase לא מקבל פקודות. אחרי שהוא נסגר אפשר לבקש שוב." : `שינוי השם לא הצליח (${esc(r.error)}).`);
   }
   if (!drv.caps.rename) {
     if (drv.select) await drv.select(ch);
