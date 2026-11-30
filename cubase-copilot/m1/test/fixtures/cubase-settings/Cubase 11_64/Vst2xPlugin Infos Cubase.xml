@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Vst2xPlugins>
+   <list name="Entries" type="list">
+      <item><string name="Group" value="Version"/><member name="Values"><int name="Number" value="1"/></member></item>
+      <item>
+         <string name="Group" value="Vst2xPlug\C:\Program Files\Steinberg\Vstplugins\Sylenth1\Sylenth1.dll"/>
+         <member name="Values">
+            <member name="Vst2xPlugInfo">
+               <obj class="CmTime" name="lastModified" ID="518387392">
+                  <int name="Seconds" value="3451883944"/>
+               </obj>
+               <string name="subCategory" value="Instrument"/>
+               <string name="cid" value="56535473796C3173796C656E74683100"/>
+               <string name="name" value="Sylenth1"/>
+               <string name="vendor" value="LennarDigital"/>
+               <string name="sdkVersion" value="VST 2.4"/>
+            </member>
+         </member>
+      </item>
+      <item>
+         <string name="Group" value="Vst2xPlug\C:\Program Files\Common Files\VST2\ValhallaRoom_x64.dll"/>
+         <member name="Values">
+            <member name="Vst2xPlugInfo">
+               <obj class="CmTime" name="lastModified" ID="518387392">
+                  <int name="Seconds" value="3451883944"/>
+               </obj>
+               <string name="subCategory" value="Fx"/>
+               <string name="cid" value="5653545275756D76616C68616C6C6172"/>
+               <string name="name" value="ValhallaRoom_x64"/>
+               <string name="vendor" value="Valhalla DSP, LLC"/>
+               <string name="sdkVersion" value="VST 2.4"/>
+            </member>
+         </member>
+      </item>
+      <item>
+         <string name="Group" value="Vst2xPlug\C:\Program Files\Common Files\VST2\Serum_x64.dll"/>
+         <member name="Values">
+            <member name="Vst2xPlugInfo">
+               <obj class="CmTime" name="lastModified" ID="518387392">
+                  <int name="Seconds" value="3451883944"/>
+               </obj>
+               <string name="subCategory" value="Instrument"/>
+               <string name="cid" value="56535458667358736572756D5F783634"/>
+               <string name="name" value="Serum_x64"/>
+               <string name="vendor" value="Xfer Records"/>
+               <string name="sdkVersion" value="VST 2.4"/>
+            </member>
+         </member>
+      </item>
+      <item><string name="Group" value="Vst2xPlug\C:\Program Files (x86)\Microsoft\EdgeCore\138.0.3351.65\msedge.dll"/><member name="Values"><member name="Vst2xPlugInfo"></member></member></item>
+   </list>
+</Vst2xPlugins>

@@ -209,7 +209,9 @@
   // Cubase's Add Track dialog and plug-in selector as the plugin's native calls see them (M1-probe-addtrack.md):
   // client 473x330, Instrument field at (0.698, 0.488), Add Track (0.638, 0.924), Cancel (0.871, 0.924); the selector
   // is an untitled window with its search focused; Enter picks the first case-insensitive substring match.
-  var LISTS = { instrument: ["Groove Agent SE", "HALion Sonic SE", "Padshop", "Retrologue", "Serum", "Syntronik 2", "TB-303", "Zebra2(x64)"],
+  // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
+  var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303",
+      "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
     fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
@@ -288,6 +290,13 @@
       if (!S.selector) return { ok: true, found: false };
       if (activate) S.selector.behind = false;
       return { ok: true, found: true, foreground: !S.selector.behind, width: 375, height: 827, handle: 4242 };
+    },
+    // The plug-ins the plugin reads from Cubase's caches (instruments as in LISTS, the VST3 names).
+    plugins: function () {
+      if (S.noPluginList) return { ok: false, sources: [] };
+      var inst = ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"];
+      return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
+        effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: "Fx" }; }) };
     },
     activate: function (title) { var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
     key: function (k) {

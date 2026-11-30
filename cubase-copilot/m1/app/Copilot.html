@@ -768,7 +768,7 @@ function makeMackieDriver(inp, out) {
 let access = null, drv = null;
 // kinds: what Copilot knows about a channel's type from having created it ("instrument", "fx"), keyed by title.
 // Cubase names those after the plugin ("TB-301", "FX1-Va"), so "הסינת" / "הרוורב" can't be found by name alone.
-const P = { channels: [], kinds: {}, alias: {} };   // alias: names Copilot set, by channel index (Mackie shows Hebrew as "???")
+const P = { channels: [], kinds: {}, alias: {}, installed: null };   // installed: { instruments, effects } from Cubase's plug-in caches   // alias: names Copilot set, by channel index (Mackie shows Hebrew as "???")
 const nameOf = (c) => P.alias[c.idx] || c.title;
 function portBy(map, needle) { const n = String(needle || "").toLowerCase(); if (!n) return null; for (const p of map.values()) if (p.name.toLowerCase() === n) return p; for (const p of map.values()) if (p.name.toLowerCase().includes(n)) return p; return null; }
 // Port names: user choice (diagnostics tab) > config.js (COPILOT_ENV.ports) > loopMIDI defaults.
@@ -792,7 +792,7 @@ async function tryConnect() {
   setStatus("הפורטים נמצאו. ממתין ל-Cubase…");
   if (brIn && brOut) { const d = makeBridgeDriver(brIn, brOut); if (await d.connect()) { drv = d; } else brIn.onmidimessage = null; }
   if (!drv && mcIn && mcOut) { const d = makeMackieDriver(mcIn, mcOut); if (await d.connect()) { drv = d; } else mcIn.onmidimessage = null; }
-  if (drv) { logLine("#", `driver: ${drv.kind}`); setStatus(); await refreshChannels(); greet(); }
+  if (drv) { logLine("#", `driver: ${drv.kind}`); setStatus(); await refreshChannels(); if (!P.installed) await loadInstalled().catch((e) => logLine("plugins", String(e))); greet(); }
 }
 async function boot() {
   if (!navigator.requestMIDIAccess) return setStatus("הדפדפן לא תומך ב-MIDI. צריך Edge או Chrome", "bad");
@@ -951,6 +951,7 @@ async function undoLast() {
   const j = journal.pop();
   if (!j) return bot("אין פעולה של Copilot לבטל.");
   const ok = await j.undo();
+  if (ok) for (const id of j.cards || []) { pend.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); }   // its question is moot (live run 20)
   if (!ok) journal.push(j);   // still the last action: the next "בטל" tries it again, never an earlier one (live run 17)
   bot(ok ? `ביטלתי: ${j.label}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase. "בטל" ינסה שוב את אותה פעולה.`, { err: !ok, meta: "Undo של Copilot" });
 }
@@ -1314,11 +1315,123 @@ const INSTRUMENTS = [
   [["פיגמנטס", "pigments"], "Pigments"], [["סינטרוניק", "syntronik"], "Syntronik"], [["טי בי 303", "טיבי", "tb-303", "tb303", "303"], "TB-303"],
   [["סינת מאסטר", "סינתמאסטר", "synthmaster"], "SynthMaster"],
 ];
-// A named instrument: from the list above, or any Latin name the user typed ("תפתח סינת Hive").
+// Instruments Copilot knows by name when it can't read the installed ones (the Edge app).
+const KNOWN_INSTRUMENTS = INSTRUMENTS.map(([, n]) => n).concat(["Zebra2", "ZebraHZ", "Zebralette", "Analog Lab V", "Pianoteq", "Komplete Kontrol",
+  "Spector", "Mystic", "Prologue", "LoopMash", "SampleTank 4", "Hammond B-3X", "LABS", "BBC Symphony Orchestra", "MODO BASS 2", "MODO DRUM", "miniKORG",
+  "Pendulate", "Twin 3", "One", "Hive", "Phase Plant", "Massive X", "Keyscape", "Trilian", "Surrealistic MG-1 Plus", "Voltage Modular"]);
+
+/* Plugin names written in Hebrew ("זברה", "קונטקט", "פיאנוטק") are found by sound among the plugins installed in
+   Cubase (read from Cubase's own plug-in caches inside the plugin) or the names above. Both sides become consonant
+   skeletons: vowels and silent letters drop out, and letters Hebrew writes alike share one class (b/v/w, s/z/ts,
+   k/q/ch, p/f). Digits stay, so "Zebra7" is not "Zebra2". */
+const HE_SKEL = { "ב": "B", "ג": "G", "ד": "D", "ז": "S", "ח": "K", "ט": "T", "כ": "K", "ך": "K", "ל": "L", "מ": "M", "ם": "M", "נ": "N", "ן": "N",
+  "ס": "S", "פ": "P", "ף": "P", "צ": "S", "ץ": "S", "ק": "K", "ר": "R", "ש": "S", "ת": "T" };
+const LA_SKEL = { b: "B", v: "B", w: "B", f: "P", p: "P", k: "K", q: "K", g: "G", j: "G", s: "S", z: "S", x: "KS", d: "D", t: "T", l: "L", m: "M", n: "N", r: "R" };
+function skel(name) {
+  const s = String(name || "").toLowerCase().replace(/_x64|\(x64\)|\(64 bit\)|\bx64\b|\bvst3?\b/g, " ");
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], n = s[i + 1] || "", two = c + n;
+    if (c === "ו") { if (n === "ו") { out += "B"; i++; } continue; }   // וו = v / w; a single vav is a vowel
+    if (HE_SKEL[c]) { out += HE_SKEL[c]; continue; }
+    if (/[0-9]/.test(c)) { out += c; continue; }
+    if (two === "ch" || two === "ck") { out += "K"; i++; continue; }
+    if (two === "sh") { out += "S"; i++; continue; }
+    if (two === "ph") { out += "P"; i++; continue; }
+    if (two === "th") { out += "T"; i++; continue; }
+    if (two === "gh") { out += "G"; i++; continue; }
+    if (c === "c") { out += /[eiy]/.test(n) ? "S" : "K"; continue; }
+    out += LA_SKEL[c] || "";
+  }
+  return out.replace(/(.)\1+/g, "$1");
+}
+function lev(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) { const cur = [i]; for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[b.length];
+}
+// The same product in two formats ("Serum" / "Serum_x64", "Zebra2" / "Zebra2(x64)").
+const productOf = (n) => String(n).replace(/_x64|\s*\(x64\)|\s*\(64 bit\)|\s+x64$/gi, "").trim().toLowerCase();
+// Matches of `query` among `names`, best first. 3: the same skeleton as the name or its first words; 2.5: the same
+// once the name's digits are left out ("זברה" ~ "Zebra2"); 2: a prefix of it (3+ consonants); 1: one consonant off.
+function soundMatch(query, names) {
+  const q = skel(query); if (q.length < 2) return [];
+  const out = [];
+  for (const name of names) {
+    const words = String(name).split(/[\s\-_]+/).filter(Boolean);
+    const variants = words.map((_, k) => skel(words.slice(0, k + 1).join(" ")));
+    const full = variants[variants.length - 1] || "";
+    let score = 0;
+    if (variants.includes(q)) score = 3;
+    else if (!/\d/.test(q) && variants.some((v) => v.replace(/\d/g, "") === q)) score = 2.5;
+    else if (q.length >= 3 && full.startsWith(q)) score = 2;
+    else if (q.length >= 4 && variants.some((v) => Math.abs(v.length - q.length) <= 1 && lev(v, q) <= 1)) score = 1;
+    if (score) out.push({ name, score });
+  }
+  const rank = (n) => (/_x64|\(x64\)|64 bit/i.test(n) ? 1 : 0) + String(n).length / 1000;   // the VST3 name first
+  return out.sort((a, b) => b.score - a.score || rank(a.name) - rank(b.name));
+}
+const closestNames = (query, names, k = 3) => { const q = skel(query); const seen = new Set(); return names.map((n) => ({ n, d: lev(q, skel(n)) })).sort((a, b) => a.d - b.d)
+  .filter((x) => { const p = productOf(x.n); if (seen.has(p)) return false; seen.add(p); return true; }).slice(0, k).map((x) => x.n); };
+
+// Words around the instrument's name that aren't part of it.
+const INST_FILLER = /^(תפתח|פתח|תטען|טען|תוסיף|הוסף|תשים|שים|תביא|תן|לי|את|עם|של|בבקשה|חדש|חדשה|אחד|אחת|גם|עוד|ערוץ|טראק|open|load|add|a|an|the|new|please|track)$/;
+const INST_KEYWORD = /(סינת|סינט|אינסטרומנט|instrument|synth)/;
+const INST_KEYWORD_WORD = /^[הלב]?(סינת|סינט|סינתיסייזר|אינסטרומנט)$|^(instrument|synth|synthesizer)$/;   // not "דיסינת" (DSynth)
+// Kinds of sound rather than names: "תפתח סינת בס" opens the default instrument, as before.
+const SOUND_WORDS = /^(ל?ה?)(בס|באס|פד|ליד|פלאק|ארפ|קיק|תופים|פסנתר|אורגן|מיתרים|כינור|גיטרה|כלי|כלים|נשיפה|סאב|bass|pad|lead|pluck|arp|keys|piano|organ|strings|drums)$/;
+const CHANNEL_WORDS = /(אודיו|audio|מידי|midi|גרופ|group|קבוצה|אפקט|fx|ריטרן|return|פרויקט|מיקסר|mixer)/;
+const installedInstruments = () => (P.installed && P.installed.instruments.length ? P.installed.instruments.map((x) => x.name) : null);
+function defaultInstrument() {
+  const list = installedInstruments(); if (!list) return "HALion Sonic SE";
+  return list.find((n) => /^halion sonic/i.test(n)) || list.find((n) => /retrologue|padshop/i.test(n)) || list[0];
+}
+// What instrument a request names: { name }, { unknown, suggestions } or null (none named: the default instrument).
+// Without a synth word ("תפתח זברה") only a clear match of an instrument counts.
+function instrumentRequest(t, { strict = false } = {}) {
+  const pool = installedInstruments() || KNOWN_INSTRUMENTS;
+  for (const [ws, name] of INSTRUMENTS) if (ws.some((w) => t.includes(w))) {
+    const m = soundMatch(name, pool);
+    if (m.length && m[0].score >= 2.5) return { name: m[0].name };
+    return installedInstruments() ? { unknown: name, suggestions: closestNames(name, pool) } : { name };   // "ויטל" when Vital isn't installed
+  }
+  const words = t.replace(/ בשם .*$/, " ").trim().split(/\s+/).filter((w) => w && !INST_FILLER.test(w) && !INST_KEYWORD_WORD.test(w));
+  if (!words.length || words.every((w) => SOUND_WORDS.test(w)) || words.some((w) => CHANNEL_WORDS.test(w))) return null;
+  const query = words.join(" ");
+  const m = soundMatch(query, pool), best = m.length ? m[0].score : 0;
+  if (strict && skel(query).length < 3) return null;   // "תפתח לופ" is not LoopMash
+  if (best >= (strict ? 2.5 : 2)) {
+    const top = m.filter((x) => x.score === best), products = [...new Set(top.map((x) => productOf(x.name)))];
+    if (products.length === 1) return { name: top[0].name };
+    if (strict) return null;
+    return { unknown: query, suggestions: products.map((p) => top.find((x) => productOf(x.name) === p).name).slice(0, 4), ambiguous: true };
+  }
+  if (strict) return null;
+  // A Latin name Copilot can't check (no installed list): Cubase's own search tries it ("תפתח סינת Hive").
+  if (!installedInstruments() && /[a-z]/i.test(query)) return { name: query };
+  return { unknown: query, suggestions: m.length ? [...new Set(m.map((x) => x.name))].slice(0, 3) : closestNames(query, pool) };
+}
 function instrumentOf(t) {
-  for (const [ws, name] of INSTRUMENTS) if (ws.some((w) => t.includes(w))) return name;
-  const latin = (t.match(/[a-z][a-z0-9 \-]{2,}/gi) || []).map((x) => x.trim()).filter((x) => !/^(synth|instrument|track)$/i.test(x));
-  return /(סינת|סינט|אינסטרומנט|instrument|synth)/.test(t) && latin.length ? latin[0] : null;
+  if (!INST_KEYWORD.test(t) && !INSTRUMENTS.some(([ws]) => ws.some((w) => t.includes(w)))) return null;
+  const r = instrumentRequest(t); return r && r.name ? r.name : null;
+}
+// "תפתח סינת זברה" when Copilot can't tell which instrument that is: say so, offer the closest ones, and keep the
+// request for teaching (never open the default one instead, live run 20).
+function askInstrument(r, raw) {
+  toTeach(raw, "unknown-instrument");
+  const where = installedInstruments() ? " בפלאגינים שמותקנים אצלך" : "";
+  const options = r.suggestions.slice(0, 3).map((n) => [n, b(n)]);
+  if (!r.suggestions.some((n) => productOf(n) === productOf(defaultInstrument()))) options.push([defaultInstrument(), `${b(defaultInstrument())} (ברירת המחדל)`]);
+  options.push(["-", "ביטול"]);
+  return ask(r.ambiguous ? `יש כמה אינסטרומנטים שמתאימים ל"${esc(r.unknown)}". איזה לפתוח?` : `לא מצאתי אינסטרומנט בשם "${esc(r.unknown)}"${where}. התכוונת לאחד מאלה?`,
+    options, (v) => (v === "-" ? bot("בסדר, לא פתחתי כלום.") : openInstrument(v, raw)));
+}
+async function loadInstalled() {
+  if (!native.available()) return;
+  const r = await window.__copilotNative("plugins", {});
+  if (!(r && r.ok)) { logLine("plugins", `Cubase's plug-in list not read (${JSON.stringify(r && (r.error || r.sources))})`); return; }
+  P.installed = { instruments: r.instruments || [], effects: r.effects || [] };
+  logLine("plugins", `${P.installed.instruments.length} instruments, ${P.installed.effects.length} effects · ${(r.sources || []).join(" · ")}`);
 }
 
 /* Inside the plugin Copilot fills Cubase's Add Track dialog itself (Cubase 11.0.41: docs/qa/M1-probe-addtrack.md,
@@ -1368,6 +1481,8 @@ async function fillAddTrack(type, plugin, trackName) {
 }
 // Cubase's search picks the closest plugin when the exact one isn't there ("Zebra7" → "Zebra2(x64)"): ask before keeping it.
 function offerKeep(track, got, want, what, undoLabel = "להסיר את הערוץ") {
+  const entry = journal[journal.length - 1];
+  if (entry) (entry.cards = entry.cards || []).push(pendId + 1);   // ask() below takes this id
   return ask(`ביקשת ${b(want)}, אבל ב-Cubase אין ${what} בשם הזה, והחיפוש שלו טען את הקרוב ביותר: ${b(got)}. להשאיר אותו?`,
     [["keep", `להשאיר את ${esc(got)}`, "primary"], ["undo", undoLabel, "danger"]], async (v) => { if (v === "undo") return undoLast(); bot(`השארתי את ${b(got)} בערוץ ${b(track.title)}.`); });
 }
@@ -1413,7 +1528,7 @@ async function addTrack(t, raw, opts = {}) {
   const cat = catOf(t);
   const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim();
   const effect = type === "addFx" ? opts.effect || guessPluginName(raw.replace(/בשם\s+.*$/, " "), cat) : null;   // "בשם Big Verb" is the track's name
-  const choose = type === "addInstrument" ? inst || "HALion Sonic SE" : effect;
+  const choose = type === "addInstrument" ? inst || defaultInstrument() : effect;
   await refreshChannels();   // a stale list made Copilot misread which track was new (live run 9)
   const before = P.channels.map((c) => c.title);
   const r = await drv.command(type);
@@ -1534,8 +1649,13 @@ async function runCommand(text) {
       return withTarget(norm(text.replace(m[0], " ")), "לשנות שם", (chs) => rename(chs[0], m[1].trim()));
     }
     const cat = catOf(t);
-    const inst = instrumentOf(t) || (!cat && /(תפתח|פתח|תטען|טען)/.test(t) && hasAny(t, ["סינת", "סינט"]) && !/(ערוץ|טראק)/.test(t) ? "HALion Sonic SE" : null);
-    if (inst && !cat && /(תפתח|פתח|תטען|טען|תוסיף|הוסף|תשים|שים|open|load)/.test(t)) return openInstrument(inst, text);
+    const verb = /(תפתח|פתח|תטען|טען|תוסיף|הוסף|תשים|שים|open|load)/.test(t);
+    if (!cat && verb && INST_KEYWORD.test(t) && !/(ערוץ|טראק)/.test(t)) {
+      const r = instrumentRequest(t);
+      if (r && r.unknown) return askInstrument(r, text);
+      return openInstrument(r ? r.name : defaultInstrument(), text);
+    }
+    if (!cat && /(תפתח|פתח|תטען|טען|open|load)/.test(t) && !/(ערוץ|טראק|track)/.test(t)) { const r = instrumentRequest(t, { strict: true }); if (r && r.name) return openInstrument(r.name, text); }   // "תפתח זברה"
     if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && (cat || /(פלאגין|plugin)/.test(t))) return loadMaster(text, cat);
     if (/(תשלח|שלח|סנד|send)/.test(t)) return routeSend(text);
     if (cat && /(תפתח|פתח|open)/.test(t) && !/ (על|ערוץ|לערוץ) /.test(t)) return addTrack(" ערוץ אפקט ", text, { effect: guessPluginName(text, cat) });   // "תפתח ריוורב"

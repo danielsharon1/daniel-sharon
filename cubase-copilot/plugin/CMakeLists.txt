@@ -36,7 +36,8 @@ target_sources(CopilotPlugin PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/MidiBridge.cpp
-    Source/HostWindows.cpp)
+    Source/HostWindows.cpp
+    Source/PluginCache.cpp)
 
 target_compile_definitions(CopilotPlugin PUBLIC
     JUCE_WEB_BROWSER=1

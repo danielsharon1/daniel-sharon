@@ -34,6 +34,7 @@ const fakeBackend = `(function () {
       if (o.type === "key") fire({ type: "reply", id: o.id, result: U.key(o.key) });
       if (o.type === "popup") fire({ type: "reply", id: o.id, result: U.popup(o.activate) });
       if (o.type === "activate") fire({ type: "reply", id: o.id, result: U.activate(o.title) });
+      if (o.type === "plugins") fire({ type: "reply", id: o.id, result: U.plugins() });
       if (o.type === "logRequest") { (window.__logged = window.__logged || []).push(o.line); fire({ type: "reply", id: o.id, result: { ok: true } }); }
       if (o.type === "windows") fire({ type: "reply", id: o.id, result: { ok: true, titles: window.__mcu.windows() } });
       if (o.type === "confirmDialog") {
@@ -92,19 +93,66 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await page.locator(".msg.bot", { hasText: "פתחתי Retrologue" }).last().waitFor({ timeout: 25000 });
     if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("dialog left open");
   });
-  await check("an instrument Cubase doesn't have, no close match: dialog cancelled, clear message, no track", async () => {
+  await check("Cubase's plug-in list was read through the plugin", async () => {
+    const n = await page.evaluate(() => window.__copilot.P.installed && window.__copilot.P.installed.instruments.length);
+    if (n !== 14) throw new Error("installed instruments: " + n);
+  });
+  await check("Hebrew names of Daniel's installed instruments (live run 20 inventory) are recognised by sound", async () => {
+    const bad = await page.evaluate(() => {
+      const saved = window.__copilot.P.installed;
+      const names = ["AGML2", "Analog Lab V", "BBC Symphony Orchestra", "DSynth", "FabFilter One", "FabFilter Twin 3", "Groove Agent SE", "HALion Sonic SE", "Hammond B-3X", "Harmonus",
+        "Hybrid_x64", "KeysOfThe70s", "Komplete Kontrol", "Kontakt", "LABS", "LoopMash", "MiniGrand_x64", "miniKORG", "MODO BASS 2", "MODO DRUM", "MPC Beats64", "Mystic", "One",
+        "Padshop", "Pendulate", "Pianoteq 8 STAGE", "Prologue", "Retrologue", "SampleTank 4", "Serum", "Serum_x64", "Spector", "Surrealistic MG-1 Plus", "Sylenth1",
+        "SynthMasterPlayer", "Syntronik 2", "T-Force Alpha Plus x64", "TB-303", "Twin 3", "TyrellN6(x64)", "UVIWorkstationVSTx64", "Velvet_x64", "Voltage Modular",
+        "Zebra2", "Zebra2(x64)", "ZebraHZ", "ZebraHZ(x64)", "Zebralette", "Zebralette(x64)"];
+      window.__copilot.P.installed = { instruments: names.map((name) => ({ name })), effects: [] };
+      const cases = { "זברה": "Zebra2", "קונטקט": "Kontakt", "פיאנוטק": "Pianoteq 8 STAGE", "אנלוג לאב": "Analog Lab V", "ספקטור": "Spector", "מיסטיק": "Mystic",
+        "פרולוג": "Prologue", "לופמאש": "LoopMash", "האמונד": "Hammond B-3X", "סמפל טנק": "SampleTank 4", "מיני קורג": "miniKORG", "מודו בס": "MODO BASS 2",
+        "מודו דראם": "MODO DRUM", "פנדולייט": "Pendulate", "סילנת": "Sylenth1", "הרמונוס": "Harmonus", "טווין": "Twin 3", "סינטרוניק": "Syntronik 2", "דיסינת": "DSynth",
+        "לאבס": "LABS", "וולטאג מודולר": "Voltage Modular", "סרום": "Serum", "הליון": "HALion Sonic SE", "רטרולוג": "Retrologue", "זברלט": "Zebralette", "Serum": "Serum", "kontakt": "Kontakt" };
+      const out = [];
+      for (const [he, want] of Object.entries(cases)) { const r = instrumentRequest(norm(` תפתח סינת ${he} `)); if (!r || r.name !== want) out.push(`${he} → ${JSON.stringify(r)}`); }
+      const v = instrumentRequest(norm(" תפתח סינת ויטל ")); if (!v || !v.unknown) out.push("ויטל (not installed) → " + JSON.stringify(v));
+      if (instrumentRequest(norm(" תפתח סינת בס "))) out.push("בס should be the default");
+      if (instrumentRequest(norm(" תפתח לופ "), { strict: true })) out.push("תפתח לופ must not open LoopMash");
+      window.__copilot.P.installed = saved;
+      return out;
+    });
+    if (bad.length) throw new Error(bad.join(" | "));
+  });
+  await check("'תפתח סינת זברה' opens Zebra2 (it fell back to HALion silently in live run 20)", async () => {
+    await say("תפתח סינת זברה");
+    await page.locator(".msg.bot", { hasText: "פתחתי Zebra2(x64)" }).last().waitFor({ timeout: 25000 });
+  });
+  await check("'תפתח פיאנוטק' without the word synth opens Pianoteq 8 STAGE", async () => {
+    await say("תפתח פיאנוטק");
+    await page.locator(".msg.bot", { hasText: "פתחתי Pianoteq 8 STAGE" }).last().waitFor({ timeout: 25000 });
+  });
+  await check("an instrument that isn't installed ('Qwxyz'): no dialog, clear message with choices, kept for teaching", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
     await say("תפתח סינת Qwxyz");
-    await page.locator(".msg.bot", { hasText: "לא מצאתי את qwxyz" }).last().waitFor({ timeout: 20000 });
-    if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("dialog left open");
+    await page.locator(".msg.bot", { hasText: 'לא מצאתי אינסטרומנט בשם "qwxyz" בפלאגינים שמותקנים אצלך' }).last().waitFor({ timeout: 20000 });
+    if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("dialog opened");
     if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n) throw new Error("a track was added");
+    await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("Qwxyz") && l.includes("unknown-instrument")), null, { timeout: 5000 });
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
   });
-  await check("Cubase's fuzzy match ('Zebra7' → Zebra2(x64)): Copilot asks, and 'remove' takes the track out", async () => {
+  await check("'Zebra7' isn't installed: Copilot offers Zebra2, and the choice opens it", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
     await say("תפתח סינת Zebra7");
-    await page.locator(".msg.bot", { hasText: "Zebra2(x64)" }).last().waitFor({ timeout: 20000 });
-    await page.locator(".msg.bot button:not([disabled])", { hasText: "להסיר את הערוץ" }).last().click();
+    await page.locator(".msg.bot button:not([disabled])", { hasText: /^Zebra2$/ }).last().click();
+    await page.waitForFunction((k) => window.__mcu.S.tracks.length === k + 1, n, { timeout: 25000 });
+  });
+  await check("without the installed list, Cubase's fuzzy match ('Zebra7' → Zebra2(x64)) is asked about; 'בטל' removes it and disables the question", async () => {
+    const saved = await page.evaluate(() => { const s = window.__copilot.P.installed; window.__saved = s; window.__copilot.P.installed = null; return !!s; });
+    const n = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await say("תפתח סינת Zebra7");
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "להסיר את הערוץ" }).last().waitFor({ timeout: 25000 });
+    await say("בטל");
     await page.waitForFunction((k) => window.__mcu.S.tracks.length === k, n, { timeout: 15000 });
+    await page.waitForFunction(() => !document.querySelector(".msg.bot:last-of-type button:not([disabled])") && [...document.querySelectorAll(".msg.bot button")].filter((b) => b.textContent.includes("להסיר את הערוץ")).every((b) => b.disabled), null, { timeout: 5000 });
+    await page.evaluate(() => { window.__copilot.P.installed = window.__saved; });
+    if (!saved) throw new Error("the installed list was missing before this check");
   });
   await check("'תפתח ריוורב' opens an FX channel with RoomWorks, no manual step (dialog controls appear 600 ms late)", async () => {
     await page.evaluate(() => { window.__mcu.S.childrenAfter = 600; });

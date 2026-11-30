@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "BinaryData.h"
 #include "HostWindows.h"
+#include "PluginCache.h"
 
 namespace
 {
@@ -157,7 +158,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins")
         emitToPage (hostReply (message));
 }
 
@@ -204,6 +205,19 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         result->setProperty ("width", p.width);
         result->setProperty ("height", p.height);
         result->setProperty ("handle", p.handle);
+    }
+    else if (message["type"].toString() == "plugins")
+    {
+        // The plug-ins Cubase knows, from its own caches (read once; the VST2 file is a few MB).
+        static const juce::var cached = []
+        {
+            const auto steinberg = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Steinberg");
+            const auto folder = copilot::cubaseSettingsFolder (steinberg, juce::String (copilot::hostVersion().c_str()));
+            return copilot::pluginCachesToVar (copilot::readPluginCaches (folder));
+        }();
+        if (auto* obj = cached.getDynamicObject())
+            for (const auto& prop : obj->getProperties())
+                result->setProperty (prop.name, prop.value);
     }
     else if (message["type"].toString() == "activate")
     {

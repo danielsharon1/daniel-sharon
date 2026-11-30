@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModuleManager>
+   <list name="Entries" type="list">
+      <item>
+         <string name="Group" value="Components\HALion Sonic SE"/>
+         <int name="Version" value="1"/>
+         <member name="Values">
+            <string name="Class 00 - CID" value="5B6D6402C5F74C35B3BE88ADF7FC7D27" wide="true"/>
+            <int name="Class 00 - Cardinality" value="2147483647"/>
+            <string name="Class 00 - Category" value="Audio Module Class"/>
+            <string name="Class 00 - Name" value="HALion Sonic SE" wide="true"/>
+            <string name="Class 00 - SubCategories" value="Instrument|Synth|Sampler"/>
+            <string name="Class 00 - Vendor" value="" wide="true"/>
+            <string name="Class 01 - CID" value="FB1B239FCC6D40FA9B740B9F4A932BF1" wide="true"/>
+            <int name="Class 01 - Cardinality" value="2147483647"/>
+            <string name="Class 01 - Category" value="Component Controller Class"/>
+            <string name="Class 01 - Name" value="HALion Sonic SE Controller" wide="true"/>
+            <string name="Class 01 - SubCategories" value="Instrument|Synth|Sampler"/>
+            <string name="Class 01 - Vendor" value="" wide="true"/>
+            <string name="Email" value="mailto:info@steinberg.de" wide="true"/>
+            <int name="NumClasses" value="2"/>
+            <string name="Vendor" value="Steinberg Media Technologies" wide="true"/>
+         </member>
+      </item>
+      <item>
+         <string name="Group" value="Components\Cubase Plug-in Set"/>
+         <int name="Version" value="1"/>
+         <member name="Values">
+            <string name="Class 12 - CID" value="565354444973746F7274696F6E000000" wide="true"/>
+            <int name="Class 12 - Cardinality" value="2147483647"/>
+            <string name="Class 12 - Category" value="Audio Module Class"/>
+            <string name="Class 12 - Name" value="Distortion" wide="true"/>
+            <string name="Class 12 - SubCategories" value="Fx|Distortion"/>
+            <string name="Class 12 - Vendor" value="" wide="true"/>
+            <string name="Class 13 - CID" value="D1570001000000000000000000000001" wide="true"/>
+            <int name="Class 13 - Cardinality" value="2147483647"/>
+            <string name="Class 13 - Category" value="Component Controller Class"/>
+            <string name="Class 13 - Name" value="Distortion Controller" wide="true"/>
+            <string name="Class 13 - SubCategories" value="Fx|Distortion"/>
+            <string name="Class 13 - Vendor" value="" wide="true"/>
+            <string name="Class 13 - CID" value="565354424D6574616C697A6572000000" wide="true"/>
+            <int name="Class 13 - Cardinality" value="2147483647"/>
+            <string name="Class 13 - Category" value="Audio Module Class"/>
+            <string name="Class 13 - Name" value="Metalizer" wide="true"/>
+            <string name="Class 13 - SubCategories" value="Fx|Filter"/>
+            <string name="Class 13 - Vendor" value="Steinberg Media Technologies" wide="true"/>
+            <string name="Class 130 - CID" value="56535452655641726F6F6D776F726B73" wide="true"/>
+            <int name="Class 130 - Cardinality" value="2147483647"/>
+            <string name="Class 130 - Category" value="Audio Module Class"/>
+            <string name="Class 130 - Name" value="RoomWorks" wide="true"/>
+            <string name="Class 130 - SubCategories" value="Fx|Reverb"/>
+            <string name="Class 130 - Vendor" value="" wide="true"/>
+            <string name="Class 131 - CID" value="DE848C40699B4AC995CA373B31051C30" wide="true"/>
+            <int name="Class 131 - Cardinality" value="2147483647"/>
+            <string name="Class 131 - Category" value="Component Controller Class"/>
+            <string name="Class 131 - Name" value="RoomWorks Controller" wide="true"/>
+            <string name="Class 131 - SubCategories" value="Fx|Reverb"/>
+            <string name="Class 131 - Vendor" value="" wide="true"/>
+            <string name="Email" value="mailto:info@steinberg.de" wide="true"/>
+            <int name="NumClasses" value="5"/>
+            <string name="Vendor" value="Steinberg Media Technologies" wide="true"/>
+         </member>
+      </item>
+   </list>
+</ModuleManager>
