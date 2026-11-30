@@ -354,6 +354,32 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     for (let k = 0; k < 4; k++) { await say("בטל"); await page.waitForTimeout(300); }
     await page.waitForFunction(() => window.__mcu.S.tracks.every((t) => !/^(Serum|Zebra|HALion)/.test(t.name) || t.sends.every((x) => !x.bus)), null, { timeout: 80000 });
   });
+  await check("words inside other words never trigger a command: a send 'מהסרום' is not a delete (live run 26), 'Harmonus' not arm, 'Expander' not pan", async () => {
+    const bad = await page.evaluate(() => {
+      const out = [];
+      const routeOf = (text) => { const t = norm(text); return { del: / [וה]?(תמחק|תמחוק|מחק|delete|remove|תסיר|הסר) /.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t), arm: /(תכין להקלטה|דרוך|\barm\b)/.test(t), pan: /(פאן|\bpan\b|תסובב|תזיז)/.test(t) }; };
+      if (routeOf("תשלח מהסרום לטיימלס").del) out.push("send taken as delete");
+      if (!routeOf("תמחק את הקלאפ").del) out.push("a real delete not recognised");
+      if (routeOf("תשים Harmonus על ערוץ 2").arm) out.push("Harmonus taken as arm");
+      if (routeOf("תשים Expander על הבס").pan) out.push("Expander taken as pan");
+      return out;
+    });
+    if (bad.length) throw new Error(bad.join(" | "));
+    const n = await page.evaluate(() => window.__mcu.S.tracks.length);
+    const k = await page.locator(".msg.bot", { hasText: "למחוק את" }).count();
+    await say("תשלח מהסרום לטיימלס");
+    await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => /^Serum/.test(t.name) && t.sends.some((x) => x.bus && /Timeless/.test(x.bus.name) && x.on)), null, { timeout: 30000 });
+    if ((await page.locator(".msg.bot", { hasText: "למחוק את" }).count()) !== k) throw new Error("asked to delete");
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n) throw new Error("tracks changed");
+    await say("בטל");
+    await page.waitForFunction(() => window.__mcu.S.tracks.every((t) => !/^Serum/.test(t.name) || t.sends.every((x) => !x.bus)), null, { timeout: 30000 });
+  });
+  await check("'תוריד את הקומפרסור מהבס' is not a volume change: it says removing effects isn't supported yet", async () => {
+    const before = await page.evaluate(() => window.__mcu.S.tracks.map((t) => t.fader).join());
+    await say("תוריד את הקומפרסור מערוץ 2");
+    await page.locator(".msg.bot", { hasText: "הסרה של אפקט מערוץ עוד לא נתמכת" }).last().waitFor({ timeout: 10000 });
+    if ((await page.evaluate(() => window.__mcu.S.tracks.map((t) => t.fader).join())) !== before) throw new Error("a fader moved");
+  });
   await check("never turned V-Pot 3 (loads plugins) and never sent EDIT with SHIFT held", async () => {
     const S = await page.evaluate(() => ({ vpot3: window.__mcu.S.vpot3, shiftEdit: window.__mcu.S.shiftEdit }));
     if (S.vpot3 || S.shiftEdit) throw new Error(JSON.stringify(S));

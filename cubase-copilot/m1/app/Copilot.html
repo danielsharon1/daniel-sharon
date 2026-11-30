@@ -1797,7 +1797,8 @@ async function runCommand(text) {
     if (/^\s*(תקליט|הקלט|record)\s*$/.test(t)) return ask("להתחיל הקלטה?", [["yes", "הקלטה", "danger"], ["no", "ביטול"]], async (v) => { if (v === "yes") { await drv.command("record"); bot("הקלטה התחילה."); } else bot("לא הקלטתי."); }, { danger: true });
     if (/(אילו|איזה|רשימת|תראה).*(ערוצים|טראקים|tracks)/.test(t)) { await refreshChannels(); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
     if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await drv.inserts(ch); bot(s.ok ? `${b(ch.title)}: ${s.list.map(b).join(", ") || "אין פלאגינים"}` : `שגיאה: ${esc(s.error)}`, { card: s.raw ? rbCard(s.raw) : "", meta: s.experimental ? "נקרא מתצוגת ה-Mackie (ניסיוני)" : "" }); } });
-    if (/(תמחק|מחק|delete|תסיר|הסר)/.test(t) && !catOf(t)) {
+    // Whole words only: "הסר" is inside "מהסרום", and a send was once taken for a delete (live run 26).
+    if (/ [וה]?(תמחק|תמחוק|מחק|delete|remove|תסיר|הסר) /.test(t) && !catOf(t) && !effectNamed(text) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t)) {
       const go = (chs) => ask(chs ? `למחוק את ${chs.map((c) => b(c.title)).join(", ")}? אפשר לבטל עם "בטל".` : "למחוק את הערוצים שמסומנים כרגע ב-Cubase? אפשר לבטל עם \"בטל\".", [["yes", "מחיקה", "danger"], ["no", "ביטול"]], async (v) => {
         if (v !== "yes") return bot("לא מחקתי כלום.");
         if (chs && drv.select) await drv.select(chs[0]);
@@ -1830,7 +1831,7 @@ async function runCommand(text) {
       if (r.unknown) return askEffect(r, text, (v) => loadMaster(text, cat, v));
       return loadMaster(text, cat);
     }
-    if (/(תשלח|שלח|סנד|send)/.test(t)) return routeSend(text);
+    if (/(תשלח|שלח|סנד|\bsend\b)/.test(t)) return routeSend(text);
     // "תפתח ריוורב" / "תפתח ולהאלה רום": an FX channel with that effect.
     if ((cat || effectNamed(text)) && /(תפתח|פתח|open)/.test(t) && !/ (על|ערוץ|לערוץ) /.test(t)) {
       const r = effectRequest(text, cat || null);
@@ -1838,25 +1839,30 @@ async function runCommand(text) {
       return addTrack(" ערוץ אפקט ", text, { effect: guessPluginName(text, cat) });
     }
     if (cat && /(תפתח|פתח|open)/.test(t) && / (על|on) /.test(t)) return insertRequest(t, text, cat);   // "תפתח קומפרסור על ערוץ 2"
-    if (/(תפתח|פתח|תוסיף|הוסף|צור|תיצור|new|add)/.test(t) && (/(ערוץ|טראק|track)/.test(t) || (!cat && / (גרופ|group|קבוצה|מידי|midi|אודיו|audio) /.test(t)))) return addTrack(t, text);   // "תפתח גרופ" (live run 22)
+    if (/(תפתח|פתח|תוסיף|הוסף|תיצור| צור |\bnew\b|\badd\b)/.test(t) && (/(ערוץ|טראק|\btrack\b)/.test(t) || (!cat && / (גרופ|group|קבוצה|מידי|midi|אודיו|audio) /.test(t)))) return addTrack(t, text);   // "תפתח גרופ" (live run 22)
     if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text) || effectNamed(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return insertRequest(t, text, cat);
     if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
-    if (/(תשתיק|השתק|מיוט|mute)/.test(t)) return withTarget(t, "להשתיק", (chs) => switchOn(chs, "mute", true));
+    if (/(תשתיק|השתק|מיוט|\bmute\b)/.test(t)) return withTarget(t, "להשתיק", (chs) => switchOn(chs, "mute", true));
     if (/(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => switchOn(chs, "solo", false));
-    if (/(סולו|solo)/.test(t)) return withTarget(t, "לעשות סולו", (chs) => switchOn(chs, "solo", true));
-    if (/(בטל הקלטה על|disarm)/.test(t)) return withTarget(t, "לבטל הקלטה", (chs) => switchOn(chs, "rec", false));
-    if (/(תכין להקלטה|דרוך|arm)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
-    if (/(תבחר|בחר|select)/.test(t)) return withTarget(t, "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true));
+    if (/(סולו|\bsolo\b)/.test(t)) return withTarget(t, "לעשות סולו", (chs) => switchOn(chs, "solo", true));
+    if (/(בטל הקלטה על|\bdisarm\b)/.test(t)) return withTarget(t, "לבטל הקלטה", (chs) => switchOn(chs, "rec", false));
+    if (/(תכין להקלטה|דרוך|\barm\b)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
+    if (/ [וה]?(תבחר|בחר) |\bselect\b/.test(t)) return withTarget(t, "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true));
     const n = num(t.replace(/ערוץ (?:מספר )?\d+/g, " "));   // the amount, not the channel number ("ערוץ 1 ב-3")
     // Absolute volume: "תזיז את הפיידר של הבס ל-6-", "תשים את הווליום של ערוץ 2 על מינוס 10", "תעמיד את הקיק על 0".
     const toValue = /(\sל-?\s*(מינוס\s*)?[-−]?\d|\sעל\s*(מינוס\s*)?[-−]?\d|\sאפס\s)/.test(t);
     if (amountOf(text) != null && (/(תעמיד|קבע|תקבע|set)/.test(t) || (/(פיידר|ווליום|volume|fader|עוצמה)/.test(t) && toValue)))
       return withTarget(t, "לקבוע ווליום", (chs) => changeVolume(chs, 0, amountOf(text)));
+    // "תוריד את הקומפרסור מהבס" means remove the effect, not lower the volume. Not supported yet: say so and keep it.
+    if (/ [וה]?(תוריד|הורד|תסיר|הסר|remove) /.test(t) && (cat || effectNamed(text))) {
+      toTeach(text, "remove-effect");
+      return bot("הסרה של אפקט מערוץ עוד לא נתמכת. אפקט ש-Copilot הוסיף עכשיו אפשר להסיר עם \"בטל\". שמרתי את הבקשה ברשימת \"ללמד\".");
+    }
     if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => changeVolume(chs, Math.abs(n ?? 3)));
     if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => changeVolume(chs, -Math.abs(n ?? 3)));
     // "ימינה" is spelled with a regular nun, so "ימין" alone would miss it.
-    if (/(פאן|pan|תסובב|תזיז)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|ימינ|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => pan(chs, v)); }
-    if (/(מיקסר|mixconsole|mixer)/.test(t)) {
+    if (/(פאן|\bpan\b|תסובב|תזיז)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|ימינ|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => pan(chs, v)); }
+    if (/(מיקסר|\bmixconsole\b|\bmixer\b)/.test(t)) {
       const mx = await openMixer();
       if (mx !== "manual") return bot(mx === "open" ? "ה-MixConsole פתוח." : "פתחתי את ה-MixConsole.");
       await drv.command("mixer");   // asked explicitly: press MIXER even though its state is unknown here
