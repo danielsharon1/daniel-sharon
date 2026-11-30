@@ -110,6 +110,11 @@ form#form input { flex: 1; min-width: 0; height: 40px; background: var(--surface
       </div>
       <p class="help">ב-Mackie Control של Cubase בוחרים את הצד השני של אותו כבל (למשל B אם כאן נבחר A).</p>
     </details>
+    <details id="teachBox">
+      <summary class="help">בקשות שעוד לא למדתי (<span id="teachCount">0</span>)</summary>
+      <div class="log" id="teachList" style="max-height:160px"></div>
+      <div class="row"><button class="btn" id="copyTeach">העתקת הרשימה</button><button class="btn" id="clearTeach">ניקוי</button></div>
+    </details>
     <ul class="checks" id="checks"></ul>
     <div class="log" id="log"></div>
   </div>
@@ -773,6 +778,18 @@ const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const word = (w) => new RegExp("(?:^|[\\s\\-])(?:[והבלמשכ]{0,3})" + reEsc(w) + "(?=$|[\\s\\-])", "i");
 const hasAny = (t, ws) => ws.some((w) => word(w).test(t));
 const num = (t) => { const m = t.match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+// A signed amount in dB: "מינוס 10", "על -3", "6-" (minus typed after the number in RTL), "אפס". The hyphen in "ל-6"
+// or "ב-3" belongs to the Hebrew prefix and is not a minus. The channel number ("ערוץ 2") is never the amount.
+function amountOf(raw) {
+  const t = " " + String(raw).replace(/ערוץ\s*(?:מספר\s*)?\d+/g, " ") + " ";
+  if (/\sאפס\s/.test(t)) return 0;
+  const m = /\d+(?:\.\d+)?/.exec(t); if (!m) return null;
+  let v = parseFloat(m[0]), i = m.index - 1;
+  while (i >= 0 && t[i] === " ") i--;
+  const before = t[i], prefixHyphen = (before === "-" || before === "−") && /[\u05d0-\u05ea]/.test(t[i - 1] || "");
+  const minus = /מינוס\s*$/.test(t.slice(0, m.index)) || ((before === "-" || before === "−") && !prefixHyphen) || /^\s*[-−](\s|$)/.test(t.slice(m.index + m[0].length));
+  return minus ? -v : v;
+}
 const HE2EN = [
   [["קיק", "בעיטה"], ["kick", "kik", "bd", "bass drum"]], [["בס", "באס"], ["bass", "sub"]], [["ליד"], ["lead"]], [["פד", "פדים"], ["pad"]],
   [["ווקאל", "ווקאלים", "שירה", "קולות"], ["vocal", "vox", "voc", "voice"]], [["תופים", "דראמס"], ["drum", "drums", "groove"]],
@@ -851,6 +868,22 @@ function greet() {
   } else {
     bot(`מחובר ל-${b(drv.label())}. מצאתי ${P.channels.length} ערוצים. אפשר לכתוב או ללחוץ על המיקרופון ולדבר.`);
   }
+}
+
+/* ---- Requests Copilot didn't understand ----
+   Kept so they can be taught: in the page (diagnostics tab) and, inside the plugin, appended to
+   %APPDATA%\CubaseCopilot\requests-to-teach.jsonl, from where they are brought back to Claude. */
+const TEACH_KEY = "copilot.toTeach";
+function toTeach(text, reason) {
+  const item = { at: new Date().toISOString(), text, reason };
+  store.set(TEACH_KEY, store.get(TEACH_KEY, []).concat([item]).slice(-300));
+  if (native.available()) window.__copilotNative("logRequest", { line: JSON.stringify(item) }).catch(() => {});
+  renderTeach();
+}
+function renderTeach() {
+  const list = store.get(TEACH_KEY, []), box = $("#teachList"); if (!box) return;
+  $("#teachCount").textContent = String(list.length);
+  box.textContent = list.slice(-30).map((x) => `${x.at.slice(0, 16).replace("T", " ")}  ${x.text}`).join("\n") || "אין";
 }
 
 /* ---- Undo journal: inverse actions recorded per assistant action ---- */
@@ -1148,7 +1181,10 @@ async function runCommand(text) {
     if (/(תכין להקלטה|דרוך|arm)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
     if (/(תבחר|בחר|select)/.test(t)) return withTarget(t, "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true));
     const n = num(t.replace(/ערוץ (?:מספר )?\d+/g, " "));   // the amount, not the channel number ("ערוץ 1 ב-3")
-    if (/(תעמיד|קבע|תקבע|set)/.test(t) && n != null) return withTarget(t, "לקבוע ווליום", (chs) => changeVolume(chs, 0, /(מינוס|-)/.test(t) ? -n : n));
+    // Absolute volume: "תזיז את הפיידר של הבס ל-6-", "תשים את הווליום של ערוץ 2 על מינוס 10", "תעמיד את הקיק על 0".
+    const toValue = /(\sל-?\s*(מינוס\s*)?[-−]?\d|\sעל\s*(מינוס\s*)?[-−]?\d|\sאפס\s)/.test(t);
+    if (amountOf(text) != null && (/(תעמיד|קבע|תקבע|set)/.test(t) || (/(פיידר|ווליום|volume|fader|עוצמה)/.test(t) && toValue)))
+      return withTarget(t, "לקבוע ווליום", (chs) => changeVolume(chs, 0, amountOf(text)));
     if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => changeVolume(chs, Math.abs(n ?? 3)));
     if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => changeVolume(chs, -Math.abs(n ?? 3)));
     // "ימינה" is spelled with a regular nun, so "ימין" alone would miss it.
@@ -1160,7 +1196,8 @@ async function runCommand(text) {
       return bot("לחצתי על MIXER. הכפתור מחליף מצב: אם ה-MixConsole היה פתוח, הוא נסגר עכשיו, ואפשר לבקש שוב.");
     }
     if (/(רענן|refresh)/.test(t)) { await refreshChannels(); return bot(`רועננו ${P.channels.length} ערוצים.`); }
-    bot("את זה עוד לא לימדתי את הגרסה הזו. אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
+    toTeach(text, "not-understood");
+    bot("את זה עוד לא למדתי. שמרתי את הבקשה ברשימת \"ללמד\" (בלשונית בדיקה ואבחון), ו-Claude ישאל אותך איך לבצע אותה. בינתיים אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
   } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }
 }
 
@@ -1218,6 +1255,9 @@ $("#runChecks").onclick = async () => {
   await drv.diagnostics(mark);
   mark(null, "הבדיקה הסתיימה.");
 };
+$("#copyTeach").onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(store.get(TEACH_KEY, []), null, 1)); bot("רשימת הבקשות הועתקה."); } catch (e) { logLine("!", String(e)); } };
+$("#clearTeach").onclick = () => { store.set(TEACH_KEY, []); renderTeach(); };
+renderTeach();
 $("#copyLog").onclick = async () => {
   const text = [`Cubase Copilot diagnostics ${new Date().toISOString()}`, `env: ${JSON.stringify(ENV)}`, `driver: ${drv ? drv.kind : "none"}`, `channels: ${JSON.stringify(P.channels.slice(0, 60).map((c) => c.title))}`, `calib: ${JSON.stringify(store.get("copilot.calib", []))}`, ...LOG].join("\n");
   try { await navigator.clipboard.writeText(text); bot("הדו\"ח הועתק. אפשר להדביק אותו בשיחה עם Claude."); }

@@ -54,6 +54,24 @@ const check = async (name, fn) => {
   await check("mute channel 9 (second bank), LED-verified", async () => { await say("תשתיק את ערוץ 9"); await until(`T("TB-303 01").mute === true`); await botHas("mute = On"); });
   await check("unmute it", async () => { await say("תבטל מיוט לערוץ 9"); await until(`T("TB-303 01").mute === false`); });
   await check("solo vocal", async () => { await say("סולו לווקאל"); await until(`T("Vocal Chop").solo === true`); });
+  await check("absolute volume: 'תזיז את הפיידר של הבס ל-6-' (minus typed after the number) sets −6 dB, not pan", async () => {
+    const want = await page.evaluate(() => Math.round(window.__copilot.dbToPos(-6) * 16383));
+    const pan0 = await M(`T("Bass").pan`);
+    await say("תזיז את הפיידר של הבס ל-6-"); await until(`Math.abs(T("Bass").fader - ${want}) < 3`);
+    if ((await M(`T("Bass").pan`)) !== pan0) throw new Error("pan changed");
+    await say("בטל"); await until(`T("Bass").fader === ${Math.round(0.7 * 16383)}`);
+  });
+  await check("absolute volume: 'תשים את הווליום של ערוץ 2 על מינוס 10'", async () => {
+    const want = await page.evaluate(() => Math.round(window.__copilot.dbToPos(-10) * 16383));
+    await say("תשים את הווליום של ערוץ 2 על מינוס 10"); await until(`Math.abs(T("Bass").fader - ${want}) < 3`);
+    await say("בטל"); await until(`T("Bass").fader === ${Math.round(0.7 * 16383)}`);
+  });
+  await check("a request Copilot doesn't understand goes to the to-teach list", async () => {
+    await say("תכין לי קפה עם הרבה קצף");
+    await botHas("ללמד", 10000);
+    const list = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text));
+    if (!list.includes("תכין לי קפה עם הרבה קצף")) throw new Error(JSON.stringify(list));
+  });
   await check("pan pad left 50, closed loop on the values Cubase shows in the upper row", async () => { await say("תזיז את הפד שמאלה"); await until(`T("Pad Synth").pan === -50`); await botHas("Pan 0 → -50"); });
   await check("pan pad right 30: 'ימינה' (regular nun) and the number is an amount, not a channel name", async () => {
     await say("תזיז את הפד ימינה 30"); await until(`T("Pad Synth").pan === 30`); await botHas("Pan -50 → 30");

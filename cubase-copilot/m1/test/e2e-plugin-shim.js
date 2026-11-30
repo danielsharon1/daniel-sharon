@@ -21,6 +21,7 @@ const fakeBackend = `(function () {
       if (o.type === "open") ins.filter(function (p) { return p.name === o.port; }).forEach(function (p) { p.onmidimessage = function (ev) { fire({ type: "in", port: o.port, bytes: Array.from(ev.data) }); }; });
       if (o.type === "send") outs.filter(function (p) { return p.name === o.port; }).forEach(function (p) { p.send(o.bytes); });
       // Host features, answered like the plugin's HostWindows.cpp would: only "Add Track" may be confirmed.
+      if (o.type === "logRequest") { (window.__logged = window.__logged || []).push(o.line); fire({ type: "reply", id: o.id, result: { ok: true } }); }
       if (o.type === "windows") fire({ type: "reply", id: o.id, result: { ok: true, titles: window.__mcu.windows() } });
       if (o.type === "confirmDialog") {
         var res = o.title !== "Add Track" ? "notAllowed" : window.__mcu.windows().indexOf(o.title) < 0 ? "notFound" : (window.__mcu.confirm(), "pressed");
@@ -59,6 +60,9 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await say("תפתח את המיקסר"); await until(`S.mixerOpen === true`);
     await say("תפתח את המיקסר"); await page.locator(".msg.bot", { hasText: "ה-MixConsole פתוח" }).last().waitFor({ timeout: 10000 });
     if (!(await page.evaluate(() => window.__mcu.S.mixerOpen))) throw new Error("MixConsole was toggled closed");
+  });
+  await check("unknown request is saved through the plugin (requests-to-teach.jsonl)", async () => {
+    await say("תעשה לי משהו מוזר"); await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("תעשה לי משהו מוזר")), null, { timeout: 10000 });
   });
   results.push([errors.length ? "FAIL" : "PASS", "no page errors", errors.join(" | ")]);
   await browser.close();

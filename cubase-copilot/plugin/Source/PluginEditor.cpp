@@ -37,7 +37,7 @@ namespace
       if (f) { delete pending[m.id]; f(m.result || {}); }
     }
   });
-  // Host features of the plugin: { type: "windows" } and { type: "confirmDialog", title }.
+  // Host features of the plugin: { type: "windows" }, { type: "confirmDialog", title }, { type: "logRequest", line }.
   var pending = {}, nextId = 1;
   window.__copilotNative = function (type, payload) {
     return new Promise(function (resolve) {
@@ -138,7 +138,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         processor.bridge.openInput (message["port"].toString());
     else if (type == "send")
         processor.bridge.send (message["port"].toString(), message["bytes"]);
-    else if (type == "windows" || type == "confirmDialog")
+    else if (type == "windows" || type == "confirmDialog" || type == "logRequest")
         emitToPage (hostReply (message));
 }
 
@@ -153,6 +153,15 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
             titles.add (juce::String (t.c_str()));
         result->setProperty ("ok", true);
         result->setProperty ("titles", titles);
+    }
+    else if (message["type"].toString() == "logRequest")
+    {
+        // Requests Copilot didn't understand, one JSON object per line, brought back to Claude to be taught.
+        const auto file = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                              .getChildFile ("CubaseCopilot").getChildFile ("requests-to-teach.jsonl");
+        file.getParentDirectory().createDirectory();
+        result->setProperty ("ok", file.appendText (message["line"].toString().replaceCharacters ("\r\n", "  ") + "\n", false, false, "\n"));
+        result->setProperty ("path", file.getFullPathName());
     }
     else
     {
