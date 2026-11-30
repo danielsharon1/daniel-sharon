@@ -109,7 +109,7 @@ const check = async (name, fn) => {
     await say("תפתח סינת' הליון סוניק");
     await botHas("בשדה Instrument", 15000);
     await page.evaluate(() => window.__mcu.confirm("HALion Sonic SE"));
-    await botHas("האינסטרומנט בערוץ: HALion Sonic SE", 20000);
+    await botHas("פתחתי HALion Sonic SE", 20000);
     await say("בטל"); await until(`!S.tracks.some(t => t.instrument === "HALion Sonic SE")`, 15000);
   });
   await check("plain 'open a synth' suggests HALion and flags a different instrument", async () => {
