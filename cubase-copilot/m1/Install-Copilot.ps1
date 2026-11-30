@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
 
-Say "`n=== Cubase Copilot 0.4 ===`n" 'Yellow'
+Say "`n=== Cubase Copilot 0.5 ===`n" 'Yellow'
 
 # 1) Cubase versions
 $cubases = @()

@@ -1,4 +1,4 @@
-# Cubase Copilot 0.4: עוזר בעברית ל-Cubase
+# Cubase Copilot 0.5: עוזר בעברית ל-Cubase
 
 חלון צ'אט קטן שנפתח ליד Cubase. כותבים או מדברים בעברית, והוא מבצע ב-Cubase.
 - **Cubase 11 ו-12:** הכלי מתחבר כמו משטח שליטה מסוג **Mackie Control**, תמיכה שקיימת ב-Cubase כבר שנים.
