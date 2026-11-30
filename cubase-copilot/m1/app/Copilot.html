@@ -540,12 +540,14 @@ function makeMackieDriver(inp, out) {
   const enterInserts = (s) => async () => { await ensurePan(); await selectStrip(s); await enterMode(MCU.plugins); };
   const enterMaster = () => enterMode(MCU.master);
   // The names in every slot of the current mode, read by stepping V-Pot 1 only (V-Pot 3 would load plugins).
-  async function readSlots() {
+  // Every slot in order, [{ slot: "IFX 1", fx, empty }], read with V-Pot 1 only.
+  async function readSlotTable() {
     await slotsToStart();
-    const list = [];
-    for (let k = 0; k < 16; k++) { const a = slotInfo(); if (!a) break; if (!a.empty) list.push(a.fx); await turn(0, 1); const n = slotInfo(); if (!n || n.slot === a.slot) break; }
-    return list;
+    const table = [];
+    for (let k = 0; k < 16; k++) { const a = slotInfo(); if (!a) break; table.push({ slot: a.slot, fx: a.fx, empty: a.empty }); await turn(0, 1); const n = slotInfo(); if (!n || n.slot === a.slot) break; }
+    return table;
   }
+  async function readSlots() { return (await readSlotTable()).filter((x) => !x.empty).map((x) => x.fx); }
 
   /* ---- Sends of the selected channel (LAST): one send slot per V-Pot.
      Page 01 level, 02 on/off, 03 pre/post, 04 destination bus ("No Bus" when empty). ---- */
@@ -631,6 +633,16 @@ function makeMackieDriver(inp, out) {
         const list = await readSlots();
         await ensurePan();
         return { ok: true, list, raw };
+      });
+    },
+    // The insert slots of a channel in order, so the first empty one can be chosen.
+    slotTable(ch) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        await enterInserts(s)();
+        const table = await readSlotTable();
+        await ensurePan();
+        return { ok: true, table };
       });
     },
     masterInserts() {
@@ -985,15 +997,22 @@ function guideCard(steps) { return `<div class="card"><ol>${steps.map((s) => `<l
    selected channel; a double-click on the name field turns it into a Win32 Edit; WM_SETTEXT + Enter renames; the window
    title "Channel Settings : <name> [<config>]" confirms the result, and the window is closed again. */
 const CHANNEL_SETTINGS = { prefix: "Channel Settings : ", nameField: [0.421, 0.0366] };
-async function renameInCubase(ch, name) {
-  const find = async (pred) => ((await native.windows()) || []).find((t) => t.startsWith(CHANNEL_SETTINGS.prefix) && (!pred || pred(t)));
+const findChannelSettings = async (pred) => ((await native.windows()) || []).find((t) => t.startsWith(CHANNEL_SETTINGS.prefix) && (!pred || pred(t)));
+// Open Cubase's Channel Settings for a channel: select it over Mackie, then EDIT. Returns the window title or an error.
+async function openChannelSettings(ch) {
   // While a Cubase dialog is open, Cubase holds all Mackie input, so EDIT would do nothing (live run 10).
   if (((await native.windows()) || []).includes("Add Track")) return { ok: false, error: "DIALOG_OPEN" };
-  const open = await find(); if (open) { await native.close(open); await sleep(400); }   // EDIT toggles: start from closed
+  const open = await findChannelSettings(); if (open) { await native.close(open); await sleep(400); }   // EDIT toggles: start from closed
   await drv.select(ch); await drv.command("edit");   // never with SHIFT: SHIFT+EDIT closes windows / opens "Save As"
   let title = null;
-  for (let k = 0; k < 30 && !title; k++) { await sleep(200); title = await find(); }
-  if (!title) return { ok: false, error: "NO_WINDOW" };
+  for (let k = 0; k < 30 && !title; k++) { await sleep(200); title = await findChannelSettings(); }
+  return title ? { ok: true, title } : { ok: false, error: "NO_WINDOW" };
+}
+async function renameInCubase(ch, name) {
+  const find = findChannelSettings;
+  const opened = await openChannelSettings(ch);
+  if (!opened.ok) return opened;
+  const title = opened.title;
   const old = title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "");
   const info = await native.windowInfo(title);
   await native.click(title, CHANNEL_SETTINGS.nameField[0] * info.width, CHANNEL_SETTINGS.nameField[1] * info.height, false, true);
