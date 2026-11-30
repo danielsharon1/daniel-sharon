@@ -29,6 +29,9 @@ namespace copilot
     // Click at client coordinates (pixels). realMouse = false posts the click to the window without moving the cursor;
     // true moves the cursor there, clicks, and puts it back.
     InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse);
+    // Click a real button (Win32 class "Button") with this label inside this process's window with this title, by
+    // sending it BM_CLICK: no coordinates, no foreground needed. Cubase's "Add Track" / "Cancel" are such buttons.
+    InputResult pressButton (const std::wstring& title, const std::wstring& label);
     InputResult typeText (const std::wstring& text);
     // "enter", "escape", "tab", "space", "up", "down", "left", "right", "home", "end", "backspace", "delete",
     // optionally with "ctrl+" / "shift+" / "alt+" in front ("ctrl+a").

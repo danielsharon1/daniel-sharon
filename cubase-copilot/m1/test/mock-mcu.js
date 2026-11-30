@@ -195,9 +195,15 @@
       if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
       if (S.selector) S.selector = null;   // a click elsewhere closes the selector
       if (S.dialog.type === "instrument" && near(x, y, 0.698, 0.488)) S.selector = { query: "" };
-      else if (near(x, y, 0.638, 0.924)) confirm(S.dialog.choice);
-      else if (near(x, y, 0.871, 0.924)) { S.dialog = null; var q = S.queue; S.queue = []; q.forEach(host); }
+      // A click posted to the dialog over its buttons does nothing: they are child windows (live run 8).
       return { ok: true, result: "sent" };
+    },
+    // BM_CLICK on the dialog's real buttons.
+    button: function (title, label) {
+      if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
+      if (label === "Add Track") { S.selector = null; confirm(S.dialog.choice); return { ok: true, result: "sent" }; }
+      if (label === "Cancel") { S.selector = null; S.dialog = null; var q = S.queue; S.queue = []; q.forEach(host); return { ok: true, result: "sent" }; }
+      return { ok: false, result: "notFound" };
     },
     type: function (text) { if (S.selector) S.selector.query += text; return { ok: true, result: "sent" }; },
     key: function (k) {

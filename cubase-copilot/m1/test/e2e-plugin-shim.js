@@ -25,6 +25,7 @@ const fakeBackend = `(function () {
       if (o.type === "windowInfo") fire({ type: "reply", id: o.id, result: U.windowInfo(o.title) });
       if (o.type === "foreground") fire({ type: "reply", id: o.id, result: U.foreground() });
       if (o.type === "click") fire({ type: "reply", id: o.id, result: U.click(o.title, o.x, o.y) });
+      if (o.type === "button") fire({ type: "reply", id: o.id, result: U.button(o.title, o.label) });
       if (o.type === "type") fire({ type: "reply", id: o.id, result: U.type(o.text) });
       if (o.type === "key") fire({ type: "reply", id: o.id, result: U.key(o.key) });
       if (o.type === "logRequest") { (window.__logged = window.__logged || []).push(o.line); fire({ type: "reply", id: o.id, result: { ok: true } }); }

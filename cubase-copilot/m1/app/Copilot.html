@@ -985,6 +985,11 @@ const native = {
   // Building blocks for driving Cubase's own dialogs (the plugin refuses anything outside Cubase's windows).
   windowInfo: (title) => (native.available() ? window.__copilotNative("windowInfo", { title }) : Promise.resolve({ ok: false })),
   foreground: () => window.__copilotNative("foreground", {}),
+  // Cubase's "Add Track" / "Cancel" are real Win32 buttons: a click posted to the dialog never reaches them, BM_CLICK does.
+  async button(title, label, waitMs = 5000) {
+    if (!native.available()) return { ok: false, error: "UNAVAILABLE" };
+    for (const end = now() + waitMs; ;) { const r = (await window.__copilotNative("button", { title, label })) || {}; if (r.ok || now() > end) return r; await sleep(200); }
+  },
   click: (title, x, y, real) => window.__copilotNative("click", { title, x: Math.round(x), y: Math.round(y), real: !!real }),
   type: (text) => window.__copilotNative("type", { text }),
   key: (key) => window.__copilotNative("key", { key }),
@@ -1068,7 +1073,8 @@ function instrumentOf(t) {
    docs/qa/M1-probe-addtrack.md): the Instrument field has no keyboard path, so it is clicked (a posted click, the
    cursor doesn't move); the plug-in selector opens in front with its search field focused; the name is typed and
    Enter picks the match. "Add Track" is then clicked, not Entered: Enter may hit Cancel. Positions are fractions of
-   the dialog's client area, so they hold at any display scaling. */
+   the dialog's client area, so they hold at any display scaling. "Add Track" and "Cancel" are real Win32 buttons, pressed
+   with BM_CLICK (live run 8: a click posted to the dialog doesn't reach them). */
 const ADD_TRACK = { title: "Add Track", field: [0.698, 0.488], ok: [0.638, 0.924], cancel: [0.871, 0.924] };
 async function fillAddTrack(name) {
   if (!native.available()) return { ok: false, error: "UNAVAILABLE" };
@@ -1085,9 +1091,9 @@ async function fillAddTrack(name) {
   if (!open) return { ok: false, error: "NO_SELECTOR" };
   await native.type(name); await sleep(500);
   await native.key("enter"); await sleep(450);
-  if (await selectorOpen()) { await native.click(D.title, ...at(D.cancel), false); return { ok: false, error: "NOT_FOUND" }; }   // nothing matched
-  const r = await native.click(D.title, ...at(D.ok), false);
-  return r && r.ok ? { ok: true } : { ok: false, error: "NO_CONFIRM" };
+  if (await selectorOpen()) { await native.button(D.title, "Cancel", 1000); return { ok: false, error: "NOT_FOUND" }; }   // nothing matched
+  const r = await native.button(D.title, "Add Track", 2000);
+  return r.ok ? { ok: true } : { ok: false, error: "NO_CONFIRM" };
 }
 const openInstrument = (name, raw) => addTrack(" ערוץ אינסטרומנט ", raw, { instrument: name });
 // "תשלח מהסינת לרוורב": the source follows מ/מה/from, the destination follows ל/אל/to.
@@ -1146,7 +1152,8 @@ async function addTrack(t, raw, opts = {}) {
   else if (choose) { waitMs = 120000; bot(`Cubase פתח את ${b("Add Track")}. בשדה ${b(type === "addInstrument" ? "Instrument" : "Effect")} לבחור ${b(choose)} וללחוץ ${b("Add Track")}. אני ממתין לערוץ החדש.`); }
   else if (type === "addFx") { waitMs = 120000; bot(`Cubase פתח את ${b("Add Track")}. לבחור אפקט בשדה ${b("Effect")} (או בלי) וללחוץ ${b("Add Track")}.`); }
   else {
-    const c = await native.confirm("Add Track");
+    let c = await native.button("Add Track", "Add Track");
+    if (!c.ok) c = await native.confirm("Add Track");
     if (!c.ok) { waitMs = 90000; bot(`Cubase פתח את ${b("Add Track")}. ללחוץ שם Enter או ${b("Add Track")}.`); }
   }
   let added = null;

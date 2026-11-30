@@ -37,7 +37,7 @@ namespace
       if (f) { delete pending[m.id]; f(m.result || {}); }
     }
   });
-  // Host features of the plugin: windows, windowInfo {title}, foreground, confirmDialog {title}, click {title, x, y, real},
+  // Host features of the plugin: windows, windowInfo {title}, foreground, confirmDialog {title}, button {title, label}, click {title, x, y, real},
   // type {text}, key {key}, logRequest {line}. Input goes only to Cubase's own windows (see HostWindows.h).
   var pending = {}, nextId = 1;
   window.__copilotNative = function (type, payload) {
@@ -140,7 +140,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     else if (type == "send")
         processor.bridge.send (message["port"].toString(), message["bytes"]);
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
-             || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key")
+             || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button")
         emitToPage (hostReply (message));
 }
 
@@ -174,13 +174,15 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         result->setProperty ("width", fg.width);
         result->setProperty ("height", fg.height);
     }
-    else if (message["type"].toString() == "click" || message["type"].toString() == "type" || message["type"].toString() == "key")
+    else if (message["type"].toString() == "click" || message["type"].toString() == "type" || message["type"].toString() == "key"
+             || message["type"].toString() == "button")
     {
         static const char* const names[] = { "sent", "notFound", "notCubase", "unsupported" };
         const auto kind = message["type"].toString();
-        const auto r = kind == "click" ? copilot::clickOwnWindow (message["title"].toString().toWideCharPointer(), (int) message["x"], (int) message["y"], (bool) message["real"])
-                     : kind == "type"  ? copilot::typeText (message["text"].toString().toWideCharPointer())
-                                       : copilot::pressKey (message["key"].toString().toWideCharPointer());
+        const auto r = kind == "click"  ? copilot::clickOwnWindow (message["title"].toString().toWideCharPointer(), (int) message["x"], (int) message["y"], (bool) message["real"])
+                     : kind == "button" ? copilot::pressButton (message["title"].toString().toWideCharPointer(), message["label"].toString().toWideCharPointer())
+                     : kind == "type"   ? copilot::typeText (message["text"].toString().toWideCharPointer())
+                                        : copilot::pressKey (message["key"].toString().toWideCharPointer());
         result->setProperty ("ok", r == copilot::InputResult::sent);
         result->setProperty ("result", names[(int) r]);
     }

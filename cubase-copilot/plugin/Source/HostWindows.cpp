@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cwchar>
 #include <cwctype>
 #include <iterator>
 #include <string>
@@ -206,6 +207,42 @@ InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMo
     return InputResult::sent;
 }
 
+namespace
+{
+    struct ButtonSearch { std::wstring label; HWND found = nullptr; };
+
+    BOOL CALLBACK findButton (HWND child, LPARAM param)
+    {
+        auto& search = *reinterpret_cast<ButtonSearch*> (param);
+        wchar_t cls[64] {}, label[256] {};
+        GetClassNameW (child, cls, 64);
+        GetWindowTextW (child, label, 256);
+        std::wstring text (label);
+        text.erase (std::remove (text.begin(), text.end(), L'&'), text.end());   // "&Add Track" accelerator marks
+        if (_wcsicmp (cls, L"Button") == 0 && text == search.label && IsWindowVisible (child))
+        {
+            search.found = child;
+            return FALSE;
+        }
+        return TRUE;
+    }
+}
+
+InputResult pressButton (const std::wstring& title, const std::wstring& label)
+{
+    auto h = findOwn (title);
+    if (h == nullptr)
+        return InputResult::notFound;
+
+    ButtonSearch search { label };
+    EnumChildWindows (h, findButton, reinterpret_cast<LPARAM> (&search));
+    if (search.found == nullptr)
+        return InputResult::notFound;
+
+    PostMessageW (search.found, BM_CLICK, 0, 0);
+    return InputResult::sent;
+}
+
 InputResult typeText (const std::wstring& text)
 {
     if (! cubaseInFront())
@@ -300,6 +337,7 @@ std::wstring hostVersion() { return {}; }
 WindowInfo ownWindowInfo (const std::wstring&) { return {}; }
 ForegroundInfo foregroundInfo() { return {}; }
 InputResult clickOwnWindow (const std::wstring&, int, int, bool) { return InputResult::unsupported; }
+InputResult pressButton (const std::wstring&, const std::wstring&) { return InputResult::unsupported; }
 InputResult typeText (const std::wstring&) { return InputResult::unsupported; }
 InputResult pressKey (const std::wstring&) { return InputResult::unsupported; }
 ConfirmResult confirmOwnDialog (const std::wstring&) { return ConfirmResult::unsupported; }
