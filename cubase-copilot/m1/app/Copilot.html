@@ -440,6 +440,12 @@ function makeMackieDriver(inp, out) {
     return hits.length === 1 ? hits[0] : (hits.includes(M.offset) ? M.offset : (hits[0] ?? null));
   }
   async function enumerate() {
+    // Fewer than 8 names means all channels are already on the strips (Cubase fills a bank whenever it can), so no
+    // BANK presses: each one also scrolls the MixConsole, which can pull it in front of Copilot (live run 13).
+    if (names().filter(Boolean).length < 8 && names()[0]) {
+      M.offset = 0; M.all = names().filter(Boolean).map((t, i) => ({ key: i, idx: i, title: t }));
+      return M.all;
+    }
     for (let k = 0; k < 64; k++) { const before = names(); await press(MCU.bankL); await settle(); if (same(before, names())) break; }
     M.offset = 0;
     const all = [];
@@ -1010,7 +1016,7 @@ async function renameInCubase(ch, name) {
   // selected channel on the Mackie display decides; it shows non-ASCII letters as "?", so the pattern is compared.
   if (!done && r.ok && drv.selected) {
     const mask = (x) => String(x || "").replace(/[^\x00-\x7F]/g, "?").replace(/\s+/g, " ").trim();
-    const shown = mask(await drv.selected());
+    const shown = mask(await drv.selected()).replace(/\s*-\s*Instr$/i, "").trim();   // instrument tracks: "<name>- Instr" (live run 13)
     logLine("native", `rename check on the Mackie display: ${JSON.stringify(shown)} vs ${JSON.stringify(mask(name))}`);
     if (shown && (shown === mask(name) || (shown.length >= 20 && mask(name).startsWith(shown)))) done = "mackie";
   }
@@ -1285,14 +1291,20 @@ let cmdChain = Promise.resolve();
 function handle(raw) {
   const text = String(raw || "").trim(); if (!text) return Promise.resolve();
   addUser(text);
+  clearTimeout(raiseLater);
   cmdChain = cmdChain.then(() => runCommand(text)).catch((e) => logLine("!", e.stack || String(e))).then(afterCommand);
   return cmdChain;
 }
 // Cubase brings its MixConsole to the front after some actions, hiding Copilot (live run 11): put Copilot back, except
 // right after a synth or effect was opened, whose editor is what the user asked to see.
+let raiseLater = null;
 async function afterCommand() {
   const keep = P.leaveFocus; P.leaveFocus = false;
-  if (native.available() && !keep) { await sleep(300); await window.__copilotNative("raise", {}).catch(() => {}); }
+  if (native.available() && !keep) {
+    await sleep(300); await window.__copilotNative("raise", {}).catch(() => {});
+    clearTimeout(raiseLater);   // Cubase sometimes pulls the MixConsole up a moment later; a new command cancels this
+    raiseLater = setTimeout(() => window.__copilotNative("raise", {}).catch(() => {}), 1800);
+  }
 }
 async function runCommand(text) {
   if (!drv) return botErr("אין חיבור ל-Cubase. בלשונית \"בדיקה ואבחון\" יש פירוט מה חסר.");
