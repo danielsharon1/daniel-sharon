@@ -215,7 +215,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
+    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
@@ -299,7 +299,7 @@
       if (S.noPluginList) return { ok: false, sources: [] };
       var inst = ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"];
       return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
-        effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: "Fx" }; }) };
+        effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: /Delay|Timeless/.test(n) ? "Fx|Delay" : /Verb|Room/i.test(n) ? "Fx|Reverb" : "Fx" }; }) };
     },
     moveOutFromUnder: function (title) {
       if (S.editors.indexOf(title) < 0) return { ok: false, result: "notFound" };

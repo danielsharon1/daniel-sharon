@@ -873,29 +873,37 @@ function findChannels(t) {
       const hit = P.channels.filter((c) => en.some((k) => abbrevHit(c.title, k)) || (kind && P.kinds[c.title] === kind));
       // "לרוורב" among several FX channels Copilot made: the ones whose effect is a reverb ("FX 1-RoomWorks").
       const cat = kind === "fx" ? catOf(" " + he[0] + " ") : null;
-      const narrow = cat ? hit.filter((c) => fxInCat(fxEffectOf(c), cat)) : [];
+      const narrow = cat ? bestInCat(hit, cat) : [];
       if (narrow.length) return narrow;
       if (hit.length) return hit; return { missing: he[0] };
     }
   }
-  // Names by sound: "מהזברה" → "Zebra2(x64) 01", "לטיימלס" → "FX 2-Timeless 3" (any run of a name's words, 3+ consonants).
+  // Instruments by their Hebrew names ("הליון" → HALion Sonic SE 01).
+  for (const [ws, name] of INSTRUMENTS) if (hasAny(t, ws)) { const hit = P.channels.filter((c) => nameOf(c).toLowerCase().startsWith(name.toLowerCase().slice(0, 6))); if (hit.length) return hit; }
+  // Names by sound: "מהזברה" → "Zebra2(x64) 01", "לטיימלס" → "FX 2-Timeless 3" (any run of a name's words, 3+ consonants;
+  // a whole word of 2 consonants only for words of 4+ letters, as "הליון" for HALion).
   const byName = new Map();
   for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[והבלמש]{1,2}/, "")]) {
-    const q = skel(v); if (q.length < 3) continue;
+    const q = skel(v); if (q.length < 2 || (q.length === 2 && v.length < 4)) continue;
     for (const c of P.channels) {
       const words = nameOf(c).split(/[\s\-_]+/).filter(Boolean);
-      for (let a = 0; a < words.length; a++) for (let z = a + 1; z <= words.length; z++) { const n = skel(words.slice(a, z).join(" ")); if (n === q || (n.startsWith(q) && n.length - q.length <= 2)) byName.set(c.idx, c); }
+      for (let a = 0; a < words.length; a++) for (let z = a + 1; z <= words.length; z++) {
+        const n = skel(words.slice(a, z).join(" "));
+        if (n === q || (q.length >= 3 && n.startsWith(q) && n.length - q.length <= 2)) byName.set(c.idx, c);
+      }
     }
   }
   return [...byName.values()];
 }
 // The effect of an FX channel Copilot named "FX n-<effect>", and whether it belongs to a category ("RoomWorks" is a reverb).
 const fxEffectOf = (c) => ((aliasOf(c) || "").match(/^FX\s*\d+-(.+)$/i) || [])[1] || null;
-function fxInCat(effect, cat) {
-  if (!effect || !CATS[cat]) return false;
+function fxInCat(effect, cat) {   // 2: the name says so ("StereoDelay"), 1: only its category does ("Timeless 3"), 0: no
+  if (!effect || !CATS[cat]) return 0;
   const sub = ((installedEffects() || []).find((x) => x.name === effect) || {}).sub || "";
-  return CATS[cat].re.test(effect) || CATS[cat].re.test(sub);
+  return CATS[cat].re.test(effect) ? 2 : CATS[cat].re.test(sub) ? 1 : 0;
 }
+// The FX channels of a category, the clearest ones only ("לדיליי": StereoDelay rather than Timeless 3, live run 25).
+const bestInCat = (chs, cat) => { const sc = chs.map((c) => fxInCat(fxEffectOf(c), cat)), top = Math.max(0, ...sc); return top ? chs.filter((_, k) => sc[k] === top) : []; };
 const CATS = {
   reverb: { he: "רוורב", words: ["רוורב", "ריוורב", "reverb"], re: /verb|room|hall|plate|shimmer/i, prefer: ["RoomWorks", "REVerence", "Shimmer"] },
   delay: { he: "דיליי", words: ["דיליי", "דילאי", "delay", "אקו", "echo"], re: /delay|echo/i, prefer: ["StereoDelay", "MonoDelay", "PingPongDelay"] },
@@ -1596,7 +1604,7 @@ const openInstrument = (name, raw) => addTrack(" ערוץ אינסטרומנט "
 // "תשלח מהסינת לרוורב": the source follows מ/מה/from, the destination follows ל/אל/to.
 function sendParts(text) {
   const t = norm(text).replace(/ (תשלח|שלח|send|סנד|תעשה|תוסיף|הוסף)( את)? /g, " ");
-  const m = t.match(/ (?:from )?(?:מה|מ)-?(\S.*?) (?:to |אל |ל-?|לה)(\S.*?) $/) || t.match(/ from (.+?) to (.+?) $/);
+  const m = t.match(/ (?:from )?מ-?(\S.*?) (?:to |אל |ל-?|לה)(\S.*?) $/) || t.match(/ from (.+?) to (.+?) $/);   // "מהליון": the ה belongs to HALion
   return m ? { src: " " + m[1] + " ", dest: " " + m[2] + " " } : null;
 }
 async function routeSend(text) {
@@ -1610,7 +1618,7 @@ async function routeSend(text) {
   let dest = pick(parts.dest).filter((c) => !src.includes(c));
   if (!dest.length && (catOf(parts.dest) || /(אפקט|fx|ריטרן|return)/.test(parts.dest))) {
     const fxs = P.channels.filter((c) => /^fx\s*\d/i.test(c.title) || P.kinds[c.title] === "fx"), cat = catOf(parts.dest);
-    const inCat = cat ? fxs.filter((c) => fxInCat(fxEffectOf(c), cat)) : [];
+    const inCat = cat ? bestInCat(fxs, cat) : [];
     dest = inCat.length ? inCat : fxs;
   }
   const list = rbCard(P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`));
@@ -1624,8 +1632,8 @@ async function routeSendFrom(from, dest, list) {
   const go = async (d) => {
     const r = await drv.setSend(src[0], d);
     if (!r.ok) return bot(`ה-Send לא הוגדר (${esc(r.error)}).`, { err: true, card: r.raw ? rbCard(r.raw) : "" });
-    bot(`Send ${r.slot} של ${b(src[0].title)} נשלח אל ${b(r.bus)}${r.on ? " ופועל" : ", אבל הוא כבוי"}${r.level && !/level/i.test(r.level) ? ` (Level ${esc(r.level)})` : ""}.`, { err: !r.on, meta: "Mackie Sends · נקרא בחזרה מ-Cubase" });
-    remember(`Send מ-${src[0].title}`, [r.restore]);
+    bot(`Send ${r.slot} של ${b(nameOf(src[0]))} נשלח אל ${b(nameOf(d))}${r.on ? " ופועל" : ", אבל הוא כבוי"}${r.level && !/level/i.test(r.level) ? ` (Level ${esc(r.level)})` : ""}.`, { err: !r.on, meta: `Mackie Sends · נקרא בחזרה מ-Cubase (${esc(r.bus)})` });
+    remember(`Send מ-${nameOf(src[0])} אל ${nameOf(d)}`, [r.restore]);
   };
   if (dest.length === 1) return go(dest[0]);
   if (dest.length > 1 && dest.length <= 6) return ask("לאיזה ערוץ לשלוח?", dest.map((c) => [c.idx, b(nameOf(c))]), (v) => go(P.channels.find((c) => String(c.idx) === v)));
