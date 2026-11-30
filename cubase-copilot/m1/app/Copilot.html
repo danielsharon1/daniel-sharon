@@ -371,7 +371,7 @@ function makeMackieDriver(inp, out) {
   }
   const run = (fn) => { const p = M.queue.then(fn, fn); M.queue = p.catch(() => {}); return p; };
   async function press(note, holdMs = 30) { send([0x90, note, 0x7F]); await sleep(holdMs); send([0x90, note, 0x00]); }
-  async function withShift(note) { send([0x90, MCU.shift, 0x7F]); await sleep(25); await press(note); await sleep(25); send([0x90, MCU.shift, 0x00]); }
+  async function withShift(note, hold = 25) { send([0x90, MCU.shift, 0x7F]); await sleep(hold); await press(note); await sleep(hold); send([0x90, MCU.shift, 0x00]); }
   async function settle(maxMs = 700, quietMs = 90) {
     const start = now(); await sleep(40);
     while (now() - start < maxMs) { if (now() - M.lastRx >= quietMs) break; await sleep(20); }
@@ -654,16 +654,20 @@ function makeMackieDriver(inp, out) {
     // (pressed alone: SHIFT+EDIT closes windows) opens its window; SHIFT+button 1 brings back all channels.
     editStereoOut() {
       return run(async () => {
-        await withShift(MCU.view1 + 6); await settle(700); await ensurePan();
-        let found = false;
-        for (let s = 0; s < 8 && !found; s++) {
-          if (!names()[s]) continue;
-          await press(MCU.select + s); await settle(500);
-          await enterMode(MCU.plugins); found = /^stereo out$/i.test(selectedName()); await ensurePan();
+        let found = false; const seen = [];
+        for (let attempt = 1; attempt <= 2 && !found; attempt++) {
+          await withShift(MCU.view1 + 6, 80); await settle(800); await ensurePan();
+          seen.push(`strips: ${names().map((x) => x || "-").join("|")}`);
+          for (let s = 0; s < 8 && !found; s++) {
+            if (!names()[s]) continue;
+            await press(MCU.select + s); await settle(500);
+            await enterMode(MCU.plugins); const sel = selectedName(); seen.push(`${s + 1}: ${sel}`); found = /^stereo out$/i.test(sel); await ensurePan();
+          }
         }
         if (found) { await press(MCU.edit); await settle(400); }
-        await withShift(MCU.view1); await settle(700); await ensurePan();
-        return found ? { ok: true } : { ok: false, error: "NO_STEREO_OUT" };
+        await withShift(MCU.view1, 80); await settle(800); await ensurePan();
+        logLine("mcu", `Stereo Out ${found ? "selected, EDIT sent" : "not found"} · ${seen.join(" · ")} · back: ${names().map((x) => x || "-").join("|")}`);
+        return found ? { ok: true } : { ok: false, error: "NO_STEREO_OUT", seen };
       });
     },
     masterInserts() {
@@ -865,7 +869,7 @@ const CATS = {
   eq: { he: "EQ", words: ["אקולייזר", "eq", "איקיו"], re: /\beq\b|equali|frequency/i, prefer: ["Frequency", "StudioEQ"] },
   sat: { he: "סטורציה", words: ["סטורציה", "saturation", "דיסטורשן", "distortion"], re: /distort|saturat|tape|tube|magneto/i, prefer: ["Magneto II", "DaTube", "Quadrafuzz v2"] },
   chorus: { he: "כורוס", words: ["כורוס", "chorus"], re: /chorus/i, prefer: ["StudioChorus", "Chorus"] },
-  limiter: { he: "לימיטר", words: ["לימיטר", "limiter"], re: /limit|maximiz/i, prefer: ["Limiter", "Maximizer", "Brickwall Limiter"] },
+  limiter: { he: "לימיטר", words: ["לימיטר", "limiter"], re: /limit|maximiz/i, prefer: ["Brickwall Limiter", "Limiter", "Maximizer"] },
   gate: { he: "גייט", words: ["גייט", "gate"], re: /gate/i, prefer: ["Gate", "Noise Gate"] },
 };
 const catOf = (t) => Object.keys(CATS).find((k) => hasAny(t, CATS[k].words));
@@ -1030,6 +1034,7 @@ async function openChannelSettings(ch) {
   const pred = ch ? null : (t) => /^Channel Settings : Stereo Out \[/i.test(t);
   let title = null;
   for (let k = 0; k < 30 && !title; k++) { await sleep(200); title = await findChannelSettings(pred); }
+  if (!title) logLine("native", `Channel Settings for ${ch ? ch.title : "Stereo Out"} did not open · windows: ${JSON.stringify(await native.windows())}`);
   return title ? { ok: true, title } : { ok: false, error: "NO_WINDOW" };
 }
 async function renameInCubase(ch, name) {
@@ -1096,14 +1101,26 @@ async function rename(ch, name) {
    top: that removes the plugin (Copilot's undo). Slots 15–16 are post-fader, so they are not used. */
 const CS_INSERTS = { x: 0.091, y1: 0.160, pitch: 0.0498, arrowX: 0.160, preFader: 14 };
 const slotNo = (row, k) => +((String(row && row.slot).match(/\d+/) || [])[0] || k + 1);
-const selectorOpen = async () => { const fg = await native.foreground(); return !!(fg && fg.own && !fg.title); };
-// Posted clicks until the plug-in selector is in front; the last try moves the real cursor.
+// Cubase's plug-in selector is an untitled window of Cubase. The first one after Cubase starts can open without coming
+// to the front (live run 15): then it is found by shape and brought there, since the name is typed into the foreground
+// window. `stale` is a selector that was already there before the click.
+async function selectorOpen(activate, stale) {
+  const fg = await native.foreground(); if (fg && fg.own && !fg.title) return true;
+  const p = await native.popup(!!activate);
+  if (!(p && p.found) || (stale && p.handle === stale)) return false;
+  logLine("native", `selector open behind ${fg && fg.title ? JSON.stringify(fg.title) : "another window"}${activate ? (p.foreground ? " → brought to the front" : " → could not bring it to the front") : ""}`);
+  return activate ? !!p.foreground : true;
+}
+// Posted clicks until the plug-in selector is in front; the last try moves the real cursor. Stops early when the
+// window is gone (it may have closed), so the caller can open it again.
 async function openSelector(title, x, y) {
+  const pre = await native.popup(false), stale = pre && pre.found ? pre.handle : null;
   let open = false;
   for (let attempt = 1; attempt <= 3 && !open; attempt++) {
     const c = await native.click(title, x, y, attempt === 3);
-    for (let k = 0; k < 8 && !open; k++) { await sleep(150); open = await selectorOpen(); }
+    for (let k = 0; k < (attempt === 1 ? 16 : 8) && !open; k++) { await sleep(150); open = await selectorOpen(true, stale); }
     logLine("native", `${title} click ${attempt} (${Math.round(x)},${Math.round(y)}) ${c && c.result} · selector ${open ? "open" : "not open"}`);
+    if (!open && c && c.result === "notFound") break;
   }
   return open;
 }
@@ -1116,30 +1133,42 @@ async function insertInCubase(ch, plugin) {
   const k = tbl.table.findIndex((x, i) => x.empty && slotNo(x, i) <= CS_INSERTS.preFader);
   if (k < 0) return { ok: false, error: "NO_FREE_SLOT" };
   const n = slotNo(tbl.table[k], k);
-  const opened = await openChannelSettings(ch);
-  if (!opened.ok) return opened;
-  const title = opened.title, info = await native.windowInfo(title);
-  if (!(info && info.ok && info.width > 0)) { await native.close(title); return { ok: false, error: "NO_WINDOW" }; }
-  const y = (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height;
-  if (!(await openSelector(title, CS_INSERTS.x * info.width, y))) { await native.close(title); return { ok: false, error: "NO_SELECTOR" }; }
+  let title = null;
+  for (let round = 1; round <= 2 && !title; round++) {
+    const opened = await openChannelSettings(ch);
+    if (!opened.ok) { if (round === 2 || opened.error === "DIALOG_OPEN") return opened; continue; }
+    const info = await native.windowInfo(opened.title);
+    if (info && info.ok && info.width > 0 && (await openSelector(opened.title, CS_INSERTS.x * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height))) { title = opened.title; break; }
+    logLine("native", `insert ${plugin}: no selector in round ${round}`);
+    await native.close(opened.title);   // a selector left open behind closes with it
+    await sleep(800);
+  }
+  if (!title) return { ok: false, error: "NO_SELECTOR" };
   await native.type(plugin); await sleep(500);
   await native.key("enter"); await sleep(600);
-  const notFound = await selectorOpen();   // nothing matched: the selector stays; closing Channel Settings closes it
+  const notFound = await selectorOpen(false);   // nothing matched: the selector stays; closing Channel Settings closes it
   await native.close(title);
   if (notFound) return { ok: false, error: "NOT_FOUND" };
   const got = await slotRow(ch, n);
   logLine("native", `insert ${plugin} → slot ${n}: ${JSON.stringify(got)}`);
-  return got && !got.empty ? { ok: true, slot: n, name: got.fx } : { ok: false, error: "NOT_CONFIRMED", slot: n };
+  if (!(got && !got.empty)) return { ok: false, error: "NOT_CONFIRMED", slot: n };
+  // The plugin's editor opened, but closing Channel Settings often leaves the MixConsole in front (live run 15).
+  const track = title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "");
+  const editor = ((await native.windows()) || []).find((t) => t.startsWith(`${track}: Ins. ${n} - `));
+  if (editor) await native.activate(editor);
+  return { ok: true, slot: n, name: got.fx };
 }
 async function removeInsert(ch, n) {
-  const opened = await openChannelSettings(ch);
-  if (!opened.ok) return false;
+  let opened = await openChannelSettings(ch);
+  if (!opened.ok && opened.error !== "DIALOG_OPEN") { logLine("native", `remove slot ${n}: ${JSON.stringify(opened)}, trying again`); await sleep(800); opened = await openChannelSettings(ch); }
+  if (!opened.ok) { logLine("native", `remove slot ${n}: Channel Settings not opened (${JSON.stringify(opened)})`); return false; }
   const title = opened.title, info = await native.windowInfo(title);
   let open = false;
   if (info && info.ok && info.width > 0) open = await openSelector(title, CS_INSERTS.arrowX * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height);
   if (open) { await native.type("No Effect"); await sleep(500); await native.key("enter"); await sleep(500); }
   await native.close(title);
   const row = await slotRow(ch, n);
+  logLine("native", `remove slot ${n} of ${ch ? ch.title : "Stereo Out"}: selector ${open ? "open" : "not open"} · now ${JSON.stringify(row)}`);
   return !!(open && row && row.empty);
 }
 // Loads `name` into the first free insert slot of `ch` (null = Stereo Out) end to end. Returns false when the automatic
@@ -1179,6 +1208,15 @@ const native = {
   setText: (title, text, enter) => window.__copilotNative("setText", { title, text, enter: !!enter }),
   children: async (title) => { const r = await window.__copilotNative("children", { title }); return r && r.ok ? r.children : []; },
   close: (title) => window.__copilotNative("close", { title }),
+  // Untitled tall Cubase window (the plug-in selector), even when not in front; activate brings it there.
+  // Plugin builds before 0.6 don't answer: then it is asked no more.
+  async popup(activate) {
+    if (!native.available() || native.noPopup) return null;
+    const r = await window.__copilotNative("popup", { activate: !!activate });
+    if (!r || r.error === "TIMEOUT") { native.noPopup = true; return null; }
+    return r;
+  },
+  activate: (title) => window.__copilotNative("activate", { title }),
   type: (text) => window.__copilotNative("type", { text }),
   key: (key) => window.__copilotNative("key", { key }),
   async confirm(title, waitMs = 5000) {
@@ -1286,17 +1324,16 @@ async function fillAddTrack(type, plugin, trackName) {
     logLine("native", `Add Track name "${trackName}": ${named ? "set" : "not set"}`);
   }
   if (plugin && L.field) {
-    const selectorOpen = async () => { const fg = await native.foreground(); return !!(fg && fg.own && !fg.title); };
     let open = false;
     for (let attempt = 1; attempt <= 3 && !open; attempt++) {
       const c = await native.click(D, L.field[0] * info.width, L.field[1] * info.height, attempt === 3);   // the last try moves the real cursor
-      for (let k = 0; k < 8 && !open; k++) { await sleep(150); open = await selectorOpen(); }
+      for (let k = 0; k < 8 && !open; k++) { await sleep(150); open = await selectorOpen(true); }
       logLine("native", `Add Track ${info.width}x${info.height} @${info.dpi} · click ${attempt} ${c && c.result} · selector ${open ? "open" : "not open"}`);
     }
     if (!open) return { ok: false, error: "NO_SELECTOR", named };
     await native.type(plugin); await sleep(500);
     await native.key("enter"); await sleep(450);
-    if (await selectorOpen()) { await native.button(D, "Cancel", 1000); return { ok: false, error: "NOT_FOUND" }; }   // nothing matched
+    if (await selectorOpen(false)) { await native.button(D, "Cancel", 1000); return { ok: false, error: "NOT_FOUND" }; }   // nothing matched
   }
   for (let k = 0; k < 3; k++) {
     await native.button(D, "Add Track", 2000);

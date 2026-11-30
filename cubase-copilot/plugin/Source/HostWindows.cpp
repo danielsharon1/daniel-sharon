@@ -282,6 +282,59 @@ namespace
     }
 }
 
+namespace
+{
+    BOOL CALLBACK collectPopup (HWND window, LPARAM list)
+    {
+        DWORD pid = 0;
+        GetWindowThreadProcessId (window, &pid);
+        if (pid != GetCurrentProcessId() || ! IsWindowVisible (window) || GetWindowTextLengthW (window) > 0)
+            return TRUE;
+        wchar_t cls[64] {};
+        GetClassNameW (window, cls, 64);
+        RECT r {};
+        GetClientRect (window, &r);
+        const auto w = r.right - r.left, h = r.bottom - r.top;
+        if (_wcsicmp (cls, L"SteinbergWindowClass") == 0 && w >= 200 && h >= 400 && h > w)
+            reinterpret_cast<std::vector<HWND>*> (list)->push_back (window);
+        return TRUE;
+    }
+}
+
+PopupInfo ownPopup (bool activate)
+{
+    PhysicalPixels physical;
+    std::vector<HWND> list;
+    EnumWindows (collectPopup, reinterpret_cast<LPARAM> (&list));   // top of the z-order first
+    PopupInfo info;
+    if (list.empty())
+        return info;
+    const auto h = list.front();
+    RECT r {};
+    GetClientRect (h, &r);
+    info.found = true;
+    info.width = r.right - r.left;
+    info.height = r.bottom - r.top;
+    info.handle = (double) reinterpret_cast<uintptr_t> (h);
+    if (activate && GetForegroundWindow() != h)
+    {
+        BringWindowToTop (h);
+        SetForegroundWindow (h);
+    }
+    info.foreground = GetForegroundWindow() == h;
+    return info;
+}
+
+bool activateOwnWindow (const std::wstring& title)
+{
+    auto h = findOwn (title);
+    if (h == nullptr)
+        return false;
+    BringWindowToTop (h);
+    SetForegroundWindow (h);
+    return GetForegroundWindow() == h;
+}
+
 bool raiseWindowOf (void* nativeHandle)
 {
     auto root = nativeHandle != nullptr ? GetAncestor (static_cast<HWND> (nativeHandle), GA_ROOT) : nullptr;
@@ -416,6 +469,8 @@ std::wstring hostExecutable() { return {}; }
 std::wstring hostVersion() { return {}; }
 WindowInfo ownWindowInfo (const std::wstring&) { return {}; }
 ForegroundInfo foregroundInfo() { return {}; }
+PopupInfo ownPopup (bool) { return {}; }
+bool activateOwnWindow (const std::wstring&) { return false; }
 InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool) { return InputResult::unsupported; }
 InputResult setEditText (const std::wstring&, const std::wstring&, bool) { return InputResult::unsupported; }
 InputResult closeOwnWindow (const std::wstring&) { return InputResult::unsupported; }

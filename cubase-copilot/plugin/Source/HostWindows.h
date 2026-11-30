@@ -36,6 +36,13 @@ namespace copilot
     // get their "Button"s and "Edit"s a moment after the dialog itself appears.
     struct ChildInfo { std::wstring cls, text; };
     std::vector<ChildInfo> ownWindowChildren (const std::wstring& title);
+    // Cubase's plug-in selector: the topmost visible, untitled, taller-than-wide top-level window of this process
+    // (375x827 at 120 DPI). It can open without becoming the foreground window (the first one after Cubase starts,
+    // live run 15); activate = true brings it to the front. handle identifies it, so a stale one can be told apart.
+    struct PopupInfo { bool found = false, foreground = false; int width = 0, height = 0; double handle = 0; };
+    PopupInfo ownPopup (bool activate);
+    // Bring this process's window with exactly this title to the front (a plug-in editor Copilot just opened).
+    bool activateOwnWindow (const std::wstring& title);
     // Bring the top-level window that contains this native window (the Copilot editor) back to the front.
     bool raiseWindowOf (void* nativeHandle);
     // Close this process's window with exactly this title (WM_CLOSE). Never matches by part of a title.

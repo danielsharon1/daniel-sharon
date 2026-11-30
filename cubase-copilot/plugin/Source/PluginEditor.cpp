@@ -153,7 +153,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate")
         emitToPage (hostReply (message));
 }
 
@@ -190,6 +190,20 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         }
         result->setProperty ("ok", true);
         result->setProperty ("children", list);
+    }
+    else if (message["type"].toString() == "popup")
+    {
+        const auto p = copilot::ownPopup ((bool) message["activate"]);
+        result->setProperty ("ok", true);
+        result->setProperty ("found", p.found);
+        result->setProperty ("foreground", p.foreground);
+        result->setProperty ("width", p.width);
+        result->setProperty ("height", p.height);
+        result->setProperty ("handle", p.handle);
+    }
+    else if (message["type"].toString() == "activate")
+    {
+        result->setProperty ("ok", copilot::activateOwnWindow (message["title"].toString().toWideCharPointer()));
     }
     else if (message["type"].toString() == "foreground")
     {

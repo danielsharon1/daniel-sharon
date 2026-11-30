@@ -32,6 +32,8 @@ const fakeBackend = `(function () {
       if (o.type === "button") fire({ type: "reply", id: o.id, result: U.button(o.title, o.label) });
       if (o.type === "type") fire({ type: "reply", id: o.id, result: U.type(o.text) });
       if (o.type === "key") fire({ type: "reply", id: o.id, result: U.key(o.key) });
+      if (o.type === "popup") fire({ type: "reply", id: o.id, result: U.popup(o.activate) });
+      if (o.type === "activate") fire({ type: "reply", id: o.id, result: U.activate(o.title) });
       if (o.type === "logRequest") { (window.__logged = window.__logged || []).push(o.line); fire({ type: "reply", id: o.id, result: { ok: true } }); }
       if (o.type === "windows") fire({ type: "reply", id: o.id, result: { ok: true, titles: window.__mcu.windows() } });
       if (o.type === "confirmDialog") {
@@ -141,12 +143,14 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     try { await page.waitForFunction(() => !window.__mcu.S.chs && !window.__mcu.S.selector && window.__mcu.S.view === "all", null, { timeout: 5000 }); }
     catch (e) { throw new Error("left behind: " + JSON.stringify(await page.evaluate(() => ({ chs: !!window.__mcu.S.chs, sel: !!window.__mcu.S.selector, view: window.__mcu.S.view })))); }
   };
-  await check("'תשים קומפרסור על ערוץ 1': Compressor loaded into Kick's first insert, editor left open, read back", async () => {
+  await check("'תשים קומפרסור על ערוץ 1' (selector opens behind, as the first one after Cubase starts): Compressor in Kick's slot 1, editor brought to the front", async () => {
+    await page.evaluate(() => { window.__mcu.S.selectorBehindOnce = true; });
     await say("תשים קומפרסור על ערוץ 1");
     await until(`T("Kick").inserts[0] === "Compressor"`, 25000);
     await page.locator(".msg.bot", { hasText: "פתחתי Compressor ב-Insert 1" }).last().waitFor({ timeout: 20000 });
     await noWindowsLeft();
     if (!(await page.evaluate(() => window.__mcu.S.editors.includes("Kick: Ins. 1 - Compressor")))) throw new Error("editor not open");
+    if ((await page.evaluate(() => window.__mcu.S.activated)) !== "Kick: Ins. 1 - Compressor") throw new Error("editor not brought to the front");
   });
   await check("'תשים רוורב על ערוץ 6' with slot 1 taken: RoomWorks goes to slot 2, slot 1's editor untouched; 'בטל' removes it", async () => {
     await page.evaluate(() => { window.__mcu.byName("Vocal Chop").inserts[0] = "StereoDelay"; });
@@ -172,11 +176,12 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await until(`!T("Kick").inserts[1] && T("Kick").inserts[0] === "Compressor"`, 25000);
     await noWindowsLeft();
   });
-  await check("'תשים לימיטר על הסטריאו אאוט': Limiter in Stereo Out's first free slot (slot 1 = Copilot), views restored; 'בטל' removes it", async () => {
+  await check("'תשים לימיטר על הסטריאו אאוט': Brickwall Limiter in Stereo Out's first free slot (slot 1 = Copilot), views restored; 'בטל' removes it even when a view switch is lost", async () => {
     await say("תשים לימיטר על הסטריאו אאוט");
-    await until(`S.master[1] === "Limiter" && S.master[0] === "Copilot"`, 30000);
-    await page.locator(".msg.bot", { hasText: "פתחתי Limiter ב-Insert 2 של Stereo Out" }).last().waitFor({ timeout: 20000 });
+    await until(`S.master[1] === "Brickwall Limiter" && S.master[0] === "Copilot"`, 30000);
+    await page.locator(".msg.bot", { hasText: "פתחתי Brickwall Limiter ב-Insert 2 של Stereo Out" }).last().waitFor({ timeout: 20000 });
     await noWindowsLeft();
+    await page.evaluate(() => { window.__mcu.S.loseShiftOnce = true; });
     await say("בטל");
     await until(`!S.master[1] && S.master[0] === "Copilot"`, 30000);
     await noWindowsLeft();

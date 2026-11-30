@@ -13,7 +13,9 @@
 // - Turning V-Pot 3 in PLUG-INS/MASTER loads plugins; Copilot must not do that, so it is counted in S.vpot3.
 // - SHIFT + button 7 (0x44) puts the I/O busses (Stereo In, Stereo Out) on the strips, SHIFT + button 1 (0x3E) all
 //   channels again (M1-probe-inserts.md §6). EDIT toggles Channel Settings of the selected channel; EDIT while SHIFT is
-//   held is counted in S.shiftEdit (in Cubase it closes windows or opens "Save As").
+//   held is counted in S.shiftEdit (in Cubase it closes windows or opens "Save As"). S.loseShiftOnce: the next SHIFT
+//   combination arrives without SHIFT (a lost view switch). S.selectorBehindOnce: the next plug-in selector opens
+//   behind Channel Settings, so typed keys don't reach it until it is brought to the front (live run 15).
 (function () {
   var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
     mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1,
@@ -133,7 +135,7 @@
     S.log.push(d);
     var st = d[0] & 0xF0, ch = d[0] & 0x0F;
     if (d[0] === 0xF0) return;
-    if (st === 0x90 && d[1] === 0x53) { S.shift = d[2] > 0; return; }
+    if (st === 0x90 && d[1] === 0x53) { S.shift = d[2] > 0 && !S.loseShiftOnce; if (d[2] === 0 && S.loseShiftOnce) S.loseShiftOnce = false; return; }
     if (st === 0x90 && d[2] > 0) {
       var n = d[1];
       if (n === 0x30 || n === 0x31) {
@@ -196,7 +198,7 @@
   // client 473x330, Instrument field at (0.698, 0.488), Add Track (0.638, 0.924), Cancel (0.871, 0.924); the selector
   // is an untitled window with its search focused; Enter picks the first case-insensitive substring match.
   var LISTS = { instrument: ["Groove Agent SE", "HALion Sonic SE", "Padshop", "Retrologue", "Serum", "Syntronik 2", "TB-303", "Zebra2(x64)"],
-    fx: ["Compressor", "Limiter", "PingPongDelay", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
+    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
@@ -223,13 +225,13 @@
       if (S.chs && title === chsTitle()) return { ok: true, width: CHS.w, height: CHS.h, dpi: 120, foreground: true };
       return { ok: false };
     },
-    foreground: function () { return S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : S.editors.length ? { ok: true, own: true, title: S.editors[S.editors.length - 1] } : { ok: true, own: true, title: "Stereo Out: Ins. 1 - Copilot" }; },
+    foreground: function () { return S.selector && S.selector.behind ? { ok: true, own: true, title: chsTitle() || "MixConsole - Untitled1" } : S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : S.editors.length ? { ok: true, own: true, title: S.editors[S.editors.length - 1] } : { ok: true, own: true, title: "Stereo Out: Ins. 1 - Copilot" }; },
     click: function (title, x, y, real, dbl) {
       if (S.chs && title === chsTitle()) {
         if (S.selector) { S.selector = null; return { ok: true, result: "sent" }; }   // a click elsewhere closes the selector
         if (dbl && near(x, y, CHS.w, CHS.h, CHS.name)) S.chs.editing = true;
         var hit = !dbl && chsSlot(x, y), tr = S.chs.track;
-        if (hit && (hit.part === "arrow" || !tr.inserts[hit.n - 1])) S.selector = { query: "", cs: { track: tr, n: hit.n, remove: hit.part === "arrow" } };
+        if (hit && (hit.part === "arrow" || !tr.inserts[hit.n - 1])) { S.selector = { query: "", cs: { track: tr, n: hit.n, remove: hit.part === "arrow" }, behind: !!S.selectorBehindOnce }; S.selectorBehindOnce = false; }
         else if (hit) toggleEditor(editorTitle(tr, hit.n, tr.inserts[hit.n - 1]));
         return { ok: true, result: "sent" };
       }
@@ -269,8 +271,15 @@
       var i = S.editors.indexOf(title); if (i >= 0) { S.editors.splice(i, 1); return { ok: true, result: "sent" }; }
       return { ok: false, result: "notFound" };
     },
-    type: function (text) { if (S.selector) S.selector.query += text; return { ok: true, result: "sent" }; },
+    type: function (text) { if (S.selector && !S.selector.behind) S.selector.query += text; return { ok: true, result: "sent" }; },
+    popup: function (activate) {
+      if (!S.selector) return { ok: true, found: false };
+      if (activate) S.selector.behind = false;
+      return { ok: true, found: true, foreground: !S.selector.behind, width: 375, height: 827, handle: 4242 };
+    },
+    activate: function (title) { var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
     key: function (k) {
+      if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window
       if (k === "enter" && S.selector && S.selector.cs) {
         var c = S.selector.cs, ins = c.track.inserts, old = ins[c.n - 1];
         var pick = /^no ?eff/i.test(S.selector.query) && c.remove ? "No Effect" : search(LISTS.fx, S.selector.query);
