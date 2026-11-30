@@ -1045,7 +1045,7 @@ async function openChannelSettings(ch) {
   const fgTitle = async () => { const f = await native.foreground(); return f && f.own ? JSON.stringify(f.title) : "another app"; };
   for (let edit = 1; edit <= 6; edit++) {
     if (edit > 1) await sleep(600);
-    const fg = await fgTitle();
+    const fg = ch || edit > 1 ? await fgTitle() : "(EDIT sent with the Stereo Out selection)";
     if (ch || edit > 1) await drv.command("edit");   // never with SHIFT: SHIFT+EDIT closes windows / opens "Save As"
     let title = null;
     for (let k = 0; k < 25 && !title; k++) { await sleep(100); title = await findChannelSettings(pred); }
@@ -1053,7 +1053,7 @@ async function openChannelSettings(ch) {
       await sleep(700);
       if (await findChannelSettings((t) => t === title)) { if (edit > 1) logLine("native", `${title} held after EDIT ${edit}`); return { ok: true, title, view: !ch }; }
       logLine("native", `${title} closed again by itself (EDIT ${edit}; in front before: ${fg}, now: ${await fgTitle()})`);
-    } else logLine("native", `Channel Settings for ${who} did not open or closed unseen (EDIT ${edit}; in front before: ${fg}) · windows: ${JSON.stringify(await native.windows())}`);
+    } else logLine("native", `Channel Settings for ${who} did not open, or closed within 0.1 s (EDIT ${edit}; in front before: ${fg}) · windows: ${JSON.stringify(await native.windows())}`);
   }
   if (!ch) await drv.allChannels();
   return { ok: false, error: "NO_WINDOW" };
