@@ -247,7 +247,7 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
       want("תשים ולהאלה רום על הבס", "ValhallaRoom"); want("תשים צופר על הבס", "Chopper"); want("תשים סופרצ'רג'ר על הבס", "Supercharger");
       want("תשים רוורב על הבס", "RoomWorks"); want("תוסיף רוורב לבס", "RoomWorks"); want("תשים דיליי על הבס", "StereoDelay"); want("תשים קומפרסור על הבס", "Compressor");
       want("תשים כורוס על הבס", "StudioChorus"); want("תשים לימיטר על הסטריאו אאוט", "Brickwall Limiter"); want("תטען את הקומפרסור של קיוביס על הבס", "Compressor");
-      want("תפתח ערוץ אפקט עם טיימלס", "Timeless 3"); want("תפתח ערוץ אפקט עם ולהאלה וינטג בשם Big Verb", "ValhallaVintageVerb");
+      want("תפתח ערוץ אפקט עם טיימלס", "Timeless 3"); want("תשים ולהאלה דיליי על הבס", "ValhallaDelay");   // brand + category word (probe 2026-12-01) want("תפתח ערוץ אפקט עם ולהאלה וינטג בשם Big Verb", "ValhallaVintageVerb");
       const amb = effectRequest("תשים ולהאלה על הבס", null); if (!(amb.unknown && amb.suggestions.length === 3 && amb.suggestions.every((n) => /^Valhalla/.test(n)))) out.push("ולהאלה should offer Valhalla effects: " + JSON.stringify(amb));
       const q = effectRequest("תשים קוואדרפאז על הבס", null); if (!(q.unknown && q.suggestions.includes("Quadrafuzz v2"))) out.push("קוואדרפאז should suggest Quadrafuzz v2: " + JSON.stringify(q));
       for (const t of ["תשים מיוט על הבס", "תשים את הווליום של ערוץ 2 על מינוס 10", "תשים סולו על הקיק", "תשים פאן שמאלה על הבס"]) if (effectNamed(t)) out.push(`${t} must not be an effect: ${JSON.stringify(effectNamed(t))}`);
@@ -460,6 +460,16 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
   });
   await check("unknown request is saved through the plugin (requests-to-teach.jsonl)", async () => {
     await say("תעשה לי משהו מוזר"); await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("תעשה לי משהו מוזר")), null, { timeout: 10000 });
+  });
+  await check("closing and reopening the Copilot window keeps the chat and the log; old questions are switched off", async () => {
+    const lastUser = await page.locator(".msg.user").last().innerText();
+    await page.waitForTimeout(1200);   // the saves are debounced
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Mackie"), null, { timeout: 15000 });
+    if ((await page.locator(".msg.user").last().innerText()) !== lastUser) throw new Error("chat not restored");
+    if (await page.locator(".msg button[data-pend]:not([disabled])").count()) throw new Error("an old question is still clickable");
+    if (!(await page.evaluate(() => window.__copilot.LOG.some((l) => l.includes("Copilot נפתח מחדש"))))) throw new Error("log not restored");
+    await page.locator(".msg.bot", { hasText: "מחובר שוב" }).last().waitFor({ timeout: 15000 });
   });
   results.push([errors.length ? "FAIL" : "PASS", "no page errors", errors.join(" | ")]);
   await browser.close();

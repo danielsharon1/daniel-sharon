@@ -129,10 +129,14 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const b = (s) => `<bdi>${esc(s)}</bdi>`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => performance.now();
-const LOG = [];
+// The log and the chat survive closing the Copilot window (WebView2 keeps localStorage in %APPDATA%\CubaseCopilot;
+// probe 2026-12-01: Daniel's chat and log were gone after the window was closed).
+const LOG = (() => { try { const v = JSON.parse(localStorage.getItem("copilot.log") || "[]"); return v.length ? v.concat([`${new Date().toISOString().slice(0, 19)} ---- Copilot נפתח מחדש ----`]) : []; } catch (e) { return []; } })();
+let logSaveTimer = null;
 function logLine(dir, obj) {
   const line = `${new Date().toISOString().slice(11, 23)} ${dir} ${typeof obj === "string" ? obj : JSON.stringify(obj)}`;
   LOG.push(line); if (LOG.length > 800) LOG.shift();
+  clearTimeout(logSaveTimer); logSaveTimer = setTimeout(() => { try { localStorage.setItem("copilot.log", JSON.stringify(LOG.slice(-800))); } catch (e) {} }, 800);
   if (!$("#diag").hidden) { const el = $("#log"); el.textContent = LOG.slice(-250).join("\n"); el.scrollTop = el.scrollHeight; }
 }
 const hex = (arr) => Array.from(arr, (x) => x.toString(16).padStart(2, "0")).join(" ");
@@ -805,6 +809,7 @@ async function tryConnect() {
   if (drv) { logLine("#", `driver: ${drv.kind}`); setStatus(); await refreshChannels(); if (!P.installed) await loadInstalled().catch((e) => logLine("plugins", String(e))); greet(); }
 }
 async function boot() {
+  if (restoreChat()) msgs.dataset.restored = "1";
   if (!navigator.requestMIDIAccess) return setStatus("הדפדפן לא תומך ב-MIDI. צריך Edge או Chrome", "bad");
   try { access = await navigator.requestMIDIAccess({ sysex: true }); }
   catch (e) { setStatus("לא אושרה גישה ל-MIDI", "bad"); botErr("הדפדפן חסם גישה ל-MIDI. צריך לאשר את הבקשה (כולל SysEx) ולרענן את החלון."); return; }
@@ -961,6 +966,15 @@ function effectRequest(text, cat) {
     const q = words.slice(a, z).join(" "), m = soundMatch(q, pool);
     if (m.length && (!best || m[0].score > best.score || (m[0].score === best.score && z - a > best.len))) best = { ...m[0], len: z - a, q, all: m };
   }
+  // With the category word too: "ולהאלה דיליי" is ValhallaDelay (probe 2026-12-01: StereoDelay was loaded instead).
+  if (catWord && !(best && best.score >= 2.5)) {
+    const all = norm(String(text).replace(/בשם\s+.*$/, " ")).replace(/ (על|on|to) .*$/, " ").trim().split(/\s+/).filter((w) => w && !FX_FILLER.test(w));
+    for (let a = 0; a < all.length; a++) for (let z = a + 2; z <= all.length; z++) {
+      const run = all.slice(a, z); if (!run.some((w) => catWord.test(w)) || run.every((w) => catWord.test(w))) continue;
+      const q = run.map((w) => w.replace(/^ה(?=\S{3,})/, "")).join(" "), m = soundMatch(q, pool);
+      if (m.length && m[0].score >= 2.5 && (!best || m[0].score > best.score)) best = { ...m[0], len: z - a, q, all: m };
+    }
+  }
   if (best && best.score >= (cat ? 2.5 : 2)) {
     const top = best.all.filter((x) => x.score === best.score), products = [...new Set(top.map((x) => productOf(x.name)))];
     if (products.length === 1) return { name: top[0].name, named: true, strong: best.score >= 2.5 };
@@ -999,16 +1013,29 @@ function guessPluginName(query, cat) {
    Chat UI
    ================================================================== */
 const msgs = $("#msgs");
-function addUser(text) { const el = document.createElement("div"); el.className = "msg user"; el.textContent = text; msgs.append(el); msgs.scrollTop = msgs.scrollHeight; }
+let chatSaveTimer = null;
+function saveChat() {
+  clearTimeout(chatSaveTimer);
+  chatSaveTimer = setTimeout(() => { try { localStorage.setItem("copilot.chat", [...msgs.children].slice(-80).map((m) => m.outerHTML).join("")); } catch (e) {} }, 500);
+}
+// The earlier conversation, as it was; its questions can't be answered any more, so their buttons are off.
+function restoreChat() {
+  let html = ""; try { html = localStorage.getItem("copilot.chat") || ""; } catch (e) {}
+  if (!html) return false;
+  msgs.innerHTML = html; msgs.querySelectorAll("button[data-pend]").forEach((x) => (x.disabled = true));
+  msgs.scrollTop = msgs.scrollHeight; return true;
+}
+function addUser(text) { const el = document.createElement("div"); el.className = "msg user"; el.textContent = text; msgs.append(el); msgs.scrollTop = msgs.scrollHeight; saveChat(); }
 function bot(html, { card = "", meta = "", err = false } = {}) {
   const el = document.createElement("div"); el.className = "msg bot" + (err ? " err" : "");
   el.innerHTML = (html ? `<div class="txt">${html}</div>` : "") + card + (meta ? `<div class="meta">${meta}</div>` : "");
-  msgs.append(el); msgs.scrollTop = msgs.scrollHeight; if (html) speak(html); return el;
+  msgs.append(el); msgs.scrollTop = msgs.scrollHeight; if (html) speak(html); saveChat(); return el;
 }
 const botErr = (html) => bot(html, { err: true });
 const rbCard = (lines) => `<div class="card"><div class="rb">${esc(lines.join("\n"))}</div></div>`;
 function greet() {
   if (msgs.dataset.greeted) return; msgs.dataset.greeted = "1";
+  if (msgs.dataset.restored) return bot("", { meta: `מחובר שוב ל-${esc(drv && drv.label ? (drv.kind === "mackie" ? cubaseLabel() : drv.label()) : "Cubase")} · ${P.channels.length} ערוצים` });
   if (drv.kind === "mackie") {
     bot(native.available()
       ? `מחובר ל-${b(cubaseLabel())}. מצאתי ${P.channels.length} ערוצים. אני מבצע לבד: פתיחת סינת' (למשל "תפתח סינת סרום"), ריוורב או כל אפקט בערוץ אפקט ("תפתח ריוורב"), ערוצי אודיו, שינוי שם, Sends, ווליום ופאן, Mute ו-Solo, ניגון ו-Undo. מה שעוד לא למדתי נשמר ברשימה, ו-Claude ילמד אותי.`
@@ -1066,7 +1093,7 @@ function typedAnswer(text) {
 msgs.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-pend]"); if (!btn || btn.disabled) return;
   const p = pend.get(+btn.dataset.pend); if (!p) return;
-  btn.closest(".row").querySelectorAll("button").forEach((x) => (x.disabled = true));
+  btn.closest(".row").querySelectorAll("button").forEach((x) => (x.disabled = true)); saveChat();
   pend.delete(+btn.dataset.pend);
   // Answers run in the command queue too, so a command typed right after (e.g. "בטל") waits for them.
   busy++;
