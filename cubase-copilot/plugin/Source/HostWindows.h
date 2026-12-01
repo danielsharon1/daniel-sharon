@@ -37,6 +37,11 @@ namespace copilot
     // get their "Button"s and "Edit"s a moment after the dialog itself appears.
     struct ChildInfo { std::wstring cls, text; };
     std::vector<ChildInfo> ownWindowChildren (const std::wstring& title);
+    // The Win32 Edit that has the keyboard focus in the GUI thread of this process's window with this title, wherever its
+    // parent is: Cubase's tempo field in the transport bar opens one on a real double-click (probe P32). action "read"
+    // only reads it, "set" puts text in (WM_SETTEXT) and presses Enter, "cancel" presses Escape (no change).
+    struct FocusedEdit { bool found = false; std::wstring text; };
+    FocusedEdit focusedEdit (const std::wstring& title, const std::wstring& action, const std::wstring& text);
     // Cubase's plug-in selector: the topmost visible, untitled, taller-than-wide top-level window of this process
     // (375x827 at 120 DPI). It can open without becoming the foreground window (the first one after Cubase starts,
     // live run 15); activate = true brings it to the front. handle identifies it, so a stale one can be told apart.

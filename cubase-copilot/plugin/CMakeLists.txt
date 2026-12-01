@@ -2,7 +2,7 @@
 # Audio passes through untouched. The plugin talks to Cubase over the same loopMIDI
 # Mackie Control ports the standalone app uses (opened from inside the plugin with JUCE).
 cmake_minimum_required(VERSION 3.22)
-project(CubaseCopilot VERSION 0.7.0)
+project(CubaseCopilot VERSION 0.8.0)
 
 set(CMAKE_CXX_STANDARD 20)
 

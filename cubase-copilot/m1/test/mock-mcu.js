@@ -21,7 +21,18 @@
 (function () {
   var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
     mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1, masterHolder: {}, page1Turns: 0,
-    view: "all", io: [], editors: [], shiftEdit: 0, results: null, lastQuery: {} };
+    view: "all", io: [], editors: [], shiftEdit: 0, results: null, lastQuery: {},
+    // The project window's Transport Bar (probe P32): metronome ON and tempo 120 with the Tempo Track ON in a new project.
+    // S.fg: the project window is in front (an activate or a click on it; Copilot's raise ends it). S.clickKeyDeaf: "C"
+    // isn't the metronome's key command on this computer. S.tempoEdit: the tempo field's inline editor, open.
+    metronome: true, tempo: 120, tempoTrack: true, tempoEdit: null, fg: null };
+  var PROJ = "Cubase Pro Project - Untitled1", PW = { w: 3440, h: 1389 };
+  // what PrintWindow of the project window shows at (x, y): the Click and Tempo Track backgrounds, else the bar's grey
+  function projPixel(x, y) {
+    if (y >= PW.h - 20 && x >= PW.w - 262 && x <= PW.w - 236) return S.metronome ? 0xC0C0C1 : 0x515456;
+    if (y >= PW.h - 22 && x >= PW.w / 2 + 425 && x <= PW.w / 2 + 452) return S.tempoTrack ? 0xCECECF : 0x585A5C;
+    return 0x2A2C2E;
+  }
   var abbrev = function (name) {        // "Audio 01" -> "Audi01", "TB-303 01" -> "TB-301", "FX 1-ValhallaVintageVerb" -> "FX1-Va"
     var m = name.match(/^(.*\S)\s+(\d+)$/);
     if (m) { var head = m[1].replace(/\s+/g, ""); return head.slice(0, Math.max(0, 6 - m[2].length)) + m[2]; }
@@ -280,13 +291,21 @@
   var ui = {
     presetField: function (title) { return S.editors.indexOf(title) >= 0 ? { ok: true, left: FIELD.x - 61, right: FIELD.x + 61, top: 7, bottom: 27 } : { ok: false }; },
     windowInfo: function (title) {
+      if (title === PROJ) return { ok: true, width: PW.w, height: PW.h, dpi: 120, foreground: S.fg === PROJ };
       if (title === "Results" && S.results) { var rs = resultsSize(); return { ok: true, width: rs.w, height: rs.h, dpi: 120, foreground: true }; }
       if (S.dialog && title === S.dialog.title) return { ok: true, width: dlg().w, height: dlg().h, dpi: 120, foreground: !S.selector };
       if (S.chs && title === chsTitle()) return { ok: true, width: CHS.w, height: CHS.h, dpi: 120, foreground: true };
       return { ok: false };
     },
-    foreground: function () { return S.selector && S.selector.behind ? { ok: true, own: true, title: chsTitle() || "MixConsole - Untitled1" } : S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : S.editors.length ? { ok: true, own: true, title: S.editors[S.editors.length - 1] } : { ok: true, own: true, title: "Stereo Out: Ins. 1 - Copilot" }; },
+    foreground: function () { if (S.fg === PROJ && !S.dialog && !S.selector) return { ok: true, own: true, title: PROJ }; return S.selector && S.selector.behind ? { ok: true, own: true, title: chsTitle() || "MixConsole - Untitled1" } : S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : S.editors.length ? { ok: true, own: true, title: S.editors[S.editors.length - 1] } : { ok: true, own: true, title: "Stereo Out: Ins. 1 - Copilot" }; },
     click: function (title, x, y, real, dbl) {
+      if (title === PROJ) {
+        S.fg = PROJ;   // the click brings the window to the front first
+        if (!real) return { ok: true, result: "sent" };   // posted clicks do nothing in the Transport Bar (probe P32)
+        if (Math.abs(x - (PW.w - 246)) < 12 && Math.abs(y - (PW.h - 26)) < 10 && !dbl) S.metronome = !S.metronome;
+        if (dbl && Math.abs(x - (PW.w / 2 + 503)) < 25 && Math.abs(y - (PW.h - 26)) < 10) S.tempoEdit = { text: S.tempo.toFixed(3) };
+        return { ok: true, result: "sent" };
+      }
       if (title === "Results" && S.results) {
         var rs = resultsSize(), fx = x / rs.w, fy = y / rs.h, big = S.results.big;
         if (Math.abs(fx - (big ? 1240 / 1267 : 490 / 517)) < 0.02 && Math.abs(fy - 96 / 573) < 0.02) { S.results.query = ""; S.results.focus = false; }
@@ -360,13 +379,27 @@
       return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
         effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: /Delay|Timeless/.test(n) ? "Fx|Delay" : /Verb|Room/i.test(n) ? "Fx|Reverb" : "Fx" }; }) };
     },
+    pixels: function (title, x, y, w, h) {
+      if (title !== PROJ || w * h > 20000) return { ok: false };
+      var rgb = []; for (var r = 0; r < h; r++) for (var c = 0; c < w; c++) rgb.push(projPixel(x + c, y + r));
+      return { ok: true, x: x, y: y, width: w, height: h, clientWidth: PW.w, clientHeight: PW.h, rgb: rgb };
+    },
+    focusedEdit: function (title, action, text) {
+      if (title !== PROJ || !S.tempoEdit || S.fg !== PROJ) return { ok: false };
+      var was = S.tempoEdit.text;
+      if (action === "set") { var v = parseFloat(text); if (v >= 30 && v <= 300) S.tempo = v; S.tempoEdit = null; }
+      if (action === "cancel") S.tempoEdit = null;
+      return { ok: true, text: was };
+    },
+    raise: function () { S.fg = null; S.tempoEdit = null; return { ok: true }; },
     moveOutFromUnder: function (title) {
       if (S.editors.indexOf(title) < 0) return { ok: false, result: "notFound" };
       if (/Pro-Q/.test(title)) return { ok: false, result: "noRoom" };   // wider than the screen (live run 23)
       (S.moved = S.moved || []).push(title); return { ok: true, result: "moved" };
     },
-    activate: function (title) { var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
+    activate: function (title) { if (title === PROJ) { S.fg = PROJ; return { ok: true }; } var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
     key: function (k) {
+      if (S.fg === PROJ && !S.dialog && !S.selector && k === "c") { if (!S.clickKeyDeaf) S.metronome = !S.metronome; return { ok: true, result: "sent" }; }
       if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window
       if (k === "enter" && S.selector && S.selector.cs) {
         var c = S.selector.cs, ins = c.track.inserts, old = ins[c.n - 1];

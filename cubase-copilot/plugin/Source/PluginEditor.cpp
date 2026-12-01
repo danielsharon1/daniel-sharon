@@ -172,7 +172,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit")
         emitToPage (hostReply (message));
 }
 
@@ -241,6 +241,13 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         result->setProperty ("right", f.right);
         result->setProperty ("top", f.top);
         result->setProperty ("bottom", f.bottom);
+    }
+    else if (message["type"].toString() == "focusedEdit")
+    {
+        const auto e = copilot::focusedEdit (message["title"].toString().toWideCharPointer(), message["action"].toString().toWideCharPointer(),
+                                             message["text"].toString().toWideCharPointer());
+        result->setProperty ("ok", e.found);
+        result->setProperty ("text", juce::String (e.text.c_str()));
     }
     else if (message["type"].toString() == "pixels")
     {

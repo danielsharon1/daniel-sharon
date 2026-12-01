@@ -26,7 +26,9 @@ const fakeBackend = `(function () {
       if (o.type === "foreground") fire({ type: "reply", id: o.id, result: U.foreground() });
       if (o.type === "click") fire({ type: "reply", id: o.id, result: U.click(o.title, o.x, o.y, o.real, o.double) });
       if (o.type === "setText") fire({ type: "reply", id: o.id, result: U.setText(o.title, o.text, o.enter) });
-      if (o.type === "raise") { window.__raised = (window.__raised || 0) + 1; fire({ type: "reply", id: o.id, result: { ok: true } }); }
+      if (o.type === "raise") { window.__raised = (window.__raised || 0) + 1; fire({ type: "reply", id: o.id, result: U.raise() }); }
+      if (o.type === "pixels") fire({ type: "reply", id: o.id, result: U.pixels(o.title, o.x, o.y, o.w, o.h) });
+      if (o.type === "focusedEdit") fire({ type: "reply", id: o.id, result: U.focusedEdit(o.title, o.action, o.text) });
       if (o.type === "children") fire({ type: "reply", id: o.id, result: U.children(o.title) });
       if (o.type === "close") fire({ type: "reply", id: o.id, result: U.close(o.title) });
       if (o.type === "button") fire({ type: "reply", id: o.id, result: U.button(o.title, o.label) });
@@ -62,6 +64,8 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   await page.goto("file://" + path.join(ROOT, "app/Copilot.html"));
   const until = (expr, ms = 15000) => page.waitForFunction(`(() => { const S = window.__mcu.S; const T = window.__mcu.byName; return ${expr}; })()`, null, { timeout: ms });
   const say = async (t) => { await page.fill("#input", t); await page.press("#input", "Enter"); };
+  // ONLY skips the checks that wait for the connection: wait for it here
+  if (ONLY) await page.waitForFunction(() => window.__copilot && window.__copilot.P.channels.length === 13, null, { timeout: 15000 });
 
   await check("shim is active (plugin mode)", async () => { if (!(await page.evaluate(() => window.__COPILOT_IN_PLUGIN__))) throw new Error("shim not loaded"); });
   await check("connects to Cubase through the plugin's MIDI bridge", async () => {
@@ -498,9 +502,34 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await say("בטל"); await until(`!S.tracks[${last}].inserts.includes("StereoDelay")`, 30000);
     await page.evaluate(async (i) => { window.__mcu.S.tracks[i].name = "Vocal 2"; const c = window.__copilot; c.P.channels = await c.drv.channels(); }, last);
   });
-  await check("Daniel 4: metronome, tempo, automation, Splice get a named 'not yet' answer; automation opens no Add Track", async () => {
-    await sayWait("תכבה את המטרונום", /הדלקה וכיבוי של המטרונום עוד לא נתמך/);
-    await sayWait("תגביר את ה-bpm של הטראק ל123", /שינוי טמפו \(BPM\) עוד לא נתמך/);
+  await check("Daniel 4: metronome off and on (key C), with undo; the state is read, not guessed", async () => {
+    await sayWait("תכבה את המטרונום", /המטרונום כבוי/);
+    if (await page.evaluate(() => window.__mcu.S.metronome)) throw new Error("still on");
+    await sayWait("תכבה את המטרונום", /המטרונום כבר כבוי/);
+    await sayWait("בטל", /ביטלתי: כיבוי המטרונום/);
+    if (!(await page.evaluate(() => window.__mcu.S.metronome))) throw new Error("undo left it off");
+    await sayWait("המטרונום דולק?", /המטרונום דולק/);
+  });
+  await check("metronome: when 'C' isn't its key command, a real click on the Click button turns it off", async () => {
+    await page.evaluate(() => { window.__mcu.S.clickKeyDeaf = true; });
+    await sayWait("בלי מטרונום", /המטרונום כבוי/);
+    await page.evaluate(() => { window.__mcu.S.clickKeyDeaf = false; });
+    await sayWait("תדליק את המטרונום", /המטרונום דולק/);
+  });
+  await check("Daniel 4: tempo 'תגביר את ה-bpm של הטראק ל123' sets 123 (read back), relative changes, range, undo", async () => {
+    await sayWait("תגביר את ה-bpm של הטראק ל123", /הטמפו: 120 → 123 BPM/);
+    if ((await page.evaluate(() => window.__mcu.S.tempo)) !== 123) throw new Error("tempo " + (await page.evaluate(() => window.__mcu.S.tempo)));
+    await sayWait("תוריד את הטמפו ב-3", /הטמפו: 123 → 120 BPM/);
+    await sayWait("מה הטמפו?", /הטמפו עכשיו 120 BPM/);
+    await sayWait("תשנה את הטמפו ל-500", /בין 30 ל-300/);
+    await sayWait("בטל", /ביטלתי: טמפו 120/);
+    if ((await page.evaluate(() => window.__mcu.S.tempo)) !== 123) throw new Error("undo: tempo " + (await page.evaluate(() => window.__mcu.S.tempo)));
+    await sayWait("תכבה את המטרונום ותשנה את הטמפו ל-120", /הטמפו: 123 → 120 BPM/);
+    if (await page.evaluate(() => window.__mcu.S.metronome)) throw new Error("the first clause didn't turn the metronome off");
+    await sayWait("תדליק את המטרונום", /המטרונום דולק/);
+    if (await page.evaluate(() => window.__mcu.S.tempoEdit)) throw new Error("the tempo editor was left open");
+  });
+  await check("Daniel 4: automation and Splice get a named 'not yet' answer; automation opens no Add Track", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
     await sayWait("תפתח אוטמציה לווליום של האפקט ווקאל", /אוטומציה עוד לא נתמך/);
     if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("Add Track opened");

@@ -1583,6 +1583,12 @@ const native = {
   activate: (title) => window.__copilotNative("activate", { title }),
   // Cubase's preset field in a plug-in window's header, found by its colours (client px).
   presetField: (title) => (native.available() ? window.__copilotNative("presetField", { title }) : Promise.resolve({ ok: false })),
+  // A box of a Cubase window's client area as it renders itself: { ok, x, y, width, height, clientWidth, clientHeight,
+  // rgb: [0xRRGGBB, ...] } (at most 20000 pixels). The metronome's Click button state is its colour (probe P32).
+  pixels: (title, x, y, w, h) => (native.available() ? window.__copilotNative("pixels", { title, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }) : Promise.resolve({ ok: false })),
+  // The Win32 Edit with the keyboard focus in Cubase's window thread (the tempo field's inline editor): action "read",
+  // "set" (text + Enter) or "cancel" (Escape). { ok, text }: ok = such an Edit has the focus.
+  focusedEdit: (title, action, text) => (native.available() ? window.__copilotNative("focusedEdit", { title, action, text: text || "" }) : Promise.resolve({ ok: false })),
   // Move a window Copilot opened (a plug-in editor) beside the Copilot window instead of over it (live run 22).
   moveOutFromUnder: (title) => (native.available() ? window.__copilotNative("moveOutFromUnder", { title }) : Promise.resolve({ ok: false })),
   type: (text) => window.__copilotNative("type", { text }),
@@ -2252,15 +2258,140 @@ async function loadPresetCmd(t, text, req) {
 // Asked for by Daniel (2026-12-01) and not possible yet: answered by name, kept for teaching.
 // Track words that name a new audio track ("תפתח ערוץ ווקאל" → an audio track named Vocal).
 const AUDIO_NAMES = [[/ [והבלמש]{0,2}(ווקאל|ווקאלים|שירה|vocal|vocals) /, "Vocal"], [/ [והבלמש]{0,2}(גיטרה|guitar) /, "Guitar"], [/ [והבלמש]{0,2}(הקלטה|recording) /, "Recording"]];
+/* Metronome and tempo (Daniel's session 2026-12-01; probe P32, docs/qa/M1-probe-metronome-tempo.md). Neither is on
+   Mackie Control; both are in the project window's Transport Bar zone, 26 px above the client bottom (125 %): the Click
+   button is anchored to the right edge (W − 246), the tempo value to the centre (W/2 + 503), the Tempo Track button to
+   the centre (W/2 + 443). Posted clicks do nothing there.
+   - Metronome: read by the colour of the Click button's background corner (W − 256, H − 13): ON ≈ 180–200, OFF ≈ 85.
+     Toggled by its key command "C" with the project window in front, else by a real click (the pointer comes back).
+   - Tempo: a real double-click on the value opens an inline Win32 Edit with the focus; its text is the tempo, text +
+     Enter sets it, Escape leaves it. With the Tempo Track on (new projects) it edits the tempo track; Copilot never
+     toggles the track. Offsets scale with the window's DPI. */
+const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, trackBox: [432, -17] };
+async function projectWindow() {
+  const title = ((await native.windows()) || []).find((w) => /^Cubase .*Project - /.test(w));
+  if (!title) return null;
+  const info = await native.windowInfo(title);
+  if (!info || !info.ok || !info.width) return null;
+  return { title, W: info.width, H: info.height, s: (info.dpi || 120) / 120 };
+}
+const brightness = (px) => { if (!px || !px.ok || !px.rgb || !px.rgb.length) return null; let sum = 0; for (const v of px.rgb) sum += ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255); return sum / (3 * px.rgb.length); };
+// A transport button's state by its background colour: true / false, null when it can't be read.
+async function buttonLit(pw, x, y, what) {
+  const size = Math.max(3, Math.round(6 * pw.s));
+  for (let i = 0; i < 3; i++) {
+    const v = brightness(await native.pixels(pw.title, x, y, size, size));
+    logLine("native", `${what} button at ${Math.round(x)},${Math.round(y)}: brightness ${v == null ? "?" : Math.round(v)}`);
+    if (v == null) return null;
+    if (v >= 150 || v <= 125 || i === 2) return v >= 140;
+    await sleep(300);   // in between: the pointer is over it (hover greys it), or it is repainting
+  }
+  return null;
+}
+const metronomeOn = (pw) => buttonLit(pw, pw.W + TRANSPORT.clickBox[0] * pw.s, pw.H + TRANSPORT.clickBox[1] * pw.s, "Click");
+const tempoTrackOn = (pw) => buttonLit(pw, pw.W / 2 + TRANSPORT.trackBox[0] * pw.s, pw.H + TRANSPORT.trackBox[1] * pw.s, "Tempo Track");
+async function waitMetronome(pw, from, ms) {
+  for (const end = now() + ms; ; ) { const v = await metronomeOn(pw); if (v != null && v !== from) return v; if (now() > end) return v; await sleep(200); }
+}
+async function toggleMetronome(pw) {
+  const before = await metronomeOn(pw);
+  if (before == null) return { ok: false, error: "NO_STATE" };
+  // its key command "C", only with the project window in front: elsewhere the key would land in another window
+  const act = await native.activate(pw.title);
+  await sleep(250);
+  const fg = await native.foreground();
+  if (act && act.ok && fg && fg.title === pw.title) {
+    await native.key("c");
+    const after = await waitMetronome(pw, before, 1200);
+    logLine("native", `metronome key C: ${before} → ${after}`);
+    if (after != null && after !== before) return { ok: true, after, how: "key" };
+  }
+  // a real click on the button (the key command may be another key on this computer)
+  await native.click(pw.title, pw.W + TRANSPORT.clickX * pw.s, pw.H + TRANSPORT.y * pw.s, true, false);
+  const after = await waitMetronome(pw, before, 1500);
+  logLine("native", `metronome click: ${before} → ${after}`);
+  return { ok: after != null && after !== before, after, how: "click" };
+}
+async function metronomeCmd(t, text) {
+  if (!native.available()) return bot("את המטרונום Copilot מדליק ומכבה רק כשהוא פתוח כפלאגין בתוך Cubase.");
+  const pw = await projectWindow();
+  if (!pw) return botErr("לא מצאתי את חלון הפרויקט של Cubase, שבו נמצא כפתור המטרונום.");
+  const cur = await metronomeOn(pw);
+  if (cur == null) return botErr("לא הצלחתי לקרוא את מצב המטרונום בחלון הפרויקט. צריך שה-Transport Bar יוצג בתחתית חלון הפרויקט.");
+  const off = / [וה]?(תכבה|כבה|תבטל|תעצור|תוריד|תסגור|בלי|off) /.test(t), on = / [וה]?(תדליק|הדלק|תפעיל|הפעל|תשים|תחזיר|תפתח|עם|on) /.test(t);
+  if (!off && !on && /(\?|האם|דולק|כבוי|מופעל|מה המצב)/.test(text)) return bot(`המטרונום ${cur ? "דולק" : "כבוי"}.`, { meta: "נקרא מכפתור ה-Click ב-Cubase" });
+  const want = off ? false : on ? true : !cur;
+  if (want === cur) return bot(`המטרונום כבר ${cur ? "דולק" : "כבוי"}.`, { meta: "נקרא מכפתור ה-Click ב-Cubase" });
+  const r = await toggleMetronome(pw);
+  if (!r.ok) return botErr(`ניסיתי ${want ? "להדליק" : "לכבות"} את המטרונום, ו-Cubase לא אישר (הכפתור לא השתנה).`);
+  bot(`המטרונום ${r.after ? "דולק" : "כבוי"}.`, { meta: "אומת בכפתור ה-Click ב-Cubase" });
+  remember(r.after ? "הדלקת המטרונום" : "כיבוי המטרונום", [async () => {
+    const p2 = await projectWindow(); if (!p2) return false;
+    if ((await metronomeOn(p2)) === cur) return true;
+    const back = await toggleMetronome(p2); return back.ok && back.after === cur;
+  }]);
+}
+// The tempo field's inline editor: opened by a real double-click, then read ("cancel" leaves it as it was) or set.
+async function tempoField(pw, action, text) {
+  const x = pw.W / 2 + TRANSPORT.tempoX * pw.s, y = pw.H + TRANSPORT.y * pw.s;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await native.click(pw.title, x, y, true, true);
+    for (const end = now() + 1500; now() < end; ) {
+      const e = await native.focusedEdit(pw.title, "read");
+      if (e && e.ok && /^\s*\d+(\.\d+)?\s*$/.test(e.text || "")) {
+        await native.focusedEdit(pw.title, action, text);
+        logLine("native", `tempo field: ${e.text} (${action}${text ? " " + text : ""})`);
+        return parseFloat(e.text);
+      }
+      await sleep(150);
+    }
+    logLine("native", `tempo field did not open (try ${attempt + 1})`);
+  }
+  return null;
+}
+async function setTempo(pw, v) {
+  const before = await tempoField(pw, "set", String(v));
+  if (before == null) return { ok: false, error: "NO_FIELD" };
+  await sleep(400);
+  const after = await tempoField(pw, "cancel");
+  return { ok: after != null && Math.abs(after - v) < 0.01, before, after };
+}
+const fmtBpm = (x) => (x == null ? "?" : String(Math.round(x * 1000) / 1000));
+async function tempoCmd(t, text) {
+  if (!native.available()) return bot("את הטמפו Copilot משנה רק כשהוא פתוח כפלאגין בתוך Cubase.");
+  const pw = await projectWindow();
+  if (!pw) return botErr("לא מצאתי את חלון הפרויקט של Cubase, שבו נמצא שדה הטמפו.");
+  const n = amountOf(String(text).replace(/\b(bpm|BPM)\b/g, " "));
+  const up = / [וה]?(תעלה|תגביר|תאיץ|תזרז|תוסיף|הגבר|העלה) /.test(t), down = / [וה]?(תוריד|תנמיך|תאט|תוריד|הורד|תפחית) /.test(t);
+  const absolute = /ל[-־]?\s*\d/.test(text) || (!up && !down) || (n != null && Math.abs(n) >= 30 && !/ב[-־]?\s*\d/.test(text));
+  if (n == null) {
+    const cur = await tempoField(pw, "cancel");
+    if (cur == null) return botErr("לא הצלחתי לפתוח את שדה הטמפו בחלון הפרויקט. צריך שה-Transport Bar יוצג בתחתית חלון הפרויקט.");
+    if (up || down) return bot(`הטמפו עכשיו ${b(fmtBpm(cur) + " BPM")}. בכמה ${up ? "להעלות" : "להוריד"}? למשל: "${up ? "תעלה" : "תוריד"} את הטמפו ב-5", או "תשנה את הטמפו ל-128".`);
+    return bot(`הטמפו עכשיו ${b(fmtBpm(cur) + " BPM")}.`, { meta: "נקרא משדה הטמפו ב-Cubase" });
+  }
+  let target = n;
+  if (!absolute) {
+    const cur = await tempoField(pw, "cancel");
+    if (cur == null) return botErr("לא הצלחתי לפתוח את שדה הטמפו בחלון הפרויקט. צריך שה-Transport Bar יוצג בתחתית חלון הפרויקט.");
+    target = cur + (down ? -Math.abs(n) : Math.abs(n));
+  }
+  target = Math.round(target * 1000) / 1000;
+  if (target < 30 || target > 300) return bot(`ב-Cubase הטמפו הוא בין 30 ל-300 BPM, ו-${fmtBpm(target)} מחוץ לטווח.`, { err: true });
+  const track = await tempoTrackOn(pw);
+  const r = await setTempo(pw, target);
+  if (r.error === "NO_FIELD") return botErr("לא הצלחתי לפתוח את שדה הטמפו בחלון הפרויקט. צריך שה-Transport Bar יוצג בתחתית חלון הפרויקט.");
+  if (!r.ok) return botErr(`שלחתי טמפו ${fmtBpm(target)}, אבל Cubase מציג ${fmtBpm(r.after)}.`);
+  bot(`הטמפו: ${fmtBpm(r.before)} → ${b(fmtBpm(r.after) + " BPM")}.`, { meta: `אומת בשדה הטמפו של Cubase${track ? " · ה-Tempo Track פעיל, אז השינוי נכתב בו" : ""}` });
+  remember(`טמפו ${fmtBpm(r.after)}`, [async () => { const p2 = await projectWindow(); if (!p2) return false; return (await setTempo(p2, r.before)).ok; }]);
+}
 const NOT_YET = [
-  [/(טמפו|tempo|\bbpm\b|ביפיאם)/, "tempo", "שינוי טמפו (BPM)"],
-  [/(מטרונום|metronome|קליק|\bclick\b)/, "metronome", "הדלקה וכיבוי של המטרונום"],
   [/(אוטומציה|אוטמציה|אוטומטציה|automation)/, "automation", "אוטומציה"],
   [/(ספלייס|splice)/, "splice", "פתיחת תוכנות אחרות (Splice)"],
   [/(אינפוט|input|כניסה)/, "input", "בחירת אינפוט לערוץ"],
 ];
 // "תפתח סינת רטרולוג ותטען עליו בס": two requests, one after the other.
-const CLAUSE_SPLIT = / ו(?=(?:תטען|תשים|תגביר|תוריד|תעלה|תנמיך|תקבע|תשלח|תפתח|תמחק|תעיף|תוסיף|תשתיק|תזיז) )/;
+const CLAUSE_SPLIT = / ו(?=(?:תטען|תשים|תכבה|תדליק|תשנה|תגביר|תוריד|תעלה|תנמיך|תקבע|תשלח|תפתח|תמחק|תעיף|תוסיף|תשתיק|תזיז) )/;
 // "תשים X על Y": an unknown X is asked about before any channel is touched.
 function insertRequest(t, text, cat) {
   const r = effectRequest(text, cat || null);
@@ -2320,6 +2451,8 @@ async function runCommand(text) {
     if (later) { toTeach(text, "feature:" + later[1]); return bot(`${later[2]} עוד לא נתמך. שמרתי את הבקשה, ונלמד אותה בהמשך.`, { meta: "רשימת \"ללמד\"" }); }
     const parts = String(text).split(CLAUSE_SPLIT);
     if (parts.length > 1) { for (const part of parts) await runCommand(part.trim()); return; }
+    if (/(מטרונום|מטרונם|metronome|קליק|\bclick\b)/.test(t)) return metronomeCmd(t, text);
+    if (/(טמפו|tempo|\bbpm\b|ביפיאם|בי פי אם)/.test(t)) return tempoCmd(t, text);
     const cat0 = catOf(t);
     if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { const r = await drv.command("play"); return bot(r.ok === false ? "שלחתי ניגון, אבל Cubase לא אישר." : "ניגון."); }
     if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { await drv.command("stop"); return bot("עצרתי."); }

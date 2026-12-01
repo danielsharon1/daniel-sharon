@@ -450,6 +450,42 @@ bool raiseWindowOf (void* nativeHandle)
     return SetForegroundWindow (root) != FALSE;
 }
 
+FocusedEdit focusedEdit (const std::wstring& title, const std::wstring& action, const std::wstring& text)
+{
+    FocusedEdit out;
+    const auto h = findOwn (title);
+    if (h == nullptr)
+        return out;
+    GUITHREADINFO gi {};
+    gi.cbSize = sizeof (gi);
+    if (! GetGUIThreadInfo (GetWindowThreadProcessId (h, nullptr), &gi) || gi.hwndFocus == nullptr)
+        return out;
+    wchar_t cls[64] {};
+    GetClassNameW (gi.hwndFocus, cls, 64);
+    if (_wcsicmp (cls, L"Edit") != 0)
+        return out;
+    DWORD pid = 0;
+    GetWindowThreadProcessId (gi.hwndFocus, &pid);
+    if (pid != GetCurrentProcessId())
+        return out;
+    out.found = true;
+    wchar_t current[256] {};
+    GetWindowTextW (gi.hwndFocus, current, 256);
+    out.text = current;
+    if (action == L"set")
+    {
+        SendMessageW (gi.hwndFocus, WM_SETTEXT, 0, reinterpret_cast<LPARAM> (text.c_str()));
+        PostMessageW (gi.hwndFocus, WM_KEYDOWN, VK_RETURN, 0);
+        PostMessageW (gi.hwndFocus, WM_KEYUP, VK_RETURN, 0);
+    }
+    else if (action == L"cancel")
+    {
+        PostMessageW (gi.hwndFocus, WM_KEYDOWN, VK_ESCAPE, 0);
+        PostMessageW (gi.hwndFocus, WM_KEYUP, VK_ESCAPE, 0);
+    }
+    return out;
+}
+
 std::vector<ChildInfo> ownWindowChildren (const std::wstring& title)
 {
     std::vector<ChildInfo> children;
@@ -584,6 +620,7 @@ InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool) { return 
 InputResult setEditText (const std::wstring&, const std::wstring&, bool) { return InputResult::unsupported; }
 InputResult closeOwnWindow (const std::wstring&) { return InputResult::unsupported; }
 std::vector<ChildInfo> ownWindowChildren (const std::wstring&) { return {}; }
+FocusedEdit focusedEdit (const std::wstring&, const std::wstring&, const std::wstring&) { return {}; }
 bool raiseWindowOf (void*) { return false; }
 InputResult pressButton (const std::wstring&, const std::wstring&) { return InputResult::unsupported; }
 InputResult typeText (const std::wstring&) { return InputResult::unsupported; }
