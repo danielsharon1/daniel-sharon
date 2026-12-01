@@ -870,7 +870,9 @@ function makeMackieDriver(inp, out) {
     },
     selected() { return run(async () => { await enterMode(MCU.plugins); const n = selectedName(); await ensurePan(); return n; }); },
     // A mode switch makes Cubase write the whole display again, empty strips included.
-    redraw() { return run(async () => { await enterMode(MCU.plugins); await ensurePan(); }); },
+    // With no channel left Cubase writes no names at all (live run 35: the last name stayed): when PAN leaves the
+    // row exactly as PLUG-INS wrote it (or as it was), there are no channels, and the row is cleared.
+    redraw() { return run(async () => { await enterMode(MCU.plugins); const pl = row(1); await ensurePan(); if (row(1) === pl) for (let i = 56; i < 112; i++) M.lcd[i] = " "; }); },
     select(ch) { return this.setSwitch(ch, "select", true); },
     // Of channels with the same name, the ones whose Select LED is on (live run 31: two tracks named "Vocal").
     // null: Cubase hasn't sent the LED of one of them since Copilot connected.
@@ -2220,7 +2222,9 @@ function deleteTracks(chs) {
       logLine("delete", `${ch.title}: ${n0} → ${P.channels.length} channels (${P.channels.map((c) => c.title).join(", ")})`);
     }
     const removed = before - P.channels.length;
-    if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { for (let k = 0; k < removed; k++) { await drv.command("undo"); await sleep(600); } await refreshChannels(); return P.channels.length === before; }]);
+    if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { for (let k = 0; k < removed; k++) { await drv.command("undo"); await sleep(600); } if (drv.redraw) await drv.redraw(); await refreshChannels(); return P.channels.length === before; }]);
+    // not seen, but Cubase may still have done it: "בטל" is for this delete, never for an earlier action (live run 35)
+    else remember("מחיקת ערוץ (לא אומתה)", [async () => { const n = P.channels.length; await drv.command("undo"); await sleep(800); if (drv.redraw) await drv.redraw(); await refreshChannels(); return P.channels.length > n; }]);
     bot(removed === chs.length ? (chs.length > 1 ? `נמחקו ${chs.length} ערוצים.` : "נמחק.") : removed > 0 ? `נמחקו ${removed} מתוך ${chs.length}.` : "שלחתי מחיקה, אבל לא ראיתי שינוי ברשימת הערוצים.", { err: removed !== chs.length });
   }, { danger: true });
 }

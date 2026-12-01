@@ -71,6 +71,7 @@
   // "No Bus", then FX channels and groups, then the outputs; turning past either end stays there.
   function busList() { return [null].concat(S.tracks.filter(function (t) { return t.type === "fx" || t.type === "group"; }), OUTPUTS); }
   function lcd() {
+    if (S.silentWhenEmpty && !S.tracks.length) return;   // no channels: Cubase writes no names at all (live run 35)
     var up = "", low = "", sel = selected(), showValues = S.values || Date.now() < S.valuesUntil;
     var names = []; for (var i = 0; i < 8; i++) names.push(strip(i) ? abbrev(strip(i).name) : "");
     if (S.mode === "pan" || S.mode === "first") {

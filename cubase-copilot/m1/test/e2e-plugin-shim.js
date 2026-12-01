@@ -696,6 +696,26 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (!(await page.evaluate(() => window.__copilot.LOG.some((l) => l.includes("Copilot נפתח מחדש"))))) throw new Error("log not restored");
     await page.locator(".msg.bot", { hasText: "מחובר שוב" }).last().waitFor({ timeout: 15000 });
   });
+  await check("live run 35: deleting the last channel is seen (Cubase writes no names then); an unseen delete is still what 'בטל' undoes", async () => {
+    await page.waitForTimeout(3500);
+    // a project with one track left: the others are kept aside and put back afterwards
+    await page.evaluate(() => { const S = window.__mcu.S; window.__keep = S.tracks.slice(0, -1); S.tracks = S.tracks.slice(-1); S.silentWhenEmpty = true; S.staleDelete = true; window.__mcu.feedback(); });
+    await page.waitForTimeout(3500);
+    await sayWait("תעיף את ערוץ 1", /למחוק את/);
+    await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
+    await page.locator(".msg.bot", { hasText: "נמחק." }).last().waitFor({ timeout: 20000 });
+    await sayWait("בטל", /ביטלתי: מחיקת ערוץ/, 30000);
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== 1) throw new Error("undo didn't bring it back");
+    // a delete Copilot can't see: "בטל" still undoes it, not an earlier action
+    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 9000; });
+    await sayWait("תעיף את ערוץ 1", /למחוק את/);
+    await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
+    await page.locator(".msg.bot", { hasText: "לא ראיתי שינוי" }).last().waitFor({ timeout: 20000 });
+    await page.waitForFunction(() => window.__mcu.S.tracks.length === 0, null, { timeout: 10000 });
+    await sayWait("בטל", /מחיקת ערוץ \(לא אומתה\)/, 30000);
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== 1) throw new Error("the unseen delete wasn't undone");
+    await page.evaluate(() => { const S = window.__mcu.S; S.removeDelayMs = 0; S.silentWhenEmpty = false; S.staleDelete = false; S.tracks = window.__keep.concat(S.tracks); window.__mcu.feedback(); });
+  });
   results.push([errors.length ? "FAIL" : "PASS", "no page errors", errors.join(" | ")]);
   await browser.close();
   for (const r of results) console.log(r.join("  "));
