@@ -752,6 +752,19 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await say("תשתיק את הקיק"); await until(`T("Kick").mute === true`); await say("בטל"); await until(`T("Kick").mute === false`);
     await page.evaluate(() => { window.__mcu.S.openWindows = []; });
   });
+  await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
+    let k = (await runs()).length;
+    await sayWait("שלא ישאל אותי כשמוחקים טרק", /Preferences.*Display Warning before Deleting Non-Empty Tracks/);
+    if (!(await runs()).slice(k).includes("Edit > Preferences...")) throw new Error("Preferences not opened");
+    k = (await runs()).length;
+    await sayWait("תפתח את הגדרות המטרונום", /Metronome Setup/);
+    await sayWait("תוסיף טרק טמפו", /Add Track ← Tempo/);
+    await sayWait("תפתח את עורך הטמפו", /Project ← Tempo Track/);
+    const r = (await runs()).slice(k);
+    if (JSON.stringify(r) !== JSON.stringify(["Transport > Metronome Setup...", "Project > Add Track > Tempo", "Project > Tempo Track"])) throw new Error(JSON.stringify(r));
+    await page.evaluate(() => { window.__mcu.S.openWindows = []; });
+  });
   await check("live run 35: deleting the last channel is seen (Cubase writes no names then); an unseen delete is still what 'בטל' undoes", async () => {
     await page.waitForTimeout(3500);
     // a project with one track left: the others are kept aside and put back afterwards
