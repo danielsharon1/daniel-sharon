@@ -26,9 +26,10 @@ namespace copilot
     // Input for Cubase's own dialogs (Add Track, plug-in selector). Nothing is sent unless the target is a window of
     // this process: clickOwnWindow brings that window to the front first; typeText and pressKey only act while the
     // foreground window belongs to this process, so keys can never land in another application.
-    enum class InputResult { sent, notFound, notCubase, unsupported };
+    // covered: a real click would land on another window at that point (the Copilot window over the transport bar).
+    enum class InputResult { sent, notFound, notCubase, unsupported, covered };
     // Click at client coordinates (pixels). realMouse = false posts the click to the window without moving the cursor;
-    // true moves the cursor there, clicks, and puts it back.
+    // true moves the cursor there, clicks, and puts it back; nothing is clicked when another window covers that point.
     InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse, bool doubleClick = false);
     // Put text into the first visible Win32 Edit inside this process's window with this title (WM_SETTEXT), and press
     // Enter in it if asked. Cubase's Name field in Add Track and its inline rename fields are such Edits.
@@ -73,7 +74,7 @@ namespace copilot
     // sending it BM_CLICK: no coordinates, no foreground needed. Cubase's "Add Track" / "Cancel" are such buttons.
     InputResult pressButton (const std::wstring& title, const std::wstring& label);
     InputResult typeText (const std::wstring& text);
-    // "enter", "escape", "tab", "space", "up", "down", "left", "right", "home", "end", "backspace", "delete",
+    // "enter", "escape", "tab", "space", "up", "down", "left", "right", "home", "end", "backspace", "delete", "f1".."f12",
     // optionally with "ctrl+" / "shift+" / "alt+" in front ("ctrl+a").
     InputResult pressKey (const std::wstring& key);
 

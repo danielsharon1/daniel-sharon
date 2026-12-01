@@ -282,7 +282,7 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
     else if (message["type"].toString() == "click" || message["type"].toString() == "type" || message["type"].toString() == "key"
              || message["type"].toString() == "button" || message["type"].toString() == "setText" || message["type"].toString() == "close")
     {
-        static const char* const names[] = { "sent", "notFound", "notCubase", "unsupported" };
+        static const char* const names[] = { "sent", "notFound", "notCubase", "unsupported", "covered" };
         const auto kind = message["type"].toString();
         const std::wstring title (message["title"].toString().toWideCharPointer());
         const auto r = kind == "click"   ? copilot::clickOwnWindow (title, (int) message["x"], (int) message["y"], (bool) message["real"], (bool) message["double"])

@@ -25,11 +25,14 @@
     // The project window's Transport Bar (probe P32): metronome ON and tempo 120 with the Tempo Track ON in a new project.
     // S.fg: the project window is in front (an activate or a click on it; Copilot's raise ends it). S.clickKeyDeaf: "C"
     // isn't the metronome's key command on this computer. S.tempoEdit: the tempo field's inline editor, open.
-    metronome: true, tempo: 120, tempoTrack: true, tempoEdit: null, fg: null };
-  var PROJ = "Cubase Pro Project - Untitled1", PW = { w: 3440, h: 1389 };
+    // S.projW/projH: the project window's client size (Cubase hides the tempo section below ~1500 px: a click there hits
+    // the click-settings button and opens Metronome Setup); S.coverBar: the Copilot window covers the bar; S.panel: the
+    // floating Transport Panel (F2) is open.
+    metronome: true, tempo: 120, tempoTrack: true, tempoEdit: null, fg: null, projW: 3440, projH: 1389, coverBar: false, panel: false, metronomeSetup: false };
+  var PROJ = "Cubase Pro Project - Untitled1", PANEL = "Transport Panel", PW = { get w() { return S.projW; }, get h() { return S.projH; } };
   // what PrintWindow of the project window shows at (x, y): the Click and Tempo Track backgrounds, else the bar's grey
   function projPixel(x, y) {
-    if (y >= PW.h - 20 && x >= PW.w - 262 && x <= PW.w - 236) return S.metronome ? 0xC0C0C1 : 0x515456;
+    if (y >= PW.h - 20 && x >= PW.w - 262 && x <= PW.w - 236) return S.metronome ? (S.clickOn || 0x979798) : 0x4E4E4E;   // ON ≈ 151, OFF ≈ 78 (live run 33)
     if (y >= PW.h - 22 && x >= PW.w / 2 + 425 && x <= PW.w / 2 + 452) return S.tempoTrack ? 0xCECECF : 0x585A5C;
     return 0x2A2C2E;
   }
@@ -292,6 +295,7 @@
     presetField: function (title) { return S.editors.indexOf(title) >= 0 ? { ok: true, left: FIELD.x - 61, right: FIELD.x + 61, top: 7, bottom: 27 } : { ok: false }; },
     windowInfo: function (title) {
       if (title === PROJ) return { ok: true, width: PW.w, height: PW.h, dpi: 120, foreground: S.fg === PROJ };
+      if (title === PANEL && S.panel) return { ok: true, width: 1543, height: 65, dpi: 120, foreground: S.fg === PANEL };
       if (title === "Results" && S.results) { var rs = resultsSize(); return { ok: true, width: rs.w, height: rs.h, dpi: 120, foreground: true }; }
       if (S.dialog && title === S.dialog.title) return { ok: true, width: dlg().w, height: dlg().h, dpi: 120, foreground: !S.selector };
       if (S.chs && title === chsTitle()) return { ok: true, width: CHS.w, height: CHS.h, dpi: 120, foreground: true };
@@ -302,8 +306,15 @@
       if (title === PROJ) {
         S.fg = PROJ;   // the click brings the window to the front first
         if (!real) return { ok: true, result: "sent" };   // posted clicks do nothing in the Transport Bar (probe P32)
+        if (S.coverBar && y > PW.h - 40) return { ok: false, result: "covered" };
         if (Math.abs(x - (PW.w - 246)) < 12 && Math.abs(y - (PW.h - 26)) < 10 && !dbl) S.metronome = !S.metronome;
-        if (dbl && Math.abs(x - (PW.w / 2 + 503)) < 25 && Math.abs(y - (PW.h - 26)) < 10) S.tempoEdit = { text: S.tempo.toFixed(3) };
+        else if (dbl && Math.abs(x - (PW.w / 2 + 503)) < 25 && Math.abs(y - (PW.h - 26)) < 10) { if (PW.w >= 1500) S.tempoEdit = { text: S.tempo.toFixed(3) }; else S.metronomeSetup = true; }
+        return { ok: true, result: "sent" };
+      }
+      if (title === PANEL && S.panel) {
+        S.fg = PANEL; if (!real) return { ok: true, result: "sent" };
+        if (Math.abs(x - 1270) < 12 && Math.abs(y - 32) < 10) S.metronome = !S.metronome;
+        else if (Math.abs(x - 1120) < 25 && Math.abs(y - 32) < 10) S.tempoEdit = { text: S.tempo.toFixed(3) };
         return { ok: true, result: "sent" };
       }
       if (title === "Results" && S.results) {
@@ -361,6 +372,7 @@
       return { ok: true, children: c };
     },
     close: function (title) {
+      if (title === PANEL && S.panel) { S.panel = false; S.tempoEdit = null; return { ok: true, result: "sent" }; }
       if (title === "Results" && S.results) { S.results = null; return { ok: true, result: "sent" }; }
       if (S.chs && title === chsTitle()) { S.chs = null; if (S.selector && S.selector.cs) S.selector = null; return { ok: true, result: "sent" }; }
       var i = S.editors.indexOf(title); if (i >= 0) { S.editors.splice(i, 1); return { ok: true, result: "sent" }; }
@@ -394,7 +406,7 @@
       return { ok: true, x: x, y: y, width: w, height: h, clientWidth: PW.w, clientHeight: PW.h, rgb: rgb };
     },
     focusedEdit: function (title, action, text) {
-      if (title !== PROJ || !S.tempoEdit || S.fg !== PROJ) return { ok: false };
+      if ((title !== PROJ && title !== PANEL) || !S.tempoEdit || S.fg !== title) return { ok: false };
       var was = S.tempoEdit.text;
       if (action === "set") { var v = parseFloat(text); if (v >= 30 && v <= 300) S.tempo = v; S.tempoEdit = null; }
       if (action === "cancel") S.tempoEdit = null;
@@ -402,13 +414,15 @@
     },
     raise: function () { S.fg = null; S.tempoEdit = null; return { ok: true }; },
     moveOutFromUnder: function (title) {
+      if (title === PANEL) return S.panel ? { ok: true, result: "clear" } : { ok: false, result: "notFound" };
       if (S.editors.indexOf(title) < 0) return { ok: false, result: "notFound" };
       if (/Pro-Q/.test(title)) return { ok: false, result: "noRoom" };   // wider than the screen (live run 23)
       (S.moved = S.moved || []).push(title); return { ok: true, result: "moved" };
     },
-    activate: function (title) { if (title === PROJ) { S.fg = PROJ; return { ok: true }; } var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
+    activate: function (title) { if (title === PROJ) { S.fg = PROJ; S.tempoEdit = null; return { ok: true }; } var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
     key: function (k) {
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "c") { if (!S.clickKeyDeaf) S.metronome = !S.metronome; return { ok: true, result: "sent" }; }
+      if (S.fg === PROJ && !S.dialog && !S.selector && k === "f2") { S.panel = !S.panel; S.panelOpens = (S.panelOpens || 0) + (S.panel ? 1 : 0); return { ok: true, result: "sent" }; }
       if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window
       if (k === "enter" && S.selector && S.selector.cs) {
         var c = S.selector.cs, ins = c.track.inserts, old = ins[c.n - 1];
@@ -427,6 +441,6 @@
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
-    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

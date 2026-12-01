@@ -2322,8 +2322,13 @@ const AUDIO_NAMES = [[/ [והבלמש]{0,2}(ווקאל|ווקאלים|שירה|v
      Toggled by its key command "C" with the project window in front, else by a real click (the pointer comes back).
    - Tempo: a real double-click on the value opens an inline Win32 Edit with the focus; its text is the tempo, text +
      Enter sets it, Escape leaves it. With the Tempo Track on (new projects) it edits the tempo track; Copilot never
-     toggles the track. Offsets scale with the window's DPI. */
-const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, trackBox: [432, -17] };
+     toggles the track. Offsets scale with the window's DPI.
+   Live run 33: in a narrower window Cubase hides the tempo section (1382 px: hidden, 1902: shown), and the Copilot window
+   can cover the bar; a real click refuses a covered point. Then the floating Transport Panel (F2, 1543×65: tempo at
+   (1120, 32), Click at (1270, 32)) is used, moved out from under Copilot, and closed again if Copilot opened it.
+   The Click button reads ≈ 124–151 ON and ≈ 78 OFF on Copilot's 6×6 box, so the line is at ≈ 105. */
+const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, trackBox: [432, -17], minTempoW: 1900,
+  panel: { title: "Transport Panel", tempo: [1120, 32], click: [1270, 32] } };
 async function projectWindow() {
   const title = ((await native.windows()) || []).find((w) => /^Cubase .*Project - /.test(w));
   if (!title) return null;
@@ -2339,7 +2344,7 @@ async function buttonLit(pw, x, y, what) {
     const v = brightness(await native.pixels(pw.title, x, y, size, size));
     logLine("native", `${what} button at ${Math.round(x)},${Math.round(y)}: brightness ${v == null ? "?" : Math.round(v)}`);
     if (v == null) return null;
-    if (v >= 150 || v <= 125 || i === 2) return v >= 140;
+    if (v >= 112 || v <= 95 || i === 2) return v >= 104;
     await sleep(300);   // in between: the pointer is over it (hover greys it), or it is repainting
   }
   return null;
@@ -2362,8 +2367,17 @@ async function toggleMetronome(pw) {
     logLine("native", `metronome key C: ${before} → ${after}`);
     if (after != null && after !== before) return { ok: true, after, how: "key" };
   }
-  // a real click on the button (the key command may be another key on this computer)
-  await native.click(pw.title, pw.W + TRANSPORT.clickX * pw.s, pw.H + TRANSPORT.y * pw.s, true, false);
+  // a real click on the button (the key command may be another key on this computer); covered: the Transport Panel's
+  const c = await native.click(pw.title, pw.W + TRANSPORT.clickX * pw.s, pw.H + TRANSPORT.y * pw.s, true, false);
+  if (c && c.result === "covered") {
+    const host = await panelHost(pw);
+    if (!host) return { ok: false, error: "COVERED" };
+    const c2 = await native.click(host.title, host.click[0], host.click[1], true, false);
+    const after = c2 && c2.result === "covered" ? before : await waitMetronome(pw, before, 1500);
+    if (host.opened) await native.close(host.title);
+    logLine("native", `metronome click in the Transport Panel: ${before} → ${after}`);
+    return { ok: after != null && after !== before, after, how: "panel" };
+  }
   const after = await waitMetronome(pw, before, 1500);
   logLine("native", `metronome click: ${before} → ${after}`);
   return { ok: after != null && after !== before, after, how: "click" };
@@ -2379,7 +2393,7 @@ async function metronomeCmd(t, text) {
   const want = off ? false : on ? true : !cur;
   if (want === cur) return bot(`המטרונום כבר ${cur ? "דולק" : "כבוי"}.`, { meta: "נקרא מכפתור ה-Click ב-Cubase" });
   const r = await toggleMetronome(pw);
-  if (!r.ok) return botErr(`ניסיתי ${want ? "להדליק" : "לכבות"} את המטרונום, ו-Cubase לא אישר (הכפתור לא השתנה).`);
+  if (!r.ok) return botErr(r.error === "COVERED" ? "כפתור המטרונום מוסתר מאחורי חלון אחר, והמקש C לא שינה אותו. אפשר להזיז את החלון ולבקש שוב." : `ניסיתי ${want ? "להדליק" : "לכבות"} את המטרונום, ו-Cubase לא אישר (הכפתור לא השתנה).`);
   bot(`המטרונום ${r.after ? "דולק" : "כבוי"}.`, { meta: "אומת בכפתור ה-Click ב-Cubase" });
   remember(r.after ? "הדלקת המטרונום" : "כיבוי המטרונום", [async () => {
     const p2 = await projectWindow(); if (!p2) return false;
@@ -2387,31 +2401,70 @@ async function metronomeCmd(t, text) {
     const back = await toggleMetronome(p2); return back.ok && back.after === cur;
   }]);
 }
-// The tempo field's inline editor: opened by a real double-click, then read ("cancel" leaves it as it was) or set.
-async function tempoField(pw, action, text) {
-  const x = pw.W / 2 + TRANSPORT.tempoX * pw.s, y = pw.H + TRANSPORT.y * pw.s;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await native.click(pw.title, x, y, true, true);
-    for (const end = now() + 1500; now() < end; ) {
-      const e = await native.focusedEdit(pw.title, "read");
-      if (e && e.ok && /^\s*\d+(\.\d+)?\s*$/.test(e.text || "")) {
-        await native.focusedEdit(pw.title, action, text);
-        logLine("native", `tempo field: ${e.text} (${action}${text ? " " + text : ""})`);
-        return parseFloat(e.text);
-      }
-      await sleep(150);
-    }
-    logLine("native", `tempo field did not open (try ${attempt + 1})`);
+// The floating Transport Panel: open (F2 with the project window in front) unless it is, moved out from under Copilot.
+// { title, tempo: [x, y], click: [x, y], opened } in its client pixels; null when it didn't open.
+async function panelHost(pw) {
+  const T = TRANSPORT.panel, has = async () => ((await native.windows()) || []).includes(T.title);
+  let opened = false;
+  if (!(await has())) {
+    await native.activate(pw.title); await sleep(250);
+    const fg = await native.foreground();
+    if (!(fg && fg.title === pw.title)) return null;
+    await native.key("f2");
+    for (const end = now() + 2000; now() < end && !(await has()); ) await sleep(150);
+    if (!(await has())) { logLine("native", "F2 did not open the Transport Panel"); return null; }
+    opened = true;
   }
-  return null;
+  const mv = await native.moveOutFromUnder(T.title);
+  const info = await native.windowInfo(T.title), s = ((info && info.dpi) || 120) / 120;
+  logLine("native", `Transport Panel ${opened ? "opened" : "already open"} (${JSON.stringify(mv && mv.result)})`);
+  return { title: T.title, tempo: [T.tempo[0] * s, T.tempo[1] * s], click: [T.click[0] * s, T.click[1] * s], opened };
+}
+// The tempo field's inline editor: opened by a real click, then read ("cancel" leaves it as it was) or set. In the
+// project window's Transport Bar when the window is wide enough to show it and nothing covers it, else in the
+// Transport Panel. Never a click where the field isn't (live run 33 opened Metronome Setup).
+// { value } (the tempo before) or { error: "NO_FIELD" | "COVERED" | "NO_PANEL" }.
+async function tempoField(pw, action, text) {
+  let host = pw.W >= TRANSPORT.minTempoW * pw.s ? { title: pw.title, tempo: [pw.W / 2 + TRANSPORT.tempoX * pw.s, pw.H + TRANSPORT.y * pw.s], bar: true } : await panelHost(pw);
+  try {
+    if (!host) return { error: "NO_PANEL" };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const c = await native.click(host.title, host.tempo[0], host.tempo[1], true, true);
+      if (c && c.result === "covered") {
+        logLine("native", `the tempo field in ${host.title} is covered by another window`);
+        if (!host.bar) return { error: "COVERED" };
+        host = await panelHost(pw);
+        if (!host) return { error: "NO_PANEL" };
+        attempt = -1; continue;
+      }
+      for (const end = now() + 1500; now() < end; ) {
+        const e = await native.focusedEdit(host.title, "read");
+        if (e && e.ok && /^\s*\d+(\.\d+)?\s*$/.test(e.text || "")) {
+          await native.focusedEdit(host.title, action, text);
+          logLine("native", `tempo field (${host.bar ? "Transport Bar" : host.title}): ${e.text} (${action}${text ? " " + text : ""})`);
+          return { value: parseFloat(e.text) };
+        }
+        await sleep(150);
+      }
+      logLine("native", `tempo field did not open (try ${attempt + 1})`);
+    }
+    return { error: "NO_FIELD" };
+  } finally {
+    if (host && host.opened) await native.close(host.title);
+  }
 }
 async function setTempo(pw, v) {
-  const before = await tempoField(pw, "set", String(v));
-  if (before == null) return { ok: false, error: "NO_FIELD" };
+  const r = await tempoField(pw, "set", String(v));
+  if (r.error) return { ok: false, error: r.error };
   await sleep(400);
-  const after = await tempoField(pw, "cancel");
-  return { ok: after != null && Math.abs(after - v) < 0.01, before, after };
+  const r2 = await tempoField(pw, "cancel");
+  return { ok: r2.value != null && Math.abs(r2.value - v) < 0.01, before: r.value, after: r2.value };
 }
+const TEMPO_ERR = {
+  NO_FIELD: "לא הצלחתי לפתוח את שדה הטמפו של Cubase.",
+  COVERED: "שדה הטמפו מוסתר מאחורי חלון אחר (אולי החלון של Copilot). אפשר להזיז את החלון ולבקש שוב.",
+  NO_PANEL: "חלון הפרויקט צר מכדי להציג את הטמפו, ולא הצלחתי לפתוח את ה-Transport Panel (F2).",
+};
 const fmtBpm = (x) => (x == null ? "?" : String(Math.round(x * 1000) / 1000));
 async function tempoCmd(t, text) {
   if (!native.available()) return bot("את הטמפו Copilot משנה רק כשהוא פתוח כפלאגין בתוך Cubase.");
@@ -2421,22 +2474,22 @@ async function tempoCmd(t, text) {
   const up = / [וה]?(תעלה|תגביר|תאיץ|תזרז|תוסיף|הגבר|העלה) /.test(t), down = / [וה]?(תוריד|תנמיך|תאט|תוריד|הורד|תפחית) /.test(t);
   const absolute = /ל[-־]?\s*\d/.test(text) || (!up && !down) || (n != null && Math.abs(n) >= 30 && !/ב[-־]?\s*\d/.test(text));
   if (n == null) {
-    const cur = await tempoField(pw, "cancel");
-    if (cur == null) return botErr("לא הצלחתי לפתוח את שדה הטמפו בחלון הפרויקט. צריך שה-Transport Bar יוצג בתחתית חלון הפרויקט.");
+    const rd = await tempoField(pw, "cancel"), cur = rd.value;
+    if (rd.error) return botErr(TEMPO_ERR[rd.error]);
     if (up || down) return bot(`הטמפו עכשיו ${b(fmtBpm(cur) + " BPM")}. בכמה ${up ? "להעלות" : "להוריד"}? למשל: "${up ? "תעלה" : "תוריד"} את הטמפו ב-5", או "תשנה את הטמפו ל-128".`);
     return bot(`הטמפו עכשיו ${b(fmtBpm(cur) + " BPM")}.`, { meta: "נקרא משדה הטמפו ב-Cubase" });
   }
   let target = n;
   if (!absolute) {
-    const cur = await tempoField(pw, "cancel");
-    if (cur == null) return botErr("לא הצלחתי לפתוח את שדה הטמפו בחלון הפרויקט. צריך שה-Transport Bar יוצג בתחתית חלון הפרויקט.");
-    target = cur + (down ? -Math.abs(n) : Math.abs(n));
+    const rd = await tempoField(pw, "cancel");
+    if (rd.error) return botErr(TEMPO_ERR[rd.error]);
+    target = rd.value + (down ? -Math.abs(n) : Math.abs(n));
   }
   target = Math.round(target * 1000) / 1000;
   if (target < 30 || target > 300) return bot(`ב-Cubase הטמפו הוא בין 30 ל-300 BPM, ו-${fmtBpm(target)} מחוץ לטווח.`, { err: true });
-  const track = await tempoTrackOn(pw);
+  const track = pw.W >= TRANSPORT.minTempoW * pw.s ? await tempoTrackOn(pw) : null;   // its button is in the bar only when the tempo is
   const r = await setTempo(pw, target);
-  if (r.error === "NO_FIELD") return botErr("לא הצלחתי לפתוח את שדה הטמפו בחלון הפרויקט. צריך שה-Transport Bar יוצג בתחתית חלון הפרויקט.");
+  if (r.error) return botErr(TEMPO_ERR[r.error]);
   if (!r.ok) return botErr(`שלחתי טמפו ${fmtBpm(target)}, אבל Cubase מציג ${fmtBpm(r.after)}.`);
   bot(`הטמפו: ${fmtBpm(r.before)} → ${b(fmtBpm(r.after) + " BPM")}.`, { meta: `אומת בשדה הטמפו של Cubase${track ? " · ה-Tempo Track פעיל, אז השינוי נכתב בו" : ""}` });
   remember(`טמפו ${fmtBpm(r.after)}`, [async () => { const p2 = await projectWindow(); if (!p2) return false; return (await setTempo(p2, r.before)).ok; }]);

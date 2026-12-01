@@ -201,6 +201,9 @@ InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMo
 
     POINT target { x, y }, saved {};
     ClientToScreen (h, &target);
+    // Another window over that point (live run 33: Copilot's own window over the transport bar) would get the click.
+    if (auto at = WindowFromPoint (target); at == nullptr || GetAncestor (at, GA_ROOT) != GetAncestor (h, GA_ROOT))
+        return InputResult::covered;
     GetCursorPos (&saved);
     SetCursorPos (target.x, target.y);
     INPUT clicks[2] {};
@@ -544,7 +547,9 @@ InputResult pressKey (const std::wstring& key)
     static const std::pair<const wchar_t*, WORD> names[] = {
         { L"enter", VK_RETURN }, { L"escape", VK_ESCAPE }, { L"tab", VK_TAB }, { L"space", VK_SPACE },
         { L"up", VK_UP }, { L"down", VK_DOWN }, { L"left", VK_LEFT }, { L"right", VK_RIGHT },
-        { L"home", VK_HOME }, { L"end", VK_END }, { L"backspace", VK_BACK }, { L"delete", VK_DELETE } };
+        { L"home", VK_HOME }, { L"end", VK_END }, { L"backspace", VK_BACK }, { L"delete", VK_DELETE },
+        { L"f1", VK_F1 }, { L"f2", VK_F2 }, { L"f3", VK_F3 }, { L"f4", VK_F4 }, { L"f5", VK_F5 }, { L"f6", VK_F6 },
+        { L"f7", VK_F7 }, { L"f8", VK_F8 }, { L"f9", VK_F9 }, { L"f10", VK_F10 }, { L"f11", VK_F11 }, { L"f12", VK_F12 } };
 
     static const std::pair<const wchar_t*, WORD> modifierNames[] = { { L"ctrl+", VK_CONTROL }, { L"shift+", VK_SHIFT }, { L"alt+", VK_MENU } };
 

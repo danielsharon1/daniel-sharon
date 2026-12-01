@@ -537,6 +537,22 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תדליק את המטרונום", /המטרונום דולק/);
     if (await page.evaluate(() => window.__mcu.S.tempoEdit)) throw new Error("the tempo editor was left open");
   });
+  await check("live run 33: a narrow project window (no tempo in its bar) and a covered bar use the Transport Panel; the Click reads ON at 124", async () => {
+    const S = () => page.evaluate(() => { const s = window.__mcu.S; return { m: s.metronome, t: s.tempo, p: s.panel, ms: s.metronomeSetup, opens: s.panelOpens || 0 }; });
+    await page.evaluate(() => { window.__mcu.S.projW = 1382; window.__mcu.S.projH = 991; });
+    await sayWait("תשנה את הטמפו ל-123", /הטמפו: 120 → 123 BPM/);
+    let st = await S(); if (st.t !== 123 || st.p || st.ms || st.opens < 1) throw new Error("narrow: " + JSON.stringify(st));
+    await page.evaluate(() => { const s = window.__mcu.S; s.projW = 1902; s.projH = 1051; s.coverBar = true; });
+    await sayWait("תשנה את הטמפו ל-120", /הטמפו: 123 → 120 BPM/);
+    st = await S(); if (st.t !== 120 || st.p) throw new Error("covered: " + JSON.stringify(st));
+    // the Click's corner reads 124 in such a window (live run 33 read it as OFF at a line of 140)
+    await page.evaluate(() => { window.__mcu.S.clickOn = 0x7C7C7C; });
+    await sayWait("תכבה את המטרונום", /המטרונום כבוי/);
+    await page.evaluate(() => { const s = window.__mcu.S; s.clickKeyDeaf = true; });
+    await sayWait("תדליק את המטרונום", /המטרונום דולק/);   // C doesn't work, the bar is covered: the panel's Click
+    st = await S(); if (!st.m || st.p) throw new Error("panel click: " + JSON.stringify(st));
+    await page.evaluate(() => { const s = window.__mcu.S; s.clickKeyDeaf = false; s.coverBar = false; s.projW = 3440; s.projH = 1389; delete s.clickOn; });
+  });
   await check("Daniel 4: automation and Splice get a named 'not yet' answer; automation opens no Add Track", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
     await sayWait("תפתח אוטמציה לווליום של האפקט ווקאל", /אוטומציה עוד לא נתמך/);
@@ -600,9 +616,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await say("תוריד את הולהאלה מערוץ 4"); await until(`!S.tracks[3].inserts.includes("ValhallaDelay")`, 30000);
   });
   await check("live run 32: a typed 'ערוץ 2' answers 'על איזה ערוץ…?'; 'תשלח את הליון לרוורב' finds HALion", async () => {
+    const k = await page.evaluate(() => window.__mcu.S.tracks.findIndex((t, i) => i < 12 && !t.mute));   // one that isn't muted yet
     await sayWait("תשתיק", /על איזה ערוץ/);
-    await say("ערוץ 2"); await until(`S.tracks[1].mute === true`);
-    await say("בטל"); await until(`S.tracks[1].mute === false`);
+    await say(`ערוץ ${k + 1}`); await until(`S.tracks[${k}].mute === true`);
+    await say("בטל"); await until(`S.tracks[${k}].mute === false`);
     await sayWait("תשלח את הליון לרוורב", /HALion Sonic SE 01 נשלח אל|Send \d של HALion/, 60000);
     await say("בטל"); await new Promise((r) => setTimeout(r, 3000));
   });
