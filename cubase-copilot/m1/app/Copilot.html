@@ -559,6 +559,23 @@ function makeMackieDriver(inp, out) {
     return table;
   }
   async function readSlots() { return (await readSlotTable()).filter((x) => !x.empty).map((x) => x.fx); }
+  // Pan of the channel on strip s, closed loop on the value Cubase shows in the upper row.
+  async function panStrip(s, target) {
+    const read = () => { const t = parsePanText(cellOf(0, s)); if (t != null) return { v: t, exact: true }; const pos = M.strips[s].ring & 0x0F; return pos ? { v: (pos - 6) * 20, exact: false } : null; };
+    // Cubase shows the pan values in the upper row right after an edit: nudge right and back to read it.
+    let first = read();
+    if (!first || !first.exact) { send([0xB0, 0x10 + s, 0x01]); await settle(300, 60); send([0xB0, 0x10 + s, 0x41]); await settle(300, 60); first = read() || first; }
+    if (!first) return { ok: false, error: "NO_PAN_FEEDBACK" };
+    let cur = first, step = 1;
+    for (let it = 0; it < 24 && Math.abs(cur.v - target) > (cur.exact ? 0 : 10); it++) {
+      const diff = target - cur.v; const tk = Math.max(1, Math.min(15, Math.round(Math.abs(diff) / step)));
+      send([0xB0, 0x10 + s, (diff < 0 ? 0x40 : 0) | tk]); await settle(300, 60);
+      const nx = read(); if (!nx) break;
+      const moved = Math.abs(nx.v - cur.v); if (moved > 0) step = Math.max(0.5, moved / tk);
+      cur = nx;
+    }
+    return { ok: true, before: String(first.v), after: String(cur.v), approx: !cur.exact };
+  }
   // Open the parameter pages' mode for a target: { idx, slot } (channel insert), { master: true, slot } (Stereo Out) or
   // { idx, instrument: true } (an instrument's Quick Controls), with the slot chosen on page 01 by V-Pot 1.
   async function paramTarget(target) {
@@ -645,21 +662,24 @@ function makeMackieDriver(inp, out) {
     setPan(ch, target) {
       return run(async () => {
         const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
-        const read = () => { const t = parsePanText(cellOf(0, s)); if (t != null) return { v: t, exact: true }; const pos = M.strips[s].ring & 0x0F; return pos ? { v: (pos - 6) * 20, exact: false } : null; };
-        // Cubase shows the pan values in the upper row right after an edit: nudge right and back to read it.
-        let first = read();
-        if (!first || !first.exact) { send([0xB0, 0x10 + s, 0x01]); await settle(300, 60); send([0xB0, 0x10 + s, 0x41]); await settle(300, 60); first = read() || first; }
-        if (!first) return { ok: false, error: "NO_PAN_FEEDBACK" };
-        let cur = first, step = 1;
-        for (let it = 0; it < 24 && Math.abs(cur.v - target) > (cur.exact ? 0 : 10); it++) {
-          const diff = target - cur.v; const tk = Math.max(1, Math.min(15, Math.round(Math.abs(diff) / step)));
-          send([0xB0, 0x10 + s, (diff < 0 ? 0x40 : 0) | tk]); await settle(300, 60);
-          const nx = read(); if (!nx) break;
-          const moved = Math.abs(nx.v - cur.v); if (moved > 0) step = Math.max(0.5, moved / tk);
-          cur = nx;
+        const r = await panStrip(s, target);
+        return r.ok ? { ...r, restore: () => this.setPan(ch, +r.before) } : r;
+      });
+    },
+    // Stereo Out's pan, with the I/O busses on the strips (SHIFT+button 7), then all channels again (Daniel: "תצדד את המאסטר 30 ימינה").
+    panStereoOut(target) {
+      return run(async () => {
+        await withShift(MCU.view1 + 6, 80); await settle(800); await ensurePan();
+        let strip = null;
+        for (let s = 0; s < 8 && strip == null; s++) {
+          if (!names()[s]) continue;
+          await press(MCU.select + s); await settle(500); await enterMode(MCU.plugins);
+          if (/^stereo out$/i.test(selectedName())) strip = s;
+          await ensurePan();
         }
-        const beforeV = first.v;
-        return { ok: true, before: String(first.v), after: String(cur.v), approx: !cur.exact, restore: () => this.setPan(ch, beforeV) };
+        const r = strip == null ? { ok: false, error: "NO_STEREO_OUT" } : await panStrip(strip, target);
+        await withShift(MCU.view1, 80); await settle(800); await ensurePan();
+        return r.ok ? { ...r, restore: () => this.panStereoOut(+r.before) } : r;
       });
     },
     async rename() { return { ok: false, error: "UNSUPPORTED" }; },
@@ -1015,7 +1035,21 @@ const CATS = {
   limiter: { he: "לימיטר", words: ["לימיטר", "limiter"], re: /limit|maximiz/i, prefer: ["Brickwall Limiter", "Limiter", "Maximizer"] },
   gate: { he: "גייט", words: ["גייט", "gate"], re: /gate/i, prefer: ["Gate", "Noise Gate"] },
 };
-const catOf = (t) => Object.keys(CATS).find((k) => hasAny(t, CATS[k].words));
+// A category word, also misspelled the way it sounds ("ריווהרב", "ריוורהב" are רוורב: the same consonant skeleton).
+const catOf = (t) => Object.keys(CATS).find((k) => hasAny(t, CATS[k].words)) || Object.keys(CATS).find((k) => {
+  const heWords = CATS[k].words.filter((w) => /[\u05d0-\u05ea]/.test(w) && skel(w).length >= 3);
+  return t.trim().split(/\s+/).some((w) => [w, w.replace(/^[והבלמש]{1,2}(?=\S{4,})/, "")].some((v) => v.length >= 4 && heWords.some((cw) => skel(v) === skel(cw))));
+});
+// The first words of a request, corrected when one letter is off a known verb ("תוסיך" → "תוסיף", "תצודד" → "תצדד").
+const VERBS = ["תפתח", "תשים", "תוסיף", "תטען", "תמחק", "תעיף", "תוריד", "תעלה", "תגביר", "תנמיך", "תשתיק", "תבטל", "תשלח", "תזיז", "תשנה", "תבחר", "תסיר", "תכבה", "תדליק", "תנגן", "תעצור", "תקליט", "תשמור", "תצדד", "תקבע", "תחליף"];
+function fixVerbs(t) {
+  const words = t.trim().split(/\s+/);
+  for (let i = 0; i < Math.min(2, words.length); i++) {
+    const w = words[i]; if (w.length < 5 || VERBS.includes(w)) continue;   // 4 letters are too close to each other ("תעשה" is not "תעלה")
+    const v = VERBS.find((x) => Math.abs(x.length - w.length) <= 1 && lev(x, w) === 1); if (v) words[i] = v;
+  }
+  return " " + words.join(" ") + " ";
+}
 function pickPlugin(entries, query, cat) {
   const named = (String(query).match(/[a-z][a-z0-9 \-]{2,}/gi) || []).map((x) => x.trim()).filter((x) => !/^(db|eq|fx)$/i.test(x) && !P.channels.some((c) => c.title.toLowerCase().includes(x.toLowerCase())));
   for (const n of named) { const e = entries.find((x) => x.name.toLowerCase().includes(n.toLowerCase())); if (e) return e; }
@@ -1041,6 +1075,8 @@ function categoryDefault(cat) {
   if (!list) return C.prefer[0];
   return C.prefer.find((p) => list.some((x) => x.name === p)) || (list.find((x) => C.re.test(x.sub || "") || C.re.test(x.name)) || {}).name || C.prefer[0];
 }
+// Words for kinds of track or sound, never an effect's name by themselves ("ווקאל" is not Vocal Doubler, 2026-12-01).
+const TRACK_WORDS = /^[והבלמש]{0,2}(ווקאל|ווקאלים|שירה|vocal|vocals|vox|בס|באס|bass|קיק|kick|סנר|snare|תופים|drums|פד|pad|ליד|lead|גיטרה|guitar|פסנתר|piano|קלידים|keys|מיתרים|strings|כינור|violin|אודיו|audio|מידי|midi|גרופ|group|ערוץ|track|סינת|synth)$/i;
 const FX_FILLER = /^(תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תקבע|קבע|תשנה|שנה|תזיז|תכוון|תגדיל|תקטין|תעמיד|תעיף|העף|תמחק|מחק|תסיר|הסר|תוציא|הוצא|תזרוק|db|דציבל|דציבלים|אחוז|אחוזים|ms|-?\d+%?|ל-?\d+%?|ב-?\d+%?|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|\d+)$/;
 // The effect a request names: { name, named }, { unknown, suggestions, cat } or { name: null }. The channel part
 // ("על הבס", "בשם Big Verb") is left out first; any run of the remaining words may be the name ("תשים את הסאטורן לבס").
@@ -1058,6 +1094,7 @@ function effectRequest(text, cat) {
     .filter((w) => w && !FX_FILLER.test(w) && !(catWord && catWord.test(w)) && !/^(ה|ל)?(סטריאו|stereo|אאוט|out|מאסטר|master)$/.test(w));
   let best = null;
   for (let a = 0; a < words.length; a++) for (let z = a + 1; z <= words.length; z++) {
+    if (words.slice(a, z).every((w) => TRACK_WORDS.test(w))) continue;
     const q = words.slice(a, z).join(" "), m = soundMatch(q, pool);
     if (m.length && (!best || m[0].score > best.score || (m[0].score === best.score && z - a > best.len))) best = { ...m[0], len: z - a, q, all: m };
   }
@@ -1217,6 +1254,13 @@ function ask(question, options, cb, { danger = false, extra = "" } = {}) {
 }
 async function withTarget(t, verb, cont) {
   if (!P.channels.length) await refreshChannels();
+  if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו.");
+  // "לערוץ הנבחר": the channel selected in Cubase (Daniel, 2026-12-01)
+  if (/ (ה?נבחר|שנבחר|ה?מסומן|שמסומן|selected) /.test(t) && drv.selected) {
+    const name = String(await drv.selected() || "").trim(), key = name.toLowerCase().replace(/\s+/g, "");
+    const hit = P.channels.filter((c) => { const ttl = c.title.toLowerCase().replace(/\s+/g, ""); return key && (ttl === key || key.startsWith(ttl.replace(/\d+$/, "").slice(0, 4)) && (ttl.match(/\d+$/) || [""])[0] === (key.match(/\d+$/) || [""])[0]); });
+    if (hit.length === 1) return cont(hit);
+  }
   const r = findChannels(t);
   const list = () => P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`);
   if (r.missing) return ask(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". על איזה ערוץ ${verb}?`, P.channels.slice(0, 12).map((c) => [c.idx, b(nameOf(c))]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
@@ -1802,7 +1846,8 @@ async function addTrack(t, raw, opts = {}) {
   const inst = opts.instrument || instrumentOf(t.replace(/ בשם .*$/, " "));   // "...בשם 303" is a name, not an instrument
   const type = inst || /(אינסטרומנט|instrument|כלי|סינת|סינט)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
   const cat = catOf(t);
-  const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim();
+  const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim() || (type === "addAudio" ? (AUDIO_NAMES.find(([re]) => re.test(t)) || [])[1] : undefined);
+  if (/(אינפוט|input)/.test(t)) toTeach(raw, "feature:input");
   if (type === "addFx" && !opts.effect) {
     const er = effectRequest(raw.replace(/בשם\s+.*$/, " "), cat);   // "בשם Big Verb" is the track's name
     if (er.unknown) return askEffect(er, raw, (v) => addTrack(t, raw, { ...opts, effect: v }));
@@ -1822,6 +1867,12 @@ async function addTrack(t, raw, opts = {}) {
     logLine("native", `fillAddTrack ${type} ${choose || ""} → ${JSON.stringify(filled)}`);
     if (filled.error === "NOT_FOUND") return bot(`לא מצאתי את ${b(choose)} ברשימת ${type === "addInstrument" ? "האינסטרומנטים" : "האפקטים"} של Cubase, אז ביטלתי את הדיאלוג. אפשר לכתוב את השם כמו שהוא מופיע ב-Cubase.`, { err: true });
   }
+  if (native.available() && filled && !filled.ok && filled.error !== "NO_DIALOG") {
+    // Inside Cubase the dialog is Copilot's job: one it couldn't fill is cancelled, never left to the user (Daniel,
+    // 2026-12-01: Copilot waited two minutes for a channel and answered nothing meanwhile).
+    await native.button("Add Track", "Cancel", 1500);
+    return botErr(`לא הצלחתי למלא את חלון ${b("Add Track")} (${esc(filled.error)}), אז ביטלתי אותו. אפשר לבקש שוב.`);
+  }
   if (!(filled && filled.ok)) {
     if (choose) { waitMs = 120000; bot(`Cubase פתח את ${b("Add Track")}. בשדה ${b(type === "addInstrument" ? "Instrument" : "Effect")} לבחור ${b(choose)} וללחוץ ${b("Add Track")}. אני ממתין לערוץ החדש.`); }
     else if (type === "addFx") { waitMs = 120000; bot(`Cubase פתח את ${b("Add Track")}. לבחור אפקט בשדה ${b("Effect")} (או בלי) וללחוץ ${b("Add Track")}.`); }
@@ -1829,8 +1880,10 @@ async function addTrack(t, raw, opts = {}) {
   }
   let added = null;
   holdPing++;
+  const epoch = inputEpoch;
   try {
     for (const end = now() + waitMs; !added && now() < end;) {
+      if (inputEpoch !== epoch) { bot("הפסקתי לחכות לערוץ החדש, ועברתי לבקשה הבאה.", { meta: "Add Track" }); return; }   // a new message ends the wait
       await sleep(drv.kind === "mackie" ? 1500 : 700); await refreshChannels();
       if (P.channels.length > before.length) added = P.channels.find((c, k) => c.title !== before[k]) || P.channels[P.channels.length - 1];
     }
@@ -1855,7 +1908,10 @@ async function addTrack(t, raw, opts = {}) {
     P.leaveFocus = !covered;
   }
   // The full name is known only after the read-back below for instruments and FX channels (live run 23).
-  const created = () => bot(`נוצר ערוץ ${b(nameOf(added))} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
+  const created = () => {
+    bot(`נוצר ערוץ ${b(nameOf(added))} (${P.channels.length} ערוצים).`, { meta: "אומת ברשימת הערוצים" });
+    if (/(אינפוט|input)/.test(t)) bot("הערוץ נפתח עם האינפוט ש-Cubase נותן כברירת מחדל: בחירת אינפוט עוד לא נתמכת, ושמרתי את הבקשה.", { meta: "רשימת \"ללמד\"" });
+  };
   if (!(type === "addInstrument" && drv.instrumentOf) && !(type === "addFx" && drv.inserts)) created();
   if (type === "addInstrument" && drv.instrumentOf) {
     const want = inst || (filled && filled.ok ? choose : null);
@@ -2142,6 +2198,16 @@ async function loadPresetCmd(t, text, req) {
   if (r.error === "NOT_LOADED") return bot(`לא מצאתי ב-${b(plugin)} פריסט שמתאים ל-${b(req.query)}. ייתכן שהפריסטים שלו נמצאים רק בתוך החלון שלו (כמו ב-Serum).`, { err: true });
   return botErr(`לא הצלחתי לפתוח את חלון הפריסטים של ${b(plugin)} (${esc(r.error)}).`);
 }
+// Asked for by Daniel (2026-12-01) and not possible yet: answered by name, kept for teaching.
+// Track words that name a new audio track ("תפתח ערוץ ווקאל" → an audio track named Vocal).
+const AUDIO_NAMES = [[/ [והבלמש]{0,2}(ווקאל|ווקאלים|שירה|vocal|vocals) /, "Vocal"], [/ [והבלמש]{0,2}(גיטרה|guitar) /, "Guitar"], [/ [והבלמש]{0,2}(הקלטה|recording) /, "Recording"]];
+const NOT_YET = [
+  [/(טמפו|tempo|\bbpm\b|ביפיאם)/, "tempo", "שינוי טמפו (BPM)"],
+  [/(מטרונום|metronome|קליק|\bclick\b)/, "metronome", "הדלקה וכיבוי של המטרונום"],
+  [/(אוטומציה|אוטמציה|אוטומטציה|automation)/, "automation", "אוטומציה"],
+  [/(ספלייס|splice)/, "splice", "פתיחת תוכנות אחרות (Splice)"],
+  [/(אינפוט|input|כניסה)/, "input", "בחירת אינפוט לערוץ"],
+];
 // "תפתח סינת רטרולוג ותטען עליו בס": two requests, one after the other.
 const CLAUSE_SPLIT = / ו(?=(?:תטען|תשים|תגביר|תוריד|תעלה|תנמיך|תקבע|תשלח|תפתח|תמחק|תעיף|תוסיף|תשתיק|תזיז) )/;
 // "תשים X על Y": an unknown X is asked about before any channel is touched.
@@ -2156,8 +2222,10 @@ function insertRequest(t, text, cat) {
    ================================================================== */
 // Commands run one at a time, in the order they were given, so "בטל" never overtakes an action still running.
 let cmdChain = Promise.resolve(), busy = 0;   // busy: commands queued or running
+let inputEpoch = 0;   // counts the user's messages: a wait for Cubase ends when a new one arrives
 function handle(raw) {
   const text = String(raw || "").trim(); if (!text) return Promise.resolve();
+  inputEpoch++;
   addUser(text);
   clearTimeout(raiseLater);
   busy++;
@@ -2194,9 +2262,11 @@ async function afterCommand() {
 }
 async function runCommand(text) {
   if (!drv) return botErr("אין חיבור ל-Cubase. צריך ש-loopMIDI פועל, ושב-Cubase (Studio Setup) מוגדר Mackie Control על הפורטים של Copilot.");
-  const t = norm(text);
+  const t = fixVerbs(norm(text));
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
+    const later = NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
+    if (later) { toTeach(text, "feature:" + later[1]); return bot(`${later[2]} עוד לא נתמך. שמרתי את הבקשה, ונלמד אותה בהמשך.`, { meta: "רשימת \"ללמד\"" }); }
     const parts = String(text).split(CLAUSE_SPLIT);
     if (parts.length > 1) { for (const part of parts) await runCommand(part.trim()); return; }
     const cat0 = catOf(t);
@@ -2242,6 +2312,9 @@ async function runCommand(text) {
       return addTrack(" ערוץ אפקט ", text, { effect: guessPluginName(text, cat) });
     }
     if (cat && /(תפתח|פתח|open)/.test(t) && / (על|on) /.test(t)) return insertRequest(t, text, cat);   // "תפתח קומפרסור על ערוץ 2"
+    if (/(תפתח|פתח|תוסיף|הוסף|תיצור| צור |\bnew\b|\badd\b)/.test(t) && !cat && AUDIO_NAMES.some(([re]) => re.test(t)) && !INST_KEYWORD.test(t)) return addTrack(t + " אודיו ", text);   // "תפתח ווקאל"
+    // "תוסיף אפקט דילאי לערוץ הנבחר" puts an effect on a channel; it doesn't add a track (2026-12-01)
+    if ((cat || effectNamed(text)) && / (על|לערוץ|בערוץ|ל?ערוץ ה?נבחר) /.test(t) && /(תוסיף|הוסף|תשים|שים|\badd\b)/.test(t)) return insertRequest(t, text, cat);
     if (/(תפתח|פתח|תוסיף|הוסף|תיצור| צור |\bnew\b|\badd\b)/.test(t) && (/(ערוץ|טראק|\btrack\b)/.test(t) || (!cat && / (גרופ|group|קבוצה|מידי|midi|אודיו|audio) /.test(t)))) return addTrack(t, text);   // "תפתח גרופ" (live run 22)
     if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text) || effectNamed(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return insertRequest(t, text, cat);
     if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
@@ -2259,7 +2332,14 @@ async function runCommand(text) {
     if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => changeVolume(chs, Math.abs(n ?? 3)));
     if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => changeVolume(chs, -Math.abs(n ?? 3)));
     // "ימינה" is spelled with a regular nun, so "ימין" alone would miss it.
-    if (/(פאן|\bpan\b|תסובב|תזיז)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|ימינ|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => pan(chs, v)); }
+    if (/(פאן|\bpan\b|תסובב|תזיז|תצדד|צדד)/.test(t) && /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && drv.panStereoOut) {
+      const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|ימינ|right)/.test(t) ? (n ?? 50) : 0;
+      const r = await drv.panStereoOut(v);
+      if (!r.ok) return botErr(`לא הצלחתי להזיז את הפאן של Stereo Out (${esc(r.error)}).`);
+      bot(`Stereo Out: Pan ${r.before} → ${r.approx ? "≈" : ""}${r.after}`, { meta: r.approx ? "Pan · משוער" : "Pan · נקרא בחזרה" });
+      return remember("פאן של Stereo Out", [r.restore]);
+    }
+    if (/(פאן|\bpan\b|תסובב|תזיז|תצדד|צדד)/.test(t)) { const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|ימינ|right)/.test(t) ? (n ?? 50) : 0; return withTarget(t, "להזיז", (chs) => pan(chs, v)); }
     if (/(מיקסר|\bmixconsole\b|\bmixer\b)/.test(t)) {
       const mx = await openMixer();
       if (mx !== "manual") return bot(mx === "open" ? "ה-MixConsole פתוח." : "פתחתי את ה-MixConsole.");

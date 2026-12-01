@@ -313,7 +313,7 @@
       if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
       if (Date.now() < (S.dialog.readyAt || 0)) return { ok: true, result: "sent" };   // not built yet: the click is lost
       if (S.selector) S.selector = null;   // a click elsewhere closes the selector
-      if (dlg().field && near(x, y, dlg().w, dlg().h, dlg().field)) S.selector = { query: "" };
+      if (dlg().field && near(x, y, dlg().w, dlg().h, dlg().field) && !S.noSelector) S.selector = { query: "" };   // S.noSelector: the field never opens its selector
       // A click posted to the dialog over its buttons does nothing: they are child windows (live run 8).
       return { ok: true, result: "sent" };
     },

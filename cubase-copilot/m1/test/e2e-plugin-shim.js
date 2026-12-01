@@ -463,6 +463,57 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await page.waitForFunction(() => { const t = window.__mcu.S.tracks[4], slot = t.inserts.indexOf("ValhallaDelay"); const f = t.params && t.params[slot] && t.params[slot].fx === "ValhallaDelay" && t.params[slot].list.find((p) => p.n === "Feedbac"); return !!f && Math.abs(f.v - 80) <= 0.8; }, null, { timeout: 90000 });
     await say("תעיף את הולהאלה מערוץ 5"); await until(`!S.tracks[4].inserts.includes("ValhallaDelay")`, 30000);
   });
+  // Daniel's own session (2026-12-01, build f4eea27), request by request.
+  const lastBot = () => page.locator(".msg.bot").last().innerText();
+  const sayWait = async (text, re, ms = 30000) => { const k = await page.locator(".msg.bot").count(); await say(text); await page.waitForFunction(([n, src]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(src).test(m.textContent)), [k, re.source], { timeout: ms }); };
+  await check("Daniel 1: with no channels, 'תשתיק את הקיק' says there are none (it showed an empty choice)", async () => {
+    await page.evaluate(() => { const d = window.__copilot.drv; window.__realChannels = d.channels; d.channels = async () => []; window.__copilot.P.channels = []; });
+    await sayWait("תשתיק את הקיק", /אין עדיין ערוצים בפרויקט/);
+    await page.evaluate(async () => { window.__copilot.drv.channels = window.__realChannels; window.__copilot.P.channels = await window.__copilot.drv.channels(); });
+  });
+  await check("Daniel 2: 'תפתח ווקאל' opens an audio track named Vocal (it opened Vocal Doubler)", async () => {
+    const n = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await say("תפתח ווקאל");
+    await page.waitForFunction((k) => window.__mcu.S.tracks.length === k + 1, n, { timeout: 30000 });
+    const t = await page.evaluate(() => window.__mcu.S.tracks[window.__mcu.S.tracks.length - 1]);
+    if (t.type !== "audio" || t.name !== "Vocal") throw new Error(JSON.stringify({ type: t.type, name: t.name }));
+  });
+  await check("Daniel 3: 'תפתח ערוץ ווקאל חדש על אינפוט 2' opens it and says input selection isn't possible yet", async () => {
+    await sayWait("תפתח ערוץ ווקאל חדש על אינפוט 2", /בחירת אינפוט עוד לא נתמכת/);
+  });
+  await check("Daniel 4: metronome, tempo, automation, Splice get a named 'not yet' answer; automation opens no Add Track", async () => {
+    await sayWait("תכבה את המטרונום", /הדלקה וכיבוי של המטרונום עוד לא נתמך/);
+    await sayWait("תגביר את ה-bpm של הטראק ל123", /שינוי טמפו \(BPM\) עוד לא נתמך/);
+    const n = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await sayWait("תפתח אוטמציה לווליום של האפקט ווקאל", /אוטומציה עוד לא נתמך/);
+    if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("Add Track opened");
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n) throw new Error("a track was added");
+    await sayWait("תכנס לספלייס", /Splice/);
+  });
+  await check("Daniel 5: 'תצודד את המאסטר 30 ימינה' (typo) pans Stereo Out to R30; the strips come back", async () => {
+    await say("תצודד את המאסטר 30 ימינה");
+    await page.waitForFunction(() => window.__mcu.S.io[1].pan === 30 && window.__mcu.S.view === "all", null, { timeout: 40000 });
+    await say("בטל"); await page.waitForFunction(() => window.__mcu.S.io[1].pan === 0 && window.__mcu.S.view === "all", null, { timeout: 40000 });
+  });
+  await check("Daniel 6: 'תוסיך אפקט דילאי לערוץ הנבחר' (typos, the selected channel) puts StereoDelay on it", async () => {
+    await say("תבחר את ערוץ 7");   // FX Riser: no StereoDelay on it yet
+    await page.waitForFunction(() => window.__mcu.S.tracks[6].sel === true, null, { timeout: 15000 });
+    await say("תוסיך אפקט דילאי לערוץ הנבחר");
+    await until(`S.tracks[6].inserts.includes("StereoDelay")`, 40000);
+    await say("בטל"); await until(`!S.tracks[6].inserts.includes("StereoDelay")`, 30000);
+  });
+  await check("Daniel 7: 'תשים ריווהרב על ערוץ 6' (misspelled reverb) loads RoomWorks", async () => {
+    await say("תשים ריווהרב על ערוץ 6");
+    await until(`S.tracks[5].inserts.includes("RoomWorks")`, 40000);
+    await say("בטל"); await until(`!S.tracks[5].inserts.includes("RoomWorks")`, 30000);
+  });
+  await check("Daniel 8: a dialog Copilot can't fill is cancelled at once, and the next request is answered (it waited 2 minutes, silent)", async () => {
+    await page.evaluate(() => { window.__mcu.S.noSelector = true; });
+    await sayWait("תפתח סינת סרום", /לא הצלחתי למלא את חלון Add Track/, 30000);
+    await page.evaluate(() => { window.__mcu.S.noSelector = false; });
+    if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("the dialog was left open");
+    await sayWait("אילו ערוצים יש?", /ערוצים:/, 20000);
+  });
   await check("'תעיף את ערוץ 3' deletes the track after a confirmation; 'בטל' brings it back", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
     await say("תעיף את ערוץ 3");
