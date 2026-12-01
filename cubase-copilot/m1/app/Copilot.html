@@ -2212,10 +2212,11 @@ function deleteTracks(chs) {
       await drv.command("removeSelected");
       // Cubase can take a moment to drop the strip from Mackie, and the display may keep the last name until it is
       // written again (live runs 32 and 34 said "no change" although the channel was gone): a redraw after a second.
-      let redrawn = false;
-      for (const end = now() + 5000; ; ) {
+      // The last channel can take longer: Cubase updated the display only after more than 5 s (live run 36).
+      const t0 = now(), redrawAt = [1200, 4000, 7500]; let r = 0;
+      for (const end = t0 + (n0 === 1 ? 11000 : 5000); ; ) {
         await sleep(400);
-        if (!redrawn && now() > end - 3800 && drv.redraw) { redrawn = true; await drv.redraw(); }
+        if (r < redrawAt.length && now() - t0 > redrawAt[r] && drv.redraw) { r++; await drv.redraw(); }
         await refreshChannels();
         if (P.channels.length < n0 || now() > end) break;
       }
@@ -2224,7 +2225,8 @@ function deleteTracks(chs) {
     const removed = before - P.channels.length;
     if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { for (let k = 0; k < removed; k++) { await drv.command("undo"); await sleep(600); } if (drv.redraw) await drv.redraw(); await refreshChannels(); return P.channels.length === before; }]);
     // not seen, but Cubase may still have done it: "בטל" is for this delete, never for an earlier action (live run 35)
-    else remember("מחיקת ערוץ (לא אומתה)", [async () => { const n = P.channels.length; await drv.command("undo"); await sleep(800); if (drv.redraw) await drv.redraw(); await refreshChannels(); return P.channels.length > n; }]);
+    // its undo is confirmed by the channel being there (a stale display can't tell more; live run 36)
+    else { const gone = chs.map((c) => c.title); remember("מחיקת ערוץ (לא אומתה)", [async () => { await drv.command("undo"); await sleep(800); if (drv.redraw) await drv.redraw(); await refreshChannels(); return gone.every((g) => P.channels.some((c) => c.title === g)); }]); }
     bot(removed === chs.length ? (chs.length > 1 ? `נמחקו ${chs.length} ערוצים.` : "נמחק.") : removed > 0 ? `נמחקו ${removed} מתוך ${chs.length}.` : "שלחתי מחיקה, אבל לא ראיתי שינוי ברשימת הערוצים.", { err: removed !== chs.length });
   }, { danger: true });
 }
@@ -2589,7 +2591,7 @@ async function runCommand(text) {
     if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { await drv.command("stop"); return bot("עצרתי."); }
     if (/^\s*(תשמור|שמור|save)\s*$/.test(t)) { await drv.command("save"); return bot("שמרתי את הפרויקט."); }
     if (/^\s*(תקליט|הקלט|record)\s*$/.test(t)) return ask("להתחיל הקלטה?", [["yes", "הקלטה", "danger"], ["no", "ביטול"]], async (v) => { if (v === "yes") { await drv.command("record"); bot("הקלטה התחילה."); } else bot("לא הקלטתי."); }, { danger: true });
-    if (/(אילו|איזה|רשימת|תראה).*(ערוצים|טראקים|tracks)/.test(t)) { await refreshChannels(); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
+    if (/(אילו|איזה|רשימת|תראה).*(ערוצים|טראקים|tracks)/.test(t)) { await refreshChannels(); if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו."); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
     if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await drv.inserts(ch); bot(s.ok ? `${b(nameOf(ch))}: ${s.list.map(b).join(", ") || "אין פלאגינים"}` : `שגיאה: ${esc(s.error)}`, { card: s.raw ? rbCard(s.raw) : "", meta: s.experimental ? "נקרא מתצוגת ה-Mackie (ניסיוני)" : "" }); } });
     // Removing (Daniel, 2026-12-01): an effect ("תעיף את הקומפרסור מהבס", "תוריד את הלימיטר מהמאסטר") the same way it was
     // put on, or a track / synth ("תמחק את הזברה", with a confirmation). Whole words only: "הסר" is inside "מהסרום",
