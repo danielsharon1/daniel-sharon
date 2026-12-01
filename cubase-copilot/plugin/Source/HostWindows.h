@@ -48,6 +48,11 @@ namespace copilot
     // overlap (clear) or there's no room beside it (noRoom). A plug-in editor covered Copilot's input box (live run 22).
     enum class MoveResult { notFound, clear, moved, noRoom };
     MoveResult moveOutFromUnder (const std::wstring& title, void* copilotHandle);
+    // Cubase's preset field in the header of a plug-in window of this process (probe 2026-12-01, live run 29): a dark box
+    // (34,34,35) about 123 px wide at 125 %, between border rows (111,113,114) about 20 px apart, near the top. Found in
+    // the window's own rendering (PrintWindow), so it works behind other windows. Client pixels.
+    struct FieldRect { bool found = false; int left = 0, right = 0, top = 0, bottom = 0; };
+    FieldRect findPresetField (const std::wstring& title);
     // Bring the top-level window that contains this native window (the Copilot editor) back to the front.
     bool raiseWindowOf (void* nativeHandle);
     // Close this process's window with exactly this title (WM_CLOSE). Never matches by part of a title.

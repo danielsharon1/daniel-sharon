@@ -1,4 +1,5 @@
 #include "HostWindows.h"
+#include "PixelSearch.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -362,6 +363,49 @@ MoveResult moveOutFromUnder (const std::wstring& title, void* copilotHandle)
     return SetWindowPos (h, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) != FALSE ? MoveResult::moved : MoveResult::noRoom;
 }
 
+FieldRect findPresetField (const std::wstring& title)
+{
+    PhysicalPixels physical;
+    FieldRect field;
+    const auto h = findOwn (title);
+    if (h == nullptr)
+        return field;
+    RECT rc {};
+    GetClientRect (h, &rc);
+    const int w = rc.right - rc.left, ht = std::min ((int) (rc.bottom - rc.top), 80);
+    if (w < 100 || ht < 30)
+        return field;
+
+    // Render the client area (PW_CLIENTONLY | PW_RENDERFULLCONTENT) and read its top rows.
+    const int fullH = rc.bottom - rc.top;
+    HDC screen = GetDC (nullptr);
+    HDC mem = CreateCompatibleDC (screen);
+    HBITMAP bmp = CreateCompatibleBitmap (screen, w, fullH);
+    auto old = SelectObject (mem, bmp);
+    const bool printed = PrintWindow (h, mem, 0x1 | 0x2) != FALSE;
+    std::vector<uint32_t> px ((size_t) w * (size_t) ht);
+    BITMAPINFO bi {};
+    bi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -fullH;   // top-down
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    std::vector<uint32_t> all ((size_t) w * (size_t) fullH);
+    const bool read = printed && GetDIBits (mem, bmp, 0, (UINT) fullH, all.data(), &bi, DIB_RGB_COLORS) > 0;
+    SelectObject (mem, old);
+    DeleteObject (bmp);
+    DeleteDC (mem);
+    ReleaseDC (nullptr, screen);
+    if (! read)
+        return field;
+    std::copy (all.begin(), all.begin() + (std::ptrdiff_t) px.size(), px.begin());
+
+    const auto found = findFieldInPixels (px, w, ht);
+    field.found = found.found; field.left = found.left; field.right = found.right; field.top = found.top; field.bottom = found.bottom;
+    return field;
+}
+
 bool raiseWindowOf (void* nativeHandle)
 {
     auto root = nativeHandle != nullptr ? GetAncestor (static_cast<HWND> (nativeHandle), GA_ROOT) : nullptr;
@@ -498,6 +542,7 @@ WindowInfo ownWindowInfo (const std::wstring&) { return {}; }
 ForegroundInfo foregroundInfo() { return {}; }
 PopupInfo ownPopup (bool) { return {}; }
 MoveResult moveOutFromUnder (const std::wstring&, void*) { return MoveResult::notFound; }
+FieldRect findPresetField (const std::wstring&) { return {}; }
 bool activateOwnWindow (const std::wstring&) { return false; }
 InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool) { return InputResult::unsupported; }
 InputResult setEditText (const std::wstring&, const std::wstring&, bool) { return InputResult::unsupported; }

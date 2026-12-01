@@ -36,6 +36,7 @@ const fakeBackend = `(function () {
       if (o.type === "activate") fire({ type: "reply", id: o.id, result: U.activate(o.title) });
       if (o.type === "plugins") fire({ type: "reply", id: o.id, result: U.plugins() });
       if (o.type === "moveOutFromUnder") fire({ type: "reply", id: o.id, result: U.moveOutFromUnder(o.title) });
+      if (o.type === "presetField") fire({ type: "reply", id: o.id, result: U.presetField(o.title) });
       if (o.type === "logRequest") { (window.__logged = window.__logged || []).push(o.line); fire({ type: "reply", id: o.id, result: { ok: true } }); }
       if (o.type === "windows") fire({ type: "reply", id: o.id, result: { ok: true, titles: window.__mcu.windows() } });
       if (o.type === "confirmDialog") {
@@ -432,6 +433,36 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     if (safe.vpot3 || safe.page1) throw new Error("turned a V-Pot on page 01: " + JSON.stringify(safe));
     await say("תוריד את הדיליי מערוץ 4"); await until(`!S.tracks[3].inserts.includes("StereoDelay")`, 30000);
   });
+  // Presets (Daniel 2026-12-01: "תפתח סינת מסוים ותטען עליו את הסאונד הזה"; probe and live run 29 for the browser).
+  const loadedIn = (re) => page.evaluate((src) => { const L = window.__mcu.S.loaded || {}; const k = Object.keys(L).filter((x) => new RegExp(src).test(x)).pop(); return k ? L[k] : null; }, re);
+  await check("'תפתח סינת רטרולוג ותטען עליו בס' opens Retrologue and loads a Bass preset through Cubase's browser", async () => {
+    await page.evaluate(() => { window.__mcu.S.resultsFocusOnce = true; });   // the first double-click only focuses the browser
+    await say("תפתח סינת רטרולוג ותטען עליו בס");
+    await page.waitForFunction(() => Object.keys(window.__mcu.S.loaded || {}).some((k) => /Retrologue/.test(k)), null, { timeout: 60000 });
+    const p = await loadedIn("Retrologue"); if (!/Bass/i.test(p)) throw new Error("loaded " + p);
+    if (await page.evaluate(() => !!window.__mcu.S.results)) throw new Error("browser left open");
+  });
+  await check("'תטען בו תופים' (Daniel's words) loads a drum preset into the synth just opened", async () => {
+    await say("תטען בו תופים");
+    await page.waitForFunction(() => { const L = window.__mcu.S.loaded || {}; return Object.keys(L).some((k) => /Retrologue/.test(k) && /Drum/i.test(L[k])); }, null, { timeout: 40000 });
+  });
+  await check("a preset by its exact name: 'תטען את הפריסט \"Tiger Blood\"'", async () => {
+    await say('תטען את הפריסט "Tiger Blood"');
+    await page.waitForFunction(() => Object.values(window.__mcu.S.loaded || {}).includes("Tiger Blood"), null, { timeout: 40000 });
+    await page.locator(".msg.bot", { hasText: "טענתי ב-Retrologue" }).last().waitFor({ timeout: 10000 });
+  });
+  await check("a synth whose presets aren't in Cubase (Serum): clear answer, browser closed", async () => {
+    await say("תפתח סינת סרום ותטען עליו פד");
+    await page.locator(".msg.bot", { hasText: /לא מצאתי ב-Serum פריסט/ }).last().waitFor({ timeout: 60000 });
+    if (await page.evaluate(() => !!window.__mcu.S.results)) throw new Error("browser left open");
+  });
+  await check("'תשים ולהאלה דיליי על ערוץ 5', then 'תגביר את הפידבק של הולהאלה ל-80' (the brand alone, live run 29) → its Feedbac 80 %", async () => {
+    await say("תשים ולהאלה דיליי על ערוץ 5");
+    await until(`S.tracks[4].inserts.includes("ValhallaDelay")`, 30000);
+    await say("תגביר את הפידבק של הולהאלה ל-80");
+    await page.waitForFunction(() => { const t = window.__mcu.S.tracks[4], slot = t.inserts.indexOf("ValhallaDelay"); const f = t.params && t.params[slot] && t.params[slot].fx === "ValhallaDelay" && t.params[slot].list.find((p) => p.n === "Feedbac"); return !!f && Math.abs(f.v - 80) <= 0.8; }, null, { timeout: 90000 });
+    await say("תעיף את הולהאלה מערוץ 5"); await until(`!S.tracks[4].inserts.includes("ValhallaDelay")`, 30000);
+  });
   await check("'תעיף את ערוץ 3' deletes the track after a confirmation; 'בטל' brings it back", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
     await say("תעיף את ערוץ 3");
@@ -451,7 +482,8 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
       return { opt: null, idx: -1 };
     });
     if (idx < 0) throw new Error("no unmuted channel among the options");
-    await say(opt);
+    const full = await page.evaluate((i) => window.__mcu.S.tracks[i].name, idx);   // Cubase's full name, not the button's short one (live run 29)
+    await say(full);
     await page.waitForFunction((i) => window.__mcu.S.tracks[i].mute === true, idx, { timeout: 20000 });
     if ((await page.locator(".msg.bot").last().innerText()).includes("את זה עוד לא למדתי")) throw new Error("typed answer not understood");
     await say("בטל");

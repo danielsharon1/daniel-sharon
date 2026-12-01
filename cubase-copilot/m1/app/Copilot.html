@@ -863,10 +863,20 @@ function makeMackieDriver(inp, out) {
 let access = null, drv = null;
 // kinds: what Copilot knows about a channel's type from having created it ("instrument", "fx"), keyed by title.
 // Cubase names those after the plugin ("TB-301", "FX1-Va"), so "הסינת" / "הרוורב" can't be found by name alone.
-const P = { channels: [], kinds: {}, alias: {}, aliasTitle: {}, installed: null, placed: [] };   // installed: { instruments, effects } from Cubase's plug-in caches   // alias: names Copilot set, by channel index (Mackie shows Hebrew as "???")
+const P = { channels: [], kinds: {}, alias: {}, aliasTitle: {}, installed: null, placed: [], lastEditor: null };   // installed: { instruments, effects } from Cubase's plug-in caches   // alias: names Copilot set, by channel index (Mackie shows Hebrew as "???")
 // Names Copilot knows better than the display (Hebrew, full names), by channel position. One counts only while that
 // position still shows the same display name, so an undo or a removed track never moves a name to another channel.
-function setAlias(idx, name) { P.alias[idx] = name; P.aliasTitle[idx] = (P.channels[idx] || {}).title; }
+function setAlias(idx, name) { P.alias[idx] = name; P.aliasTitle[idx] = (P.channels[idx] || {}).title; saveKnown(); }
+// Kept per Cubase project window ("Cubase Pro Project - Untitled1") across closing the Copilot window (live run 29:
+// after a reopen the chat showed "Audi01" / "HALi01" again). A name only counts while its channel shows the same display name.
+let projectKey = null;
+function saveKnown() { if (!projectKey) return; try { localStorage.setItem("copilot.known:" + projectKey, JSON.stringify({ alias: P.alias, aliasTitle: P.aliasTitle, kinds: P.kinds, placed: P.placed })); } catch (e) {} }
+async function loadKnown() {
+  const w = native.available() ? ((await native.windows()) || []).find((x) => /^Cubase .*Project - /.test(x)) : null;
+  projectKey = w ? w.replace(/^Cubase .*Project - /, "") : null;
+  if (!projectKey) return;
+  try { const k = JSON.parse(localStorage.getItem("copilot.known:" + projectKey) || "null"); if (k) { Object.assign(P.alias, k.alias); Object.assign(P.aliasTitle, k.aliasTitle); Object.assign(P.kinds, k.kinds); P.placed.push(...(k.placed || [])); } } catch (e) {}
+}
 const aliasOf = (c) => { const a = P.alias[c.idx]; if (!a) return null; const t = P.aliasTitle[c.idx]; return t == null || t === c.title ? a : null; };
 const nameOf = (c) => aliasOf(c) || c.title;
 function portBy(map, needle) { const n = String(needle || "").toLowerCase(); if (!n) return null; for (const p of map.values()) if (p.name.toLowerCase() === n) return p; for (const p of map.values()) if (p.name.toLowerCase().includes(n)) return p; return null; }
@@ -891,7 +901,7 @@ async function tryConnect() {
   setStatus("הפורטים נמצאו. ממתין ל-Cubase…");
   if (brIn && brOut) { const d = makeBridgeDriver(brIn, brOut); if (await d.connect()) { drv = d; } else brIn.onmidimessage = null; }
   if (!drv && mcIn && mcOut) { const d = makeMackieDriver(mcIn, mcOut); if (await d.connect()) { drv = d; } else mcIn.onmidimessage = null; }
-  if (drv) { logLine("#", `driver: ${drv.kind}`); setStatus(); await refreshChannels(); if (!P.installed) await loadInstalled().catch((e) => logLine("plugins", String(e))); greet(); }
+  if (drv) { logLine("#", `driver: ${drv.kind}`); setStatus(); await refreshChannels(); if (!P.installed) await loadInstalled().catch((e) => logLine("plugins", String(e))); await loadKnown().catch(() => {}); greet(); }
 }
 async function boot() {
   if (restoreChat()) msgs.dataset.restored = "1";
@@ -1165,7 +1175,22 @@ const pend = new Map(), pendOpts = new Map(); let pendId = 0;
 // the newest open question's option whose text it is.
 function typedAnswer(text) {
   const id = Math.max(0, ...pend.keys()); if (!id) return null;
-  const tn = norm(text).trim(), opts = pendOpts.get(id) || [];
+  const tn = norm(text).trim(), opts = (pendOpts.get(id) || []).map((o) => {
+    // an option that is a channel also answers to its other names ("Audio 01" for "Audi01", live run 29)
+    const c = /^\d+$/.test(o.val) ? P.channels.find((x) => String(x.idx) === o.val) : null;
+    return c ? { ...o, also: [c.title, aliasOf(c)].filter(Boolean) } : o;
+  });
+  // The same channel name, or the display's short form of it: "Audi01" for "Audio 01" (its letters in order, same number).
+  const sameName = (full, short) => {
+    const x = norm(full).replace(/\s+/g, ""), y = norm(short).replace(/\s+/g, "");
+    if (x === y) return true;
+    const nx = (x.match(/\d+$/) || [""])[0], ny = (y.match(/\d+$/) || [""])[0], ly = y.slice(0, y.length - ny.length), lx = x.slice(0, x.length - nx.length);
+    if (ly.length < 3 || lx[0] !== ly[0] || +nx !== +ny) return false;
+    let j = 0; for (const c of lx) if (c === ly[j]) j++;
+    return j === ly.length;
+  };
+  const byName = opts.filter((o) => (o.also || []).concat([o.text]).some((n) => sameName(n, tn) || sameName(tn, n)));
+  if (byName.length === 1) { const cb = pend.get(id); pend.delete(id); pendOpts.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); return () => cb(byName[0].val); }
   if (tn.length < 2) return null;
   // The option's whole text, or a part of it ("serum" for "Serum_x64 01"), never a longer sentence that contains it.
   const parts = tn.length >= 3 ? opts.filter((o) => norm(o.text).includes(" " + tn + " ") || norm(o.text).trim().startsWith(tn)) : [];
@@ -1404,7 +1429,7 @@ async function insertInCubase(ch, plugin, wantSlot) {
   const track = title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "");
   const editor = ((await native.windows()) || []).find((t) => t.startsWith(`${track}: Ins. ${n} - `));
   let covered = false;
-  if (editor) { await native.activate(editor); covered = await placeEditor(editor); }
+  if (editor) { await native.activate(editor); covered = await placeEditor(editor); P.lastEditor = editor; }
   return { ok: true, slot: n, name: got.fx, covered };
 }
 async function removeInsert(ch, n) {
@@ -1446,7 +1471,7 @@ async function autoInsert(ch, name, named, cat) {
     return false;
   }
   P.leaveFocus = !r.covered;   // the plugin's editor stays in front, unless it covers Copilot (then Copilot comes back on top)
-  P.placed.push({ idx: ch ? ch.idx : null, title: ch ? ch.title : null, name: r.name, slot: r.slot });
+  P.placed.push({ idx: ch ? ch.idx : null, title: ch ? ch.title : null, name: r.name, slot: r.slot }); saveKnown();
   remember(`${r.name} ב-${where}`, [() => removeInsert(ch, r.slot)]);
   if (named && !matchName(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט");
   else bot(`פתחתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
@@ -1480,6 +1505,8 @@ const native = {
     return r;
   },
   activate: (title) => window.__copilotNative("activate", { title }),
+  // Cubase's preset field in a plug-in window's header, found by its colours (client px).
+  presetField: (title) => (native.available() ? window.__copilotNative("presetField", { title }) : Promise.resolve({ ok: false })),
   // Move a window Copilot opened (a plug-in editor) beside the Copilot window instead of over it (live run 22).
   moveOutFromUnder: (title) => (native.available() ? window.__copilotNative("moveOutFromUnder", { title }) : Promise.resolve({ ok: false })),
   type: (text) => window.__copilotNative("type", { text }),
@@ -1812,6 +1839,7 @@ async function addTrack(t, raw, opts = {}) {
   remember("הוספת ערוץ", [async () => { await drv.command("undo"); await sleep(800); await refreshChannels(); return P.channels.length === before.length; }]);
   if (type === "addInstrument") P.kinds[added.title] = "instrument";
   if (type === "addFx") P.kinds[added.title] = "fx";
+  saveKnown();
   if (filled && filled.named && name) setAlias(added.idx, name);
   // Cubase's own names for new tracks, so the chat shows "Audio 01" rather than the display's "Audi01".
   // The track number ends the display name; a name that ends in digits itself runs into it ("TB-303 02" → "TB-302").
@@ -1823,7 +1851,7 @@ async function addTrack(t, raw, opts = {}) {
   if (filled && filled.ok && (type === "addInstrument" || (type === "addFx" && effect))) {
     // The plugin's editor stays in front, beside the Copilot window rather than over it (live runs 22–23).
     let covered = false;
-    for (const w of ((await native.windows()) || []).filter((x) => !winBefore.includes(x) && !/^(Add Track|Channel Settings|MixConsole)/.test(x))) covered = (await placeEditor(w)) || covered;
+    for (const w of ((await native.windows()) || []).filter((x) => !winBefore.includes(x) && !/^(Add Track|Channel Settings|MixConsole)/.test(x))) { covered = (await placeEditor(w)) || covered; P.lastEditor = w; }
     P.leaveFocus = !covered;
   }
   // The full name is known only after the read-back below for instruments and FX channels (live run 23).
@@ -1894,6 +1922,8 @@ const PARAMS = [
   { he: / ה?(פרידיליי|predelay|פרי דיליי) /, re: /^pre/i, en: "Pre-delay" },
 ];
 const PARAM_NAMES = { thresho: "Threshold", feedbac: "Feedback", release: "Release", autorel: "Auto Release", gainred: "Gain Reduction" };
+// The display cuts values to 7 characters ("-6.0 d", "50.0 H"): the unit in full for the chat.
+const fullUnit = (v) => String(v).replace(/ d$/, " dB").replace(/ H$/, " Hz").replace(/ m$/, " ms").replace(/ ce$/, " cents");
 const paramLabel = (n) => PARAM_NAMES[String(n).toLowerCase()] || String(n).replace(/^Feedba(\d)$/i, "Feedback $1").replace(/^(Mix|Pan|Delay)(\d)$/i, "$1 $2");
 // "תוריד 3 dB בלימיטר של המאסטר", "תגביר את הפידבק בדיליי", "תטען עליו 40% פנינג" (Daniel, 2026-12-01).
 async function applySetting(t, text, cat) {
@@ -1929,19 +1959,21 @@ async function applySetting(t, text, cat) {
       return ask(`איזו הגדרה של ${b(row.fx)} לשנות?`, list.params.filter((p) => !/^bypass$/i.test(p.name)).slice(0, 10).map((p) => [`${p.page}:${p.k}`, `${esc(paramLabel(p.name))} (${esc(p.value)})`]).concat([["-", "ביטול"]]),
         (v) => (v === "-" ? bot("לא שיניתי כלום.") : setOne(tg, row, where, list.params.find((p) => `${p.page}:${p.k}` === v))));
     }
-    // a parameter that exists twice (StereoDelay's Feedback 1 and 2) is changed in both
-    for (const p of picks.slice(0, 2)) await setOne(tg, row, where, p);
+    // a parameter that exists twice (StereoDelay's Feedback 1 and 2) is changed in both; a pair of pans on opposite
+    // sides keeps its sides ("40% פנינג": Pan 1 -40, Pan 2 +40; live run 29 put both at 40)
+    const pair = picks.slice(0, 2), pans = pair.length === 2 && pair.every((p) => /^pan/i.test(p.name)) && paramNumber(pair[0].value) * paramNumber(pair[1].value) < 0;
+    for (const p of pair) await setOne(tg, row, where, p, pans ? Math.sign(paramNumber(p.value)) : 1);
   };
-  const setOne = async (tg, row, where, p) => {
+  const setOne = async (tg, row, where, p, side = 1) => {
     const cur = paramNumber(p.value);
     let want;
     if (/^(on|off)$/i.test(p.value)) want = { on: !down };
-    else if (nums.length) want = absolute ? { abs: nums[0] } : { delta: (down ? -1 : 1) * Math.abs(nums[0]) };
+    else if (nums.length) want = absolute ? { abs: side * Math.abs(nums[0]) * Math.sign(nums[0] || 1) } : { delta: (down ? -1 : 1) * Math.abs(nums[0]) * side };
     else want = { delta: (down ? -1 : 1) * (/%/.test(p.value) ? 10 : /\sd/.test(p.value) ? 3 : Math.max(1, Math.abs(cur || 1) * 0.25)) };
     const res = await drv.paramSet(tg, p.page, p.k, want);
     logLine("params", `${row.fx} ${p.name} ${JSON.stringify(want)} → ${JSON.stringify(res)}`);
     if (!res.before) return botErr(`לא הצלחתי לשנות את ${b(paramLabel(p.name))} ב-${b(row.fx)} (${esc(res.error)}).`);
-    bot(`${b(row.fx)} ב-${b(where)}: ${b(paramLabel(p.name))} ${esc(res.before)} → ${esc(res.after)}`, { err: !res.ok, meta: res.ok ? "נקרא בחזרה מ-Cubase דרך Mackie" : "לא הגיע בדיוק לערך שביקשת" });
+    bot(`${b(row.fx)} ב-${b(where)}: ${b(paramLabel(p.name))} ${esc(fullUnit(res.before))} → ${esc(fullUnit(res.after))}`, { err: !res.ok, meta: res.ok ? "נקרא בחזרה מ-Cubase דרך Mackie" : "לא הגיע בדיוק לערך שביקשת" });
     const back = paramNumber(res.before);
     if (res.after !== res.before) remember(`${paramLabel(p.name)} ב-${row.fx}`, [async () => (await drv.paramSet(tg, p.page, p.k, /^(on|off)$/i.test(res.before) ? { on: /^on$/i.test(res.before) } : { abs: back })).ok]);
   };
@@ -1963,18 +1995,25 @@ function settingRequest(t, cat, text) {
   const setVerb = / [וה]?(תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תזיז|תקבע|קבע|תכוון|כוון|תסובב|תגדיל|תקטין) /.test(t);
   const putVerb = / [וה]?(תטען|טען|תשים|שים|תעמיד|תכניס) /.test(t);
   if (!setVerb && !(putVerb && paramWord)) return false;
-  if (!(cat || effectNamed(text) || (paramWord && (REF_RE.test(t) || placedHit(text))))) return false;
+  let fxText = t; for (const p of PARAMS) fxText = fxText.replace(p.he, " ");
+  if (!(cat || effectNamed(fxText) || (paramWord && (REF_RE.test(t) || placedHit(fxText))))) return false;
   const amount = /\d/.test(t) || / (דציבל|דציבלים|db|אחוז|אחוזים)/.test(t) || /%/.test(text);
   const param = paramWord;
   const catPrep = cat && new RegExp(" (ב|מה|של ה|על ה)(" + CATS[cat].words.map(reEsc).join("|") + ") ").test(t);
   const master = /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t);
-  return param || ((amount) && (catPrep || master || !!effectNamed(text)));
+  return param || ((amount) && (catPrep || master || !!effectNamed(fxText)));
 }
 // Effects Copilot put on, so "תעיף את הקומפרסור" without a channel finds it: { idx (null = Stereo Out), title, name, slot }.
 const placedHit = (text) => P.placed.find((p) => effectWordsHit(text, p.name)) || null;
 function effectWordsHit(text, fx) {
-  const words = norm(text).trim().split(/\s+/).map((w) => w.replace(/^[והבלמש]{1,2}(?=\S{3,})/, ""));
-  return words.some((w) => { const q = skel(w); return q.length >= 3 && soundMatch(w, [fx]).some((m) => m.score >= 2); });
+  // each word as written, and without one or two prefix letters ("הולהאלה" → "ולהאלה", whose ו is a v)
+  const words = norm(text).trim().split(/\s+/).flatMap((w) => [w, /^[והבלמש]\S{3,}/.test(w) ? w.slice(1) : null, /^[והבלמש]{2}\S{3,}/.test(w) ? w.slice(2) : null].filter(Boolean));
+  const fxSkel = skel(String(fx).replace(/\d+/g, ""));
+  return words.some((w) => {
+    const q = skel(w);
+    if (q.length >= 3 && soundMatch(w, [fx]).some((m) => m.score >= 2)) return true;
+    return q.length === 2 && w.length >= 5 && fxSkel.startsWith(q) && fxSkel.length > q.length;   // "ולהאלה" → ValhallaDelay (live run 29)
+  });
 }
 // The words that name the effect, left out so the rest names the channel ("תעיף את הדיליי מהזברה": the channel is זברה).
 function channelPart(t, r, cat) {
@@ -2035,6 +2074,76 @@ function deleteTracks(chs) {
     bot(removed === chs.length ? (chs.length > 1 ? `נמחקו ${chs.length} ערוצים.` : "נמחק.") : removed > 0 ? `נמחקו ${removed} מתוך ${chs.length}.` : "שלחתי מחיקה, אבל לא ראיתי שינוי ברשימת הערוצים.", { err: removed !== chs.length });
   }, { danger: true });
 }
+/* Presets (probe 2026-12-01, live run 29). A posted click on the preset field in a plug-in window's header (found by its
+   colours) opens Cubase's preset browser, a window titled "Results": 1267×573 with filters for instruments, 517×573 for
+   effects (125 %). Its search keeps the last text: the ✕ clears it, a click in the search field and typing filter the
+   list, and a double-click on a row loads that preset and closes the window (Enter doesn't; the first double-click can
+   only focus it). Rows are alphabetical and the search also matches categories, so a sound word ("תופים" → Drum) loads
+   the first preset of that kind. Plug-ins whose presets live only in their own window (Serum) show none in Cubase. */
+const RESULTS = { big: { clear: [1240 / 1267, 96 / 573], search: [998 / 1267, 97 / 573], row1: [865 / 1267, 151 / 573] },
+  small: { clear: [490 / 517, 96 / 573], search: [250 / 517, 97 / 573], row1: [110 / 517, 151 / 573] } };
+const PRESET_WORDS = [[/(תופים|דראמס|דרמס|drums?)/, "Drum"], [/ (ה?בס|ה?באס|bass) /, "Bass"], [/(פדים| ה?פד |pads?)/, "Pad"], [/ (ה?ליד|lead) /, "Lead"],
+  [/(פסנתר|piano)/, "Piano"], [/(מיתרים|סטרינגס|strings?)/, "Strings"], [/(ארפג|ארפ |arp)/, "Arp"], [/(פלאק|pluck)/, "Pluck"], [/(אורגן|organ)/, "Organ"],
+  [/(גיטרה|guitar)/, "Guitar"], [/(קיק|kick)/, "Kick"], [/(סנר|snare)/, "Snare"], [/(כינור|violin)/, "Violin"], [/(אמביינט|ambient)/, "Ambient"],
+  [/ (סאב|sub) /, "Sub"], [/(קלידים|keys)/, "Keys"], [/(פעמונים|פעמון|bells?)/, "Bell"], [/(ברס|brass|חצוצר)/, "Brass"], [/(קולות|vox|voice|כוראל|choir)/, "Choir"],
+  [/(סינת ווייב|synthwave)/, "Synthwave"], [/(טראנס|trance)/, "Trance"], [/(טכנו|techno)/, "Techno"], [/(פינג פונג|ping pong)/, "Ping Pong"], [/(סלאפבק|slapback)/, "Slapback"]];
+const PRESET_VERB = / [וה]?(תטען|טען|תעלה|תחליף|החלף|תבחר|תשים|שים|תפתח|תביא) /;
+function presetRequest(t, text) {
+  if (!PRESET_VERB.test(t)) return null;
+  const quoted = (String(text).match(/["״“”']([^"״“”']{2,})["״“”']/) || [])[1];
+  const word = / (פריסט|פריסטים|preset|סאונד|צליל|תוכנית|program) /.test(t);
+  const kind = PRESET_WORDS.find(([re]) => re.test(t));
+  if (!(quoted || word || (kind && REF_RE.test(t)))) return null;
+  // the preset's name: quoted, or the Latin words after "פריסט", or a sound word in English
+  const latin = (String(text).match(/(?:פריסט|preset)\s+([A-Za-z0-9][A-Za-z0-9 \-\[\]\.]*[A-Za-z0-9\]])/i) || [])[1];
+  const query = quoted || latin || (kind && kind[1]);
+  return query ? { query: query.trim() } : { query: null };
+}
+// The plug-in window a preset is for: one Copilot just opened ("בו", "עליו"), or an open window of the named plug-in.
+async function presetTarget(t, text) {
+  const wins = ((await native.windows()) || []).filter((w) => / - /.test(w) && !/^(Cubase|MixConsole|Channel Settings|Add Track|Results)/.test(w));
+  const pluginOf = (w) => w.replace(/^.*? - /, "");
+  const named = wins.filter((w) => effectWordsHit(text, pluginOf(w)) || (instrumentRequest(t) || {}).name === pluginOf(w));
+  if (named.length) return named[named.length - 1];
+  if (P.lastEditor && wins.includes(P.lastEditor)) return P.lastEditor;
+  return wins.length === 1 ? wins[0] : null;
+}
+async function loadPresetInto(editor, query) {
+  const f = await native.presetField(editor);
+  logLine("native", `preset field of ${JSON.stringify(editor)}: ${JSON.stringify(f)}`);
+  if (!(f && f.ok)) return { ok: false, error: "NO_FIELD" };
+  const x = (f.left + f.right) / 2, y = (f.top + f.bottom) / 2;
+  let res = null;
+  for (let k = 0; k < 2 && !res; k++) {
+    await native.click(editor, x, y, k === 1);
+    for (let w = 0; w < 12 && !res; w++) { await sleep(200); const i = await native.windowInfo("Results"); if (i && i.ok && i.width > 0) res = i; }
+  }
+  if (!res) return { ok: false, error: "NO_BROWSER" };
+  const L = res.width > 800 ? RESULTS.big : RESULTS.small, at = (pt) => [pt[0] * res.width, pt[1] * res.height];
+  await native.click("Results", ...at(L.clear)); await sleep(300);
+  await native.click("Results", ...at(L.search)); await sleep(300);
+  await native.type(query); await sleep(1000);
+  for (let k = 0; k < 2; k++) {   // the first double-click can only focus the window (probe)
+    await native.click("Results", ...at(L.row1), false, true);
+    for (let w = 0; w < 8; w++) { await sleep(250); const i = await native.windowInfo("Results"); if (!(i && i.ok)) return { ok: true }; }
+  }
+  await native.close("Results");
+  return { ok: false, error: "NOT_LOADED" };
+}
+async function loadPresetCmd(t, text, req) {
+  if (!native.available()) return bot("טעינת פריסטים עובדת לבד בתוך Cubase (בפלאגין Copilot).");
+  if (!req.query) return bot("איזה פריסט לטעון? אפשר לכתוב שם (למשל: תטען את הפריסט \"Tiger Blood\") או סוג צליל (בס, פד, תופים, פסנתר…).");
+  const editor = await presetTarget(t, text);
+  if (!editor) return bot("לא מצאתי חלון פתוח של הסינת או האפקט. אפשר לפתוח אותו (או לבקש \"תפתח סינת …\") ולבקש שוב.", { err: true });
+  const plugin = editor.replace(/^.*? - /, "");
+  const r = await loadPresetInto(editor, req.query);
+  logLine("native", `preset ${JSON.stringify(req.query)} → ${editor}: ${JSON.stringify(r)}`);
+  if (r.ok) { P.lastEditor = editor; return bot(`טענתי ב-${b(plugin)} את הפריסט הראשון שמתאים ל-${b(req.query)}.`, { meta: "מתוך הפריסטים של Cubase · אפשר לבקש שם מדויק" }); }
+  if (r.error === "NOT_LOADED") return bot(`לא מצאתי ב-${b(plugin)} פריסט שמתאים ל-${b(req.query)}. ייתכן שהפריסטים שלו נמצאים רק בתוך החלון שלו (כמו ב-Serum).`, { err: true });
+  return botErr(`לא הצלחתי לפתוח את חלון הפריסטים של ${b(plugin)} (${esc(r.error)}).`);
+}
+// "תפתח סינת רטרולוג ותטען עליו בס": two requests, one after the other.
+const CLAUSE_SPLIT = / ו(?=(?:תטען|תשים|תגביר|תוריד|תעלה|תנמיך|תקבע|תשלח|תפתח|תמחק|תעיף|תוסיף|תשתיק|תזיז) )/;
 // "תשים X על Y": an unknown X is asked about before any channel is touched.
 function insertRequest(t, text, cat) {
   const r = effectRequest(text, cat || null);
@@ -2088,6 +2197,8 @@ async function runCommand(text) {
   const t = norm(text);
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
+    const parts = String(text).split(CLAUSE_SPLIT);
+    if (parts.length > 1) { for (const part of parts) await runCommand(part.trim()); return; }
     const cat0 = catOf(t);
     if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { const r = await drv.command("play"); return bot(r.ok === false ? "שלחתי ניגון, אבל Cubase לא אישר." : "ניגון."); }
     if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { await drv.command("stop"); return bot("עצרתי."); }
@@ -2100,6 +2211,8 @@ async function runCommand(text) {
     // and a send was once taken for a delete (live run 26). "תוריד" on a channel alone is still its volume.
     // "תוריד 3 dB בלימיטר של המאסטר" changes a setting inside the effect (live: it put another limiter on, 2026-12-01).
     if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
+    const preset = !cat0 && !effectNamed(text) ? presetRequest(t, text) : null;
+    if (preset) return loadPresetCmd(t, text, preset);
     const removing = REMOVE_RE.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t);
     if (removing && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0);
     if (removing && !/ [וה]?(תוריד|הורד) /.test(t)) return withTarget(t, "למחוק", (chs) => deleteTracks(chs));

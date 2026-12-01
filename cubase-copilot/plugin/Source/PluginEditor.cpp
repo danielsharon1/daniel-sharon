@@ -172,7 +172,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField")
         emitToPage (hostReply (message));
 }
 
@@ -232,6 +232,15 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         if (auto* obj = cached.getDynamicObject())
             for (const auto& prop : obj->getProperties())
                 result->setProperty (prop.name, prop.value);
+    }
+    else if (message["type"].toString() == "presetField")
+    {
+        const auto f = copilot::findPresetField (message["title"].toString().toWideCharPointer());
+        result->setProperty ("ok", f.found);
+        result->setProperty ("left", f.left);
+        result->setProperty ("right", f.right);
+        result->setProperty ("top", f.top);
+        result->setProperty ("bottom", f.bottom);
     }
     else if (message["type"].toString() == "activate")
     {

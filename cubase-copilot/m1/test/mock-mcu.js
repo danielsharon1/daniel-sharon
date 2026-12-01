@@ -21,7 +21,7 @@
 (function () {
   var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
     mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1, masterHolder: {}, page1Turns: 0,
-    view: "all", io: [], editors: [], shiftEdit: 0 };
+    view: "all", io: [], editors: [], shiftEdit: 0, results: null, lastQuery: {} };
   var abbrev = function (name) {        // "Audio 01" -> "Audi01", "TB-303 01" -> "TB-301", "FX 1-ValhallaVintageVerb" -> "FX1-Va"
     var m = name.match(/^(.*\S)\s+(\d+)$/);
     if (m) { var head = m[1].replace(/\s+/g, ""); return head.slice(0, Math.max(0, 6 - m[2].length)) + m[2]; }
@@ -125,6 +125,8 @@
     "Brickwall Limiter": [["Thresho", "dB", -3, -20, 0], ["Release", "ms", 5, 3, 1000], ["AutoRel", "b", 0], ["Bypass", "b", 0], ["Link", "b", 1], ["GainRed", "", 0, 0, 0]],
     Compressor: [["Thresho", "dB", -20, -60, 0], ["Ratio", "", 2, 1, 8], ["Attack", "ms", 1, 0.1, 100], ["Release", "ms", 500, 10, 1000], ["MakeUp", "dB", 0, 0, 24], ["Mix", "%", 100], ["Bypass", "b", 0]],
     RoomWorks: [["PreDela", "ms", 0, 0, 500], ["Size", "%", 50], ["Decay", "s", 2, 0.1, 20], ["Mix", "%", 50], ["Bypass", "b", 0]],
+    ValhallaDelay: [["Mix", "%", 50], ["DelaySt", "t", "Single"], ["DelayLS", "t", "Msec"], ["DelayLN", "t", "1/16"], ["DelayL_", "", 300, 0, 5000], ["DelayRS", "t", "Msec"], ["DelayRN", "t", "1/16"], ["DelayR_", "", 300, 0, 5000],
+      ["DelaySp", "ms", 0, 0, 100], ["DelaySp", "%", 0], ["DelayRa", "%", 61.8], ["RepeatS", "t", "Swell"], ["TapA", "b", 1], ["TapB", "b", 1], ["TapC", "b", 1], ["TapD", "b", 1], ["Feedbac", "%", 70], ["Width", "", 100, 0, 100], ["DriveIn", "dB", 0, -12, 12]],
   };
   function pnew(fx) { return (PDEF[fx] || []).map(function (d) { return { n: d[0], unit: d[1], v: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100 }; }); }
   function paramsOf(holder, slot, fx) { holder.params = holder.params || {}; var p = holder.params[slot]; if (!p || p.fx !== fx) { p = holder.params[slot] = { fx: fx, list: pnew(fx) }; } return p.list; }
@@ -139,7 +141,7 @@
   function selectOnly(t) { S.tracks.concat(S.io).forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
   function addTrack(type, choice, name) {
     var count = S.tracks.filter(function (x) { return x.type === type; }).length + 1, nn = ("0" + count).slice(-2), t;
-    if (type === "instrument") { var inst = choice || "TB-303"; t = mk(inst + " " + nn, "instrument", { instrument: inst }); }
+    if (type === "instrument") { var inst = choice || "TB-303"; t = mk(inst + " " + nn, "instrument", { instrument: inst }); S.editors.push(("0" + (S.tracks.filter(function (x) { return x.type === "instrument"; }).length + 1)).slice(-2) + " - " + inst); }
     else if (type === "fx") { var eff = choice || null; t = mk("FX " + S.nextFx++ + (eff ? "-" + eff : ""), "fx", { inserts: eff ? [eff] : [] }); }
     else if (type === "group") t = mk("Group " + nn, "group");
     else if (type === "midi") t = mk("MIDI " + nn, "midi");
@@ -246,7 +248,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
+    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
@@ -260,6 +262,14 @@
     if (Math.abs(x - 0.160 * CHS.w) < 12) return { n: n, part: "arrow" };
     return null;
   }
+  // Cubase's preset browser ("Results", probe 2026-12-01): the field in a plug-in window's header opens it; ✕ clears the
+  // search, typing filters (names and categories), a double-click on the first row loads it and closes the window.
+  var PRESETS = { Retrologue: [["Bass Drum Synth", "Drum"], ["Deep Bass", "Bass"], ["Fat Bass", "Bass"], ["Synth Bassdrum 01", "Drum"], ["Tiger Blood", "Lead"], ["Warm Pad", "Pad"]],
+    "HALion Sonic SE": [["[GM 001] Acoustic Grand Piano", "Piano"], ["Drum Kit Rock", "Drum"], ["Soft Pad", "Pad"]], StereoDelay: [["Ping Pong", "Delay"], ["Slapback", "Delay"]] };
+  var FIELD = { x: 329, y: 17 };
+  function pluginOfEditor(title) { return title.replace(/^.*? - /, ""); }
+  function presetHits(plugin, q) { q = q.toLowerCase(); return (PRESETS[plugin] || []).filter(function (p) { return !q || p[0].toLowerCase().indexOf(q) >= 0 || p[1].toLowerCase() === q; }).map(function (p) { return p[0]; }).sort(); }
+  function resultsSize() { return S.results && S.results.big ? { w: 1267, h: 573 } : { w: 517, h: 573 }; }
   function editorTitle(t, n, fx) { return t.name + ": Ins. " + n + " - " + fx; }
   function toggleEditor(title) { var i = S.editors.indexOf(title); if (i >= 0) S.editors.splice(i, 1); else S.editors.push(title); }
   function dlg() { return DLG[S.dialog.type]; }
@@ -268,13 +278,30 @@
   // Cubase's search: case-insensitive substring, else the closest name (same first four letters): "Zebra7" -> "Zebra2(x64)".
   function search(list, q) { q = q.toLowerCase(); return list.filter(function (n) { return n.toLowerCase().indexOf(q) >= 0; })[0] || list.filter(function (n) { return n.toLowerCase().slice(0, 4) === q.slice(0, 4); })[0]; }
   var ui = {
+    presetField: function (title) { return S.editors.indexOf(title) >= 0 ? { ok: true, left: FIELD.x - 61, right: FIELD.x + 61, top: 7, bottom: 27 } : { ok: false }; },
     windowInfo: function (title) {
+      if (title === "Results" && S.results) { var rs = resultsSize(); return { ok: true, width: rs.w, height: rs.h, dpi: 120, foreground: true }; }
       if (S.dialog && title === S.dialog.title) return { ok: true, width: dlg().w, height: dlg().h, dpi: 120, foreground: !S.selector };
       if (S.chs && title === chsTitle()) return { ok: true, width: CHS.w, height: CHS.h, dpi: 120, foreground: true };
       return { ok: false };
     },
     foreground: function () { return S.selector && S.selector.behind ? { ok: true, own: true, title: chsTitle() || "MixConsole - Untitled1" } : S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : S.editors.length ? { ok: true, own: true, title: S.editors[S.editors.length - 1] } : { ok: true, own: true, title: "Stereo Out: Ins. 1 - Copilot" }; },
     click: function (title, x, y, real, dbl) {
+      if (title === "Results" && S.results) {
+        var rs = resultsSize(), fx = x / rs.w, fy = y / rs.h, big = S.results.big;
+        if (Math.abs(fx - (big ? 1240 / 1267 : 490 / 517)) < 0.02 && Math.abs(fy - 96 / 573) < 0.02) { S.results.query = ""; S.results.focus = false; }
+        else if (Math.abs(fx - (big ? 998 / 1267 : 250 / 517)) < 0.05 && Math.abs(fy - 97 / 573) < 0.02) S.results.focus = true;
+        else if (dbl && Math.abs(fy - 151 / 573) < 0.02) {
+          if (S.results.focusOnce) { S.results.focusOnce = false; return { ok: true, result: "sent" }; }   // the first double-click only focuses it (probe)
+          var hit = presetHits(pluginOfEditor(S.results.editor), S.results.query)[0];
+          if (hit) { (S.loaded = S.loaded || {})[S.results.editor] = hit; S.lastQuery[S.results.editor] = S.results.query; S.results = null; }
+        }
+        return { ok: true, result: "sent" };
+      }
+      if (S.editors.indexOf(title) >= 0) {
+        if (Math.abs(x - FIELD.x) < 50 && Math.abs(y - FIELD.y) < 8) S.results = { editor: title, query: S.lastQuery[title] || "keep", big: /^\d\d - /.test(title), focusOnce: !!S.resultsFocusOnce };
+        return { ok: true, result: "sent" };
+      }
       if (S.chs && title === chsTitle()) {
         if (S.selector) { S.selector = null; return { ok: true, result: "sent" }; }   // a click elsewhere closes the selector
         if (dbl && near(x, y, CHS.w, CHS.h, CHS.name)) S.chs.editing = true;
@@ -315,11 +342,12 @@
       return { ok: true, children: c };
     },
     close: function (title) {
+      if (title === "Results" && S.results) { S.results = null; return { ok: true, result: "sent" }; }
       if (S.chs && title === chsTitle()) { S.chs = null; if (S.selector && S.selector.cs) S.selector = null; return { ok: true, result: "sent" }; }
       var i = S.editors.indexOf(title); if (i >= 0) { S.editors.splice(i, 1); return { ok: true, result: "sent" }; }
       return { ok: false, result: "notFound" };
     },
-    type: function (text) { if (S.selector && !S.selector.behind) S.selector.query += text; return { ok: true, result: "sent" }; },
+    type: function (text) { if (S.selector && !S.selector.behind) S.selector.query += text; else if (S.results && S.results.focus) S.results.query += text; return { ok: true, result: "sent" }; },
     popup: function (activate) {
       if (!S.selector) return { ok: true, found: false };
       if (activate) S.selector.behind = false;
@@ -357,6 +385,6 @@
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
-    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); return w.concat(S.editors); },
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();
