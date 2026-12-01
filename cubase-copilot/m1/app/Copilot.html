@@ -752,12 +752,19 @@ function makeMackieDriver(inp, out) {
         const err = await paramTarget(target); if (err) { await toPage1(); await ensurePan(); return { ok: false, error: err }; }
         const head = target.instrument ? (slotInfo() || {}).fx : (slotLine() || {}).fx;
         const total = (pageOf() || { total: 1 }).total, params = [];
-        let seenAt = 0;   // with `until`, one more page after the first match (a pair like Feedback 1 / 2 spans two)
-        for (let p = 2; p <= total && !(seenAt && p > seenAt + 1); p++) {
+        // With `until`, stop once the parameter asked for was seen, but not before the second of a numbered pair
+        // (StereoDelay: Pan1 on page 02, Pan2 on page 04; live run 30's fix stopped too early).
+        let found = false; const need = new Set();
+        for (let p = 2; p <= total; p++) {
           await press(MCU.pageR); await settle(450);
           const pg = pageOf(); if (!pg || pg.cur !== p) break;
           const c = await pageCells();
-          c.names.forEach((name, k) => { if (name) { params.push({ page: p, k, name, value: c.values[k] }); if (until && !seenAt && until.test(name)) seenAt = p; } });
+          c.names.forEach((name, k) => {
+            if (!name) return;
+            params.push({ page: p, k, name, value: c.values[k] });
+            if (until && until.test(name)) { found = true; const m = name.match(/^(.*?)(\d)$/); if (m && m[2] === "1") need.add(m[1]); if (m && m[2] === "2") need.delete(m[1]); }
+          });
+          if (until && found && !need.size) break;
         }
         await toPage1(); await ensurePan();
         return { ok: true, plugin: head || "", params };
@@ -863,6 +870,20 @@ function makeMackieDriver(inp, out) {
     },
     selected() { return run(async () => { await enterMode(MCU.plugins); const n = selectedName(); await ensurePan(); return n; }); },
     select(ch) { return this.setSwitch(ch, "select", true); },
+    // Of channels with the same name, the ones whose Select LED is on (live run 31: two tracks named "Vocal").
+    // null: Cubase hasn't sent the LED of one of them since Copilot connected.
+    selectedAmong(chs) {
+      return run(async () => {
+        const on = [];
+        for (const ch of chs) {
+          const s = await moveTo(ch.idx); if (s == null) return null;
+          await settle(150);
+          if (!M.ledSeen[MCU.select + s]) return null;
+          if (M.strips[s].select) on.push(ch);
+        }
+        return on;
+      });
+    },
     async diagnostics(mark) {
       mark(M.gotLcd, M.gotLcd ? "Cubase שולח לתצוגת ה-Mackie (LCD)" : "לא התקבלה תצוגה מ-Cubase. בדקו את הגדרת Mackie Control ב-Studio Setup");
       if (!M.gotLcd) return;
@@ -900,6 +921,8 @@ async function loadKnown() {
 }
 const aliasOf = (c) => { const a = P.alias[c.idx]; if (!a) return null; const t = P.aliasTitle[c.idx]; return t == null || t === c.title ? a : null; };
 const nameOf = (c) => aliasOf(c) || c.title;
+// A button label for a channel; two channels can have the same name ("Vocal", "Vocal"), so they get their number.
+const chLabel = (c, among = P.channels) => { const n = nameOf(c), twin = among.some((o) => o !== c && nameOf(o).toLowerCase() === n.toLowerCase()); return twin ? `${b(n)} · ערוץ ${P.channels.indexOf(c) + 1}` : b(n); };
 function portBy(map, needle) { const n = String(needle || "").toLowerCase(); if (!n) return null; for (const p of map.values()) if (p.name.toLowerCase() === n) return p; for (const p of map.values()) if (p.name.toLowerCase().includes(n)) return p; return null; }
 // Port names: user choice (diagnostics tab) > config.js (COPILOT_ENV.ports) > loopMIDI defaults.
 function portNames() {
@@ -1261,12 +1284,20 @@ async function withTarget(t, verb, cont) {
     const name = String(await drv.selected() || "").trim(), key = name.toLowerCase().replace(/\s+/g, "");
     const hit = P.channels.filter((c) => { const ttl = c.title.toLowerCase().replace(/\s+/g, ""); return key && (ttl === key || key.startsWith(ttl.replace(/\d+$/, "").slice(0, 4)) && (ttl.match(/\d+$/) || [""])[0] === (key.match(/\d+$/) || [""])[0]); });
     if (hit.length === 1) return cont(hit);
+    // Same-named channels (live run 31: two "Vocal" tracks): the Select LED tells which one; otherwise ask among them.
+    // Never fall through to the request's words: "תוסיף אפקט דילאי לערוץ הנבחר" names no channel.
+    const lit = hit.length > 1 && drv.selectedAmong ? await drv.selectedAmong(hit) : null;
+    logLine("target", `selected ${JSON.stringify(name)}: ${hit.length} match, select LED on ${lit ? lit.map((c) => c.idx).join(",") || "none" : "unknown"}`);
+    if (lit && lit.length === 1) return cont(lit);
+    const pick = hit.length > 1 ? hit : P.channels.slice(0, 12);
+    return ask(hit.length > 1 ? `יש ${hit.length} ערוצים בשם ${b(name)}. על איזה ${verb}?` : `לא זיהיתי איזה ערוץ נבחר ב-Cubase. על איזה ערוץ ${verb}?`,
+      pick.map((c) => [c.idx, chLabel(c, pick)]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
   }
   const r = findChannels(t);
   const list = () => P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`);
-  if (r.missing) return ask(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". על איזה ערוץ ${verb}?`, P.channels.slice(0, 12).map((c) => [c.idx, b(nameOf(c))]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
+  if (r.missing) return ask(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". על איזה ערוץ ${verb}?`, P.channels.slice(0, 12).map((c) => [c.idx, chLabel(c)]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
   if (!r.length) return bot(`על איזה ערוץ ${verb}? אפשר לכתוב את השם שלו כמו ב-Cubase, או "ערוץ 3".`, { card: rbCard(list()) });
-  if (r.length > 1 && r.length <= 4) return ask(`יש כמה ערוצים מתאימים. על איזה ${verb}?`, [...r.map((c) => [c.idx, b(nameOf(c))]), ["*", "על כולם"]], (v) => cont(v === "*" ? r : r.filter((c) => String(c.idx) === v)));
+  if (r.length > 1 && r.length <= 4) return ask(`יש כמה ערוצים מתאימים. על איזה ${verb}?`, [...r.map((c) => [c.idx, chLabel(c, r)]), ["*", "על כולם"]], (v) => cont(v === "*" ? r : r.filter((c) => String(c.idx) === v)));
   if (r.length > 4) return bot(`יש ${r.length} ערוצים מתאימים. אפשר לדייק עם השם המלא או "ערוץ N"?`);
   return cont(r);
 }
@@ -1826,7 +1857,7 @@ async function routeSend(text) {
   }
   const list = rbCard(P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`));
   if (!src.length || src.length > 6) return bot(`לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או את המספר, למשל: תשלח מערוץ 3 ל-FX1`, { card: list });
-  if (src.length > 1) return ask("מאיזה ערוץ לשלוח?", src.map((c) => [c.idx, b(nameOf(c))]), (v) => routeSendFrom(P.channels.find((c) => String(c.idx) === v), dest, list));
+  if (src.length > 1) return ask("מאיזה ערוץ לשלוח?", src.map((c) => [c.idx, chLabel(c, src)]), (v) => routeSendFrom(P.channels.find((c) => String(c.idx) === v), dest, list));
   return routeSendFrom(src[0], dest, list);
 }
 async function routeSendFrom(from, dest, list) {
@@ -1839,7 +1870,7 @@ async function routeSendFrom(from, dest, list) {
     remember(`Send מ-${nameOf(src[0])} אל ${nameOf(d)}`, [r.restore]);
   };
   if (dest.length === 1) return go(dest[0]);
-  if (dest.length > 1 && dest.length <= 6) return ask("לאיזה ערוץ לשלוח?", dest.map((c) => [c.idx, b(nameOf(c))]), (v) => go(P.channels.find((c) => String(c.idx) === v)));
+  if (dest.length > 1 && dest.length <= 6) return ask("לאיזה ערוץ לשלוח?", dest.map((c) => [c.idx, chLabel(c, dest)]), (v) => go(P.channels.find((c) => String(c.idx) === v)));
   return bot("לא מצאתי את ערוץ היעד. אפשר לכתוב את השם שלו כמו ב-Cubase או את המספר.", { card: list });
 }
 
@@ -1847,7 +1878,12 @@ async function addTrack(t, raw, opts = {}) {
   const inst = opts.instrument || instrumentOf(t.replace(/ בשם .*$/, " "));   // "...בשם 303" is a name, not an instrument
   const type = inst || /(אינסטרומנט|instrument|כלי|סינת|סינט)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
   const cat = catOf(t);
-  const name = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim() || (type === "addAudio" ? (AUDIO_NAMES.find(([re]) => re.test(t)) || [])[1] : undefined);
+  const named = (raw.match(/בשם\s+(.+?)(?:\s+ו(?:ת|ש|ה)\S*.*|$)/) || [])[1]?.trim();
+  let name = named || (type === "addAudio" ? (AUDIO_NAMES.find(([re]) => re.test(t)) || [])[1] : undefined);
+  if (name && !named) {   // "תפתח ווקאל" twice: "Vocal", then "Vocal 2", so "הנבחר" and the questions can tell them apart (live run 31)
+    const taken = (n) => P.channels.some((c) => nameOf(c).toLowerCase() === n.toLowerCase());
+    for (let k = 2; taken(name) && k < 100; k++) name = `${name.replace(/ \d+$/, "")} ${k}`;
+  }
   if (/(אינפוט|input)/.test(t)) toTeach(raw, "feature:input");
   if (type === "addFx" && !opts.effect) {
     const er = effectRequest(raw.replace(/בשם\s+.*$/, " "), cat);   // "בשם Big Verb" is the track's name
@@ -2155,7 +2191,7 @@ const PRESET_VERB = / [וה]?(תטען|טען|תעלה|תחליף|החלף|תב�
 function presetRequest(t, text) {
   if (!PRESET_VERB.test(t)) return null;
   const quoted = (String(text).match(/["״“”']([^"״“”']{2,})["״“”']/) || [])[1];
-  const word = / (פריסט|פריסטים|preset|סאונד|צליל|תוכנית|program) /.test(t);
+  const word = / [והבל]?(פריסט|פריסטים|preset|סאונד|צליל|תוכנית|program) /.test(t);   // "הפריסט", "בסאונד"
   const kind = PRESET_WORDS.find(([re]) => re.test(t));
   if (!(quoted || word || (kind && REF_RE.test(t)))) return null;
   // the preset's name: quoted, or the Latin words after "פריסט", or a sound word in English
@@ -2296,7 +2332,7 @@ async function runCommand(text) {
     // and a send was once taken for a delete (live run 26). "תוריד" on a channel alone is still its volume.
     // "תוריד 3 dB בלימיטר של המאסטר" changes a setting inside the effect (live: it put another limiter on, 2026-12-01).
     if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
-    const presetWord = / (פריסט|פריסטים|preset|סאונד|צליל) /.test(t);
+    const presetWord = / [והבל]?(פריסט|פריסטים|preset|סאונד|צליל) /.test(t);
     const preset = presetWord || (!cat0 && !effectNamed(text)) ? presetRequest(t, text) : null;   // 'תטען בדיליי את הפריסט "Ping Pong"' (live run 30)
     if (preset) return loadPresetCmd(t, text, preset);
     const removing = REMOVE_RE.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t);

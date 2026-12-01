@@ -363,6 +363,41 @@ MoveResult moveOutFromUnder (const std::wstring& title, void* copilotHandle)
     return SetWindowPos (h, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) != FALSE ? MoveResult::moved : MoveResult::noRoom;
 }
 
+namespace
+{
+    // The window's client area as it renders it (PrintWindow PW_CLIENTONLY | PW_RENDERFULLCONTENT), so it works behind
+    // other windows: 0x00RRGGBB, top-down rows.
+    bool renderClient (HWND h, std::vector<uint32_t>& all, int& w, int& fullH)
+    {
+        RECT rc {};
+        GetClientRect (h, &rc);
+        w = rc.right - rc.left; fullH = rc.bottom - rc.top;
+        if (w <= 0 || fullH <= 0)
+            return false;
+        HDC screen = GetDC (nullptr);
+        HDC mem = CreateCompatibleDC (screen);
+        HBITMAP bmp = CreateCompatibleBitmap (screen, w, fullH);
+        auto old = SelectObject (mem, bmp);
+        const bool printed = PrintWindow (h, mem, 0x1 | 0x2) != FALSE;
+        BITMAPINFO bi {};
+        bi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER);
+        bi.bmiHeader.biWidth = w;
+        bi.bmiHeader.biHeight = -fullH;   // top-down
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        all.assign ((size_t) w * (size_t) fullH, 0);
+        const bool read = printed && GetDIBits (mem, bmp, 0, (UINT) fullH, all.data(), &bi, DIB_RGB_COLORS) > 0;
+        SelectObject (mem, old);
+        DeleteObject (bmp);
+        DeleteDC (mem);
+        ReleaseDC (nullptr, screen);
+        for (auto& p : all)
+            p &= 0x00FFFFFF;
+        return read;
+    }
+}
+
 FieldRect findPresetField (const std::wstring& title)
 {
     PhysicalPixels physical;
@@ -370,40 +405,40 @@ FieldRect findPresetField (const std::wstring& title)
     const auto h = findOwn (title);
     if (h == nullptr)
         return field;
-    RECT rc {};
-    GetClientRect (h, &rc);
-    const int w = rc.right - rc.left, ht = std::min ((int) (rc.bottom - rc.top), 80);
-    if (w < 100 || ht < 30)
+    std::vector<uint32_t> all;
+    int w = 0, fullH = 0;
+    if (! renderClient (h, all, w, fullH) || w < 100 || fullH < 30)
         return field;
-
-    // Render the client area (PW_CLIENTONLY | PW_RENDERFULLCONTENT) and read its top rows.
-    const int fullH = rc.bottom - rc.top;
-    HDC screen = GetDC (nullptr);
-    HDC mem = CreateCompatibleDC (screen);
-    HBITMAP bmp = CreateCompatibleBitmap (screen, w, fullH);
-    auto old = SelectObject (mem, bmp);
-    const bool printed = PrintWindow (h, mem, 0x1 | 0x2) != FALSE;
-    std::vector<uint32_t> px ((size_t) w * (size_t) ht);
-    BITMAPINFO bi {};
-    bi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER);
-    bi.bmiHeader.biWidth = w;
-    bi.bmiHeader.biHeight = -fullH;   // top-down
-    bi.bmiHeader.biPlanes = 1;
-    bi.bmiHeader.biBitCount = 32;
-    bi.bmiHeader.biCompression = BI_RGB;
-    std::vector<uint32_t> all ((size_t) w * (size_t) fullH);
-    const bool read = printed && GetDIBits (mem, bmp, 0, (UINT) fullH, all.data(), &bi, DIB_RGB_COLORS) > 0;
-    SelectObject (mem, old);
-    DeleteObject (bmp);
-    DeleteDC (mem);
-    ReleaseDC (nullptr, screen);
-    if (! read)
-        return field;
-    std::copy (all.begin(), all.begin() + (std::ptrdiff_t) px.size(), px.begin());
-
+    const int ht = std::min (fullH, 80);   // the field is near the top
+    std::vector<uint32_t> px (all.begin(), all.begin() + (std::ptrdiff_t) w * ht);
     const auto found = findFieldInPixels (px, w, ht);
     field.found = found.found; field.left = found.left; field.right = found.right; field.top = found.top; field.bottom = found.bottom;
     return field;
+}
+
+ClientPixels clientPixels (const std::wstring& title, int x, int y, int w, int h)
+{
+    PhysicalPixels physical;
+    ClientPixels out;
+    const auto win = findOwn (title);
+    if (win == nullptr || w <= 0 || h <= 0 || (long long) w * h > 20000)
+        return out;
+    std::vector<uint32_t> all;
+    int cw = 0, ch = 0;
+    if (! renderClient (win, all, cw, ch))
+        return out;
+    out.clientWidth = cw; out.clientHeight = ch;
+    // the part of the box inside the client area
+    const int x0 = std::max (0, x), y0 = std::max (0, y), x1 = std::min (cw, x + w), y1 = std::min (ch, y + h);
+    if (x1 <= x0 || y1 <= y0)
+        return out;
+    out.found = true;
+    out.x = x0; out.y = y0; out.width = x1 - x0; out.height = y1 - y0;
+    out.rgb.reserve ((size_t) out.width * (size_t) out.height);
+    for (int r = y0; r < y1; ++r)
+        for (int c = x0; c < x1; ++c)
+            out.rgb.push_back (all[(size_t) r * (size_t) cw + (size_t) c]);
+    return out;
 }
 
 bool raiseWindowOf (void* nativeHandle)
@@ -543,6 +578,7 @@ ForegroundInfo foregroundInfo() { return {}; }
 PopupInfo ownPopup (bool) { return {}; }
 MoveResult moveOutFromUnder (const std::wstring&, void*) { return MoveResult::notFound; }
 FieldRect findPresetField (const std::wstring&) { return {}; }
+ClientPixels clientPixels (const std::wstring&, int, int, int, int) { return {}; }
 bool activateOwnWindow (const std::wstring&) { return false; }
 InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool) { return InputResult::unsupported; }
 InputResult setEditText (const std::wstring&, const std::wstring&, bool) { return InputResult::unsupported; }

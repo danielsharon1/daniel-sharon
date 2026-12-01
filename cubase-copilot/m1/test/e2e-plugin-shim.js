@@ -49,7 +49,9 @@ const fakeBackend = `(function () {
 
 const results = [];
 let page;
-const check = async (name, fn) => { try { await fn(); results.push(["PASS", name]); } catch (e) { results.push(["FAIL", name, e.message.split("\n")[0]]); } };
+// ONLY=<regex>: run just the checks whose name matches (checks share state, so a later one may need an earlier one).
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { await fn(); results.push(["PASS", name]); } catch (e) { results.push(["FAIL", name, e.message.split("\n")[0]]); } };
 
 (async () => {
   const browser = await chromium.launch();
@@ -480,8 +482,21 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     const t = await page.evaluate(() => window.__mcu.S.tracks[window.__mcu.S.tracks.length - 1]);
     if (t.type !== "audio" || t.name !== "Vocal") throw new Error(JSON.stringify({ type: t.type, name: t.name }));
   });
-  await check("Daniel 3: 'תפתח ערוץ ווקאל חדש על אינפוט 2' opens it and says input selection isn't possible yet", async () => {
+  await check("Daniel 3: 'תפתח ערוץ ווקאל חדש על אינפוט 2' opens it as 'Vocal 2' and says input selection isn't possible yet", async () => {
     await sayWait("תפתח ערוץ ווקאל חדש על אינפוט 2", /בחירת אינפוט עוד לא נתמכת/);
+    // live run 31: two tracks named "Vocal" made "הנבחר" and the questions ambiguous; the second one is "Vocal 2"
+    await page.waitForFunction(() => { const t = window.__mcu.S.tracks; return t[t.length - 1].name === "Vocal 2"; }, null, { timeout: 30000 });
+  });
+  await check("live run 31: two tracks named 'Vocal', 'תוסיך אפקט דילאי לערוץ הנבחר' puts it on the selected one (Select LED)", async () => {
+    const last = await page.evaluate(() => window.__mcu.S.tracks.length - 1);
+    await page.evaluate(async (i) => { window.__mcu.S.tracks[i].name = "Vocal"; const c = window.__copilot; c.P.channels = await c.drv.channels(); }, last);
+    await say(`תבחר את ערוץ ${last + 1}`);
+    await page.waitForFunction((i) => window.__mcu.S.tracks[i].sel === true, last, { timeout: 15000 });
+    await say("תוסיך אפקט דילאי לערוץ הנבחר");
+    await until(`S.tracks[${last}].inserts.includes("StereoDelay")`, 40000);
+    if (await page.evaluate(() => window.__mcu.S.tracks.filter((t) => t.name === "Vocal" && t.inserts.includes("StereoDelay")).length) !== 1) throw new Error("the delay went on both or the other one");
+    await say("בטל"); await until(`!S.tracks[${last}].inserts.includes("StereoDelay")`, 30000);
+    await page.evaluate(async (i) => { window.__mcu.S.tracks[i].name = "Vocal 2"; const c = window.__copilot; c.P.channels = await c.drv.channels(); }, last);
   });
   await check("Daniel 4: metronome, tempo, automation, Splice get a named 'not yet' answer; automation opens no Add Track", async () => {
     await sayWait("תכבה את המטרונום", /הדלקה וכיבוי של המטרונום עוד לא נתמך/);

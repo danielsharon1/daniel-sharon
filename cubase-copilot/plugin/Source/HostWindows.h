@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,12 @@ namespace copilot
     // the window's own rendering (PrintWindow), so it works behind other windows. Client pixels.
     struct FieldRect { bool found = false; int left = 0, right = 0, top = 0, bottom = 0; };
     FieldRect findPresetField (const std::wstring& title);
+    // The pixels (0xRRGGBB, row by row) of a box in the client area of this process's window with exactly this title, as
+    // the window renders itself (PrintWindow), so it works behind other windows. At most 20000 pixels; the box is cut
+    // to the client area (x, y, width, height say what was read). The metronome's state is the colour of the Click
+    // button in the project window's transport bar (live run 31).
+    struct ClientPixels { bool found = false; int x = 0, y = 0, width = 0, height = 0, clientWidth = 0, clientHeight = 0; std::vector<uint32_t> rgb; };
+    ClientPixels clientPixels (const std::wstring& title, int x, int y, int w, int h);
     // Bring the top-level window that contains this native window (the Copilot editor) back to the front.
     bool raiseWindowOf (void* nativeHandle);
     // Close this process's window with exactly this title (WM_CLOSE). Never matches by part of a title.

@@ -172,7 +172,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels")
         emitToPage (hostReply (message));
 }
 
@@ -241,6 +241,23 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         result->setProperty ("right", f.right);
         result->setProperty ("top", f.top);
         result->setProperty ("bottom", f.bottom);
+    }
+    else if (message["type"].toString() == "pixels")
+    {
+        const auto px = copilot::clientPixels (message["title"].toString().toWideCharPointer(),
+                                               (int) message["x"], (int) message["y"], (int) message["w"], (int) message["h"]);
+        juce::Array<juce::var> rgb;
+        rgb.ensureStorageAllocated ((int) px.rgb.size());
+        for (auto v : px.rgb)
+            rgb.add ((int) v);
+        result->setProperty ("ok", px.found);
+        result->setProperty ("x", px.x);
+        result->setProperty ("y", px.y);
+        result->setProperty ("width", px.width);
+        result->setProperty ("height", px.height);
+        result->setProperty ("clientWidth", px.clientWidth);
+        result->setProperty ("clientHeight", px.clientHeight);
+        result->setProperty ("rgb", rgb);
     }
     else if (message["type"].toString() == "activate")
     {
