@@ -2207,6 +2207,14 @@ async function removeEffect(t, text, cat) {
 // exactly this one (a Mackie SELECT can add to Cubase's selection).
 async function selectOnly(ch) {
   if (!drv.select) return { ok: true };
+  // A folder track ("FX Channels") can be selected too, and it has no strip and no LED (live run 39): Cubase's
+  // Deselect All (Ctrl+Shift+A) in the project window first, only while that window is in front.
+  const pw = native.available() ? await projectWindow() : null;
+  if (pw) {
+    await native.activate(pw.title); await sleep(200);
+    const fg = await native.foreground();
+    if (fg && fg.title === pw.title) { await native.key("ctrl+shift+a"); await sleep(300); logLine("delete", "Deselect All in the project window"); }
+  }
   await drv.select(ch);
   if (!drv.selectedAmong) return { ok: true };
   for (let k = 0; k < 2; k++) {
@@ -2273,7 +2281,7 @@ function deleteTracks(chs) {
         tooMany = true;
         await drv.command("undo"); await sleep(800); if (drv.redraw) await drv.redraw(); await refreshChannels(); steps--;
         logLine("delete", `more than one channel went: one undo → ${P.channels.length} channels`);
-        bot(`Cubase מחק יותר ערוצים ממה שביקשת, אז ביטלתי את המחיקה מיד (${P.channels.length === n0 ? "הכל חזר" : "כדאי לבדוק ב-Cubase"}).`, { err: true });
+        bot(`Cubase מחק יותר ערוצים ממה שביקשת (כנראה עוד ערוץ או תיקייה היו מסומנים), אז ביטלתי את המחיקה מיד (${P.channels.length === n0 ? "הכל חזר" : "כדאי לבדוק ב-Cubase"}). אפשר ללחוץ ב-Cubase על הערוץ שרוצים למחוק ולבקש שוב.`, { err: true });
         break;
       }
     }

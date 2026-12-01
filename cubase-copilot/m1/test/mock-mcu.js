@@ -225,6 +225,7 @@
       }
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
       else if (n === 0x3B && S.modal) { }   // Cubase is waiting for its question
+      else if (n === 0x3B && S.folderSel) { var fx = S.tracks.filter(function (x) { return /^FX\s*\d/i.test(x.name) || x.sel; }); fx.forEach(function (x) { var i = S.tracks.indexOf(x); S.tracks.splice(i, 1); S.undo.push({ type: "del", t: x, idx: i }); }); S.folderSel = false; lcd(); }   // S.folderSel: the "FX Channels" folder is selected (no strip): it goes with its FX channels (live run 39)
       else if (n === 0x3B && S.selectAdds && S.tracks.filter(function (x) { return x.sel; }).length > 1) { S.tracks.filter(function (x) { return x.sel; }).forEach(function (x) { var i = S.tracks.indexOf(x); S.tracks.splice(i, 1); S.undo.push({ type: "del", t: x, idx: i }); }); lcd(); }   // every selected track goes (separate undo entries here; Cubase has one)
       else if (n === 0x3B && selected() && S.askOnData && selected().inserts.some(Boolean)) S.modal = { title: "Cubase Pro", track: selected() };   // a track with data: Cubase asks first (live run 37)
       else if (n === 0x3B) { var sel = selected(); if (sel) { var del = function () { var idx = S.tracks.indexOf(sel); if (idx < 0) return; S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); if (!S.staleDelete) lcd(); /* S.staleDelete: the display keeps the old name until it is written again */ }; if (S.removeDelayMs) setTimeout(del, S.removeDelayMs); else del(); } }   // S.removeDelayMs: the strip goes a moment later (live run 32)
@@ -428,6 +429,7 @@
     key: function (k) {
       if (S.modal && S.fg === S.modal.title) { if (k === "enter") { var t = S.modal.track, idx = S.tracks.indexOf(t); S.modal = null; S.fg = null; if (idx >= 0) { S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: t, idx: idx }); lcd(); } } return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "c") { if (!S.clickKeyDeaf) S.metronome = !S.metronome; return { ok: true, result: "sent" }; }
+      if (S.fg === PROJ && !S.dialog && !S.selector && k === "ctrl+shift+a") { S.folderSel = false; S.tracks.concat(S.io).forEach(function (x) { x.sel = false; }); feedback(); return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "f2") { S.panel = !S.panel; S.panelOpens = (S.panelOpens || 0) + (S.panel ? 1 : 0); return { ok: true, result: "sent" }; }
       if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window
       if (k === "enter" && S.selector && S.selector.cs) {
