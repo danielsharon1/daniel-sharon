@@ -57,11 +57,11 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
   await check("transport play / stop via CC", async () => { await say("תנגן"); await until(`S.playing === true`); await say("עצור"); await until(`S.playing === false`); });
   await check("unknown channel → helpful message", async () => { await say("תשתיק את הגיטרה"); await page.locator(".msg.bot", { hasText: "לא מצאתי" }).last().waitFor(); });
   await check("diagnostics: all read-only checks pass", async () => {
-    await page.click('.tab[data-view="diag"]'); await page.click("#runChecks");
+    await page.evaluate(() => window.__copilot.toggleSupport(true)); await page.click('.tab[data-view="diag"]'); await page.click("#runChecks");
     await page.locator("#checks li", { hasText: "הבדיקה הסתיימה" }).waitFor({ timeout: 10000 });
     const bad = await page.locator("#checks li.bad").allInnerTexts(); if (bad.length) throw new Error(bad.join(" | "));
   });
-  if (process.argv[2]) { await page.click('.tab[data-view="chat"]'); await page.screenshot({ path: process.argv[2] }); }
+  if (process.argv[2]) { await page.evaluate(() => window.__copilot.toggleSupport(false)); await page.screenshot({ path: process.argv[2] }); }
   results.push([errors.length ? "FAIL" : "PASS", "no page errors", errors.join(" | ")]);
   await browser.close();
   for (const r of results) console.log(r.join("  "));

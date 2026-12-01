@@ -374,11 +374,71 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await say("בטל");
     await page.waitForFunction(() => window.__mcu.S.tracks.every((t) => !/^Serum/.test(t.name) || t.sends.every((x) => !x.bus)), null, { timeout: 30000 });
   });
-  await check("'תוריד את הקומפרסור מהבס' is not a volume change: it says removing effects isn't supported yet", async () => {
-    const before = await page.evaluate(() => window.__mcu.S.tracks.map((t) => t.fader).join());
-    await say("תוריד את הקומפרסור מערוץ 2");
-    await page.locator(".msg.bot", { hasText: "הסרה של אפקט מערוץ עוד לא נתמכת" }).last().waitFor({ timeout: 10000 });
-    if ((await page.evaluate(() => window.__mcu.S.tracks.map((t) => t.fader).join())) !== before) throw new Error("a fader moved");
+  // Removing (Daniel, 2026-12-01): effects the same way they are put on, tracks with a confirmation.
+  await check("'תעיף את הסאטורן מערוץ 2' removes it from its slot; 'בטל' puts it back in the same slot", async () => {
+    await say("תשים סאטורן על ערוץ 2");
+    await until(`S.tracks[1].inserts.includes("Saturn 2")`, 30000);
+    const slot = await page.evaluate(() => window.__mcu.S.tracks[1].inserts.indexOf("Saturn 2"));
+    await say("תעיף את הסאטורן מערוץ 2");
+    await until(`!S.tracks[1].inserts.includes("Saturn 2")`, 30000);
+    await page.locator(".msg.bot", { hasText: /הסרתי את Saturn 2 מ-Insert \d+ של/ }).last().waitFor({ timeout: 15000 });
+    await say("בטל");
+    await page.waitForFunction((k) => window.__mcu.S.tracks[1].inserts[k] === "Saturn 2", slot, { timeout: 30000 });
+    await say("תמחק את הסאטורן"); // no channel: the one Copilot put on
+    await until(`!S.tracks[1].inserts.includes("Saturn 2")`, 30000);
+  });
+  await check("'תוריד את הקומפרסור מהקיק' removes Kick's Compressor (not its volume)", async () => {
+    const fader = await page.evaluate(() => window.__mcu.byName("Kick").fader);
+    await say("תוריד את הקומפרסור מהקיק");
+    await until(`!T("Kick").inserts.includes("Compressor")`, 30000);
+    if ((await page.evaluate(() => window.__mcu.byName("Kick").fader)) !== fader) throw new Error("the fader moved");
+    await say("בטל"); await until(`T("Kick").inserts.includes("Compressor")`, 30000);
+  });
+  await check("limiter on Stereo Out: 'תמחק את הלימיטר' (no channel) finds it there; Copilot's own slot is never touched", async () => {
+    await say("תשים לימיטר על הסטריאו אאוט");
+    await until(`S.master.includes("Brickwall Limiter")`, 40000);
+    await page.evaluate(() => { window.__copilot.P.placed = []; });   // as after a restart: Copilot doesn't remember putting it there
+    await say("תמחק את הלימיטר");
+    await until(`!S.master.includes("Brickwall Limiter") && S.master[0] === "Copilot"`, 40000);
+  });
+  await check("'תוריד 3 dB בלימיטר של המאסטר' is a setting: nothing put on or removed (Daniel's request, 2026-12-01)", async () => {
+    await say("תשים לימיטר על הסטריאו אאוט");
+    await until(`S.master.includes("Brickwall Limiter")`, 40000);
+    const before = await page.evaluate(() => JSON.stringify(window.__mcu.S.master));
+    for (const text of ["תוריד 3 דציבל בלימיטר של המאסטר", "תוריד את הלימיטר במאסטר ב-3", "תגביר את הפידבק בדיליי"]) {
+      const k = await page.locator(".msg.bot", { hasText: "שינוי הגדרות בתוך אפקט" }).count();
+      await say(text);
+      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].filter((m) => m.textContent.includes("שינוי הגדרות בתוך אפקט")).length > n, k, { timeout: 15000 });
+    }
+    if ((await page.evaluate(() => JSON.stringify(window.__mcu.S.master))) !== before) throw new Error("Stereo Out changed");
+    await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("effect-setting")), null, { timeout: 5000 });
+    await say("תוריד את הלימיטר מהמאסטר");
+    await until(`!S.master.includes("Brickwall Limiter")`, 40000);
+  });
+  await check("'תעיף את ערוץ 3' deletes the track after a confirmation; 'בטל' brings it back", async () => {
+    const n = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await say("תעיף את ערוץ 3");
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "מחיקה" }).last().click();
+    await page.waitForFunction((k) => window.__mcu.S.tracks.length === k - 1, n, { timeout: 20000 });
+    await say("בטל");
+    await page.waitForFunction((k) => window.__mcu.S.tracks.length === k, n, { timeout: 20000 });
+  });
+  await check("an answer typed instead of clicked (a channel's name to 'which channel?') is taken as that choice", async () => {
+    const k = await page.locator(".msg.bot").count();
+    await say("תשתיק את הגיטרה");   // no such channel: Copilot asks which one, with the channels as buttons
+    await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => m.textContent.includes("על איזה ערוץ להשתיק")), k, { timeout: 15000 });
+    // an option whose channel isn't muted yet (an earlier check left "בס עמוק" muted)
+    const { opt, idx } = await page.evaluate(() => {
+      const btns = [...document.querySelectorAll(".msg.bot")].pop().querySelectorAll("button");
+      for (const btn of btns) { const name = btn.textContent.trim(); const i = window.__copilot.P.channels.findIndex((c) => (window.__copilot.P.alias[c.idx] || c.title) === name); if (i >= 0 && !window.__mcu.S.tracks[i].mute) return { opt: name, idx: i }; }
+      return { opt: null, idx: -1 };
+    });
+    if (idx < 0) throw new Error("no unmuted channel among the options");
+    await say(opt);
+    await page.waitForFunction((i) => window.__mcu.S.tracks[i].mute === true, idx, { timeout: 20000 });
+    if ((await page.locator(".msg.bot").last().innerText()).includes("את זה עוד לא למדתי")) throw new Error("typed answer not understood");
+    await say("בטל");
+    await page.waitForFunction((i) => window.__mcu.S.tracks[i].mute === false, idx, { timeout: 20000 });
   });
   await check("never turned V-Pot 3 (loads plugins) and never sent EDIT with SHIFT held", async () => {
     const S = await page.evaluate(() => ({ vpot3: window.__mcu.S.vpot3, shiftEdit: window.__mcu.S.shiftEdit }));

@@ -68,7 +68,7 @@ const check = async (name, fn) => {
   });
   await check("a request Copilot doesn't understand goes to the to-teach list", async () => {
     await say("תכין לי קפה עם הרבה קצף");
-    await botHas("ללמד", 10000);
+    await botHas("את זה עוד לא למדתי", 10000);
     const list = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text));
     if (!list.includes("תכין לי קפה עם הרבה קצף")) throw new Error(JSON.stringify(list));
   });
@@ -178,7 +178,7 @@ const check = async (name, fn) => {
     await say("בטל"); await until(`!!T("Clap")`, 15000);
   });
   await check("diagnostics pass; Mackie tools visible", async () => {
-    await page.click('.tab[data-view="diag"]'); await page.click("#runChecks");
+    await page.evaluate(() => window.__copilot.toggleSupport(true)); await page.click('.tab[data-view="diag"]'); await page.click("#runChecks");
     await page.locator("#checks li", { hasText: "הבדיקה הסתיימה" }).waitFor({ timeout: 20000 });
     const bad = await page.locator("#checks li.bad").allInnerTexts(); if (bad.length) throw new Error(bad.join(" | "));
     if (await page.locator("#mackieTools").isHidden()) throw new Error("tools hidden");
@@ -213,13 +213,13 @@ const check = async (name, fn) => {
     await p2.addInitScript({ content: 'window.__MCU_PORT_NAMES = { in: "Default App Loopback (A)", out: "Default App Loopback (A)" };' + mockSrc });
     await p2.goto("file://" + path.join(ROOT, "app/Copilot.html"));
     await p2.waitForFunction(() => document.querySelector("#status").textContent.includes("לא נמצאו"), null, { timeout: 8000 });
-    await p2.click('.tab[data-view="diag"]'); await p2.click("#portsBox summary");
+    await p2.evaluate(() => window.__copilot.toggleSupport(true)); await p2.click('.tab[data-view="diag"]'); await p2.click("#portsBox summary");
     await p2.selectOption("#mcuInSel", "Default App Loopback (A)"); await p2.selectOption("#mcuOutSel", "Default App Loopback (A)");
     await p2.click("#savePorts");
     await p2.waitForFunction(() => document.querySelector("#status").textContent.includes("Mackie"), null, { timeout: 10000 });
     await p2.close();
   });
-  if (process.argv[2]) { await page.click('.tab[data-view="chat"]'); await page.screenshot({ path: process.argv[2] }); }
+  if (process.argv[2]) { await page.evaluate(() => window.__copilot.toggleSupport(false)); await page.screenshot({ path: process.argv[2] }); }
   results.push([errors.length ? "FAIL" : "PASS", "no page errors", errors.join(" | ")]);
   await browser.close();
   for (const r of results) console.log(r.join("  "));

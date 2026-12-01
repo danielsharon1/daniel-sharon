@@ -112,7 +112,7 @@ const confirmAddTrack = () => ps(WIN_API + "$f=$st.w['Add Track'];\nif(-not $f){
       });
     }
     await step("diagnostics", async () => {
-      await page.click('.tab[data-view="diag"]');
+      await page.evaluate(() => window.__copilot.toggleSupport(true)); await page.click('.tab[data-view="diag"]');
       await page.click("#runChecks");
       await page.locator("#checks li", { hasText: "הבדיקה הסתיימה" }).waitFor({ timeout: 90000 });
       return (await page.$$eval("#checks li", (ls) => ls.map((l) => `${l.className || "info"}: ${l.innerText}`))).join("\n");
