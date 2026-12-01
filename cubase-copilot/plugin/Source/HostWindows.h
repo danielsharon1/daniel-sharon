@@ -66,6 +66,14 @@ namespace copilot
     // button in the project window's transport bar (live run 31).
     struct ClientPixels { bool found = false; int x = 0, y = 0, width = 0, height = 0, clientWidth = 0, clientHeight = 0; std::vector<uint32_t> rgb; };
     ClientPixels clientPixels (const std::wstring& title, int x, int y, int w, int h);
+    // Cubase's main menu: a real Win32 HMENU on a hidden top-level window of class "SmtgMain MenuWindowClass" (probe P41;
+    // the visible menu bar is drawn). Each command item with its path ("Transport > Activate Metronome"), the key in its
+    // text, and its command ID; separators, submenu headers and File > Recent Projects are left out. Its checked state
+    // isn't live, so it isn't returned. IDs shift with the plug-in lists: look them up by path at run time.
+    struct MenuEntry { std::wstring path, shortcut; int id = 0; };
+    std::vector<MenuEntry> cubaseMenu();
+    // Runs one command of that menu (WM_COMMAND posted to the menu window), only an ID the menu has right now.
+    InputResult runMenuCommand (int id);
     // Bring the top-level window that contains this native window (the Copilot editor) back to the front.
     bool raiseWindowOf (void* nativeHandle);
     // Close this process's window with exactly this title (WM_CLOSE). Never matches by part of a title.

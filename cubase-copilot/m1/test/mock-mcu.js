@@ -420,6 +420,16 @@
       return { ok: true, text: was };
     },
     raise: function () { S.fg = null; S.tempoEdit = null; return { ok: true }; },
+    // Cubase's menu (probe P41): window.__cubaseMenu is the probed tree (fixtures/cubase-menu.json), set by the test.
+    menu: function () { var m = window.__cubaseMenu || []; return { ok: m.length > 0, items: m }; },
+    menuCommand: function (id) {
+      var it = (window.__cubaseMenu || []).filter(function (x) { return x.id === id; })[0];
+      if (!it) return { ok: false, result: "notFound" };
+      (S.menuRuns = S.menuRuns || []).push(it.path);
+      if (it.path === "Transport > Activate Metronome") S.metronome = !S.metronome;
+      if (/\.\.\.$/.test(it.path) || /^Audio > Processes > /.test(it.path) || /^(Media > MediaBay|Project > Pool|Studio > VST Instruments)$/.test(it.path)) (S.openWindows = S.openWindows || []).push(it.path.split(" > ").pop().replace(/\.\.\.$/, ""));
+      return { ok: true, result: "sent" };
+    },
     moveOutFromUnder: function (title) {
       if (title === PANEL) return S.panel ? { ok: true, result: "clear" } : { ok: false, result: "notFound" };
       if (S.editors.indexOf(title) < 0) return { ok: false, result: "notFound" };
@@ -449,6 +459,6 @@
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
-    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.modal) w.push(S.modal.title); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); (S.openWindows || []).forEach(function (x) { w.push(x); }); if (S.modal) w.push(S.modal.title); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

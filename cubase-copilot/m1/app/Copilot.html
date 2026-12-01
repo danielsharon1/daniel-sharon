@@ -2390,6 +2390,249 @@ async function loadPresetCmd(t, text, req) {
   if (r.error === "NOT_LOADED") return bot(`לא מצאתי ב-${b(plugin)} פריסט שמתאים ל-${b(req.query)}. ייתכן שהפריסטים שלו נמצאים רק בתוך החלון שלו (כמו ב-Serum).`, { err: true });
   return botErr(`לא הצלחתי לפתוח את חלון הפריסטים של ${b(plugin)} (${esc(r.error)}).`);
 }
+/* ==================================================================
+   Cubase's own menu (probe P41, docs/qa/M1-probe-menus-keys.md, M1-cubase-menu-tree.txt)
+   Cubase 11 has a real Win32 menu on a hidden window ("SmtgMain MenuWindowClass"); posting an item's command ID runs it,
+   with no mouse and no window in front. IDs shift with the plug-in lists, so items are found by their path each time.
+   Its checked state isn't live, so a toggle is reported as sent, not as on/off. Kinds:
+     edit    changes the project: "בטל" is Cubase's Undo
+     toggle  switches a mode: "בטל" runs it again
+     view    opens, closes or zooms: nothing to undo
+     dialog  opens a dialog (its window is checked); its settings are chosen there
+   danger: asks before running (removes, closes, replaces). Never: File > Recent Projects (not listed at all).
+   ================================================================== */
+let MENU = null, menuAt = 0;
+async function menuItems() {
+  if (MENU && now() - menuAt < 60000) return MENU;
+  if (!native.available()) return [];
+  const r = await window.__copilotNative("menu", {}).catch(() => null);
+  if (r && r.ok && Array.isArray(r.items)) { MENU = r.items.map((x) => ({ ...x, key: x.key || "", norm: normPath(x.path) })); menuAt = now(); }
+  return MENU || [];
+}
+const normPath = (p) => String(p).toLowerCase().replace(/\.\.\.|…/g, "").replace(/\s+/g, " ").trim();
+const leafOf = (p) => String(p).split(" > ").pop().replace(/\.\.\.|…/g, "").trim();
+// [Hebrew words (regex on the normalized text), menu path, kind, danger]
+const MENU_HE = [
+  // File
+  [/ (תייצא|ייצא|export) .*(ערוצים מסומנים|ערוצים נבחרים|selected tracks|סטמים|stems) /, "File > Export > Selected Tracks...", "dialog"],
+  [/ (תייצא|ייצא|export) .*(מידי|midi) .*(קובץ|file)? /, "File > Export > MIDI File...", "dialog"],
+  [/ (תייצא|ייצא|יצוא|ייצוא|אקספורט|export|מיקסדאון|mixdown) |^ (תעשה )?(באונס|bounce) (לשיר|של השיר|למיקס|לפרויקט)? $/, "File > Export > Audio Mixdown...", "dialog"],
+  [/ (תייבא|ייבא|יבוא|ייבוא|import) .*(קובץ אודיו|אודיו|audio|סאמפל|sample|wav) /, "File > Import > Audio File...", "dialog"],
+  [/ (תייבא|ייבא|import) .*(מידי|midi) /, "File > Import > MIDI File...", "dialog"],
+  [/ (תשמור|שמור|save) .*(גרסה חדשה|new version) /, "File > Save New Version", "view"],
+  [/ (תשמור|שמור|save) (בשם|as) /, "File > Save As...", "dialog"],
+  [/ (גיבוי|תגבה|back ?up) .*(פרויקט|project)? /, "File > Back up Project...", "dialog"],
+  [/ (תשמור|שמור|save) .*(כתבנית|כטמפלייט|template) /, "File > Save as Template...", "dialog"],
+  [/ (פרויקט חדש|new project) /, "File > New Project...", "dialog", true],
+  [/ (תחזור לגרסה השמורה|revert) /, "File > Revert", "view", true],
+  // Edit
+  [/ (תעשה רידו|רידו|redo|תחזיר את מה שביטלת) /, "Edit > Redo", "view"],
+  [/ (היסטוריה|history|היסטוריית עריכה) /, "Edit > History...", "dialog"],
+  [/ (תעתיק|העתק|copy) /, "Edit > Copy", "view"],
+  [/ (תדביק|הדבק|paste) /, "Edit > Paste", "edit"],
+  [/ (תגזור|גזור|\bcut\b) /, "Edit > Cut", "edit"],
+  [/ (תחתוך|חתוך|ספליט|split) .*(בסמן|במיקום|cursor)? /, "Edit > Functions > Split at Cursor", "edit"],
+  [/ (תשכפל|שכפל|דופליקייט|duplicate) .*(ערוץ|ערוצים|טראק|track)/, "Project > Duplicate Tracks", "edit"],
+  [/ (תשכפל|שכפל|דופליקייט|duplicate) /, "Edit > Functions > Duplicate", "edit"],
+  [/ (תמלא את הלופ|fill loop) /, "Edit > Functions > Fill Loop", "edit"],
+  [/ (תחזור על|repeat) .*(קטע|אירוע|event|פעמים)? /, "Edit > Functions > Repeat...", "dialog"],
+  [/ (תבחר הכל|בחר הכל|select all|תסמן הכל) /, "Edit > Select > All", "view"],
+  [/ (תבטל בחירה|בטל בחירה|select none|תבטל סימון) /, "Edit > Select > None", "view"],
+  [/ (קוונטייז|קוונטיזציה|quantize|תיישר לגריד|יישור לגריד) .*(פאנל|panel|הגדרות) /, "Edit > Quantize Panel", "view"],
+  [/ (תבטל|בטל|reset) (את ה)?(קוונטייז|quantize) /, "Edit > Reset Quantize", "edit"],
+  [/ (קוונטייז|קוונטיזציה|quantize|תיישר לגריד|יישור לגריד) /, "Edit > Quantize", "edit"],
+  [/ (תדביק|גלו|glue|תחבר את הקטעים) /, "Edit > Glue", "edit"],
+  [/ (תנעל|נעל|lock) .*(קטע|אירוע|event)? /, "Edit > Lock...", "dialog"],
+  [/ (תשתיק את הקטע|mute event|תשתיק אירוע) /, "Edit > Mute", "edit"],
+  [/ (זום אין|תתקרב|zoom in|תגדיל תצוגה) /, "Edit > Zoom > Zoom In", "view"],
+  [/ (זום אאוט|תתרחק|zoom out|תקטין תצוגה) /, "Edit > Zoom > Zoom Out", "view"],
+  [/ (זום מלא|תראה את כל השיר|zoom full|תראה הכל) /, "Edit > Zoom > Zoom Full", "view"],
+  [/ (זום לבחירה|zoom to selection|תתמקד בבחירה) /, "Edit > Zoom > Zoom to Selection", "view"],
+  [/ (קיצורי מקלדת|key commands|קיצורים) /, "Edit > Key Commands...", "dialog"],
+  [/ (העדפות|preferences|הגדרות התוכנה|פרפרנסז) /, "Edit > Preferences...", "dialog"],
+  [/ (רנדר|render in place|תרנדר) /, "Edit > Render in Place > Render (with Current Settings)", "edit"],
+  // Project: add special tracks
+  [/ (תעביר|העבר) .*(לתיקייה חדשה|to new folder) /, "Project > Track Folding > Move Selected Tracks to New Folder", "edit"],
+  [/ (תיקייה|תיקיה|פולדר|folder) /, "Project > Add Track > Folder", "edit"],
+  [/ (ערוץ|טראק|track) (מרקר|מרקרים|marker) /, "Project > Add Track > Marker", "edit"],
+  [/ (ערוץ|טראק|track) (ארנג'ר|ארנג׳ר|arranger) /, "Project > Add Track > Arranger", "edit"],
+  [/ (ערוץ|טראק|track) (אקורדים|אקורד|chord) /, "Project > Add Track > Chord", "edit"],
+  [/ (ערוץ|טראק|track) (סמפלר|sampler) /, "Project > Add Track > Sampler", "edit"],
+  [/ (ערוץ|טראק|track) (vca|וי סי איי) /, "Project > Add Track > VCA", "edit"],
+  [/ (ערוץ|טראק|track) (חתימת זמן|signature) /, "Project > Add Track > Signature", "edit"],
+  [/ (ערוץ|טראק|track) (טרנספוז|transpose) /, "Project > Add Track > Transpose", "edit"],
+  [/ (ערוץ|טראק|track) (וידאו|video) /, "Project > Add Track > Video", "edit"],
+  [/ (טראק פריסט|track preset|פריסט ערוץ) /, "Project > Add Track > Using Track Preset...", "dialog"],
+  [/ (תצבע|צבע|colorize|צבעים) .*(ערוץ|ערוצים|טראק)? /, "Project > Colorize", "edit"],
+  [/ (תמחק|תעיף|הסר|remove) .*(ערוצים ריקים|empty tracks) /, "Project > Remove Empty Tracks", "edit", true],
+  [/ (תקפל|קפל|fold) .*(ערוצים|טראקים|תיקיות)? /, "Project > Track Folding > Fold Tracks", "view"],
+  [/ (תפתח את התיקיות|unfold|תפרוס) /, "Project > Track Folding > Unfold Tracks", "view"],
+  [/ (תראה|הצג|show) .*(אוטומציה|automation) /, "Project > Track Folding > Show All Used Automation", "view"],
+  [/ (תסתיר|הסתר|hide) .*(אוטומציה|automation) /, "Project > Track Folding > Hide All Automation", "view"],
+  [/ (גרסה חדשה של ערוץ|track version|גרסת ערוץ) /, "Project > Track Versions > New Version", "edit"],
+  [/ (פול|pool|מאגר הקבצים) /, "Project > Pool", "view"],
+  [/ (חלון מרקרים|רשימת מרקרים|markers window|תפתח מרקרים) /, "Project > Markers", "view"],
+  [/ (טמפו טראק|tempo track|עורך טמפו|ערוץ טמפו) /, "Project > Tempo Track", "view"],
+  [/ (בראוזר|browser|דפדפן הפרויקט) /, "Project > Browser", "view"],
+  [/ (פאנל אוטומציה|automation panel) /, "Project > Automation Panel", "view"],
+  [/ (זיהוי טמפו|tempo detection|תזהה טמפו) /, "Project > Tempo Detection...", "dialog"],
+  [/ (מחשבון ביט|beat calculator) /, "Project > Beat Calculator...", "dialog"],
+  [/ (פנקס|notepad|הערות פרויקט) /, "Project > Notepad", "view"],
+  [/ (צ'ורד פאדס|chord pads|פדים של אקורדים) /, "Project > Chord Pads > Show/Hide Chord Pads", "view"],
+  [/ (הגדרות פרויקט|project setup|קצב דגימה|סמפל רייט|sample rate|עומק ביט|bit depth) /, "Project > Project Setup...", "dialog"],
+  [/ (פיידים אוטומטיים|auto fades) /, "Project > Auto Fades Settings...", "dialog"],
+  // Audio
+  [/ (נורמלייז|נרמול|תנרמל|נרמל|normalize) /, "Audio > Processes > Normalize", "dialog"],
+  [/ (תהפוך|הפוך|reverse|רוורס) .*(אודיו|קטע|סאונד|audio)? /, "Audio > Processes > Reverse", "edit"],
+  [/ (פייד אין|fade in) /, "Audio > Processes > Fade In", "dialog"],
+  [/ (פייד אאוט|fade out) /, "Audio > Processes > Fade Out", "dialog"],
+  [/ (גיין|gain) .*(לקטע|לאירוע|event|process)/, "Audio > Processes > Gain", "dialog"],
+  [/ (פיץ' שיפט|pitch shift|תשנה פיץ'|טרנספוז אודיו) /, "Audio > Processes > Pitch Shift", "dialog"],
+  [/ (טיים סטרץ'|time stretch|למתוח) /, "Audio > Processes > Time Stretch", "dialog"],
+  [/ (תהפוך פאזה|invert phase|היפוך פאזה) /, "Audio > Processes > Invert Phase", "edit"],
+  [/ (שקט|silence) .*(לקטע|אירוע|process)? /, "Audio > Processes > Silence", "edit"],
+  [/ (עורך סמפל|sample editor|עורך אודיו) /, "Audio > Open Sample Editor", "view"],
+  [/ (עיבוד אופליין|direct offline processing|offline processing) /, "Audio > Direct Offline Processing", "view"],
+  [/ (תבאנס|באונס בחירה|bounce selection) /, "Audio > Bounce Selection", "edit"],
+  [/ (תחשב היטפוינטס|hitpoints|היט פוינטס) /, "Audio > Hitpoints > Calculate Hitpoints", "edit"],
+  [/ (תזהה שקט|detect silence) /, "Audio > Advanced > Detect Silence", "dialog"],
+  [/ (קרוספייד|crossfade) /, "Audio > Crossfade", "edit"],
+  [/ (ספקטרום|spectrum analyzer|אנלייזר) /, "Audio > Spectrum Analyzer", "dialog"],
+  [/ (תמתח לטמפו|stretch to project tempo) /, "Audio > Advanced > Stretch to Project Tempo", "edit"],
+  // MIDI
+  [/ (קי אדיטור|key editor|עורך תווים|עורך מידי|פיאנו רול|piano roll) /, "MIDI > Open Key Editor", "view"],
+  [/ (דראם אדיטור|drum editor|עורך תופים) /, "MIDI > Open Drum Editor", "view"],
+  [/ (פרטיטורה|עורך פרטיטורה|score editor|סקור) /, "MIDI > Open Score Editor", "view"],
+  [/ (ליסט אדיטור|list editor) /, "MIDI > Open List Editor", "view"],
+  [/ (לגאטו|legato) /, "MIDI > Functions > Legato", "edit"],
+  [/ (אורך קבוע|fixed length) /, "MIDI > Functions > Fixed Lengths", "edit"],
+  [/ (וולוסיטי קבוע|fixed velocity) /, "MIDI > Functions > Fixed Velocity", "edit"],
+  [/ (וולוסיטי|velocity) /, "MIDI > Functions > Velocity...", "dialog"],
+  [/ (תמחק כפולים|delete doubles|תווים כפולים) /, "MIDI > Functions > Delete Doubles", "edit"],
+  [/ (תמחק חפיפות|delete overlaps) /, "MIDI > Functions > Delete Overlaps (mono)", "edit"],
+  [/ (תבאנס מידי|bounce midi) /, "MIDI > Bounce MIDI", "edit"],
+  [/ (טרנספוז|transpose) .*(הגדרות|setup|מידי|midi)? /, "MIDI > Transpose Setup...", "dialog"],
+  [/ (לוג'יקל|logical editor) /, "MIDI > Logical Editor...", "dialog"],
+  [/ (דראם מאפ|drum map) /, "MIDI > Drum Map Setup...", "dialog"],
+  // Media
+  [/ (מדיה ביי|mediabay|מדיה באי) /, "Media > MediaBay", "view"],
+  [/ (לופ בראוזר|loop browser|דפדפן לופים) /, "Media > Loop Browser", "view"],
+  [/ (סאונד בראוזר|sound browser|דפדפן סאונדים) /, "Media > Sound Browser", "view"],
+  [/ (תמחק קבצים לא בשימוש|remove unused media|נקה מדיה) /, "Media > Remove Unused Media", "edit", true],
+  // Transport
+  [/ (פאנל טרנספורט|transport panel|טרנספורט פאנל) /, "Transport > Transport Panel", "view"],
+  [/ (לתחילת הפרויקט|לתחילת השיר|להתחלה|go to start|תחזור להתחלה) /, "Transport > Transport Commands > Go to Project Start", "view"],
+  [/ (לסוף הפרויקט|לסוף השיר|go to end) /, "Transport > Transport Commands > Go to Project End", "view"],
+  [/ (לוקייטור שמאלי|left locator) .*(לסמן|cursor) /, "Transport > Locators > Set Left Locator to Project Cursor Position", "view"],
+  [/ (לוקייטור ימני|right locator) .*(לסמן|cursor) /, "Transport > Locators > Set Right Locator to Project Cursor Position", "view"],
+  [/ (ללוקייטור השמאלי|go to left locator) /, "Transport > Locators > Go to Left Locator Position", "view"],
+  [/ (ללוקייטור הימני|go to right locator) /, "Transport > Locators > Go to Right Locator Position", "view"],
+  [/ (לוקייטורים לבחירה|locators to selection|תלפלף את הבחירה|loop selection) /, "Transport > Locators > Set Locators to Selection Range", "view"],
+  [/ (פאנץ' אין|פאנץ אין|punch in) /, "Transport > Punch Points > Activate Punch In", "toggle"],
+  [/ (פאנץ' אאוט|פאנץ אאוט|punch out) /, "Transport > Punch Points > Activate Punch Out", "toggle"],
+  [/ (למרקר הבא|next marker) /, "Transport > Set Project Cursor Position > Locate Next Marker", "view"],
+  [/ (למרקר הקודם|previous marker) /, "Transport > Set Project Cursor Position > Locate Previous Marker", "view"],
+  [/ (פרי רול|pre-?roll|פריי רול) /, "Transport > Pre-roll & Post-roll > Use Pre-roll", "toggle"],
+  [/ (פוסט רול|post-?roll) /, "Transport > Pre-roll & Post-roll > Use Post-roll", "toggle"],
+  [/ (תנגן את הבחירה|play selection) /, "Transport > Play Project Range > Play Selection Range", "view"],
+  [/ (תשתמש בטמפו טראק|use tempo track|תפעיל את הטמפו טראק) /, "Transport > Use Tempo Track", "toggle"],
+  [/ (הגדרות מטרונום|metronome setup|הגדרות קליק|click setup) /, "Transport > Metronome Setup...", "dialog"],
+  [/ (מצב הקלטה|record mode) .*(החלפה|replace) /, "Transport > Audio Record Mode > Replace", "view"],
+  [/ (מצב הקלטה|record mode) .*(היסטוריה|keep history) /, "Transport > Audio Record Mode > Keep History", "view"],
+  [/ (מידי|midi) .*(מרג'|merge) .*(הקלטה|record)? /, "Transport > MIDI Record Mode > Merge", "view"],
+  [/ (קוונטייז אוטומטי|auto quantize) /, "Transport > MIDI Record Mode > Auto Quantize in Record", "toggle"],
+  [/ (הקלטה רטרואקטיבית|retrospective|מה שניגנתי) /, "Transport > MIDI Retrospective Recording > Insert from All MIDI Inputs", "edit"],
+  [/ (סינק חיצוני|external sync) /, "Transport > Activate External Sync", "toggle"],
+  // Studio
+  [/ (חיבורי אודיו|audio connections|אאודיו קונקשנס|vst connections) /, "Studio > Audio Connections...", "dialog"],
+  [/ (קונטרול רום|control room) /, "Studio > Control Room", "view"],
+  [/ (מנהל פלאגינים|plug-?in manager|פלאגין מנג'ר) /, "Studio > VST Plug-in Manager", "view"],
+  [/ (רק אינסטרומנטים|vst instruments|ראק אינסטרומנטים|instrument rack) /, "Studio > VST Instruments", "view"],
+  [/ (ביצועי אודיו|audio performance|עומס מעבד|cpu|ביצועים) /, "Studio > Audio Performance...", "view"],
+  [/ (מקלדת על המסך|on-?screen keyboard|מקלדת וירטואלית) /, "Studio > On-Screen Keyboard...", "view"],
+  [/ (סטודיו סטאפ|studio setup|הגדרות סטודיו|הגדרות אולפן|דרייבר|driver|asio|באפר|buffer|כרטיס קול|פורטים של מידי|midi ports) /, "Studio > Studio Setup...", "dialog"],
+  [/ (מיקסר בחלון הפרויקט|mixconsole in project window) /, "Studio > MixConsole in Project Window", "view"],
+  [/ (וידאו פלייר|video player) /, "Studio > Video Player", "view"],
+  // Workspaces / Window
+  [/ (וורקספייס חדש|add workspace|תשמור את הפריסה) /, "Workspaces > Add Workspace", "dialog"],
+  [/ (תסגור את כל חלונות הפלאגינים|close all plug-?in windows|תסגור את כל הפלאגינים) /, "Window > Close All Plug-in Windows", "view"],
+  [/ (תראה את חלונות הפלאגינים|show plug-?in windows) /, "Window > Show Plug-in Windows", "view"],
+  [/ (סייקל|cycle)|(תדליק|תכבה|תפעיל|תבטל) (את ה)?(לופ|לופים) /, "Transport > Transport Commands > Cycle", "toggle"],
+];
+// Asking first: anything that removes, closes or replaces.
+const MENU_DANGER = /(remove|delete|empty trash|close|revert|new project|^file > open|permanent|flatten|minimize file|cut time|dissolve|crop|reconstruct|reset$|clear)/i;
+// Commands on the selected tracks, and on the selected events: a channel named in the request is selected first (and
+// for events, all events on it), so "תעשה קוונטייז לערוץ 3" quantizes channel 3.
+const TRACK_SCOPED = /^project > (duplicate tracks|colorize|track folding > move|track versions)/i;
+const EVENT_SCOPED = /^(edit > (quantize|reset quantize|functions|cut|copy|glue|mute|render in place)|audio > (processes|bounce|hitpoints|crossfade|advanced|direct offline)|midi > (functions|bounce))/i;
+function menuKind(path) {
+  if (/\.\.\.$/.test(path)) return "dialog";
+  if (/^(edit > zoom|window|workspaces|media > (mediabay|loop browser|sound browser|open pool)|studio > (mixconsole|control room|vst|audio performance|on-screen|video)|project > (pool|markers|tempo track|browser|automation panel|notepad)|midi > open|audio > open|scores > open|transport > (transport panel|set project cursor|locators > go|play project))/i.test(path)) return "view";
+  if (/(activate|^transport > use |use pre-roll|use post-roll|auto quantize|cycle$)/i.test(path)) return "toggle";
+  return "edit";
+}
+// The words without the definite article ("הגדרות הפרויקט" → "הגדרות פרויקט", "המדיה ביי" → "מדיה ביי"), except
+// words whose ה is their own.
+const OWN_HE = /^(הגדרות|הגדרה|העדפות|היסטוריה|היסטוריית|הקלטה|הערות|הפוך|הסר|הגבר|הורד|העבר|הדבק|הוסף|הפעל|הרץ|הצג|הסתר|היט|הדלק|הלאה)/;
+const noArticle = (t) => " " + t.trim().split(/\s+/).map((w) => (w.length >= 3 && w[0] === "ה" && !OWN_HE.test(w) ? w.slice(1) : w)).join(" ") + " ";
+const menuHit = (t) => { const t2 = noArticle(t); return MENU_HE.find(([re]) => re.test(t) || re.test(t2)) || null; };
+async function menuRequest(t, text) {
+  const hit = menuHit(t);
+  if (hit) { const [, path, kind, danger] = hit; return { path, kind, danger: !!danger }; }
+  // "תפעיל Fill Loop" / "תפתח Beat Calculator": an item by its English name
+  const m = String(text).match(/^(?:תפעיל|הפעל|תריץ|הרץ|תפתח|פתח|run|open)\s+(?:את\s+)?([A-Za-z][A-Za-z0-9 &\-\/\.\(\)']{2,})$/);
+  if (!m) return null;
+  const want = normPath(m[1]), items = (await menuItems()).filter((x) => !/^audio > plug-ins/i.test(x.path) || /plug/i.test(want));
+  const leaf = (x) => normPath(leafOf(x.path));
+  const hits = items.filter((x) => leaf(x) === want);
+  const near = hits.length ? hits : items.filter((x) => leaf(x).includes(want) || x.norm.endsWith(want));
+  if (near.length === 1) return { path: near[0].path, kind: menuKind(near[0].path), danger: MENU_DANGER.test(near[0].path) };
+  if (near.length > 1) return { choose: near.slice(0, 8).map((x) => x.path) };
+  return null;
+}
+async function runMenuPath(path) {
+  const items = await menuItems();
+  const want = normPath(path), item = items.find((x) => x.norm === want) || items.find((x) => x.norm.endsWith(want.split(" > ").slice(-2).join(" > ")));
+  if (!item) return { ok: false, error: "NOT_IN_MENU" };
+  const before = (await native.windows()) || [];
+  const r = await window.__copilotNative("menuCommand", { cmd: item.id }).catch(() => null);
+  logLine("menu", `${item.path} (id ${item.id}) → ${JSON.stringify(r)}`);
+  if (!(r && r.ok)) { MENU = null; return { ok: false, error: (r && r.result) || "FAILED" }; }
+  return { ok: true, item, before };
+}
+const pathHe = (p) => p.split(" > ").map((x) => x.replace(/\.\.\.$/, "")).join(" ← ");
+async function menuCmd(req, text) {
+  if (!native.available()) return bot("פקודות מהתפריט של Cubase עובדות רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
+  if (req.choose) return ask("יש כמה פקודות בשם הזה. איזו?", req.choose.map((p) => [p, esc(pathHe(p))]).concat([["-", "ביטול"]]), (v) => (v === "-" ? bot("לא הרצתי כלום.") : menuCmd({ path: v, kind: menuKind(v), danger: MENU_DANGER.test(v) }, text)));
+  const go = async () => {
+    let scope = "";
+    const named = TRACK_SCOPED.test(req.path) || EVENT_SCOPED.test(req.path) ? findChannels(text ? fixVerbs(norm(text)) : "") : [];
+    if (Array.isArray(named) && named.length && drv.select) {
+      const ch = named[0];
+      const only = await selectOnly(P.channels[ch.idx] || ch);
+      if (!only.ok) return botErr(`לא הצלחתי לסמן רק את ${b(nameOf(ch))} ב-Cubase, אז לא הרצתי את ${b(pathHe(req.path))}.`);
+      if (EVENT_SCOPED.test(req.path)) { const a = await runMenuPath("Edit > Select > All on Selected Tracks"); if (!a.ok) return botErr("לא הצלחתי לסמן את הקטעים בערוץ."); await sleep(200); }
+      scope = ` ב-${b(nameOf(ch))}`;
+    } else if (EVENT_SCOPED.test(req.path)) scope = " על מה שמסומן ב-Cubase";
+    const r = await runMenuPath(req.path);
+    if (!r.ok) return botErr(r.error === "NOT_IN_MENU" ? `לא מצאתי בתפריט של Cubase את ${b(pathHe(req.path))}.` : `Cubase לא קיבל את הפקודה ${b(pathHe(req.path))} (${esc(r.error)}).`);
+    const label = b(pathHe(r.item.path));
+    if (req.kind === "dialog") {
+      const title = leafOf(r.item.path), already = r.before.find((w) => w === title || w.startsWith(title + " "));
+      if (already) { await native.activate(already); P.leaveFocus = true; return bot(`החלון ${b(already)} כבר פתוח. הבאתי אותו לפנים.`, { meta: "פקודה מהתפריט של Cubase" }); }
+      let opened = null;
+      for (const end = now() + 2500; now() < end && !opened; ) { await sleep(200); opened = ((await native.windows()) || []).find((w) => !r.before.includes(w)) || null; }
+      P.leaveFocus = !!opened;   // the dialog stays in front for the user
+      return bot(opened ? `פתחתי את ${label}. ההגדרות בחלון הזה נבחרות בו.` : `שלחתי ל-Cubase: ${label}. לא ראיתי חלון חדש נפתח; ייתכן שהוא כבר פתוח או שהפקודה לא זמינה עכשיו.`, { meta: "פקודה מהתפריט של Cubase" });
+    }
+    bot(`בוצע: ${label}${scope}.`, { meta: req.kind === "toggle" ? "פקודה מהתפריט של Cubase · היא מחליפה מצב, ו-Cubase לא מחזיר אם עכשיו דלוק או כבוי" : "פקודה מהתפריט של Cubase" });
+    if (req.kind === "edit") remember(leafOf(r.item.path), [async () => { const u = await runMenuPath("Edit > Undo"); return u.ok; }]);
+    if (req.kind === "toggle") remember(leafOf(r.item.path), [async () => (await runMenuPath(r.item.path)).ok]);
+  };
+  if (req.danger) return ask(`להריץ ב-Cubase את ${b(pathHe(req.path))}? זו פעולה שמוחקת, סוגרת או מחליפה משהו.`, [["yes", "להריץ", "danger"], ["no", "ביטול"]], (v) => (v === "yes" ? go() : bot("לא הרצתי כלום.")), { danger: true });
+  return go();
+}
+
 // Asked for by Daniel (2026-12-01) and not possible yet: answered by name, kept for teaching.
 // Track words that name a new audio track ("תפתח ערוץ ווקאל" → an audio track named Vocal).
 const AUDIO_NAMES = [[/ [והבלמש]{0,2}(ווקאל|ווקאלים|שירה|vocal|vocals) /, "Vocal"], [/ [והבלמש]{0,2}(גיטרה|guitar) /, "Guitar"], [/ [והבלמש]{0,2}(הקלטה|recording) /, "Recording"]];
@@ -2641,12 +2884,15 @@ async function runCommand(text) {
   const t = fixVerbs(norm(text));
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
-    const later = NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
+    const later = !menuHit(t) && NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
     if (later) { toTeach(text, "feature:" + later[1]); return bot(`${later[2]} עוד לא נתמך. שמרתי את הבקשה, ונלמד אותה בהמשך.`, { meta: "רשימת \"ללמד\"" }); }
     const parts = String(text).split(CLAUSE_SPLIT);
     if (parts.length > 1) { for (const part of parts) await runCommand(part.trim()); return; }
     if (/(מטרונום|מטרונם|metronome|קליק|\bclick\b)/.test(t)) return metronomeCmd(t, text);
     if (/(טמפו|tempo|\bbpm\b|ביפיאם|בי פי אם)/.test(t)) return tempoCmd(t, text);
+    // Cubase's own menu (probe P41): the rest of what Cubase can do, by Hebrew words or an item's English name
+    const mreq = await menuRequest(t, text);
+    if (mreq) return menuCmd(mreq, text);
     const cat0 = catOf(t);
     if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { const r = await drv.command("play"); return bot(r.ok === false ? "שלחתי ניגון, אבל Cubase לא אישר." : "ניגון."); }
     if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { await drv.command("stop"); return bot("עצרתי."); }

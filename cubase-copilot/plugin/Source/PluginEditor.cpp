@@ -172,7 +172,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand")
         emitToPage (hostReply (message));
 }
 
@@ -241,6 +241,27 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         result->setProperty ("right", f.right);
         result->setProperty ("top", f.top);
         result->setProperty ("bottom", f.bottom);
+    }
+    else if (message["type"].toString() == "menu")
+    {
+        juce::Array<juce::var> items;
+        for (const auto& e : copilot::cubaseMenu())
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("path", juce::String (e.path.c_str()));
+            o->setProperty ("key", juce::String (e.shortcut.c_str()));
+            o->setProperty ("id", e.id);
+            items.add (juce::var (o));
+        }
+        result->setProperty ("ok", ! items.isEmpty());
+        result->setProperty ("items", items);
+    }
+    else if (message["type"].toString() == "menuCommand")
+    {
+        static const char* const names[] = { "sent", "notFound", "notCubase", "unsupported", "covered" };
+        const auto r = copilot::runMenuCommand ((int) message["cmd"]);
+        result->setProperty ("ok", r == copilot::InputResult::sent);
+        result->setProperty ("result", names[(int) r]);
     }
     else if (message["type"].toString() == "focusedEdit")
     {

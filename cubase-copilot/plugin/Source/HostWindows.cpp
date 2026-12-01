@@ -444,6 +444,89 @@ ClientPixels clientPixels (const std::wstring& title, int x, int y, int w, int h
     return out;
 }
 
+namespace
+{
+    HWND menuWindow()
+    {
+        HWND found = nullptr;
+        EnumWindows ([] (HWND w, LPARAM p) -> BOOL
+        {
+            DWORD pid = 0;
+            GetWindowThreadProcessId (w, &pid);
+            wchar_t cls[64] {};
+            if (pid == GetCurrentProcessId() && GetClassNameW (w, cls, 64) > 0 && wcscmp (cls, L"SmtgMain MenuWindowClass") == 0 && GetMenu (w) != nullptr)
+            {
+                *reinterpret_cast<HWND*> (p) = w;
+                return FALSE;
+            }
+            return TRUE;
+        }, reinterpret_cast<LPARAM> (&found));
+        return found;
+    }
+
+    std::wstring menuText (const std::wstring& raw)   // "Sa&ve New Version" -> "Save New Version", "&&" -> "&"
+    {
+        std::wstring out;
+        for (size_t i = 0; i < raw.size(); ++i)
+        {
+            if (raw[i] == L'&') { if (i + 1 < raw.size() && raw[i + 1] == L'&') { out += L'&'; ++i; } continue; }
+            out += raw[i];
+        }
+        while (! out.empty() && iswspace (out.back())) out.pop_back();
+        return out;
+    }
+
+    void walkMenu (HMENU menu, const std::wstring& prefix, std::vector<MenuEntry>& out, int depth)
+    {
+        if (menu == nullptr || depth > 6)
+            return;
+        const int count = GetMenuItemCount (menu);
+        for (int i = 0; i < count; ++i)
+        {
+            wchar_t buf[256] {};
+            MENUITEMINFOW mi {};
+            mi.cbSize = sizeof (mi);
+            mi.fMask = MIIM_ID | MIIM_SUBMENU | MIIM_FTYPE | MIIM_STRING;
+            mi.dwTypeData = buf;
+            mi.cch = 255;
+            if (! GetMenuItemInfoW (menu, (UINT) i, TRUE, &mi) || (mi.fType & MFT_SEPARATOR) != 0)
+                continue;
+            const std::wstring raw (buf);
+            const auto tab = raw.find (L'\t');
+            const auto text = menuText (raw.substr (0, tab));
+            if (text.empty() || text == L"~-~")
+                continue;
+            const auto path = prefix.empty() ? text : prefix + L" > " + text;
+            if (path == L"File > Recent Projects")
+                continue;   // file names of the user's projects: neither listed nor run
+            if (mi.hSubMenu != nullptr)
+                walkMenu (mi.hSubMenu, path, out, depth + 1);
+            else
+                out.push_back ({ path, tab == std::wstring::npos ? std::wstring() : raw.substr (tab + 1), (int) mi.wID });
+        }
+    }
+}
+
+std::vector<MenuEntry> cubaseMenu()
+{
+    std::vector<MenuEntry> out;
+    if (auto w = menuWindow())
+        walkMenu (GetMenu (w), {}, out, 0);
+    return out;
+}
+
+InputResult runMenuCommand (int id)
+{
+    auto w = menuWindow();
+    if (w == nullptr)
+        return InputResult::notFound;
+    const auto items = cubaseMenu();
+    if (id <= 0 || std::none_of (items.begin(), items.end(), [id] (const MenuEntry& e) { return e.id == id; }))
+        return InputResult::notFound;
+    PostMessageW (w, WM_COMMAND, MAKEWPARAM (id, 0), 0);
+    return InputResult::sent;
+}
+
 bool raiseWindowOf (void* nativeHandle)
 {
     auto root = nativeHandle != nullptr ? GetAncestor (static_cast<HWND> (nativeHandle), GA_ROOT) : nullptr;
@@ -627,6 +710,8 @@ InputResult closeOwnWindow (const std::wstring&) { return InputResult::unsupport
 std::vector<ChildInfo> ownWindowChildren (const std::wstring&) { return {}; }
 FocusedEdit focusedEdit (const std::wstring&, const std::wstring&, const std::wstring&) { return {}; }
 bool raiseWindowOf (void*) { return false; }
+std::vector<MenuEntry> cubaseMenu() { return {}; }
+InputResult runMenuCommand (int) { return InputResult::unsupported; }
 InputResult pressButton (const std::wstring&, const std::wstring&) { return InputResult::unsupported; }
 InputResult typeText (const std::wstring&) { return InputResult::unsupported; }
 InputResult pressKey (const std::wstring&) { return InputResult::unsupported; }

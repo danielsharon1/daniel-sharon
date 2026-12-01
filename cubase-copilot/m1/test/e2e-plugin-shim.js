@@ -27,6 +27,8 @@ const fakeBackend = `(function () {
       if (o.type === "click") fire({ type: "reply", id: o.id, result: U.click(o.title, o.x, o.y, o.real, o.double) });
       if (o.type === "setText") fire({ type: "reply", id: o.id, result: U.setText(o.title, o.text, o.enter) });
       if (o.type === "raise") { window.__raised = (window.__raised || 0) + 1; fire({ type: "reply", id: o.id, result: U.raise() }); }
+      if (o.type === "menu") fire({ type: "reply", id: o.id, result: U.menu() });
+      if (o.type === "menuCommand") fire({ type: "reply", id: o.id, result: U.menuCommand(o.cmd) });
       if (o.type === "pixels") fire({ type: "reply", id: o.id, result: U.pixels(o.title, o.x, o.y, o.w, o.h) });
       if (o.type === "focusedEdit") fire({ type: "reply", id: o.id, result: U.focusedEdit(o.title, o.action, o.text) });
       if (o.type === "children") fire({ type: "reply", id: o.id, result: U.children(o.title) });
@@ -60,6 +62,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   page = await browser.newPage({ viewport: { width: 440, height: 760 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript({ content: "window.__cubaseMenu = " + fs.readFileSync(path.join(ROOT, "test/fixtures/cubase-menu.json"), "utf8") + ";" });
   await page.addInitScript({ content: mockSrc + "\n" + fakeBackend + "\n" + shim });
   await page.goto("file://" + path.join(ROOT, "app/Copilot.html"));
   const until = (expr, ms = 15000) => page.waitForFunction(`(() => { const S = window.__mcu.S; const T = window.__mcu.byName; return ${expr}; })()`, null, { timeout: ms });
@@ -724,6 +727,30 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.waitForFunction((k) => [...document.querySelectorAll(".msg.bot")].slice(k).some((m) => /יותר ערוצים ממה שביקשת/.test(m.textContent)), k0, { timeout: 30000 });
     if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n) throw new Error("not all back");
     await page.evaluate(() => { window.__mcu.S.folderSel = false; });
+  });
+  await check("Cubase's menu (probe P41): Hebrew requests run the right items; channel-scoped ones select first; undo; danger asks", async () => {
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
+    const ran = async (text, path, re) => { const k = (await runs()).length; await sayWait(text, re || /בוצע|פתחתי|כבר פתוח/); const r = (await runs()).slice(k); if (!r.includes(path)) throw new Error(`${text}: ran ${JSON.stringify(r)}, not ${path}`); };
+    await ran("תייצא את השיר", "File > Export > Audio Mixdown...");
+    await ran("תפתח את הגדרות הפרויקט", "Project > Project Setup...");
+    await ran("תפתח את המדיה ביי", "Media > MediaBay");
+    await ran("תעשה זום אאוט", "Edit > Zoom > Zoom Out");
+    await ran("תפעיל פרי רול", "Transport > Pre-roll & Post-roll > Use Pre-roll");
+    await ran("תפעיל Fill Loop", "Edit > Functions > Fill Loop");
+    await ran("תפתח את הקי אדיטור", "MIDI > Open Key Editor");
+    const k = (await runs()).length;
+    await sayWait("תעשה קוונטייז לערוץ 2", /בוצע: Edit ← Quantize ב-/);
+    const q = (await runs()).slice(k);
+    if (JSON.stringify(q) !== JSON.stringify(["Edit > Select > All on Selected Tracks", "Edit > Quantize"])) throw new Error("quantize: " + JSON.stringify(q));
+    if (!(await page.evaluate(() => window.__mcu.S.tracks[1].sel))) throw new Error("channel 2 wasn't selected first");
+    await ran("בטל", "Edit > Undo", /ביטלתי: Quantize/);
+    const k2 = (await runs()).length;
+    await sayWait("פרויקט חדש", /להריץ ב-Cubase את File ← New Project/);
+    if ((await runs()).length !== k2) throw new Error("ran before asking");
+    await page.locator("button.btn", { hasText: "ביטול" }).last().click();
+    // the existing handlers still win: mute and the mixer
+    await say("תשתיק את הקיק"); await until(`T("Kick").mute === true`); await say("בטל"); await until(`T("Kick").mute === false`);
+    await page.evaluate(() => { window.__mcu.S.openWindows = []; });
   });
   await check("live run 35: deleting the last channel is seen (Cubase writes no names then); an unseen delete is still what 'בטל' undoes", async () => {
     await page.waitForTimeout(3500);

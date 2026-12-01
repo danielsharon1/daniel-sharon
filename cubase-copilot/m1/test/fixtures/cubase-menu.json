@@ -1,0 +1,4607 @@
+[
+{
+"path": "File > New Project...",
+"key": "Ctrl+N",
+"id": 100
+},
+{
+"path": "File > New Library...",
+"key": "",
+"id": 101
+},
+{
+"path": "File > Open...",
+"key": "Ctrl+O",
+"id": 102
+},
+{
+"path": "File > Open Library...",
+"key": "",
+"id": 103
+},
+{
+"path": "File > Close",
+"key": "Ctrl+W",
+"id": 104
+},
+{
+"path": "File > Save",
+"key": "Ctrl+S",
+"id": 106
+},
+{
+"path": "File > Save As...",
+"key": "Ctrl+Shift+S",
+"id": 107
+},
+{
+"path": "File > Save New Version",
+"key": "Ctrl+Alt+S",
+"id": 108
+},
+{
+"path": "File > Revert",
+"key": "",
+"id": 109
+},
+{
+"path": "File > Page Setup...",
+"key": "",
+"id": 111
+},
+{
+"path": "File > Print...",
+"key": "",
+"id": 112
+},
+{
+"path": "File > Import > Audio File...",
+"key": "",
+"id": 114
+},
+{
+"path": "File > Import > Track Archive...",
+"key": "",
+"id": 115
+},
+{
+"path": "File > Import > Tracks from Project...",
+"key": "",
+"id": 116
+},
+{
+"path": "File > Import > Audio CD...",
+"key": "",
+"id": 117
+},
+{
+"path": "File > Import > Video File...",
+"key": "",
+"id": 119
+},
+{
+"path": "File > Import > Audio from Video File...",
+"key": "",
+"id": 120
+},
+{
+"path": "File > Import > OMF...",
+"key": "",
+"id": 122
+},
+{
+"path": "File > Import > AAF...",
+"key": "",
+"id": 123
+},
+{
+"path": "File > Import > MIDI File...",
+"key": "",
+"id": 125
+},
+{
+"path": "File > Import > MusicXML...",
+"key": "",
+"id": 126
+},
+{
+"path": "File > Import > Tempo Track...",
+"key": "",
+"id": 127
+},
+{
+"path": "File > Export > Audio Mixdown...",
+"key": "",
+"id": 129
+},
+{
+"path": "File > Export > Selected Tracks...",
+"key": "",
+"id": 130
+},
+{
+"path": "File > Export > Video...",
+"key": "",
+"id": 132
+},
+{
+"path": "File > Export > OMF...",
+"key": "",
+"id": 134
+},
+{
+"path": "File > Export > AAF...",
+"key": "",
+"id": 135
+},
+{
+"path": "File > Export > MIDI File...",
+"key": "",
+"id": 137
+},
+{
+"path": "File > Export > MIDI Loop...",
+"key": "",
+"id": 138
+},
+{
+"path": "File > Export > MusicXML...",
+"key": "",
+"id": 139
+},
+{
+"path": "File > Export > Scores...",
+"key": "",
+"id": 140
+},
+{
+"path": "File > Export > Tempo Track...",
+"key": "",
+"id": 141
+},
+{
+"path": "File > Export > Notepad Data...",
+"key": "",
+"id": 142
+},
+{
+"path": "File > Back up Project...",
+"key": "",
+"id": 144
+},
+{
+"path": "File > Save as Template...",
+"key": "",
+"id": 145
+},
+{
+"path": "File > Save Library...",
+"key": "",
+"id": 146
+},
+{
+"path": "File > Quit",
+"key": "Ctrl+Q",
+"id": 180
+},
+{
+"path": "Edit > Undo",
+"key": "Ctrl+Z",
+"id": 182
+},
+{
+"path": "Edit > Redo",
+"key": "Ctrl+Shift+Z",
+"id": 183
+},
+{
+"path": "Edit > History...",
+"key": "",
+"id": 184
+},
+{
+"path": "Edit > Cut",
+"key": "Ctrl+X",
+"id": 186
+},
+{
+"path": "Edit > Copy",
+"key": "Ctrl+C",
+"id": 187
+},
+{
+"path": "Edit > Paste",
+"key": "Ctrl+V",
+"id": 188
+},
+{
+"path": "Edit > Delete",
+"key": "Backspace",
+"id": 189
+},
+{
+"path": "Edit > Functions > Paste at Origin",
+"key": "Alt+V",
+"id": 190
+},
+{
+"path": "Edit > Functions > Paste Relative to Cursor",
+"key": "Shift+V",
+"id": 191
+},
+{
+"path": "Edit > Functions > Paste to Matching Track Name",
+"key": "",
+"id": 192
+},
+{
+"path": "Edit > Functions > Split at Cursor",
+"key": "Alt+X",
+"id": 193
+},
+{
+"path": "Edit > Functions > Split Loop",
+"key": "",
+"id": 194
+},
+{
+"path": "Edit > Functions > Duplicate",
+"key": "Ctrl+D",
+"id": 196
+},
+{
+"path": "Edit > Functions > Repeat...",
+"key": "Ctrl+K",
+"id": 197
+},
+{
+"path": "Edit > Functions > Fill Loop",
+"key": "",
+"id": 198
+},
+{
+"path": "Edit > Functions > Convert to Real Copy",
+"key": "",
+"id": 200
+},
+{
+"path": "Edit > Functions > Set Spacer between Selected Events",
+"key": "",
+"id": 202
+},
+{
+"path": "Edit > Render in Place > Render (with Current Settings)",
+"key": "",
+"id": 204
+},
+{
+"path": "Edit > Render in Place > Render Settings...",
+"key": "",
+"id": 205
+},
+{
+"path": "Edit > Range > Global Copy",
+"key": "",
+"id": 207
+},
+{
+"path": "Edit > Range > Cut Time",
+"key": "Ctrl+Shift+X",
+"id": 208
+},
+{
+"path": "Edit > Range > Delete Time",
+"key": "Shift+Backspace",
+"id": 209
+},
+{
+"path": "Edit > Range > Paste Time",
+"key": "Ctrl+Shift+V",
+"id": 210
+},
+{
+"path": "Edit > Range > Paste Time at Origin",
+"key": "",
+"id": 211
+},
+{
+"path": "Edit > Range > Split",
+"key": "Shift+X",
+"id": 212
+},
+{
+"path": "Edit > Range > Crop",
+"key": "",
+"id": 213
+},
+{
+"path": "Edit > Range > Insert Silence",
+"key": "Ctrl+Shift+E",
+"id": 214
+},
+{
+"path": "Edit > Range > Cut Head",
+"key": "",
+"id": 216
+},
+{
+"path": "Edit > Range > Cut Tail",
+"key": "",
+"id": 217
+},
+{
+"path": "Edit > Select > All",
+"key": "Ctrl+A",
+"id": 220
+},
+{
+"path": "Edit > Select > None",
+"key": "Ctrl+Shift+A",
+"id": 221
+},
+{
+"path": "Edit > Select > Invert",
+"key": "Ctrl+Alt+I",
+"id": 222
+},
+{
+"path": "Edit > Select > In Loop",
+"key": "",
+"id": 223
+},
+{
+"path": "Edit > Select > From Start to Cursor",
+"key": "",
+"id": 224
+},
+{
+"path": "Edit > Select > From Cursor to End",
+"key": "",
+"id": 225
+},
+{
+"path": "Edit > Select > Equal Pitch - all Octaves",
+"key": "",
+"id": 226
+},
+{
+"path": "Edit > Select > Equal Pitch - same Octave",
+"key": "",
+"id": 227
+},
+{
+"path": "Edit > Select > Select Controllers in Note Range",
+"key": "",
+"id": 228
+},
+{
+"path": "Edit > Select > All on Selected Tracks",
+"key": "",
+"id": 229
+},
+{
+"path": "Edit > Select > Events under Cursor",
+"key": "",
+"id": 230
+},
+{
+"path": "Edit > Select > Select Event",
+"key": "",
+"id": 231
+},
+{
+"path": "Edit > Select > Left Selection Side to Cursor",
+"key": "E",
+"id": 232
+},
+{
+"path": "Edit > Select > Right Selection Side to Cursor",
+"key": "D",
+"id": 233
+},
+{
+"path": "Edit > Select > Range to Next Event",
+"key": "",
+"id": 235
+},
+{
+"path": "Edit > Select > Range to Previous Event",
+"key": "",
+"id": 236
+},
+{
+"path": "Edit > Select > Enlarge Range to Next Event",
+"key": "",
+"id": 237
+},
+{
+"path": "Edit > Select > Enlarge Range to Previous Event",
+"key": "",
+"id": 238
+},
+{
+"path": "Edit > Quantize",
+"key": "Q",
+"id": 241
+},
+{
+"path": "Edit > Reset Quantize",
+"key": "",
+"id": 242
+},
+{
+"path": "Edit > Quantize Panel",
+"key": "",
+"id": 243
+},
+{
+"path": "Edit > Advanced Quantize > Quantize MIDI Event Lengths",
+"key": "",
+"id": 244
+},
+{
+"path": "Edit > Advanced Quantize > Quantize MIDI Event Ends",
+"key": "",
+"id": 245
+},
+{
+"path": "Edit > Advanced Quantize > Freeze MIDI Quantize",
+"key": "",
+"id": 246
+},
+{
+"path": "Edit > Advanced Quantize > Create Groove Quantize Preset",
+"key": "",
+"id": 248
+},
+{
+"path": "Edit > Move to > Cursor",
+"key": "Ctrl+L",
+"id": 251
+},
+{
+"path": "Edit > Move to > Origin",
+"key": "",
+"id": 252
+},
+{
+"path": "Edit > Move to > Selected Track",
+"key": "",
+"id": 253
+},
+{
+"path": "Edit > Move to > Front",
+"key": "U",
+"id": 254
+},
+{
+"path": "Edit > Move to > Back",
+"key": "",
+"id": 255
+},
+{
+"path": "Edit > Group",
+"key": "Ctrl+G",
+"id": 257
+},
+{
+"path": "Edit > Ungroup",
+"key": "Ctrl+U",
+"id": 258
+},
+{
+"path": "Edit > Lock...",
+"key": "Ctrl+Shift+L",
+"id": 259
+},
+{
+"path": "Edit > Unlock",
+"key": "Ctrl+Shift+U",
+"id": 260
+},
+{
+"path": "Edit > Mute",
+"key": "Shift+M",
+"id": 261
+},
+{
+"path": "Edit > Unmute",
+"key": "Shift+U",
+"id": 262
+},
+{
+"path": "Edit > Glue",
+"key": "",
+"id": 263
+},
+{
+"path": "Edit > Automation Follows Events",
+"key": "",
+"id": 265
+},
+{
+"path": "Edit > Auto Select Events under Cursor",
+"key": "",
+"id": 266
+},
+{
+"path": "Edit > Enlarge Selected Track",
+"key": "",
+"id": 267
+},
+{
+"path": "Edit > Zoom > Zoom In",
+"key": "H",
+"id": 269
+},
+{
+"path": "Edit > Zoom > Zoom Out",
+"key": "G",
+"id": 270
+},
+{
+"path": "Edit > Zoom > Zoom Full",
+"key": "Shift+F",
+"id": 271
+},
+{
+"path": "Edit > Zoom > Zoom to Selection",
+"key": "Alt+S",
+"id": 272
+},
+{
+"path": "Edit > Zoom > Zoom to Selection (Horiz.)",
+"key": "",
+"id": 273
+},
+{
+"path": "Edit > Zoom > Zoom to Event",
+"key": "Shift+E",
+"id": 274
+},
+{
+"path": "Edit > Zoom > Zoom In Vertically",
+"key": "Shift+H",
+"id": 276
+},
+{
+"path": "Edit > Zoom > Zoom Out Vertically",
+"key": "Shift+G",
+"id": 277
+},
+{
+"path": "Edit > Zoom > Zoom In On Waveform Vertically",
+"key": "Alt+H",
+"id": 278
+},
+{
+"path": "Edit > Zoom > Zoom Out Of Waveform Vertically",
+"key": "Alt+G",
+"id": 279
+},
+{
+"path": "Edit > Zoom > Zoom In Tracks",
+"key": "Ctrl+Down",
+"id": 280
+},
+{
+"path": "Edit > Zoom > Zoom Out Tracks",
+"key": "Ctrl+Up",
+"id": 281
+},
+{
+"path": "Edit > Zoom > Zoom Selected Tracks",
+"key": "Z",
+"id": 282
+},
+{
+"path": "Edit > Zoom > Undo Zoom",
+"key": "",
+"id": 284
+},
+{
+"path": "Edit > Zoom > Redo Zoom",
+"key": "",
+"id": 285
+},
+{
+"path": "Edit > Macros > Duplicate Selected Tracks without Data",
+"key": "",
+"id": 288
+},
+{
+"path": "Edit > Macros > Export Audio Mixdown Whole Song",
+"key": "",
+"id": 289
+},
+{
+"path": "Edit > Macros > Move Selection to New TrackVersion",
+"key": "",
+"id": 290
+},
+{
+"path": "Edit > Macros > Selected Tracks to new Folder and Add Group Channel",
+"key": "",
+"id": 291
+},
+{
+"path": "Edit > Macros > Zoom to Project",
+"key": "",
+"id": 292
+},
+{
+"path": "Edit > Profile Manager...",
+"key": "",
+"id": 295
+},
+{
+"path": "Edit > Key Commands...",
+"key": "",
+"id": 296
+},
+{
+"path": "Edit > Preferences...",
+"key": "",
+"id": 297
+},
+{
+"path": "Project > Add Track > Audio",
+"key": "",
+"id": 299
+},
+{
+"path": "Project > Add Track > Instrument",
+"key": "",
+"id": 300
+},
+{
+"path": "Project > Add Track > MIDI",
+"key": "",
+"id": 301
+},
+{
+"path": "Project > Add Track > Sampler",
+"key": "",
+"id": 302
+},
+{
+"path": "Project > Add Track > Effect",
+"key": "",
+"id": 304
+},
+{
+"path": "Project > Add Track > Group",
+"key": "",
+"id": 305
+},
+{
+"path": "Project > Add Track > VCA",
+"key": "",
+"id": 306
+},
+{
+"path": "Project > Add Track > Folder",
+"key": "",
+"id": 308
+},
+{
+"path": "Project > Add Track > Marker",
+"key": "",
+"id": 309
+},
+{
+"path": "Project > Add Track > Ruler",
+"key": "",
+"id": 310
+},
+{
+"path": "Project > Add Track > Using Track Preset...",
+"key": "",
+"id": 312
+},
+{
+"path": "Project > Add Track > Arranger",
+"key": "",
+"id": 314
+},
+{
+"path": "Project > Add Track > Chord",
+"key": "",
+"id": 315
+},
+{
+"path": "Project > Add Track > Signature",
+"key": "",
+"id": 316
+},
+{
+"path": "Project > Add Track > Tempo",
+"key": "",
+"id": 317
+},
+{
+"path": "Project > Add Track > Transpose",
+"key": "",
+"id": 318
+},
+{
+"path": "Project > Add Track > Video",
+"key": "",
+"id": 319
+},
+{
+"path": "Project > Colorize",
+"key": "Alt+Shift+C",
+"id": 322
+},
+{
+"path": "Project > Duplicate Tracks",
+"key": "",
+"id": 324
+},
+{
+"path": "Project > Remove Selected Tracks",
+"key": "Shift+Del.",
+"id": 325
+},
+{
+"path": "Project > Remove Empty Tracks",
+"key": "",
+"id": 326
+},
+{
+"path": "Project > Divide Track List",
+"key": "",
+"id": 328
+},
+{
+"path": "Project > Track Folding > Toggle Selected Track",
+"key": "",
+"id": 329
+},
+{
+"path": "Project > Track Folding > Fold Tracks",
+"key": "",
+"id": 331
+},
+{
+"path": "Project > Track Folding > Unfold Tracks",
+"key": "",
+"id": 332
+},
+{
+"path": "Project > Track Folding > Flip Fold States",
+"key": "",
+"id": 333
+},
+{
+"path": "Project > Track Folding > Move Selected Tracks to New Folder",
+"key": "",
+"id": 334
+},
+{
+"path": "Project > Track Folding > Show All Used Automation",
+"key": "",
+"id": 336
+},
+{
+"path": "Project > Track Folding > Hide All Automation",
+"key": "",
+"id": 337
+},
+{
+"path": "Project > Track Versions > New Version",
+"key": "Ctrl+Shift+N",
+"id": 339
+},
+{
+"path": "Project > Track Versions > Duplicate Version",
+"key": "Ctrl+Shift+D",
+"id": 340
+},
+{
+"path": "Project > Track Versions > Rename Version",
+"key": "",
+"id": 341
+},
+{
+"path": "Project > Track Versions > Delete Version",
+"key": "",
+"id": 342
+},
+{
+"path": "Project > Track Versions > Next Version",
+"key": "Ctrl+Shift+H",
+"id": 344
+},
+{
+"path": "Project > Track Versions > Previous Version",
+"key": "Ctrl+Shift+G",
+"id": 345
+},
+{
+"path": "Project > Track Versions > Create Lanes from Versions",
+"key": "",
+"id": 347
+},
+{
+"path": "Project > Track Versions > Create Versions from Lanes",
+"key": "",
+"id": 348
+},
+{
+"path": "Project > Track Versions > Select Tracks with Same Version ID",
+"key": "",
+"id": 350
+},
+{
+"path": "Project > Track Versions > Assign Common Version ID",
+"key": "",
+"id": 351
+},
+{
+"path": "Project > Track Versions > Delete Inactive Versions of Selected Tracks",
+"key": "",
+"id": 353
+},
+{
+"path": "Project > Track Versions > Delete Inactive Versions of All Tracks",
+"key": "",
+"id": 354
+},
+{
+"path": "Project > Convert Tracks > Multi-Channel to Mono...",
+"key": "",
+"id": 357
+},
+{
+"path": "Project > Convert Tracks > Mono to Multi-Channel...",
+"key": "",
+"id": 358
+},
+{
+"path": "Project > Head Tracking",
+"key": "",
+"id": 360
+},
+{
+"path": "Project > GoPro VR Player Remote",
+"key": "",
+"id": 361
+},
+{
+"path": "Project > Pool",
+"key": "Ctrl+P",
+"id": 363
+},
+{
+"path": "Project > Markers",
+"key": "Ctrl+M",
+"id": 364
+},
+{
+"path": "Project > Tempo Track",
+"key": "Ctrl+T",
+"id": 365
+},
+{
+"path": "Project > Browser",
+"key": "Ctrl+B",
+"id": 366
+},
+{
+"path": "Project > Automation Panel",
+"key": "F6",
+"id": 367
+},
+{
+"path": "Project > Beat Calculator...",
+"key": "",
+"id": 368
+},
+{
+"path": "Project > Tempo Detection...",
+"key": "",
+"id": 369
+},
+{
+"path": "Project > Notepad",
+"key": "",
+"id": 370
+},
+{
+"path": "Project > Project Logical Editor...",
+"key": "",
+"id": 371
+},
+{
+"path": "Project > Chord Pads > Show/Hide Chord Pads",
+"key": "Ctrl+Shift+C",
+"id": 374
+},
+{
+"path": "Project > Chord Pads > Chord Pads Setup...",
+"key": "",
+"id": 376
+},
+{
+"path": "Project > Chord Track > Create Chord Symbols",
+"key": "",
+"id": 378
+},
+{
+"path": "Project > Chord Track > Assign Voices to Notes",
+"key": "",
+"id": 379
+},
+{
+"path": "Project > Chord Track > Map to Chord Track",
+"key": "",
+"id": 380
+},
+{
+"path": "Project > Chord Track > Chords to MIDI",
+"key": "",
+"id": 381
+},
+{
+"path": "Project > Chord Track > Set up Musical Scales...",
+"key": "",
+"id": 382
+},
+{
+"path": "Project > Signature Track > Copy Click Pattern to Clipboard",
+"key": "",
+"id": 384
+},
+{
+"path": "Project > Signature Track > Paste Click Pattern to Selected Signatures",
+"key": "",
+"id": 385
+},
+{
+"path": "Project > Signature Track > Apply Click Pattern to Equal Signatures",
+"key": "",
+"id": 386
+},
+{
+"path": "Project > Signature Track > Reset Click Pattern to Default",
+"key": "",
+"id": 387
+},
+{
+"path": "Project > Signature Track > Show Click Patterns",
+"key": "",
+"id": 389
+},
+{
+"path": "Project > Signature Track > Render MIDI Click between Locators",
+"key": "",
+"id": 391
+},
+{
+"path": "Project > Signature Track > Render Audio Click between Locators",
+"key": "",
+"id": 392
+},
+{
+"path": "Project > Signature Track > Process Bars Dialog...",
+"key": "",
+"id": 394
+},
+{
+"path": "Project > Set Timecode at Cursor...",
+"key": "",
+"id": 397
+},
+{
+"path": "Project > Auto Fades Settings...",
+"key": "",
+"id": 398
+},
+{
+"path": "Project > Project Colors Setup...",
+"key": "Alt+Shift+S",
+"id": 400
+},
+{
+"path": "Project > Project Setup...",
+"key": "Shift+S",
+"id": 401
+},
+{
+"path": "Audio > Open Sample Editor",
+"key": "",
+"id": 403
+},
+{
+"path": "Audio > Open Audio Part Editor",
+"key": "",
+"id": 404
+},
+{
+"path": "Audio > Set up Editor Preferences",
+"key": "",
+"id": 405
+},
+{
+"path": "Audio > Direct Offline Processing",
+"key": "F7",
+"id": 407
+},
+{
+"path": "Audio > Plug-ins > Ambisonics > VST AmbiConverter",
+"key": "",
+"id": 408
+},
+{
+"path": "Audio > Plug-ins > Analyzer > bx_solo",
+"key": "",
+"id": 410
+},
+{
+"path": "Audio > Plug-ins > Analyzer > SuperVision",
+"key": "",
+"id": 411
+},
+{
+"path": "Audio > Plug-ins > Analyzer > Youlean Loudness Meter 2",
+"key": "",
+"id": 412
+},
+{
+"path": "Audio > Plug-ins > Bass > RBass Mono",
+"key": "",
+"id": 414
+},
+{
+"path": "Audio > Plug-ins > Bass > RBass Stereo",
+"key": "",
+"id": 415
+},
+{
+"path": "Audio > Plug-ins > Channel Strip > SSL EV2 Channel Mono",
+"key": "",
+"id": 417
+},
+{
+"path": "Audio > Plug-ins > Channel Strip > SSL EV2 Channel Stereo",
+"key": "",
+"id": 418
+},
+{
+"path": "Audio > Plug-ins > Common Files > VST2 > Spaz",
+"key": "",
+"id": 420
+},
+{
+"path": "Audio > Plug-ins > Common Files > VST3 > OTT_x64",
+"key": "",
+"id": 422
+},
+{
+"path": "Audio > Plug-ins > Delay > Stereo > Lunar Lander",
+"key": "",
+"id": 425
+},
+{
+"path": "Audio > Plug-ins > Delay > ModMachine",
+"key": "",
+"id": 427
+},
+{
+"path": "Audio > Plug-ins > Delay > MonoDelay",
+"key": "",
+"id": 428
+},
+{
+"path": "Audio > Plug-ins > Delay > MultiTap Delay",
+"key": "",
+"id": 429
+},
+{
+"path": "Audio > Plug-ins > Delay > PingPongDelay",
+"key": "",
+"id": 430
+},
+{
+"path": "Audio > Plug-ins > Delay > Replika",
+"key": "",
+"id": 431
+},
+{
+"path": "Audio > Plug-ins > Delay > StereoDelay",
+"key": "",
+"id": 432
+},
+{
+"path": "Audio > Plug-ins > Delay > Timeless 3",
+"key": "",
+"id": 433
+},
+{
+"path": "Audio > Plug-ins > Delay > TR5 Space Delay",
+"key": "",
+"id": 434
+},
+{
+"path": "Audio > Plug-ins > Delay > TR5 Tape Echo",
+"key": "",
+"id": 435
+},
+{
+"path": "Audio > Plug-ins > Delay > ValhallaDelay",
+"key": "",
+"id": 436
+},
+{
+"path": "Audio > Plug-ins > Delay > ValhallaFreqEcho",
+"key": "",
+"id": 437
+},
+{
+"path": "Audio > Plug-ins > Distortion > Ampeg SVTVR Classic",
+"key": "",
+"id": 439
+},
+{
+"path": "Audio > Plug-ins > Distortion > Amplifikation Creme",
+"key": "",
+"id": 440
+},
+{
+"path": "Audio > Plug-ins > Distortion > Amplifikation Vermilion",
+"key": "",
+"id": 441
+},
+{
+"path": "Audio > Plug-ins > Distortion > AmpliTube 5",
+"key": "",
+"id": 442
+},
+{
+"path": "Audio > Plug-ins > Distortion > AmpSimulator",
+"key": "",
+"id": 443
+},
+{
+"path": "Audio > Plug-ins > Distortion > Berzerk Distortion Mono",
+"key": "",
+"id": 444
+},
+{
+"path": "Audio > Plug-ins > Distortion > Berzerk Distortion Stereo",
+"key": "",
+"id": 445
+},
+{
+"path": "Audio > Plug-ins > Distortion > Bitcrusher",
+"key": "",
+"id": 446
+},
+{
+"path": "Audio > Plug-ins > Distortion > Black Box Analog Design HG-2",
+"key": "",
+"id": 447
+},
+{
+"path": "Audio > Plug-ins > Distortion > bx_rockrack V3",
+"key": "",
+"id": 448
+},
+{
+"path": "Audio > Plug-ins > Distortion > bx_rockrack V3 Player",
+"key": "",
+"id": 449
+},
+{
+"path": "Audio > Plug-ins > Distortion > DaTube",
+"key": "",
+"id": 450
+},
+{
+"path": "Audio > Plug-ins > Distortion > Dirty Tape",
+"key": "",
+"id": 451
+},
+{
+"path": "Audio > Plug-ins > Distortion > Distortion",
+"key": "",
+"id": 452
+},
+{
+"path": "Audio > Plug-ins > Distortion > Distroyer",
+"key": "",
+"id": 453
+},
+{
+"path": "Audio > Plug-ins > Distortion > Efektor OD3603",
+"key": "",
+"id": 454
+},
+{
+"path": "Audio > Plug-ins > Distortion > Grungelizer",
+"key": "",
+"id": 455
+},
+{
+"path": "Audio > Plug-ins > Distortion > IVGI2",
+"key": "",
+"id": 456
+},
+{
+"path": "Audio > Plug-ins > Distortion > J37 Mono",
+"key": "",
+"id": 457
+},
+{
+"path": "Audio > Plug-ins > Distortion > J37 Stereo",
+"key": "",
+"id": 458
+},
+{
+"path": "Audio > Plug-ins > Distortion > Magma Lil Tube Mono",
+"key": "",
+"id": 459
+},
+{
+"path": "Audio > Plug-ins > Distortion > Magma Lil Tube Stereo",
+"key": "",
+"id": 460
+},
+{
+"path": "Audio > Plug-ins > Distortion > Magneto II",
+"key": "",
+"id": 461
+},
+{
+"path": "Audio > Plug-ins > Distortion > MBitFun",
+"key": "",
+"id": 462
+},
+{
+"path": "Audio > Plug-ins > Distortion > MSaturator",
+"key": "",
+"id": 463
+},
+{
+"path": "Audio > Plug-ins > Distortion > MWaveFolder",
+"key": "",
+"id": 464
+},
+{
+"path": "Audio > Plug-ins > Distortion > MWaveShaper",
+"key": "",
+"id": 465
+},
+{
+"path": "Audio > Plug-ins > Distortion > P42 Climax",
+"key": "",
+"id": 466
+},
+{
+"path": "Audio > Plug-ins > Distortion > Quadrafuzz v2",
+"key": "",
+"id": 467
+},
+{
+"path": "Audio > Plug-ins > Distortion > Saturation Knob",
+"key": "",
+"id": 468
+},
+{
+"path": "Audio > Plug-ins > Distortion > Saturn 2",
+"key": "",
+"id": 469
+},
+{
+"path": "Audio > Plug-ins > Distortion > SDRR2tube",
+"key": "",
+"id": 470
+},
+{
+"path": "Audio > Plug-ins > Distortion > SoftClipper",
+"key": "",
+"id": 471
+},
+{
+"path": "Audio > Plug-ins > Distortion > Spaz",
+"key": "",
+"id": 472
+},
+{
+"path": "Audio > Plug-ins > Distortion > Tape MELLO-FI",
+"key": "",
+"id": 473
+},
+{
+"path": "Audio > Plug-ins > Distortion > TONEX",
+"key": "",
+"id": 474
+},
+{
+"path": "Audio > Plug-ins > Distortion > TR5 Tape Machine 24",
+"key": "",
+"id": 475
+},
+{
+"path": "Audio > Plug-ins > Distortion > TR5 Tape Machine 440",
+"key": "",
+"id": 476
+},
+{
+"path": "Audio > Plug-ins > Distortion > TR5 Tape Machine 80",
+"key": "",
+"id": 477
+},
+{
+"path": "Audio > Plug-ins > Distortion > TR5 Tape Machine 99",
+"key": "",
+"id": 478
+},
+{
+"path": "Audio > Plug-ins > Distortion > TR5 TASCAM 388",
+"key": "",
+"id": 479
+},
+{
+"path": "Audio > Plug-ins > Distortion > TR5 TASCAM PORTA ONE",
+"key": "",
+"id": 480
+},
+{
+"path": "Audio > Plug-ins > Distortion > TR5 TEAC A-3340S",
+"key": "",
+"id": 481
+},
+{
+"path": "Audio > Plug-ins > Distortion > TR5 TEAC A-6100 MKII",
+"key": "",
+"id": 482
+},
+{
+"path": "Audio > Plug-ins > Distortion > Vinyl",
+"key": "",
+"id": 483
+},
+{
+"path": "Audio > Plug-ins > Distortion > VST Amp Rack",
+"key": "",
+"id": 484
+},
+{
+"path": "Audio > Plug-ins > Distortion > VST Bass Amp",
+"key": "",
+"id": 485
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Brickwall Limiter",
+"key": "",
+"id": 487
+},
+{
+"path": "Audio > Plug-ins > Dynamics > bx_opto",
+"key": "",
+"id": 488
+},
+{
+"path": "Audio > Plug-ins > Dynamics > CLA-2A Mono",
+"key": "",
+"id": 489
+},
+{
+"path": "Audio > Plug-ins > Dynamics > CLA-2A Stereo",
+"key": "",
+"id": 490
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Compressor",
+"key": "",
+"id": 491
+},
+{
+"path": "Audio > Plug-ins > Dynamics > DC1A3",
+"key": "",
+"id": 492
+},
+{
+"path": "Audio > Plug-ins > Dynamics > DeEsser",
+"key": "",
+"id": 493
+},
+{
+"path": "Audio > Plug-ins > Dynamics > El Juan Limiter",
+"key": "",
+"id": 494
+},
+{
+"path": "Audio > Plug-ins > Dynamics > EnvelopeShaper",
+"key": "",
+"id": 495
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Expander",
+"key": "",
+"id": 496
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Gate",
+"key": "",
+"id": 497
+},
+{
+"path": "Audio > Plug-ins > Dynamics > H-Comp Mono",
+"key": "",
+"id": 498
+},
+{
+"path": "Audio > Plug-ins > Dynamics > H-Comp Stereo",
+"key": "",
+"id": 499
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Limiter",
+"key": "",
+"id": 500
+},
+{
+"path": "Audio > Plug-ins > Dynamics > MAGC",
+"key": "",
+"id": 501
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Maximizer",
+"key": "",
+"id": 502
+},
+{
+"path": "Audio > Plug-ins > Dynamics > MCompressor",
+"key": "",
+"id": 503
+},
+{
+"path": "Audio > Plug-ins > Dynamics > MidiGate",
+"key": "",
+"id": 504
+},
+{
+"path": "Audio > Plug-ins > Dynamics > MJUCjr",
+"key": "",
+"id": 505
+},
+{
+"path": "Audio > Plug-ins > Dynamics > MultibandCompressor",
+"key": "",
+"id": 506
+},
+{
+"path": "Audio > Plug-ins > Dynamics > MultibandEnvelopeShaper",
+"key": "",
+"id": 507
+},
+{
+"path": "Audio > Plug-ins > Dynamics > MultibandExpander",
+"key": "",
+"id": 508
+},
+{
+"path": "Audio > Plug-ins > Dynamics > P11 Abyss",
+"key": "",
+"id": 509
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Pro-C 2",
+"key": "",
+"id": 510
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Pro-DS",
+"key": "",
+"id": 511
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Pro-G",
+"key": "",
+"id": 512
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Pro-L 2",
+"key": "",
+"id": 513
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Pro-MB",
+"key": "",
+"id": 514
+},
+{
+"path": "Audio > Plug-ins > Dynamics > pureComp",
+"key": "",
+"id": 515
+},
+{
+"path": "Audio > Plug-ins > Dynamics > pureLimit",
+"key": "",
+"id": 516
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Shadow Hills Mastering Compressor",
+"key": "",
+"id": 517
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Silk Vocal Live Mono",
+"key": "",
+"id": 518
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Silk Vocal Live Stereo",
+"key": "",
+"id": 519
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Silk Vocal Mono",
+"key": "",
+"id": 520
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Silk Vocal Stereo",
+"key": "",
+"id": 521
+},
+{
+"path": "Audio > Plug-ins > Dynamics > SPL Attacker Plus",
+"key": "",
+"id": 522
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Squasher",
+"key": "",
+"id": 523
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Supercharger",
+"key": "",
+"id": 524
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Black 76",
+"key": "",
+"id": 525
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Brickwall Limiter",
+"key": "",
+"id": 526
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Bus Compressor",
+"key": "",
+"id": 527
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Classic Clipper",
+"key": "",
+"id": 528
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Classic Comp",
+"key": "",
+"id": 529
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Classic Multi Band Limiter",
+"key": "",
+"id": 530
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Comprexxor",
+"key": "",
+"id": 531
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 De Esser",
+"key": "",
+"id": 532
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Dyna-Mu",
+"key": "",
+"id": 533
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Joe Chiccarelli Vocal Strip",
+"key": "",
+"id": 534
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Opto Comp",
+"key": "",
+"id": 535
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Precision Comp-Limiter",
+"key": "",
+"id": 536
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Quad Compressor",
+"key": "",
+"id": 537
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Quad Limiter",
+"key": "",
+"id": 538
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Saturator X",
+"key": "",
+"id": 539
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 Stealth Limiter",
+"key": "",
+"id": 540
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 VC-670",
+"key": "",
+"id": 541
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TR5 White 2A",
+"key": "",
+"id": 542
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TransX Wide Mono",
+"key": "",
+"id": 543
+},
+{
+"path": "Audio > Plug-ins > Dynamics > TransX Wide Stereo",
+"key": "",
+"id": 544
+},
+{
+"path": "Audio > Plug-ins > Dynamics > Tube Compressor",
+"key": "",
+"id": 545
+},
+{
+"path": "Audio > Plug-ins > Dynamics > VintageCompressor",
+"key": "",
+"id": 546
+},
+{
+"path": "Audio > Plug-ins > Dynamics > VSTDynamics",
+"key": "",
+"id": 547
+},
+{
+"path": "Audio > Plug-ins > Dynamics - Multiband > C4 Mono",
+"key": "",
+"id": 549
+},
+{
+"path": "Audio > Plug-ins > Dynamics - Multiband > C4 Stereo",
+"key": "",
+"id": 550
+},
+{
+"path": "Audio > Plug-ins > Dynamics - Multiband > TransX Multi Mono",
+"key": "",
+"id": 551
+},
+{
+"path": "Audio > Plug-ins > Dynamics - Multiband > TransX Multi Stereo",
+"key": "",
+"id": 552
+},
+{
+"path": "Audio > Plug-ins > DYNASAUR_VST_WIN > DYNASAUR",
+"key": "",
+"id": 554
+},
+{
+"path": "Audio > Plug-ins > EQ > Stereo > P914 FFB",
+"key": "",
+"id": 556
+},
+{
+"path": "Audio > Plug-ins > EQ > bx_cleansweep V2",
+"key": "",
+"id": 558
+},
+{
+"path": "Audio > Plug-ins > EQ > bx_console Focusrite SC",
+"key": "",
+"id": 559
+},
+{
+"path": "Audio > Plug-ins > EQ > bx_masterdesk",
+"key": "",
+"id": 560
+},
+{
+"path": "Audio > Plug-ins > EQ > bx_subfilter",
+"key": "",
+"id": 561
+},
+{
+"path": "Audio > Plug-ins > EQ > CurveEQ",
+"key": "",
+"id": 562
+},
+{
+"path": "Audio > Plug-ins > EQ > DJ-Eq",
+"key": "",
+"id": 563
+},
+{
+"path": "Audio > Plug-ins > EQ > elysia niveau filter",
+"key": "",
+"id": 564
+},
+{
+"path": "Audio > Plug-ins > EQ > EVE-AT4",
+"key": "",
+"id": 565
+},
+{
+"path": "Audio > Plug-ins > EQ > EVE-MP5",
+"key": "",
+"id": 566
+},
+{
+"path": "Audio > Plug-ins > EQ > Frequency",
+"key": "",
+"id": 567
+},
+{
+"path": "Audio > Plug-ins > EQ > GEQ-10",
+"key": "",
+"id": 568
+},
+{
+"path": "Audio > Plug-ins > EQ > GEQ-30",
+"key": "",
+"id": 569
+},
+{
+"path": "Audio > Plug-ins > EQ > Maag EQ2",
+"key": "",
+"id": 570
+},
+{
+"path": "Audio > Plug-ins > EQ > MEqualizer",
+"key": "",
+"id": 571
+},
+{
+"path": "Audio > Plug-ins > EQ > Neutron 3 Elements",
+"key": "",
+"id": 572
+},
+{
+"path": "Audio > Plug-ins > EQ > Pro-Q 3",
+"key": "",
+"id": 573
+},
+{
+"path": "Audio > Plug-ins > EQ > SPL Free Ranger",
+"key": "",
+"id": 574
+},
+{
+"path": "Audio > Plug-ins > EQ > StudioEQ",
+"key": "",
+"id": 575
+},
+{
+"path": "Audio > Plug-ins > EQ > TDR VOS SlickEQ",
+"key": "",
+"id": 576
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 British Channel",
+"key": "",
+"id": 577
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 Classic EQ",
+"key": "",
+"id": 578
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 EQ-73",
+"key": "",
+"id": 579
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 EQ-81",
+"key": "",
+"id": 580
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 EQ-PA",
+"key": "",
+"id": 581
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 EQ-PB",
+"key": "",
+"id": 582
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 EQ-PG",
+"key": "",
+"id": 583
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 EQP-1A",
+"key": "",
+"id": 584
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 EQual",
+"key": "",
+"id": 585
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 Linear Phase EQ",
+"key": "",
+"id": 586
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 Master EQ-432",
+"key": "",
+"id": 587
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 Master Match",
+"key": "",
+"id": 588
+},
+{
+"path": "Audio > Plug-ins > EQ > TR5 White Channel",
+"key": "",
+"id": 589
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Micro",
+"key": "",
+"id": 591
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Micro (Mono)",
+"key": "",
+"id": 592
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-C 2",
+"key": "",
+"id": 593
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-C 2 (Mono)",
+"key": "",
+"id": 594
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-DS",
+"key": "",
+"id": 595
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-DS (Mono)",
+"key": "",
+"id": 596
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-G",
+"key": "",
+"id": 597
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-G (Mono)",
+"key": "",
+"id": 598
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-L 2",
+"key": "",
+"id": 599
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-MB",
+"key": "",
+"id": 600
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-MB (Mono)",
+"key": "",
+"id": 601
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-Q 3",
+"key": "",
+"id": 602
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-R",
+"key": "",
+"id": 603
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Pro-R (Mono)",
+"key": "",
+"id": 604
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Saturn 2",
+"key": "",
+"id": 605
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Simplon",
+"key": "",
+"id": 606
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Timeless 3",
+"key": "",
+"id": 607
+},
+{
+"path": "Audio > Plug-ins > FabFilter > FabFilter Volcano 3",
+"key": "",
+"id": 608
+},
+{
+"path": "Audio > Plug-ins > Filter > DualFilter",
+"key": "",
+"id": 610
+},
+{
+"path": "Audio > Plug-ins > Filter > MBandPass",
+"key": "",
+"id": 611
+},
+{
+"path": "Audio > Plug-ins > Filter > MComb",
+"key": "",
+"id": 612
+},
+{
+"path": "Audio > Plug-ins > Filter > Micro",
+"key": "",
+"id": 613
+},
+{
+"path": "Audio > Plug-ins > Filter > MorphFilter",
+"key": "",
+"id": 614
+},
+{
+"path": "Audio > Plug-ins > Filter > Simplon",
+"key": "",
+"id": 615
+},
+{
+"path": "Audio > Plug-ins > Filter > StepFilter",
+"key": "",
+"id": 616
+},
+{
+"path": "Audio > Plug-ins > Filter > ToneBooster",
+"key": "",
+"id": 617
+},
+{
+"path": "Audio > Plug-ins > Filter > Volcano 3",
+"key": "",
+"id": 618
+},
+{
+"path": "Audio > Plug-ins > Filter > WahWah",
+"key": "",
+"id": 619
+},
+{
+"path": "Audio > Plug-ins > Kuassa > AmplifikationCreme",
+"key": "",
+"id": 625
+},
+{
+"path": "Audio > Plug-ins > Kuassa > AmplifikationVermilion",
+"key": "",
+"id": 626
+},
+{
+"path": "Audio > Plug-ins > Kuassa > EVE-AT4",
+"key": "",
+"id": 627
+},
+{
+"path": "Audio > Plug-ins > Kuassa > EVE-MP5",
+"key": "",
+"id": 628
+},
+{
+"path": "Audio > Plug-ins > Mastering > Basslane",
+"key": "",
+"id": 630
+},
+{
+"path": "Audio > Plug-ins > Mastering > IMPusher Mono",
+"key": "",
+"id": 631
+},
+{
+"path": "Audio > Plug-ins > Mastering > IMPusher Stereo",
+"key": "",
+"id": 632
+},
+{
+"path": "Audio > Plug-ins > Mastering > Ozone 9 Elements",
+"key": "",
+"id": 633
+},
+{
+"path": "Audio > Plug-ins > Mastering > UV22HR",
+"key": "",
+"id": 634
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Distortion > MBitFun",
+"key": "",
+"id": 636
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Distortion > MSaturator",
+"key": "",
+"id": 637
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Distortion > MWaveFolder",
+"key": "",
+"id": 638
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Distortion > MWaveShaper",
+"key": "",
+"id": 639
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Dynamics > MAGC",
+"key": "",
+"id": 641
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Dynamics > MCompressor",
+"key": "",
+"id": 642
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > EQ > MEqualizer",
+"key": "",
+"id": 644
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Filter > MBandPass",
+"key": "",
+"id": 646
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Filter > MComb",
+"key": "",
+"id": 647
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Modulation > MAutopan",
+"key": "",
+"id": 649
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Modulation > MFlanger",
+"key": "",
+"id": 650
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Modulation > MFreqShifter",
+"key": "",
+"id": 651
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Modulation > MPhaser",
+"key": "",
+"id": 652
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Modulation > MRingModulator",
+"key": "",
+"id": 653
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Modulation > MTremolo",
+"key": "",
+"id": 654
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Modulation > MVibrato",
+"key": "",
+"id": 655
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Pitch Shift > MAutoPitch",
+"key": "",
+"id": 657
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Reverb > MCharmVerb",
+"key": "",
+"id": 659
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Reverb > MConvolutionEZ",
+"key": "",
+"id": 660
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Stereo > MSpectralPan",
+"key": "",
+"id": 662
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Stereo > MStereoExpander",
+"key": "",
+"id": 663
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Stereo > MStereoScope",
+"key": "",
+"id": 664
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MCCGenerator",
+"key": "",
+"id": 666
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MChannelMatrix",
+"key": "",
+"id": 667
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MFreeformPhase",
+"key": "",
+"id": 668
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MLoudnessAnalyzer",
+"key": "",
+"id": 669
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MMetronome",
+"key": "",
+"id": 670
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MNoiseGenerator",
+"key": "",
+"id": 671
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MNotepad",
+"key": "",
+"id": 672
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MOscillator",
+"key": "",
+"id": 673
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MOscilloscope",
+"key": "",
+"id": 674
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MRatio",
+"key": "",
+"id": 675
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MRatioMB",
+"key": "",
+"id": 676
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MRecorder",
+"key": "",
+"id": 677
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MTuner",
+"key": "",
+"id": 678
+},
+{
+"path": "Audio > Plug-ins > MeldaProduction > Tools > MUtility",
+"key": "",
+"id": 679
+},
+{
+"path": "Audio > Plug-ins > Modulation > AutoPan",
+"key": "",
+"id": 682
+},
+{
+"path": "Audio > Plug-ins > Modulation > Chopper",
+"key": "",
+"id": 683
+},
+{
+"path": "Audio > Plug-ins > Modulation > Chorus",
+"key": "",
+"id": 684
+},
+{
+"path": "Audio > Plug-ins > Modulation > Cloner",
+"key": "",
+"id": 685
+},
+{
+"path": "Audio > Plug-ins > Modulation > Efektor CH3604",
+"key": "",
+"id": 686
+},
+{
+"path": "Audio > Plug-ins > Modulation > Flanger",
+"key": "",
+"id": 687
+},
+{
+"path": "Audio > Plug-ins > Modulation > Kaleidoscopes Mono",
+"key": "",
+"id": 688
+},
+{
+"path": "Audio > Plug-ins > Modulation > Kaleidoscopes Mono/Stereo",
+"key": "",
+"id": 689
+},
+{
+"path": "Audio > Plug-ins > Modulation > Kaleidoscopes Stereo",
+"key": "",
+"id": 690
+},
+{
+"path": "Audio > Plug-ins > Modulation > MAutopan",
+"key": "",
+"id": 691
+},
+{
+"path": "Audio > Plug-ins > Modulation > Metalizer",
+"key": "",
+"id": 692
+},
+{
+"path": "Audio > Plug-ins > Modulation > MFlanger",
+"key": "",
+"id": 693
+},
+{
+"path": "Audio > Plug-ins > Modulation > MFreqShifter",
+"key": "",
+"id": 694
+},
+{
+"path": "Audio > Plug-ins > Modulation > MPhaser",
+"key": "",
+"id": 695
+},
+{
+"path": "Audio > Plug-ins > Modulation > MRingModulator",
+"key": "",
+"id": 696
+},
+{
+"path": "Audio > Plug-ins > Modulation > MTremolo",
+"key": "",
+"id": 697
+},
+{
+"path": "Audio > Plug-ins > Modulation > MVibrato",
+"key": "",
+"id": 698
+},
+{
+"path": "Audio > Plug-ins > Modulation > Phaser",
+"key": "",
+"id": 699
+},
+{
+"path": "Audio > Plug-ins > Modulation > RingModulator",
+"key": "",
+"id": 700
+},
+{
+"path": "Audio > Plug-ins > Modulation > Rotary",
+"key": "",
+"id": 701
+},
+{
+"path": "Audio > Plug-ins > Modulation > StudioChorus",
+"key": "",
+"id": 702
+},
+{
+"path": "Audio > Plug-ins > Modulation > Tranceformer",
+"key": "",
+"id": 703
+},
+{
+"path": "Audio > Plug-ins > Modulation > Tremolo",
+"key": "",
+"id": 704
+},
+{
+"path": "Audio > Plug-ins > Modulation > ValhallaSpaceModulator",
+"key": "",
+"id": 705
+},
+{
+"path": "Audio > Plug-ins > Modulation > Vibrato",
+"key": "",
+"id": 706
+},
+{
+"path": "Audio > Plug-ins > Modulation > Vocal Doubler",
+"key": "",
+"id": 707
+},
+{
+"path": "Audio > Plug-ins > Modulation > VORTEX Trip",
+"key": "",
+"id": 708
+},
+{
+"path": "Audio > Plug-ins > Network > VST Connect CUE Mix",
+"key": "",
+"id": 710
+},
+{
+"path": "Audio > Plug-ins > Network > VST Connect Monitor",
+"key": "",
+"id": 711
+},
+{
+"path": "Audio > Plug-ins > Network > VST Connect SE",
+"key": "",
+"id": 712
+},
+{
+"path": "Audio > Plug-ins > Other > Auburn Sounds Graillon 2-64",
+"key": "",
+"id": 714
+},
+{
+"path": "Audio > Plug-ins > Other > Auto-Key",
+"key": "",
+"id": 715
+},
+{
+"path": "Audio > Plug-ins > Other > Baby Comeback",
+"key": "",
+"id": 716
+},
+{
+"path": "Audio > Plug-ins > Other > BC Chorus 4 VST(Mono)",
+"key": "",
+"id": 717
+},
+{
+"path": "Audio > Plug-ins > Other > BC Chorus 4 VST(Stereo)",
+"key": "",
+"id": 718
+},
+{
+"path": "Audio > Plug-ins > Other > BC Free Amp VST",
+"key": "",
+"id": 719
+},
+{
+"path": "Audio > Plug-ins > Other > Comeback Kid",
+"key": "",
+"id": 720
+},
+{
+"path": "Audio > Plug-ins > Other > Crystalline",
+"key": "",
+"id": 721
+},
+{
+"path": "Audio > Plug-ins > Other > Crystalline",
+"key": "",
+"id": 722
+},
+{
+"path": "Audio > Plug-ins > Other > Fresh Air",
+"key": "",
+"id": 723
+},
+{
+"path": "Audio > Plug-ins > Other > Gatekeeper",
+"key": "",
+"id": 724
+},
+{
+"path": "Audio > Plug-ins > Other > Guitar Rig 6",
+"key": "",
+"id": 725
+},
+{
+"path": "Audio > Plug-ins > Other > HoRNetAnalogStage",
+"key": "",
+"id": 726
+},
+{
+"path": "Audio > Plug-ins > Other > I Heart NY",
+"key": "",
+"id": 727
+},
+{
+"path": "Audio > Plug-ins > Other > I Wish",
+"key": "",
+"id": 728
+},
+{
+"path": "Audio > Plug-ins > Other > Limiter6-x64",
+"key": "",
+"id": 729
+},
+{
+"path": "Audio > Plug-ins > Other > LoopMash FX",
+"key": "",
+"id": 730
+},
+{
+"path": "Audio > Plug-ins > Other > LoudMax64",
+"key": "",
+"id": 731
+},
+{
+"path": "Audio > Plug-ins > Other > MadFilter",
+"key": "",
+"id": 732
+},
+{
+"path": "Audio > Plug-ins > Other > Magic Dice",
+"key": "",
+"id": 733
+},
+{
+"path": "Audio > Plug-ins > Other > Magic Switch",
+"key": "",
+"id": 734
+},
+{
+"path": "Audio > Plug-ins > Other > MagicDice",
+"key": "",
+"id": 735
+},
+{
+"path": "Audio > Plug-ins > Other > Manipulator",
+"key": "",
+"id": 736
+},
+{
+"path": "Audio > Plug-ins > Other > MixBox",
+"key": "",
+"id": 737
+},
+{
+"path": "Audio > Plug-ins > Other > MixBox",
+"key": "",
+"id": 738
+},
+{
+"path": "Audio > Plug-ins > Other > Movement",
+"key": "",
+"id": 739
+},
+{
+"path": "Audio > Plug-ins > Other > Neutron 3 Elements",
+"key": "",
+"id": 740
+},
+{
+"path": "Audio > Plug-ins > Other > Ozone 9 Elements",
+"key": "",
+"id": 741
+},
+{
+"path": "Audio > Plug-ins > Other > Ozone Imager 2",
+"key": "",
+"id": 742
+},
+{
+"path": "Audio > Plug-ins > Other > PanCake2-64bit",
+"key": "",
+"id": 743
+},
+{
+"path": "Audio > Plug-ins > Other > Parallel Aggressor",
+"key": "",
+"id": 744
+},
+{
+"path": "Audio > Plug-ins > Other > ParallelAggressor",
+"key": "",
+"id": 745
+},
+{
+"path": "Audio > Plug-ins > Other > Pianoteq 8 STAGE",
+"key": "",
+"id": 746
+},
+{
+"path": "Audio > Plug-ins > Other > RareSE",
+"key": "",
+"id": 747
+},
+{
+"path": "Audio > Plug-ins > Other > ReValver 4 x64",
+"key": "",
+"id": 748
+},
+{
+"path": "Audio > Plug-ins > Other > Schoeps Double MS",
+"key": "",
+"id": 749
+},
+{
+"path": "Audio > Plug-ins > Other > Smooth Operator",
+"key": "",
+"id": 750
+},
+{
+"path": "Audio > Plug-ins > Other > SmoothOperator",
+"key": "",
+"id": 751
+},
+{
+"path": "Audio > Plug-ins > Other > Spaced Out",
+"key": "",
+"id": 752
+},
+{
+"path": "Audio > Plug-ins > Other > SpacedOut",
+"key": "",
+"id": 753
+},
+{
+"path": "Audio > Plug-ins > Other > Super VHS",
+"key": "",
+"id": 754
+},
+{
+"path": "Audio > Plug-ins > Other > TAIP",
+"key": "",
+"id": 755
+},
+{
+"path": "Audio > Plug-ins > Other > TAIP",
+"key": "",
+"id": 756
+},
+{
+"path": "Audio > Plug-ins > Other > TAL-Reverb-2",
+"key": "",
+"id": 757
+},
+{
+"path": "Audio > Plug-ins > Other > TENSjr",
+"key": "",
+"id": 758
+},
+{
+"path": "Audio > Plug-ins > Other > TONEX",
+"key": "",
+"id": 759
+},
+{
+"path": "Audio > Plug-ins > Other > TR5 Leslie",
+"key": "",
+"id": 760
+},
+{
+"path": "Audio > Plug-ins > Other > TR5 Metering",
+"key": "",
+"id": 761
+},
+{
+"path": "Audio > Plug-ins > Other > TR5 Mic Room",
+"key": "",
+"id": 762
+},
+{
+"path": "Audio > Plug-ins > Other > TR5 One",
+"key": "",
+"id": 763
+},
+{
+"path": "Audio > Plug-ins > Other > TR5 Suite",
+"key": "",
+"id": 764
+},
+{
+"path": "Audio > Plug-ins > Other > ValhallaPlate",
+"key": "",
+"id": 765
+},
+{
+"path": "Audio > Plug-ins > Other > ValhallaSupermassive",
+"key": "",
+"id": 766
+},
+{
+"path": "Audio > Plug-ins > Other > ValhallaUberMod",
+"key": "",
+"id": 767
+},
+{
+"path": "Audio > Plug-ins > Other > ValhallaVintageVerb",
+"key": "",
+"id": 768
+},
+{
+"path": "Audio > Plug-ins > Other > Vinyl",
+"key": "",
+"id": 769
+},
+{
+"path": "Audio > Plug-ins > Other > Vocal Doubler",
+"key": "",
+"id": 770
+},
+{
+"path": "Audio > Plug-ins > Other > VocalSynth 2",
+"key": "",
+"id": 771
+},
+{
+"path": "Audio > Plug-ins > Other > Voltage Modular FX",
+"key": "",
+"id": 772
+},
+{
+"path": "Audio > Plug-ins > Other > Youlean Loudness Meter 2",
+"key": "",
+"id": 773
+},
+{
+"path": "Audio > Plug-ins > Other > Zebrify(x64)",
+"key": "",
+"id": 774
+},
+{
+"path": "Audio > Plug-ins > Other > ZRev(x64)",
+"key": "",
+"id": 775
+},
+{
+"path": "Audio > Plug-ins > Pitch Shift > Auto-Tune Pro",
+"key": "",
+"id": 777
+},
+{
+"path": "Audio > Plug-ins > Pitch Shift > Graillon 2",
+"key": "",
+"id": 778
+},
+{
+"path": "Audio > Plug-ins > Pitch Shift > MAutoPitch",
+"key": "",
+"id": 779
+},
+{
+"path": "Audio > Plug-ins > Pitch Shift > Octaver",
+"key": "",
+"id": 780
+},
+{
+"path": "Audio > Plug-ins > Pitch Shift > Pitch Correct",
+"key": "",
+"id": 781
+},
+{
+"path": "Audio > Plug-ins > Pitch Shift > Waves Tune Real-Time Mono",
+"key": "",
+"id": 782
+},
+{
+"path": "Audio > Plug-ins > Pitch Shift > Waves Tune Real-Time Stereo",
+"key": "",
+"id": 783
+},
+{
+"path": "Audio > Plug-ins > Reverb > Stereo > DevilSpring",
+"key": "",
+"id": 785
+},
+{
+"path": "Audio > Plug-ins > Reverb > Efektor RV3604",
+"key": "",
+"id": 787
+},
+{
+"path": "Audio > Plug-ins > Reverb > Little Plate",
+"key": "",
+"id": 788
+},
+{
+"path": "Audio > Plug-ins > Reverb > MCharmVerb",
+"key": "",
+"id": 789
+},
+{
+"path": "Audio > Plug-ins > Reverb > MConvolutionEZ",
+"key": "",
+"id": 790
+},
+{
+"path": "Audio > Plug-ins > Reverb > Pro-R",
+"key": "",
+"id": 791
+},
+{
+"path": "Audio > Plug-ins > Reverb > pureVerb",
+"key": "",
+"id": 792
+},
+{
+"path": "Audio > Plug-ins > Reverb > REVelation",
+"key": "",
+"id": 793
+},
+{
+"path": "Audio > Plug-ins > Reverb > REVerence",
+"key": "",
+"id": 794
+},
+{
+"path": "Audio > Plug-ins > Reverb > RoomWorks",
+"key": "",
+"id": 795
+},
+{
+"path": "Audio > Plug-ins > Reverb > RoomWorks SE",
+"key": "",
+"id": 796
+},
+{
+"path": "Audio > Plug-ins > Reverb > TENSjr",
+"key": "",
+"id": 797
+},
+{
+"path": "Audio > Plug-ins > Reverb > TR5 CSR Hall",
+"key": "",
+"id": 798
+},
+{
+"path": "Audio > Plug-ins > Reverb > TR5 CSR Inverse",
+"key": "",
+"id": 799
+},
+{
+"path": "Audio > Plug-ins > Reverb > TR5 CSR Plate",
+"key": "",
+"id": 800
+},
+{
+"path": "Audio > Plug-ins > Reverb > TR5 CSR Room",
+"key": "",
+"id": 801
+},
+{
+"path": "Audio > Plug-ins > Reverb > TR5 Fame Studio Reverb",
+"key": "",
+"id": 802
+},
+{
+"path": "Audio > Plug-ins > Reverb > TR5 Sunset Sound Studio Reverb",
+"key": "",
+"id": 803
+},
+{
+"path": "Audio > Plug-ins > Reverb > ValhallaRoom",
+"key": "",
+"id": 804
+},
+{
+"path": "Audio > Plug-ins > Reverb > ValhallaShimmer",
+"key": "",
+"id": 805
+},
+{
+"path": "Audio > Plug-ins > Slate Digital > Fresh Air",
+"key": "",
+"id": 807
+},
+{
+"path": "Audio > Plug-ins > Softube > Dirty Tape",
+"key": "",
+"id": 809
+},
+{
+"path": "Audio > Plug-ins > Softube > Saturation Knob",
+"key": "",
+"id": 810
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > dearVR MICRO",
+"key": "",
+"id": 812
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > Imager",
+"key": "",
+"id": 813
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > MixConvert V6",
+"key": "",
+"id": 814
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > MonoToStereo",
+"key": "",
+"id": 815
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > Ozone Imager 2",
+"key": "",
+"id": 816
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > StereoEnhancer",
+"key": "",
+"id": 817
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > TR5 Quad Image",
+"key": "",
+"id": 818
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > VST AmbiDecoder",
+"key": "",
+"id": 819
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > VST MultiPanner",
+"key": "",
+"id": 820
+},
+{
+"path": "Audio > Plug-ins > Spatial + Panner > Wider",
+"key": "",
+"id": 821
+},
+{
+"path": "Audio > Plug-ins > Stereo > MSpectralPan",
+"key": "",
+"id": 823
+},
+{
+"path": "Audio > Plug-ins > Stereo > MStereoExpander",
+"key": "",
+"id": 824
+},
+{
+"path": "Audio > Plug-ins > Stereo > MStereoScope",
+"key": "",
+"id": 825
+},
+{
+"path": "Audio > Plug-ins > Surround > Mix6To2",
+"key": "",
+"id": 827
+},
+{
+"path": "Audio > Plug-ins > Surround > MixerDelay",
+"key": "",
+"id": 828
+},
+{
+"path": "Audio > Plug-ins > Synth > Twin 3",
+"key": "",
+"id": 830
+},
+{
+"path": "Audio > Plug-ins > Tools > Copilot",
+"key": "",
+"id": 832
+},
+{
+"path": "Audio > Plug-ins > Tools > MCCGenerator",
+"key": "",
+"id": 833
+},
+{
+"path": "Audio > Plug-ins > Tools > MChannelMatrix",
+"key": "",
+"id": 834
+},
+{
+"path": "Audio > Plug-ins > Tools > MFreeformPhase",
+"key": "",
+"id": 835
+},
+{
+"path": "Audio > Plug-ins > Tools > MLoudnessAnalyzer",
+"key": "",
+"id": 836
+},
+{
+"path": "Audio > Plug-ins > Tools > MMetronome",
+"key": "",
+"id": 837
+},
+{
+"path": "Audio > Plug-ins > Tools > MNoiseGenerator",
+"key": "",
+"id": 838
+},
+{
+"path": "Audio > Plug-ins > Tools > MNotepad",
+"key": "",
+"id": 839
+},
+{
+"path": "Audio > Plug-ins > Tools > MOscillator",
+"key": "",
+"id": 840
+},
+{
+"path": "Audio > Plug-ins > Tools > MOscilloscope",
+"key": "",
+"id": 841
+},
+{
+"path": "Audio > Plug-ins > Tools > MRatio",
+"key": "",
+"id": 842
+},
+{
+"path": "Audio > Plug-ins > Tools > MRatioMB",
+"key": "",
+"id": 843
+},
+{
+"path": "Audio > Plug-ins > Tools > MRecorder",
+"key": "",
+"id": 844
+},
+{
+"path": "Audio > Plug-ins > Tools > MTuner",
+"key": "",
+"id": 845
+},
+{
+"path": "Audio > Plug-ins > Tools > MUtility",
+"key": "",
+"id": 846
+},
+{
+"path": "Audio > Plug-ins > Tools > SMPTEGenerator",
+"key": "",
+"id": 847
+},
+{
+"path": "Audio > Plug-ins > Tools > TestGenerator",
+"key": "",
+"id": 848
+},
+{
+"path": "Audio > Plug-ins > Tools > Tuner",
+"key": "",
+"id": 849
+},
+{
+"path": "Audio > Plug-ins > u-he > Zebrify",
+"key": "",
+"id": 851
+},
+{
+"path": "Audio > Plug-ins > u-he > ZRev",
+"key": "",
+"id": 852
+},
+{
+"path": "Audio > Plug-ins > Vocals > VocalSynth 2",
+"key": "",
+"id": 854
+},
+{
+"path": "Audio > Processes > Envelope",
+"key": "",
+"id": 858
+},
+{
+"path": "Audio > Processes > Fade In",
+"key": "",
+"id": 859
+},
+{
+"path": "Audio > Processes > Fade Out",
+"key": "",
+"id": 860
+},
+{
+"path": "Audio > Processes > Gain",
+"key": "",
+"id": 861
+},
+{
+"path": "Audio > Processes > Invert Phase",
+"key": "",
+"id": 862
+},
+{
+"path": "Audio > Processes > Normalize",
+"key": "",
+"id": 863
+},
+{
+"path": "Audio > Processes > Pitch Shift",
+"key": "",
+"id": 864
+},
+{
+"path": "Audio > Processes > Remove DC Offset",
+"key": "",
+"id": 865
+},
+{
+"path": "Audio > Processes > Resample",
+"key": "",
+"id": 866
+},
+{
+"path": "Audio > Processes > Reverse",
+"key": "",
+"id": 867
+},
+{
+"path": "Audio > Processes > Silence",
+"key": "",
+"id": 868
+},
+{
+"path": "Audio > Processes > Stereo Flip",
+"key": "",
+"id": 869
+},
+{
+"path": "Audio > Processes > Time Stretch",
+"key": "",
+"id": 870
+},
+{
+"path": "Audio > Make Direct Offline Processing Permanent",
+"key": "",
+"id": 872
+},
+{
+"path": "Audio > Extensions > Auto-Tune Pro",
+"key": "",
+"id": 873
+},
+{
+"path": "Audio > Extensions > SpectraLayers",
+"key": "",
+"id": 874
+},
+{
+"path": "Audio > Extensions > Remove Extension from Selected Events",
+"key": "",
+"id": 876
+},
+{
+"path": "Audio > Spectrum Analyzer",
+"key": "",
+"id": 879
+},
+{
+"path": "Audio > Statistics",
+"key": "",
+"id": 880
+},
+{
+"path": "Audio > Hitpoints > Calculate Hitpoints",
+"key": "",
+"id": 881
+},
+{
+"path": "Audio > Hitpoints > Create Audio Slices from Hitpoints",
+"key": "",
+"id": 882
+},
+{
+"path": "Audio > Hitpoints > Create Markers from Hitpoints",
+"key": "",
+"id": 883
+},
+{
+"path": "Audio > Hitpoints > Divide Audio Events at Hitpoints",
+"key": "",
+"id": 884
+},
+{
+"path": "Audio > Hitpoints > Remove Hitpoints",
+"key": "",
+"id": 885
+},
+{
+"path": "Audio > Realtime Processing > Create Warp Markers from Hitpoints",
+"key": "",
+"id": 887
+},
+{
+"path": "Audio > Realtime Processing > Flatten Realtime Processing",
+"key": "",
+"id": 888
+},
+{
+"path": "Audio > Realtime Processing > Unstretch Audio",
+"key": "",
+"id": 889
+},
+{
+"path": "Audio > Advanced > Detect Silence",
+"key": "",
+"id": 891
+},
+{
+"path": "Audio > Advanced > Event or Range as Region",
+"key": "",
+"id": 892
+},
+{
+"path": "Audio > Advanced > Events from Regions",
+"key": "",
+"id": 893
+},
+{
+"path": "Audio > Advanced > Set Tempo From Event",
+"key": "",
+"id": 894
+},
+{
+"path": "Audio > Advanced > Set Definition From Tempo...",
+"key": "",
+"id": 895
+},
+{
+"path": "Audio > Advanced > Close Gaps (Time Stretch)",
+"key": "",
+"id": 896
+},
+{
+"path": "Audio > Advanced > Close Gaps (Crossfade)",
+"key": "",
+"id": 897
+},
+{
+"path": "Audio > Advanced > Stretch to Project Tempo",
+"key": "",
+"id": 898
+},
+{
+"path": "Audio > Advanced > Delete Overlaps",
+"key": "",
+"id": 899
+},
+{
+"path": "Audio > Events to Part",
+"key": "",
+"id": 901
+},
+{
+"path": "Audio > Dissolve Part",
+"key": "",
+"id": 902
+},
+{
+"path": "Audio > Snap Point to Cursor",
+"key": "",
+"id": 903
+},
+{
+"path": "Audio > Bounce Selection",
+"key": "",
+"id": 904
+},
+{
+"path": "Audio > Find Selected in Pool",
+"key": "",
+"id": 905
+},
+{
+"path": "Audio > Update Origin",
+"key": "",
+"id": 906
+},
+{
+"path": "Audio > Generate Harmony Voices...",
+"key": "",
+"id": 908
+},
+{
+"path": "Audio > Open Audio Alignment Panel",
+"key": "",
+"id": 909
+},
+{
+"path": "Audio > Crossfade",
+"key": "X",
+"id": 911
+},
+{
+"path": "Audio > Remove Fades",
+"key": "",
+"id": 912
+},
+{
+"path": "Audio > Open Fade Editor(s)",
+"key": "",
+"id": 913
+},
+{
+"path": "Audio > Adjust Fades to Range",
+"key": "A",
+"id": 914
+},
+{
+"path": "Audio > Fade In to Cursor",
+"key": "",
+"id": 915
+},
+{
+"path": "Audio > Fade Out to Cursor",
+"key": "",
+"id": 916
+},
+{
+"path": "Audio > Remove Volume Curve",
+"key": "",
+"id": 917
+},
+{
+"path": "Audio > Invert Phase On/Off",
+"key": "",
+"id": 918
+},
+{
+"path": "Audio > Create Sampler Track",
+"key": "",
+"id": 920
+},
+{
+"path": "MIDI > Open Key Editor",
+"key": "",
+"id": 922
+},
+{
+"path": "MIDI > Open Score Editor",
+"key": "Ctrl+R",
+"id": 923
+},
+{
+"path": "MIDI > Open Drum Editor",
+"key": "",
+"id": 924
+},
+{
+"path": "MIDI > Open List Editor",
+"key": "",
+"id": 925
+},
+{
+"path": "MIDI > Open In-Place Editor",
+"key": "",
+"id": 926
+},
+{
+"path": "MIDI > Set up Editor Preferences",
+"key": "",
+"id": 927
+},
+{
+"path": "MIDI > Transpose Setup...",
+"key": "",
+"id": 929
+},
+{
+"path": "MIDI > Merge MIDI in Loop...",
+"key": "",
+"id": 930
+},
+{
+"path": "MIDI > Freeze MIDI Modifiers",
+"key": "",
+"id": 931
+},
+{
+"path": "MIDI > Dissolve Part",
+"key": "",
+"id": 932
+},
+{
+"path": "MIDI > Bounce MIDI",
+"key": "",
+"id": 933
+},
+{
+"path": "MIDI > O-Note Conversion",
+"key": "",
+"id": 934
+},
+{
+"path": "MIDI > Repeat Loop",
+"key": "",
+"id": 935
+},
+{
+"path": "MIDI > Functions > Legato",
+"key": "",
+"id": 936
+},
+{
+"path": "MIDI > Functions > Fixed Lengths",
+"key": "",
+"id": 937
+},
+{
+"path": "MIDI > Functions > Pedals to Note Length",
+"key": "",
+"id": 938
+},
+{
+"path": "MIDI > Functions > Delete Overlaps (mono)",
+"key": "",
+"id": 939
+},
+{
+"path": "MIDI > Functions > Delete Overlaps (poly)",
+"key": "",
+"id": 940
+},
+{
+"path": "MIDI > Functions > Velocity...",
+"key": "",
+"id": 942
+},
+{
+"path": "MIDI > Functions > Fixed Velocity",
+"key": "",
+"id": 943
+},
+{
+"path": "MIDI > Functions > Delete Doubles",
+"key": "",
+"id": 945
+},
+{
+"path": "MIDI > Functions > Delete Notes...",
+"key": "",
+"id": 946
+},
+{
+"path": "MIDI > Functions > Delete Controllers",
+"key": "",
+"id": 947
+},
+{
+"path": "MIDI > Functions > Delete Continuous Controllers",
+"key": "",
+"id": 948
+},
+{
+"path": "MIDI > Functions > Restrict Polyphony...",
+"key": "",
+"id": 950
+},
+{
+"path": "MIDI > Functions > Thin Out Data",
+"key": "",
+"id": 951
+},
+{
+"path": "MIDI > Functions > Extract MIDI Automation",
+"key": "",
+"id": 952
+},
+{
+"path": "MIDI > Functions > Reverse",
+"key": "",
+"id": 953
+},
+{
+"path": "MIDI > Functions > Mirror",
+"key": "",
+"id": 954
+},
+{
+"path": "MIDI > Functions > Merge Tempo from Tapping",
+"key": "",
+"id": 955
+},
+{
+"path": "MIDI > Logical Editor...",
+"key": "",
+"id": 958
+},
+{
+"path": "MIDI > Drum Map Setup...",
+"key": "",
+"id": 960
+},
+{
+"path": "MIDI > Insert Velocities...",
+"key": "",
+"id": 961
+},
+{
+"path": "MIDI > CC Automation Setup...",
+"key": "",
+"id": 962
+},
+{
+"path": "MIDI > Note Expression > Open Note Expression Editor",
+"key": "",
+"id": 964
+},
+{
+"path": "MIDI > Note Expression > Convert to Note Expression",
+"key": "",
+"id": 966
+},
+{
+"path": "MIDI > Note Expression > Consolidate Note Expression Overlaps",
+"key": "",
+"id": 967
+},
+{
+"path": "MIDI > Note Expression > Distribute Notes to MIDI Channels",
+"key": "",
+"id": 968
+},
+{
+"path": "MIDI > Note Expression > Dissolve Note Expression",
+"key": "",
+"id": 969
+},
+{
+"path": "MIDI > Note Expression > Remove Note Expression",
+"key": "",
+"id": 970
+},
+{
+"path": "MIDI > Note Expression > Trim Note Expression to Note Length",
+"key": "",
+"id": 971
+},
+{
+"path": "MIDI > Note Expression > Note Expression MIDI Setup...",
+"key": "",
+"id": 972
+},
+{
+"path": "MIDI > Expression Map Setup...",
+"key": "",
+"id": 974
+},
+{
+"path": "MIDI > Reset",
+"key": "",
+"id": 976
+},
+{
+"path": "Scores > Open Score Editor",
+"key": "Ctrl+R",
+"id": 978
+},
+{
+"path": "Scores > Open Layout...",
+"key": "",
+"id": 979
+},
+{
+"path": "Scores > Page Mode",
+"key": "",
+"id": 981
+},
+{
+"path": "Scores > Settings...",
+"key": "",
+"id": 983
+},
+{
+"path": "Scores > Group/Ungroup Notes",
+"key": "",
+"id": 985
+},
+{
+"path": "Scores > Convert to Grace Note",
+"key": "",
+"id": 986
+},
+{
+"path": "Scores > Build N-Tuplet...",
+"key": "",
+"id": 987
+},
+{
+"path": "Scores > Insert Slur",
+"key": "",
+"id": 988
+},
+{
+"path": "Scores > Hide/Show",
+"key": "",
+"id": 989
+},
+{
+"path": "Scores > Flip",
+"key": "",
+"id": 990
+},
+{
+"path": "Scores > Align Elements > Left",
+"key": "",
+"id": 992
+},
+{
+"path": "Scores > Align Elements > Right",
+"key": "",
+"id": 993
+},
+{
+"path": "Scores > Align Elements > Top",
+"key": "",
+"id": 994
+},
+{
+"path": "Scores > Align Elements > Bottom",
+"key": "",
+"id": 995
+},
+{
+"path": "Scores > Align Elements > Center Vertically",
+"key": "",
+"id": 996
+},
+{
+"path": "Scores > Align Elements > Center Horizontally",
+"key": "",
+"id": 997
+},
+{
+"path": "Scores > Align Elements > Dynamics",
+"key": "",
+"id": 998
+},
+{
+"path": "Scores > Make Chord Symbols",
+"key": "",
+"id": 1001
+},
+{
+"path": "Scores > Functions > Merge All Staves",
+"key": "",
+"id": 1003
+},
+{
+"path": "Scores > Functions > Extract Voices",
+"key": "",
+"id": 1004
+},
+{
+"path": "Scores > Functions > Explode",
+"key": "",
+"id": 1005
+},
+{
+"path": "Scores > Functions > Score Notes to MIDI",
+"key": "",
+"id": 1007
+},
+{
+"path": "Scores > Functions > Lyrics from Clipboard",
+"key": "",
+"id": 1008
+},
+{
+"path": "Scores > Functions > Text from Clipboard",
+"key": "",
+"id": 1009
+},
+{
+"path": "Scores > Functions > Find and Replace...",
+"key": "",
+"id": 1011
+},
+{
+"path": "Scores > Functions > Force Update",
+"key": "",
+"id": 1012
+},
+{
+"path": "Scores > Rhythm Notation > Show Rhythmic Notation",
+"key": "",
+"id": 1014
+},
+{
+"path": "Scores > Rhythm Notation > Show Bar Repeat Sign",
+"key": "",
+"id": 1015
+},
+{
+"path": "Scores > Rhythm Notation > Clear Bar",
+"key": "",
+"id": 1016
+},
+{
+"path": "Scores > Rhythm Notation > Show Regular Notation",
+"key": "",
+"id": 1017
+},
+{
+"path": "Scores > Auto Layout...",
+"key": "",
+"id": 1020
+},
+{
+"path": "Scores > Reset Layout...",
+"key": "",
+"id": 1021
+},
+{
+"path": "Scores > Advanced Layout > Number of Bars",
+"key": "",
+"id": 1022
+},
+{
+"path": "Scores > Advanced Layout > Display Markers",
+"key": "",
+"id": 1024
+},
+{
+"path": "Scores > Advanced Layout > Show Chord Track",
+"key": "",
+"id": 1025
+},
+{
+"path": "Scores > Advanced Layout > Marker Track to Form",
+"key": "",
+"id": 1026
+},
+{
+"path": "Media > Open Pool Window",
+"key": "Ctrl+P",
+"id": 1029
+},
+{
+"path": "Media > MediaBay",
+"key": "F5",
+"id": 1031
+},
+{
+"path": "Media > Loop Browser",
+"key": "",
+"id": 1032
+},
+{
+"path": "Media > Sound Browser",
+"key": "",
+"id": 1033
+},
+{
+"path": "Media > Import Medium...",
+"key": "",
+"id": 1035
+},
+{
+"path": "Media > Import Audio CD...",
+"key": "",
+"id": 1036
+},
+{
+"path": "Media > Import Pool...",
+"key": "",
+"id": 1037
+},
+{
+"path": "Media > Export Pool...",
+"key": "",
+"id": 1038
+},
+{
+"path": "Media > Show in Explorer",
+"key": "",
+"id": 1040
+},
+{
+"path": "Media > Find Missing Files...",
+"key": "",
+"id": 1041
+},
+{
+"path": "Media > Remove Missing Files",
+"key": "",
+"id": 1042
+},
+{
+"path": "Media > Reconstruct",
+"key": "",
+"id": 1043
+},
+{
+"path": "Media > Convert Files...",
+"key": "",
+"id": 1044
+},
+{
+"path": "Media > Write Attributes to File",
+"key": "",
+"id": 1045
+},
+{
+"path": "Media > Extract Audio from Video File",
+"key": "",
+"id": 1046
+},
+{
+"path": "Media > Generate Thumbnail Cache",
+"key": "",
+"id": 1047
+},
+{
+"path": "Media > Create Folder",
+"key": "",
+"id": 1049
+},
+{
+"path": "Media > Empty Trash",
+"key": "",
+"id": 1050
+},
+{
+"path": "Media > Remove Unused Media",
+"key": "",
+"id": 1051
+},
+{
+"path": "Media > Prepare Archive...",
+"key": "",
+"id": 1052
+},
+{
+"path": "Media > Set Pool Record Folder",
+"key": "",
+"id": 1053
+},
+{
+"path": "Media > Minimize File",
+"key": "",
+"id": 1055
+},
+{
+"path": "Media > New Version",
+"key": "",
+"id": 1056
+},
+{
+"path": "Media > Create Sampler Track",
+"key": "",
+"id": 1057
+},
+{
+"path": "Media > Insert into Project > At Cursor",
+"key": "",
+"id": 1058
+},
+{
+"path": "Media > Insert into Project > At Left Locator",
+"key": "",
+"id": 1059
+},
+{
+"path": "Media > Insert into Project > At Origin",
+"key": "",
+"id": 1060
+},
+{
+"path": "Media > Select in Project",
+"key": "",
+"id": 1062
+},
+{
+"path": "Transport > Transport Panel",
+"key": "F2",
+"id": 1064
+},
+{
+"path": "Transport > Transport Commands > Start",
+"key": "Enter",
+"id": 1066
+},
+{
+"path": "Transport > Transport Commands > Stop",
+"key": "Num 0",
+"id": 1067
+},
+{
+"path": "Transport > Transport Commands > Start/Stop",
+"key": "Space",
+"id": 1068
+},
+{
+"path": "Transport > Transport Commands > Cycle",
+"key": "Num /",
+"id": 1069
+},
+{
+"path": "Transport > Transport Commands > Record",
+"key": "Num *",
+"id": 1070
+},
+{
+"path": "Transport > Transport Commands > Rewind",
+"key": "Num -",
+"id": 1072
+},
+{
+"path": "Transport > Transport Commands > Forward",
+"key": "Num +",
+"id": 1073
+},
+{
+"path": "Transport > Transport Commands > Fast Rewind",
+"key": "Shift+Num -",
+"id": 1074
+},
+{
+"path": "Transport > Transport Commands > Fast Forward",
+"key": "Shift+Num +",
+"id": 1075
+},
+{
+"path": "Transport > Transport Commands > Nudge Cursor Left",
+"key": "Ctrl+Num -",
+"id": 1076
+},
+{
+"path": "Transport > Transport Commands > Nudge Cursor Right",
+"key": "Ctrl+Num +",
+"id": 1077
+},
+{
+"path": "Transport > Transport Commands > Enter Project Cursor Position",
+"key": "Shift+P",
+"id": 1079
+},
+{
+"path": "Transport > Transport Commands > Enter Tempo",
+"key": "Shift+T",
+"id": 1080
+},
+{
+"path": "Transport > Transport Commands > Enter Time Signature",
+"key": "Shift+C",
+"id": 1081
+},
+{
+"path": "Transport > Transport Commands > Go to Project Start",
+"key": ",",
+"id": 1083
+},
+{
+"path": "Transport > Transport Commands > Go to Project End",
+"key": "",
+"id": 1084
+},
+{
+"path": "Transport > Transport Commands > Exchange Time Formats",
+"key": ".",
+"id": 1086
+},
+{
+"path": "Transport > Locators > Go to Left Locator Position",
+"key": "Num 1",
+"id": 1088
+},
+{
+"path": "Transport > Locators > Go to Right Locator Position",
+"key": "Num 2",
+"id": 1089
+},
+{
+"path": "Transport > Locators > Set Left Locator to Project Cursor Position",
+"key": "Ctrl+Num 1",
+"id": 1090
+},
+{
+"path": "Transport > Locators > Set Right Locator to Project Cursor Position",
+"key": "Ctrl+Num 2",
+"id": 1091
+},
+{
+"path": "Transport > Locators > Enter Left Locator Position",
+"key": "Shift+L",
+"id": 1092
+},
+{
+"path": "Transport > Locators > Enter Right Locator Position",
+"key": "Shift+R",
+"id": 1093
+},
+{
+"path": "Transport > Locators > Enter Locator Range Duration",
+"key": "Shift+D",
+"id": 1094
+},
+{
+"path": "Transport > Locators > Set Locators to Selection Range",
+"key": "P",
+"id": 1096
+},
+{
+"path": "Transport > Locators > Exchange Left & Right Locator Positions",
+"key": "",
+"id": 1097
+},
+{
+"path": "Transport > Locators > Loop Selection Range",
+"key": "Alt+P",
+"id": 1098
+},
+{
+"path": "Transport > Punch Points > Activate Punch In",
+"key": "I",
+"id": 1100
+},
+{
+"path": "Transport > Punch Points > Activate Punch Out",
+"key": "O",
+"id": 1101
+},
+{
+"path": "Transport > Punch Points > Go to Punch In Position",
+"key": "",
+"id": 1103
+},
+{
+"path": "Transport > Punch Points > Go to Punch Out Position",
+"key": "",
+"id": 1104
+},
+{
+"path": "Transport > Punch Points > Lock Punch Points to Locators",
+"key": "",
+"id": 1106
+},
+{
+"path": "Transport > Punch Points > Set Punch In to Project Cursor Position",
+"key": "",
+"id": 1108
+},
+{
+"path": "Transport > Punch Points > Set Punch Out to Project Cursor Position",
+"key": "",
+"id": 1109
+},
+{
+"path": "Transport > Punch Points > Enter Punch In Position",
+"key": "Shift+I",
+"id": 1110
+},
+{
+"path": "Transport > Punch Points > Enter Punch Out Position",
+"key": "Shift+O",
+"id": 1111
+},
+{
+"path": "Transport > Punch Points > Set Punch Points to Selection Range",
+"key": "",
+"id": 1113
+},
+{
+"path": "Transport > Set Project Cursor Position > Locate Selection Start",
+"key": "L",
+"id": 1115
+},
+{
+"path": "Transport > Set Project Cursor Position > Locate Selection End",
+"key": "",
+"id": 1116
+},
+{
+"path": "Transport > Set Project Cursor Position > Locate Next Marker",
+"key": "Shift+N",
+"id": 1117
+},
+{
+"path": "Transport > Set Project Cursor Position > Locate Previous Marker",
+"key": "Shift+B",
+"id": 1118
+},
+{
+"path": "Transport > Set Project Cursor Position > Locate Next Hitpoint",
+"key": "Alt+N",
+"id": 1119
+},
+{
+"path": "Transport > Set Project Cursor Position > Locate Previous Hitpoint",
+"key": "Alt+B",
+"id": 1120
+},
+{
+"path": "Transport > Set Project Cursor Position > Locate Next Event",
+"key": "N",
+"id": 1121
+},
+{
+"path": "Transport > Set Project Cursor Position > Locate Previous Event",
+"key": "B",
+"id": 1122
+},
+{
+"path": "Transport > Play Project Range > Play from Selection Start",
+"key": "",
+"id": 1124
+},
+{
+"path": "Transport > Play Project Range > Play from Selection End",
+"key": "",
+"id": 1125
+},
+{
+"path": "Transport > Play Project Range > Play until Selection Start",
+"key": "",
+"id": 1126
+},
+{
+"path": "Transport > Play Project Range > Play until Selection End",
+"key": "",
+"id": 1127
+},
+{
+"path": "Transport > Play Project Range > Play until Next Marker",
+"key": "",
+"id": 1128
+},
+{
+"path": "Transport > Play Project Range > Play Selection Range",
+"key": "Alt+Space",
+"id": 1129
+},
+{
+"path": "Transport > Pre-roll & Post-roll > Use Pre-roll",
+"key": "",
+"id": 1131
+},
+{
+"path": "Transport > Pre-roll & Post-roll > Use Post-roll",
+"key": "",
+"id": 1132
+},
+{
+"path": "Transport > Pre-roll & Post-roll > Post-roll from Selection Start",
+"key": "",
+"id": 1134
+},
+{
+"path": "Transport > Pre-roll & Post-roll > Post-roll from Selection End",
+"key": "",
+"id": 1135
+},
+{
+"path": "Transport > Pre-roll & Post-roll > Pre-roll to Selection Start",
+"key": "",
+"id": 1136
+},
+{
+"path": "Transport > Pre-roll & Post-roll > Pre-roll to Selection End",
+"key": "",
+"id": 1137
+},
+{
+"path": "Transport > Use Tempo Track",
+"key": "",
+"id": 1140
+},
+{
+"path": "Transport > Common Record Modes > Punch In/Out",
+"key": "",
+"id": 1142
+},
+{
+"path": "Transport > Common Record Modes > Re-Record",
+"key": "",
+"id": 1143
+},
+{
+"path": "Transport > Common Record Modes > Start Recording at Project Cursor Position",
+"key": "",
+"id": 1145
+},
+{
+"path": "Transport > Common Record Modes > Start Recording at Left Locator/Punch In Position",
+"key": "",
+"id": 1146
+},
+{
+"path": "Transport > Audio Record Mode > Keep History",
+"key": "",
+"id": 1148
+},
+{
+"path": "Transport > Audio Record Mode > Cycle History + Replace",
+"key": "",
+"id": 1149
+},
+{
+"path": "Transport > Audio Record Mode > Replace",
+"key": "",
+"id": 1150
+},
+{
+"path": "Transport > MIDI Record Mode > New Parts",
+"key": "",
+"id": 1152
+},
+{
+"path": "Transport > MIDI Record Mode > Merge",
+"key": "",
+"id": 1153
+},
+{
+"path": "Transport > MIDI Record Mode > Replace",
+"key": "",
+"id": 1154
+},
+{
+"path": "Transport > MIDI Record Mode > Auto Quantize in Record",
+"key": "",
+"id": 1156
+},
+{
+"path": "Transport > MIDI Cycle Record Mode > Mix",
+"key": "",
+"id": 1158
+},
+{
+"path": "Transport > MIDI Cycle Record Mode > Overwrite",
+"key": "",
+"id": 1159
+},
+{
+"path": "Transport > MIDI Cycle Record Mode > Keep Last",
+"key": "",
+"id": 1160
+},
+{
+"path": "Transport > MIDI Cycle Record Mode > Stacked",
+"key": "",
+"id": 1161
+},
+{
+"path": "Transport > MIDI Cycle Record Mode > Mix-Stacked (No Mute)",
+"key": "",
+"id": 1162
+},
+{
+"path": "Transport > MIDI Cycle Record Mode > Auto Quantize in Record",
+"key": "",
+"id": 1164
+},
+{
+"path": "Transport > MIDI Retrospective Recording > Insert from All MIDI Inputs",
+"key": "Shift+Num *",
+"id": 1166
+},
+{
+"path": "Transport > MIDI Retrospective Recording > Insert from Track Input as Linear Recording",
+"key": "",
+"id": 1168
+},
+{
+"path": "Transport > MIDI Retrospective Recording > Insert from Track Input as Cycle Recording",
+"key": "",
+"id": 1169
+},
+{
+"path": "Transport > MIDI Retrospective Recording > Empty All Buffers",
+"key": "",
+"id": 1171
+},
+{
+"path": "Transport > Use Video Follows Edit Mode",
+"key": "",
+"id": 1174
+},
+{
+"path": "Transport > Metronome Setup...",
+"key": "",
+"id": 1176
+},
+{
+"path": "Transport > Activate Metronome",
+"key": "C",
+"id": 1177
+},
+{
+"path": "Transport > Project Synchronization Setup...",
+"key": "",
+"id": 1179
+},
+{
+"path": "Transport > Activate External Sync",
+"key": "Alt+Shift+T",
+"id": 1180
+},
+{
+"path": "Studio > Audio Connections...",
+"key": "F4",
+"id": 1182
+},
+{
+"path": "Studio > MixConsole",
+"key": "F3",
+"id": 1184
+},
+{
+"path": "Studio > MixConsole 2",
+"key": "",
+"id": 1185
+},
+{
+"path": "Studio > MixConsole 3",
+"key": "",
+"id": 1186
+},
+{
+"path": "Studio > MixConsole in Project Window",
+"key": "Alt+F3",
+"id": 1187
+},
+{
+"path": "Studio > Control Room",
+"key": "",
+"id": 1188
+},
+{
+"path": "Studio > VST Plug-in Manager",
+"key": "",
+"id": 1190
+},
+{
+"path": "Studio > VST Instruments",
+"key": "F11",
+"id": 1191
+},
+{
+"path": "Studio > Audio Performance...",
+"key": "F12",
+"id": 1192
+},
+{
+"path": "Studio > Video Player",
+"key": "F8",
+"id": 1193
+},
+{
+"path": "Studio > On-Screen Keyboard...",
+"key": "Alt+K",
+"id": 1194
+},
+{
+"path": "Studio > More Options > MIDI Device Manager...",
+"key": "",
+"id": 1196
+},
+{
+"path": "Studio > More Options > MMC Master Panel",
+"key": "",
+"id": 1197
+},
+{
+"path": "Studio > More Options > Mackie Control",
+"key": "",
+"id": 1198
+},
+{
+"path": "Studio > More Options > Max. Record Time",
+"key": "",
+"id": 1199
+},
+{
+"path": "Studio > More Options > Time Display",
+"key": "",
+"id": 1200
+},
+{
+"path": "Studio > More Options > System Component Information",
+"key": "",
+"id": 1202
+},
+{
+"path": "Studio > More Options > Studio Panel",
+"key": "",
+"id": 1208
+},
+{
+"path": "Studio > ReWire > ReWire Setup...",
+"key": "",
+"id": 1206
+},
+{
+"path": "Studio > Studio Setup...",
+"key": "",
+"id": 1209
+},
+{
+"path": "Workspaces > No Workspace",
+"key": "",
+"id": 1276
+},
+{
+"path": "Workspaces > Update Workspace",
+"key": "",
+"id": 1277
+},
+{
+"path": "Workspaces > Add Workspace",
+"key": "",
+"id": 1278
+},
+{
+"path": "Workspaces > Organize...",
+"key": "",
+"id": 1279
+},
+{
+"path": "Window > Minimize",
+"key": "",
+"id": 1212
+},
+{
+"path": "Window > Maximize",
+"key": "",
+"id": 1213
+},
+{
+"path": "Window > Close All",
+"key": "",
+"id": 1215
+},
+{
+"path": "Window > Minimize All",
+"key": "",
+"id": 1216
+},
+{
+"path": "Window > Restore All",
+"key": "",
+"id": 1217
+},
+{
+"path": "Window > Show Plug-in Windows",
+"key": "",
+"id": 1219
+},
+{
+"path": "Window > Select Next Plug-in Window",
+"key": "",
+"id": 1220
+},
+{
+"path": "Window > Close All Plug-in Windows",
+"key": "",
+"id": 1221
+},
+{
+"path": "Window > Show Cubase Pro Desktop",
+"key": "",
+"id": 1223
+},
+{
+"path": "Window > Windows...",
+"key": "",
+"id": 1225
+},
+{
+"path": "Window > Cubase Pro Project - Untitled1",
+"key": "",
+"id": 1281
+},
+{
+"path": "Window > Stereo Out: Ins. 1 - Copilot",
+"key": "",
+"id": 1283
+},
+{
+"path": "VST Cloud > VST Connect SE > Create VST Connect",
+"key": "",
+"id": 1227
+},
+{
+"path": "VST Cloud > VST Connect SE > Remove VST Connect",
+"key": "",
+"id": 1228
+},
+{
+"path": "VST Cloud > VST Connect SE > Open VST Connect editor",
+"key": "",
+"id": 1229
+},
+{
+"path": "VST Cloud > VST Connect SE > Add Talkback Channel",
+"key": "",
+"id": 1230
+},
+{
+"path": "VST Cloud > VST Connect SE > Create Performer Track",
+"key": "",
+"id": 1231
+},
+{
+"path": "VST Cloud > VST Connect SE > Check And Repair Configuration",
+"key": "",
+"id": 1232
+},
+{
+"path": "VST Cloud > VST Transit",
+"key": "",
+"id": 1234
+},
+{
+"path": "Hub > Open Hub",
+"key": "",
+"id": 1236
+},
+{
+"path": "Hub > Register Now...",
+"key": "",
+"id": 1238
+},
+{
+"path": "Hub > Community > Facebook",
+"key": "",
+"id": 1240
+},
+{
+"path": "Hub > Community > Twitter",
+"key": "",
+"id": 1241
+},
+{
+"path": "Hub > Community > YouTube",
+"key": "",
+"id": 1242
+},
+{
+"path": "Hub > Community > SoundCloud",
+"key": "",
+"id": 1243
+},
+{
+"path": "Hub > Community > Instagram",
+"key": "",
+"id": 1244
+},
+{
+"path": "Hub > Community > Cubase Forum",
+"key": "",
+"id": 1245
+},
+{
+"path": "Hub > Support > Steinberg Service and Support",
+"key": "",
+"id": 1247
+},
+{
+"path": "Hub > Support > Check for Updates",
+"key": "",
+"id": 1248
+},
+{
+"path": "Hub > Support > Download latest eLCC Software",
+"key": "",
+"id": 1249
+},
+{
+"path": "Hub > Support > Cubase Forum",
+"key": "",
+"id": 1250
+},
+{
+"path": "Hub > Software Trials",
+"key": "",
+"id": 1253
+},
+{
+"path": "Hub > Hardware for Cubase > Steinberg Audio Interfaces",
+"key": "",
+"id": 1255
+},
+{
+"path": "Hub > Hardware for Cubase > CC121 - USB Controller for Cubase",
+"key": "",
+"id": 1256
+},
+{
+"path": "Hub > Apps for Cubase > Cubasis",
+"key": "",
+"id": 1258
+},
+{
+"path": "Hub > Apps for Cubase > Studio Pass",
+"key": "",
+"id": 1259
+},
+{
+"path": "Hub > Apps for Cubase > VST Connect Performer",
+"key": "",
+"id": 1260
+},
+{
+"path": "Help > Cubase Help",
+"key": "",
+"id": 1263
+},
+{
+"path": "Help > Credits and Copyrights > Cubase (64 bit) Application © Steinberg Media Technologies GmbH 2021",
+"key": "",
+"id": 1265
+},
+{
+"path": "Help > Credits and Copyrights > MPEX - time and pitch scaling technology licensed from Prosoniq",
+"key": "",
+"id": 1267
+},
+{
+"path": "Help > Credits and Copyrights > MP3 SURROUND - audio coding technology licensed from Fraunhofer IIS, Agere Systems and Thomson",
+"key": "",
+"id": 1268
+},
+{
+"path": "Help > Credits and Copyrights > MPEG Layer-3 - audio coding technology licensed from Fraunhofer IIS and Thomson multimedia",
+"key": "",
+"id": 1269
+},
+{
+"path": "Help > Credits and Copyrights > élastique Pro by zplane.development",
+"key": "",
+"id": 1270
+},
+{
+"path": "Help > Credits and Copyrights > Trademarks, copyrights and intellectual property",
+"key": "",
+"id": 1272
+},
+{
+"path": "Help > About Cubase...",
+"key": "",
+"id": 1274
+}
+]
