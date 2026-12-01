@@ -715,18 +715,15 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await page.evaluate(() => window.__mcu.S.undo.length)) !== undos - 1) throw new Error("more than one undo");
     await page.evaluate(() => { const S = window.__mcu.S; S.selectAdds = false; S.tracks.forEach((t) => (t.sel = false)); window.__mcu.feedback(); });
   });
-  await check("live run 39: a selected folder track (no strip, no LED) is deselected first; only the target goes", async () => {
+  await check("live runs 39–40: a selected folder track takes the FX channels with the target: undone at once, nothing lost, the user is told", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
     await page.evaluate(() => { window.__mcu.S.folderSel = true; });
-    const target = await page.evaluate(() => window.__mcu.S.tracks[1].name);
     await sayWait("תעיף את ערוץ 2", /למחוק את/);
     const k0 = await page.locator(".msg.bot").count();
     await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
-    await page.waitForFunction((k) => [...document.querySelectorAll(".msg.bot")].slice(k).some((m) => /נמחק\.|לא מחקתי|יותר ערוצים/.test(m.textContent)), k0, { timeout: 20000 });
-    const st = await page.evaluate(() => ({ n: window.__mcu.S.tracks.length, names: window.__mcu.S.tracks.map((t) => t.name) }));
-    if (st.n !== n - 1 || st.names.includes(target)) throw new Error(JSON.stringify(st));
-    await sayWait("בטל", /ביטלתי: מחיקת ערוץ/, 30000);
-    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n) throw new Error("not back");
+    await page.waitForFunction((k) => [...document.querySelectorAll(".msg.bot")].slice(k).some((m) => /יותר ערוצים ממה שביקשת/.test(m.textContent)), k0, { timeout: 30000 });
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n) throw new Error("not all back");
+    await page.evaluate(() => { window.__mcu.S.folderSel = false; });
   });
   await check("live run 35: deleting the last channel is seen (Cubase writes no names then); an unseen delete is still what 'בטל' undoes", async () => {
     await page.waitForTimeout(3500);

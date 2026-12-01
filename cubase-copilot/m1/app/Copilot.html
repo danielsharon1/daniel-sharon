@@ -2207,14 +2207,9 @@ async function removeEffect(t, text, cat) {
 // exactly this one (a Mackie SELECT can add to Cubase's selection).
 async function selectOnly(ch) {
   if (!drv.select) return { ok: true };
-  // A folder track ("FX Channels") can be selected too, and it has no strip and no LED (live run 39): Cubase's
-  // Deselect All (Ctrl+Shift+A) in the project window first, only while that window is in front.
-  const pw = native.available() ? await projectWindow() : null;
-  if (pw) {
-    await native.activate(pw.title); await sleep(200);
-    const fg = await native.foreground();
-    if (fg && fg.title === pw.title) { await native.key("ctrl+shift+a"); await sleep(300); logLine("delete", "Deselect All in the project window"); }
-  }
+  // A folder track ("FX Channels", selected after the undo of an FX channel's delete) has no strip and no LED, and
+  // neither SELECT nor Edit ▸ Select ▸ None (greyed out for tracks) clears it (live runs 39–40). If it takes the FX
+  // channels with it, the check after Remove undoes that step at once and tells the user to click the track.
   await drv.select(ch);
   if (!drv.selectedAmong) return { ok: true };
   for (let k = 0; k < 2; k++) {

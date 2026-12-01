@@ -153,6 +153,7 @@
   function slotHolder() { var sel = selected(); return S.mode === "master" ? S.masterHolder : sel; }
   function slotFx() { var h = slotHolder(); var list = S.mode === "master" ? S.master : (h ? h.inserts : []); return list[S.slot]; }
   function pagesNow() { var fx = slotFx(); return fx ? 1 + Math.ceil(paramsOf(slotHolder(), S.slot, fx).length / 8) : 1; }
+  function removeMany(list) { var removed = list.map(function (x) { return { t: x, idx: S.tracks.indexOf(x) }; }).sort(function (a, b) { return a.idx - b.idx; }); for (var i = removed.length - 1; i >= 0; i--) S.tracks.splice(removed[i].idx, 1); S.undo.push({ type: "delmany", list: removed }); lcd(); }
   function selectOnly(t) { S.tracks.concat(S.io).forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
   function addTrack(type, choice, name) {
     var count = S.tracks.filter(function (x) { return x.type === type; }).length + 1, nn = ("0" + count).slice(-2), t;
@@ -225,11 +226,11 @@
       }
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
       else if (n === 0x3B && S.modal) { }   // Cubase is waiting for its question
-      else if (n === 0x3B && S.folderSel) { var fx = S.tracks.filter(function (x) { return /^FX\s*\d/i.test(x.name) || x.sel; }); fx.forEach(function (x) { var i = S.tracks.indexOf(x); S.tracks.splice(i, 1); S.undo.push({ type: "del", t: x, idx: i }); }); S.folderSel = false; lcd(); }   // S.folderSel: the "FX Channels" folder is selected (no strip): it goes with its FX channels (live run 39)
-      else if (n === 0x3B && S.selectAdds && S.tracks.filter(function (x) { return x.sel; }).length > 1) { S.tracks.filter(function (x) { return x.sel; }).forEach(function (x) { var i = S.tracks.indexOf(x); S.tracks.splice(i, 1); S.undo.push({ type: "del", t: x, idx: i }); }); lcd(); }   // every selected track goes (separate undo entries here; Cubase has one)
+      else if (n === 0x3B && S.folderSel) { removeMany(S.tracks.filter(function (x) { return /^FX\s*\d/i.test(x.name) || x.sel; })); S.folderSel = false; }   // S.folderSel: the "FX Channels" folder is selected (no strip): it goes with its FX channels (live run 39)
+      else if (n === 0x3B && S.selectAdds && S.tracks.filter(function (x) { return x.sel; }).length > 1) removeMany(S.tracks.filter(function (x) { return x.sel; }));   // every selected track goes, one undo step
       else if (n === 0x3B && selected() && S.askOnData && selected().inserts.some(Boolean)) S.modal = { title: "Cubase Pro", track: selected() };   // a track with data: Cubase asks first (live run 37)
       else if (n === 0x3B) { var sel = selected(); if (sel) { var del = function () { var idx = S.tracks.indexOf(sel); if (idx < 0) return; S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); if (!S.staleDelete) lcd(); /* S.staleDelete: the display keeps the old name until it is written again */ }; if (S.removeDelayMs) setTimeout(del, S.removeDelayMs); else del(); } }   // S.removeDelayMs: the strip goes a moment later (live run 32)
-      else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }
+      else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); if (u.type === "delmany") u.list.forEach(function (e) { S.tracks.splice(e.idx, 0, e.t); }); } }
       else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
       S.offset = Math.min(S.offset, maxOff());
       feedback(); return;
@@ -429,7 +430,6 @@
     key: function (k) {
       if (S.modal && S.fg === S.modal.title) { if (k === "enter") { var t = S.modal.track, idx = S.tracks.indexOf(t); S.modal = null; S.fg = null; if (idx >= 0) { S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: t, idx: idx }); lcd(); } } return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "c") { if (!S.clickKeyDeaf) S.metronome = !S.metronome; return { ok: true, result: "sent" }; }
-      if (S.fg === PROJ && !S.dialog && !S.selector && k === "ctrl+shift+a") { S.folderSel = false; S.tracks.concat(S.io).forEach(function (x) { x.sel = false; }); feedback(); return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "f2") { S.panel = !S.panel; S.panelOpens = (S.panelOpens || 0) + (S.panel ? 1 : 0); return { ok: true, result: "sent" }; }
       if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window
       if (k === "enter" && S.selector && S.selector.cs) {
