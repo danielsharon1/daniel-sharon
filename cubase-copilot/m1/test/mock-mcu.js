@@ -223,7 +223,7 @@
         if (S.chs && S.chsAutoClose > 0) { S.chsAutoClose--; var opened = S.chs; setTimeout(function () { if (S.chs === opened) S.chs = null; }, 200); }
       }
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
-      else if (n === 0x3B) { var sel = selected(); if (sel) { var del = function () { var idx = S.tracks.indexOf(sel); if (idx < 0) return; S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); lcd(); }; if (S.removeDelayMs) setTimeout(del, S.removeDelayMs); else del(); } }   // S.removeDelayMs: the strip goes a moment later (live run 32)
+      else if (n === 0x3B) { var sel = selected(); if (sel) { var del = function () { var idx = S.tracks.indexOf(sel); if (idx < 0) return; S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); if (!S.staleDelete) lcd(); /* S.staleDelete: the display keeps the old name until it is written again */ }; if (S.removeDelayMs) setTimeout(del, S.removeDelayMs); else del(); } }   // S.removeDelayMs: the strip goes a moment later (live run 32)
       else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }
       else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
       S.offset = Math.min(S.offset, maxOff());

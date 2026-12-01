@@ -869,6 +869,8 @@ function makeMackieDriver(inp, out) {
       });
     },
     selected() { return run(async () => { await enterMode(MCU.plugins); const n = selectedName(); await ensurePan(); return n; }); },
+    // A mode switch makes Cubase write the whole display again, empty strips included.
+    redraw() { return run(async () => { await enterMode(MCU.plugins); await ensurePan(); }); },
     select(ch) { return this.setSwitch(ch, "select", true); },
     // Of channels with the same name, the ones whose Select LED is on (live run 31: two tracks named "Vocal").
     // null: Cubase hasn't sent the LED of one of them since Copilot connected.
@@ -2204,8 +2206,16 @@ function deleteTracks(chs) {
       const n0 = P.channels.length;
       if (drv.select) await drv.select(P.channels[ch.idx] || ch);
       await drv.command("removeSelected");
-      // Cubase can take a moment to drop the strip from Mackie (live run 32 said "no change" although it was gone)
-      for (const end = now() + 4000; ; ) { await sleep(400); await refreshChannels(); if (P.channels.length < n0 || now() > end) break; }
+      // Cubase can take a moment to drop the strip from Mackie, and the display may keep the last name until it is
+      // written again (live runs 32 and 34 said "no change" although the channel was gone): a redraw after a second.
+      let redrawn = false;
+      for (const end = now() + 5000; ; ) {
+        await sleep(400);
+        if (!redrawn && now() > end - 3800 && drv.redraw) { redrawn = true; await drv.redraw(); }
+        await refreshChannels();
+        if (P.channels.length < n0 || now() > end) break;
+      }
+      logLine("delete", `${ch.title}: ${n0} → ${P.channels.length} channels (${P.channels.map((c) => c.title).join(", ")})`);
     }
     const removed = before - P.channels.length;
     if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { for (let k = 0; k < removed; k++) { await drv.command("undo"); await sleep(600); } await refreshChannels(); return P.channels.length === before; }]);
@@ -2424,8 +2434,9 @@ async function panelHost(pw) {
 // project window's Transport Bar when the window is wide enough to show it and nothing covers it, else in the
 // Transport Panel. Never a click where the field isn't (live run 33 opened Metronome Setup).
 // { value } (the tempo before) or { error: "NO_FIELD" | "COVERED" | "NO_PANEL" }.
-async function tempoField(pw, action, text) {
-  let host = pw.W >= TRANSPORT.minTempoW * pw.s ? { title: pw.title, tempo: [pw.W / 2 + TRANSPORT.tempoX * pw.s, pw.H + TRANSPORT.y * pw.s], bar: true } : await panelHost(pw);
+// ctx: { keep } leaves a panel Copilot opened open for the next call with the same ctx (set, then read back).
+async function tempoField(pw, action, text, ctx = null) {
+  let host = ctx && ctx.host ? ctx.host : pw.W >= TRANSPORT.minTempoW * pw.s ? { title: pw.title, tempo: [pw.W / 2 + TRANSPORT.tempoX * pw.s, pw.H + TRANSPORT.y * pw.s], bar: true } : await panelHost(pw);
   try {
     if (!host) return { error: "NO_PANEL" };
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -2450,14 +2461,17 @@ async function tempoField(pw, action, text) {
     }
     return { error: "NO_FIELD" };
   } finally {
-    if (host && host.opened) await native.close(host.title);
+    if (ctx) ctx.host = host;
+    if (host && host.opened && !(ctx && ctx.keep)) await native.close(host.title);
   }
 }
 async function setTempo(pw, v) {
-  const r = await tempoField(pw, "set", String(v));
-  if (r.error) return { ok: false, error: r.error };
+  const ctx = { keep: true };
+  const r = await tempoField(pw, "set", String(v), ctx);
+  ctx.keep = false;
+  if (r.error) { if (ctx.host && ctx.host.opened) await native.close(ctx.host.title); return { ok: false, error: r.error }; }
   await sleep(400);
-  const r2 = await tempoField(pw, "cancel");
+  const r2 = await tempoField(pw, "cancel", "", ctx);
   return { ok: r2.value != null && Math.abs(r2.value - v) < 0.01, before: r.value, after: r2.value };
 }
 const TEMPO_ERR = {
@@ -2504,8 +2518,10 @@ const CLAUSE_SPLIT = / ו(?=(?:תטען|תשים|תכבה|תדליק|תשנה|ת
 // "תשים X על Y": an unknown X is asked about before any channel is touched.
 function insertRequest(t, text, cat) {
   const r = effectRequest(text, cat || null);
-  if (r.unknown) return askEffect(r, text, (v) => withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat, v)));
-  return withTarget(t, "לשים", (chs) => loadPlugin(chs, text, cat));
+  // the effect's own words don't name the channel: "תשים ולהאלה דיליי על הרטרולוג" (live run 34 read "דיליי" as one)
+  const tt = channelPart(t, r, cat);
+  if (r.unknown) return askEffect(r, text, (v) => withTarget(tt, "לשים", (chs) => loadPlugin(chs, text, cat, v)));
+  return withTarget(tt, "לשים", (chs) => loadPlugin(chs, text, cat));
 }
 
 /* ==================================================================

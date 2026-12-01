@@ -539,9 +539,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("live run 33: a narrow project window (no tempo in its bar) and a covered bar use the Transport Panel; the Click reads ON at 124", async () => {
     const S = () => page.evaluate(() => { const s = window.__mcu.S; return { m: s.metronome, t: s.tempo, p: s.panel, ms: s.metronomeSetup, opens: s.panelOpens || 0 }; });
-    await page.evaluate(() => { window.__mcu.S.projW = 1382; window.__mcu.S.projH = 991; });
+    await page.evaluate(() => { window.__mcu.S.projW = 1382; window.__mcu.S.projH = 991; window.__mcu.S.panelOpens = 0; });
     await sayWait("תשנה את הטמפו ל-123", /הטמפו: 120 → 123 BPM/);
-    let st = await S(); if (st.t !== 123 || st.p || st.ms || st.opens < 1) throw new Error("narrow: " + JSON.stringify(st));
+    let st = await S(); if (st.t !== 123 || st.p || st.ms || st.opens !== 1) throw new Error("narrow (the panel opens once per request): " + JSON.stringify(st));
     await page.evaluate(() => { const s = window.__mcu.S; s.projW = 1902; s.projH = 1051; s.coverBar = true; });
     await sayWait("תשנה את הטמפו ל-120", /הטמפו: 123 → 120 BPM/);
     st = await S(); if (st.t !== 120 || st.p) throw new Error("covered: " + JSON.stringify(st));
@@ -628,14 +628,16 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await say("תפתח ערוץ אפקט ריוורב"); await page.waitForFunction((k) => window.__mcu.S.tracks.length === k + 1, n, { timeout: 30000 });
     await page.locator(".msg.bot", { hasText: "פתחתי RoomWorks בערוץ האפקט" }).last().waitFor({ timeout: 30000 });
     const made = await page.evaluate(() => window.__mcu.S.tracks[window.__mcu.S.tracks.length - 1].name);
-    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 1500; });
+    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 1500; window.__mcu.S.staleDelete = true; });   // live runs 32 and 34
     await sayWait("תעיף את ערוץ הריוורב", /(למחוק את FX|איזה ערוץ למחוק)/);
     // several reverb FX channels by now: the one just made is the last option
     if (await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).count()) { await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).last().locator("button.btn").last().click(); await page.locator(".msg.bot", { hasText: "למחוק את FX" }).last().waitFor({ timeout: 10000 }); }
     await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
     await page.waitForFunction(([k, m]) => window.__mcu.S.tracks.length === k && !window.__mcu.S.tracks.some((t) => t.name === m), [n, made], { timeout: 20000 });
     await page.locator(".msg.bot", { hasText: "נמחק." }).last().waitFor({ timeout: 15000 });
-    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 0; });
+    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 0; window.__mcu.S.staleDelete = false; });
+    await sayWait("תשים ולהאלה דיליי על הבס", /פתחתי ValhallaDelay ב-Insert \d של Bass/, 60000);   // live run 34 read "דיליי" as the channel
+    await say("בטל"); await until(`!S.tracks[1].inserts.includes("ValhallaDelay")`, 30000);
   });
   await check("'תעיף את ערוץ 3' deletes the track after a confirmation; 'בטל' brings it back", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
