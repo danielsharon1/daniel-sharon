@@ -628,14 +628,15 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await say("תפתח ערוץ אפקט ריוורב"); await page.waitForFunction((k) => window.__mcu.S.tracks.length === k + 1, n, { timeout: 30000 });
     await page.locator(".msg.bot", { hasText: "פתחתי RoomWorks בערוץ האפקט" }).last().waitFor({ timeout: 30000 });
     const made = await page.evaluate(() => window.__mcu.S.tracks[window.__mcu.S.tracks.length - 1].name);
-    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 1500; window.__mcu.S.staleDelete = true; });   // live runs 32 and 34
+    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 1500; window.__mcu.S.staleDelete = true; window.__mcu.S.askOnData = true; });   // live runs 32, 34, 37 (Cubase asks: the FX channel has data)
     await sayWait("תעיף את ערוץ הריוורב", /(למחוק את FX|איזה ערוץ למחוק)/);
     // several reverb FX channels by now: the one just made is the last option
     if (await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).count()) { await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).last().locator("button.btn").last().click(); await page.locator(".msg.bot", { hasText: "למחוק את FX" }).last().waitFor({ timeout: 10000 }); }
     await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
     await page.waitForFunction(([k, m]) => window.__mcu.S.tracks.length === k && !window.__mcu.S.tracks.some((t) => t.name === m), [n, made], { timeout: 20000 });
     await page.locator(".msg.bot", { hasText: "נמחק." }).last().waitFor({ timeout: 15000 });
-    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 0; window.__mcu.S.staleDelete = false; });
+    if (await page.evaluate(() => window.__mcu.S.modal)) throw new Error("Cubase's question was left open");
+    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 0; window.__mcu.S.staleDelete = false; window.__mcu.S.askOnData = false; });
     await say("תשים ולהאלה דיליי על ערוץ הבס"); await until(`S.tracks[1].inserts.includes("ValhallaDelay")`, 60000);   // live run 34 read "דיליי" as the channel
     await say("בטל"); await until(`!S.tracks[1].inserts.includes("ValhallaDelay")`, 30000);
   });
@@ -707,11 +708,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("בטל", /ביטלתי: מחיקת ערוץ/, 30000);
     if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== 1) throw new Error("undo didn't bring it back");
     // a delete Copilot can't see: "בטל" still undoes it, not an earlier action
-    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 9000; });
+    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 15000; });
     await sayWait("תעיף את ערוץ 1", /למחוק את/);
     await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
     await page.locator(".msg.bot", { hasText: "לא ראיתי שינוי" }).last().waitFor({ timeout: 20000 });
-    await page.waitForFunction(() => window.__mcu.S.tracks.length === 0, null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__mcu.S.tracks.length === 0, null, { timeout: 15000 });
     await sayWait("בטל", /מחיקת ערוץ \(לא אומתה\)/, 30000);
     if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== 1) throw new Error("the unseen delete wasn't undone");
     await page.evaluate(() => { const S = window.__mcu.S; S.removeDelayMs = 0; S.silentWhenEmpty = false; S.staleDelete = false; S.tracks = window.__keep.concat(S.tracks); window.__mcu.feedback(); });

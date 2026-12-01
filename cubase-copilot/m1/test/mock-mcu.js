@@ -224,6 +224,8 @@
         if (S.chs && S.chsAutoClose > 0) { S.chsAutoClose--; var opened = S.chs; setTimeout(function () { if (S.chs === opened) S.chs = null; }, 200); }
       }
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
+      else if (n === 0x3B && S.modal) { }   // Cubase is waiting for its question
+      else if (n === 0x3B && selected() && S.askOnData && selected().inserts.some(Boolean)) S.modal = { title: "Cubase Pro", track: selected() };   // a track with data: Cubase asks first (live run 37)
       else if (n === 0x3B) { var sel = selected(); if (sel) { var del = function () { var idx = S.tracks.indexOf(sel); if (idx < 0) return; S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); if (!S.staleDelete) lcd(); /* S.staleDelete: the display keeps the old name until it is written again */ }; if (S.removeDelayMs) setTimeout(del, S.removeDelayMs); else del(); } }   // S.removeDelayMs: the strip goes a moment later (live run 32)
       else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }
       else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
@@ -296,13 +298,14 @@
     presetField: function (title) { return S.editors.indexOf(title) >= 0 ? { ok: true, left: FIELD.x - 61, right: FIELD.x + 61, top: 7, bottom: 27 } : { ok: false }; },
     windowInfo: function (title) {
       if (title === PROJ) return { ok: true, width: PW.w, height: PW.h, dpi: 120, foreground: S.fg === PROJ };
+      if (S.modal && title === S.modal.title) return { ok: true, width: 500, height: 193, dpi: 120, foreground: S.fg === title };
       if (title === PANEL && S.panel) return { ok: true, width: 1543, height: 65, dpi: 120, foreground: S.fg === PANEL };
       if (title === "Results" && S.results) { var rs = resultsSize(); return { ok: true, width: rs.w, height: rs.h, dpi: 120, foreground: true }; }
       if (S.dialog && title === S.dialog.title) return { ok: true, width: dlg().w, height: dlg().h, dpi: 120, foreground: !S.selector };
       if (S.chs && title === chsTitle()) return { ok: true, width: CHS.w, height: CHS.h, dpi: 120, foreground: true };
       return { ok: false };
     },
-    foreground: function () { if (S.fg === PROJ && !S.dialog && !S.selector) return { ok: true, own: true, title: PROJ }; return S.selector && S.selector.behind ? { ok: true, own: true, title: chsTitle() || "MixConsole - Untitled1" } : S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : S.editors.length ? { ok: true, own: true, title: S.editors[S.editors.length - 1] } : { ok: true, own: true, title: "Stereo Out: Ins. 1 - Copilot" }; },
+    foreground: function () { if (S.modal && S.fg === S.modal.title) return { ok: true, own: true, title: S.modal.title }; if (S.fg === PROJ && !S.dialog && !S.selector) return { ok: true, own: true, title: PROJ }; return S.selector && S.selector.behind ? { ok: true, own: true, title: chsTitle() || "MixConsole - Untitled1" } : S.selector ? { ok: true, own: true, title: "" } : S.dialog ? { ok: true, own: true, title: "Add Track" } : S.editors.length ? { ok: true, own: true, title: S.editors[S.editors.length - 1] } : { ok: true, own: true, title: "Stereo Out: Ins. 1 - Copilot" }; },
     click: function (title, x, y, real, dbl) {
       if (title === PROJ) {
         S.fg = PROJ;   // the click brings the window to the front first
@@ -420,8 +423,9 @@
       if (/Pro-Q/.test(title)) return { ok: false, result: "noRoom" };   // wider than the screen (live run 23)
       (S.moved = S.moved || []).push(title); return { ok: true, result: "moved" };
     },
-    activate: function (title) { if (title === PROJ) { S.fg = PROJ; S.tempoEdit = null; return { ok: true }; } var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
+    activate: function (title) { if (S.modal && title === S.modal.title) { S.fg = title; return { ok: true }; } if (title === PROJ) { S.fg = PROJ; S.tempoEdit = null; return { ok: true }; } var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
     key: function (k) {
+      if (S.modal && S.fg === S.modal.title) { if (k === "enter") { var t = S.modal.track, idx = S.tracks.indexOf(t); S.modal = null; S.fg = null; if (idx >= 0) { S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: t, idx: idx }); lcd(); } } return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "c") { if (!S.clickKeyDeaf) S.metronome = !S.metronome; return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "f2") { S.panel = !S.panel; S.panelOpens = (S.panelOpens || 0) + (S.panel ? 1 : 0); return { ok: true, result: "sent" }; }
       if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window
@@ -442,6 +446,6 @@
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
-    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.modal) w.push(S.modal.title); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

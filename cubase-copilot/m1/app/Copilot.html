@@ -2202,6 +2202,28 @@ async function removeEffect(t, text, cat) {
   return withTarget(tt, "להסיר", async (chs) => { for (const ch of chs) await go(ch); });
 }
 // Delete tracks (a synth's instrument track too), after a confirmation; "בטל" is Cubase's own undo.
+/* A track with data (an FX channel with its effect, a track with events) makes Cubase ask before Remove Selected
+   Tracks: a modal "Cubase Pro" window, 400×154 at 100 %, "Some of the tracks … contain data/events. Do you really want
+   to delete the tracks?" [Yes] [No], whose default is Yes (live run 37). It opened behind the Copilot window, and nothing
+   was deleted until it was answered. The user already confirmed in Copilot, so Copilot answers it: only a window that
+   appeared right after the command, with that title and size, gets Enter, and only while it is in front. */
+async function confirmRemoveDialog(before) {
+  for (const end = now() + 1500; now() < end; ) {
+    await sleep(150);
+    const w = ((await native.windows()) || []).find((x) => /^Cubase( Pro| Artist| Elements)?$/.test(x) && !before.includes(x));
+    if (!w) continue;
+    const info = await native.windowInfo(w), s = ((info && info.dpi) || 120) / 120;
+    if (!(info && info.ok && info.width < 700 * s && info.height < 300 * s && info.width > info.height)) { logLine("delete", `a "${w}" window that isn't the delete question: ${JSON.stringify(info)}`); return false; }
+    await native.activate(w); await sleep(200);
+    const fg = await native.foreground();
+    if (!(fg && fg.title === w)) { logLine("delete", "Cubase's delete question didn't come to the front"); return false; }
+    await native.key("enter");
+    logLine("delete", "Cubase asked (the track has data): answered Yes");
+    for (const end2 = now() + 1500; now() < end2; ) { await sleep(150); if (!((await native.windows()) || []).includes(w)) return true; }
+    return false;
+  }
+  return null;   // no question
+}
 function deleteTracks(chs) {
   return ask(`למחוק את ${chs.map((c) => b(nameOf(c))).join(", ")}? אפשר לבטל עם "בטל".`, [["yes", "מחיקה", "danger"], ["no", "ביטול"]], async (v) => {
     if (v !== "yes") return bot("לא מחקתי כלום.");
@@ -2209,7 +2231,9 @@ function deleteTracks(chs) {
     for (const ch of [...chs].sort((a, b) => b.idx - a.idx)) {
       const n0 = P.channels.length;
       if (drv.select) await drv.select(P.channels[ch.idx] || ch);
+      const before = native.available() ? (await native.windows()) || [] : [];
       await drv.command("removeSelected");
+      if (native.available()) await confirmRemoveDialog(before);
       // Cubase can take a moment to drop the strip from Mackie, and the display may keep the last name until it is
       // written again (live runs 32 and 34 said "no change" although the channel was gone): a redraw after a second.
       // The last channel can take longer: Cubase updated the display only after more than 5 s (live run 36).
