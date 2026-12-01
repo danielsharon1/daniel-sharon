@@ -876,13 +876,14 @@ function makeMackieDriver(inp, out) {
     select(ch) { return this.setSwitch(ch, "select", true); },
     // Of channels with the same name, the ones whose Select LED is on (live run 31: two tracks named "Vocal").
     // null: Cubase hasn't sent the LED of one of them since Copilot connected.
-    selectedAmong(chs) {
+    // unseenOff: a Select LED Cubase never sent since Copilot connected counts as off (it sends the lit ones).
+    selectedAmong(chs, unseenOff) {
       return run(async () => {
         const on = [];
         for (const ch of chs) {
           const s = await moveTo(ch.idx); if (s == null) return null;
           await settle(150);
-          if (!M.ledSeen[MCU.select + s]) return null;
+          if (!M.ledSeen[MCU.select + s]) { if (unseenOff) continue; return null; }
           if (M.strips[s].select) on.push(ch);
         }
         return on;
@@ -2202,6 +2203,23 @@ async function removeEffect(t, text, cat) {
   return withTarget(tt, "להסיר", async (chs) => { for (const ch of chs) await go(ch); });
 }
 // Delete tracks (a synth's instrument track too), after a confirmation; "בטל" is Cubase's own undo.
+// Select this channel alone: select it, then switch off any other lit Select LED; { ok } only when the LEDs show
+// exactly this one (a Mackie SELECT can add to Cubase's selection).
+async function selectOnly(ch) {
+  if (!drv.select) return { ok: true };
+  await drv.select(ch);
+  if (!drv.selectedAmong) return { ok: true };
+  for (let k = 0; k < 2; k++) {
+    const lit = await drv.selectedAmong(P.channels, true);
+    if (lit == null) return { ok: false, why: "select LEDs unknown" };
+    const others = lit.filter((c) => c.idx !== ch.idx);
+    if (others.length === 0 && lit.length === 1) return { ok: true };
+    if (!lit.some((c) => c.idx === ch.idx)) await drv.select(ch);
+    for (const o of others) await drv.setSwitch(o, "select", false);
+  }
+  const lit = await drv.selectedAmong(P.channels, true);
+  return lit && lit.length === 1 && lit[0].idx === ch.idx ? { ok: true } : { ok: false, why: `lit: ${lit ? lit.map((c) => c.title).join(", ") : "?"}` };
+}
 /* A track with data (an FX channel with its effect, a track with events) makes Cubase ask before Remove Selected
    Tracks: a modal "Cubase Pro" window, 400×154 at 100 %, "Some of the tracks … contain data/events. Do you really want
    to delete the tracks?" [Yes] [No], whose default is Yes (live run 37). It opened behind the Copilot window, and nothing
@@ -2228,9 +2246,13 @@ function deleteTracks(chs) {
   return ask(`למחוק את ${chs.map((c) => b(nameOf(c))).join(", ")}? אפשר לבטל עם "בטל".`, [["yes", "מחיקה", "danger"], ["no", "ביטול"]], async (v) => {
     if (v !== "yes") return bot("לא מחקתי כלום.");
     const before = P.channels.length;
+    let steps = 0, tooMany = false, stopped = false;   // steps: Remove commands Cubase carried out, each one undo step
     for (const ch of [...chs].sort((a, b) => b.idx - a.idx)) {
       const n0 = P.channels.length;
-      if (drv.select) await drv.select(P.channels[ch.idx] || ch);
+      // Remove Selected Tracks removes every selected track: the target has to be the only one (live run 38: a
+      // channel still selected after an undo was deleted too, and its data question was answered Yes)
+      const only = await selectOnly(P.channels[ch.idx] || ch);
+      if (!only.ok) { logLine("delete", `${ch.title}: not deleted, the selection isn't only this channel (${only.why})`); bot(`לא מחקתי את ${b(nameOf(ch))}: לא הצלחתי לוודא שרק הוא מסומן ב-Cubase.`, { err: true }); stopped = true; break; }
       const before = native.available() ? (await native.windows()) || [] : [];
       await drv.command("removeSelected");
       if (native.available()) await confirmRemoveDialog(before);
@@ -2245,9 +2267,21 @@ function deleteTracks(chs) {
         if (P.channels.length < n0 || now() > end) break;
       }
       logLine("delete", `${ch.title}: ${n0} → ${P.channels.length} channels (${P.channels.map((c) => c.title).join(", ")})`);
+      if (P.channels.length < n0) steps++;
+      // more than this channel went: undo that one step at once, and stop
+      if (n0 - P.channels.length > 1) {
+        tooMany = true;
+        await drv.command("undo"); await sleep(800); if (drv.redraw) await drv.redraw(); await refreshChannels(); steps--;
+        logLine("delete", `more than one channel went: one undo → ${P.channels.length} channels`);
+        bot(`Cubase מחק יותר ערוצים ממה שביקשת, אז ביטלתי את המחיקה מיד (${P.channels.length === n0 ? "הכל חזר" : "כדאי לבדוק ב-Cubase"}).`, { err: true });
+        break;
+      }
     }
+    if (tooMany) return;
     const removed = before - P.channels.length;
-    if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { for (let k = 0; k < removed; k++) { await drv.command("undo"); await sleep(600); } if (drv.redraw) await drv.redraw(); await refreshChannels(); return P.channels.length === before; }]);
+    if (stopped && removed === 0) return;
+    // one undo per Remove command, never more: a second one undid the track's Add Track (live run 38)
+    if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { for (let k = 0; k < steps; k++) { await drv.command("undo"); await sleep(600); } if (drv.redraw) await drv.redraw(); await refreshChannels(); return P.channels.length === before; }]);
     // not seen, but Cubase may still have done it: "בטל" is for this delete, never for an earlier action (live run 35)
     // its undo is confirmed by the channel being there (a stale display can't tell more; live run 36)
     else { const gone = chs.map((c) => c.title); remember("מחיקת ערוץ (לא אומתה)", [async () => { await drv.command("undo"); await sleep(800); if (drv.redraw) await drv.redraw(); await refreshChannels(); return gone.every((g) => P.channels.some((c) => c.title === g)); }]); }

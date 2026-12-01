@@ -697,6 +697,24 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (!(await page.evaluate(() => window.__copilot.LOG.some((l) => l.includes("Copilot נפתח מחדש"))))) throw new Error("log not restored");
     await page.locator(".msg.bot", { hasText: "מחובר שוב" }).last().waitFor({ timeout: 15000 });
   });
+  await check("live run 38: with another channel still selected (SELECT adds), deleting one removes only it; 'בטל' is one undo", async () => {
+    await page.waitForTimeout(3500);
+    const n = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await page.evaluate(() => { const S = window.__mcu.S; S.selectAdds = true; S.tracks.forEach((t) => (t.sel = false)); S.tracks[0].sel = true; window.__mcu.feedback(); });
+    await page.waitForTimeout(1000);
+    const target = await page.evaluate(() => window.__mcu.S.tracks[2].name);
+    await sayWait("תעיף את ערוץ 3", /למחוק את/);
+    const k0 = await page.locator(".msg.bot").count();
+    await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
+    await page.waitForFunction((k) => [...document.querySelectorAll(".msg.bot")].slice(k).some((m) => /נמחק\.|לא מחקתי|יותר ערוצים/.test(m.textContent)), k0, { timeout: 20000 });
+    const st = await page.evaluate(() => ({ n: window.__mcu.S.tracks.length, names: window.__mcu.S.tracks.map((t) => t.name) }));
+    if (st.n !== n - 1 || st.names.includes(target) || !st.names.includes(await page.evaluate(() => window.__mcu.S.tracks[0].name))) throw new Error(JSON.stringify(st));
+    const undos = await page.evaluate(() => window.__mcu.S.undo.length);
+    await sayWait("בטל", /ביטלתי: מחיקת ערוץ/, 30000);
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n) throw new Error("not back");
+    if ((await page.evaluate(() => window.__mcu.S.undo.length)) !== undos - 1) throw new Error("more than one undo");
+    await page.evaluate(() => { const S = window.__mcu.S; S.selectAdds = false; S.tracks.forEach((t) => (t.sel = false)); window.__mcu.feedback(); });
+  });
   await check("live run 35: deleting the last channel is seen (Cubase writes no names then); an unseen delete is still what 'בטל' undoes", async () => {
     await page.waitForTimeout(3500);
     // a project with one track left: the others are kept aside and put back afterwards

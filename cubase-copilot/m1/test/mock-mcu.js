@@ -192,7 +192,7 @@
       if (n < 0x20) {
         var t = strip(n & 7); if (!t) return;
         var kind = ["rec", "solo", "mute", "sel"][n >> 3];
-        if (kind === "sel") selectOnly(t); else t[kind] = !t[kind];
+        if (kind === "sel") { if (S.selectAdds) t.sel = !t.sel; else selectOnly(t); } else t[kind] = !t[kind];   // S.selectAdds: SELECT adds to the selection (live run 38)
         feedback(); return;
       }
       if (n >= 0x68 && n <= 0x70) return;
@@ -225,6 +225,7 @@
       }
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
       else if (n === 0x3B && S.modal) { }   // Cubase is waiting for its question
+      else if (n === 0x3B && S.selectAdds && S.tracks.filter(function (x) { return x.sel; }).length > 1) { S.tracks.filter(function (x) { return x.sel; }).forEach(function (x) { var i = S.tracks.indexOf(x); S.tracks.splice(i, 1); S.undo.push({ type: "del", t: x, idx: i }); }); lcd(); }   // every selected track goes (separate undo entries here; Cubase has one)
       else if (n === 0x3B && selected() && S.askOnData && selected().inserts.some(Boolean)) S.modal = { title: "Cubase Pro", track: selected() };   // a track with data: Cubase asks first (live run 37)
       else if (n === 0x3B) { var sel = selected(); if (sel) { var del = function () { var idx = S.tracks.indexOf(sel); if (idx < 0) return; S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); if (!S.staleDelete) lcd(); /* S.staleDelete: the display keeps the old name until it is written again */ }; if (S.removeDelayMs) setTimeout(del, S.removeDelayMs); else del(); } }   // S.removeDelayMs: the strip goes a moment later (live run 32)
       else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }
