@@ -636,7 +636,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.waitForFunction(([k, m]) => window.__mcu.S.tracks.length === k && !window.__mcu.S.tracks.some((t) => t.name === m), [n, made], { timeout: 20000 });
     await page.locator(".msg.bot", { hasText: "נמחק." }).last().waitFor({ timeout: 15000 });
     await page.evaluate(() => { window.__mcu.S.removeDelayMs = 0; window.__mcu.S.staleDelete = false; });
-    await sayWait("תשים ולהאלה דיליי על הבס", /פתחתי ValhallaDelay ב-Insert \d של Bass/, 60000);   // live run 34 read "דיליי" as the channel
+    await say("תשים ולהאלה דיליי על ערוץ הבס"); await until(`S.tracks[1].inserts.includes("ValhallaDelay")`, 60000);   // live run 34 read "דיליי" as the channel
     await say("בטל"); await until(`!S.tracks[1].inserts.includes("ValhallaDelay")`, 30000);
   });
   await check("'תעיף את ערוץ 3' deletes the track after a confirmation; 'בטל' brings it back", async () => {

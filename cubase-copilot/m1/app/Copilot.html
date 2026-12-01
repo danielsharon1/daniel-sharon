@@ -1021,7 +1021,9 @@ const HE2EN = [
 ];
 function findChannels(t) {
   const L = (c) => c.title.toLowerCase();
-  const byTitle = P.channels.filter((c) => (c.title.length > 1 && t.includes(" " + L(c) + " ")) || (aliasOf(c) && word(aliasOf(c).toLowerCase()).test(t)));
+  // a Hebrew name Copilot set counts by any of its words too: "בס עמוק" is "הבס" (Mackie shows it as "???")
+  const heWords = (c) => (aliasOf(c) || "").split(/\s+/).filter((w) => w.length >= 2 && /[\u05d0-\u05ea]/.test(w));
+  const byTitle = P.channels.filter((c) => (c.title.length > 1 && t.includes(" " + L(c) + " ")) || (aliasOf(c) && word(aliasOf(c).toLowerCase()).test(t)) || heWords(c).some((w) => word(w).test(t)));
   if (byTitle.length) return byTitle;
   const m = t.match(/ערוץ (?:מספר )?(\d+)/); if (m) { const c = P.channels[+m[1] - 1]; if (c) return [c]; }
   // Latin words with at least one letter ("tb-303", "vocal"); bare numbers are amounts ("ימינה 30"), not names.
