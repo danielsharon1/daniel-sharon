@@ -912,12 +912,19 @@ function setAlias(idx, name) { P.alias[idx] = name; P.aliasTitle[idx] = (P.chann
 // Kept per Cubase project window ("Cubase Pro Project - Untitled1") across closing the Copilot window (live run 29:
 // after a reopen the chat showed "Audi01" / "HALi01" again). A name only counts while its channel shows the same display name.
 let projectKey = null;
-function saveKnown() { if (!projectKey) return; try { localStorage.setItem("copilot.known:" + projectKey, JSON.stringify({ alias: P.alias, aliasTitle: P.aliasTitle, kinds: P.kinds, placed: P.placed })); } catch (e) {} }
+// Every new empty project is "Untitled1", so what was saved for one counts only while the channel list is the same
+// (live run 32: an effect placed in an earlier Cubase session was looked for on "Vocal").
+const titlesKey = () => JSON.stringify(P.channels.map((c) => c.title));
+function saveKnown() { if (!projectKey) return; try { localStorage.setItem("copilot.known:" + projectKey, JSON.stringify({ alias: P.alias, aliasTitle: P.aliasTitle, kinds: P.kinds, placed: P.placed, titles: titlesKey() })); } catch (e) {} }
 async function loadKnown() {
   const w = native.available() ? ((await native.windows()) || []).find((x) => /^Cubase .*Project - /.test(x)) : null;
   projectKey = w ? w.replace(/^Cubase .*Project - /, "") : null;
   if (!projectKey) return;
-  try { const k = JSON.parse(localStorage.getItem("copilot.known:" + projectKey) || "null"); if (k) { Object.assign(P.alias, k.alias); Object.assign(P.aliasTitle, k.aliasTitle); Object.assign(P.kinds, k.kinds); P.placed.push(...(k.placed || [])); } } catch (e) {}
+  try {
+    const k = JSON.parse(localStorage.getItem("copilot.known:" + projectKey) || "null");
+    if (k && k.titles === titlesKey()) { Object.assign(P.alias, k.alias); Object.assign(P.aliasTitle, k.aliasTitle); Object.assign(P.kinds, k.kinds); P.placed.push(...(k.placed || [])); }
+    else if (k) logLine("#", `names saved for ${projectKey} belong to another channel list: not used`);
+  } catch (e) {}
 }
 const aliasOf = (c) => { const a = P.alias[c.idx]; if (!a) return null; const t = P.aliasTitle[c.idx]; return t == null || t === c.title ? a : null; };
 const nameOf = (c) => aliasOf(c) || c.title;
@@ -968,7 +975,19 @@ async function boot() {
   }
 }
 let holdPing = 0;   // > 0 while Copilot waits for the user in a Cubase dialog
-async function refreshChannels() { if (!drv) return false; const list = await drv.channels(); if (list) P.channels = list; return !!list; }
+let refreshedAt = 0;
+async function refreshChannels() { if (!drv) return false; const list = await drv.channels(); if (list) { P.channels = list; refreshedAt = now(); followTitles(); saveKnown(); } return !!list; }
+// Cubase puts a new track after the selected one, so positions move (live run 32): what Copilot knows by position
+// (names it set, effects it placed) follows its channel's display name when exactly one channel now has it.
+function followTitles() {
+  const where = (idx, title) => { if (P.channels[idx] && P.channels[idx].title === title) return idx; const same = P.channels.filter((c) => c.title === title); return same.length === 1 ? same[0].idx : null; };
+  P.placed = P.placed.map((p) => { if (p.idx == null) return p; const i = where(p.idx, p.title); return i == null ? p : { ...p, idx: i }; });
+  const alias = {}, aliasTitle = {};
+  for (const k of Object.keys(P.alias)) { const t = P.aliasTitle[k], i = t == null ? null : where(+k, t), at = i == null ? +k : i; if (alias[at] === undefined) { alias[at] = P.alias[k]; aliasTitle[at] = t; } }
+  P.alias = alias; P.aliasTitle = aliasTitle;
+}
+// Placed effects whose channel still shows the name it had (Stereo Out always), most recent first.
+const livePlaced = () => P.placed.filter((p) => p.idx == null || (P.channels[p.idx] && P.channels[p.idx].title === p.title)).reverse();
 
 /* ==================================================================
    Hebrew understanding (local, no network)
@@ -1250,6 +1269,10 @@ function typedAnswer(text) {
     let j = 0; for (const c of lx) if (c === ly[j]) j++;
     return j === ly.length;
   };
+  // "ערוץ 5" (or "5") for a channel option: the fifth channel, if it is one of the options
+  const no = (tn.match(/^(?:ערוץ |channel )?(\d{1,2})$/) || [])[1];
+  const byNo = no && P.channels[+no - 1] ? opts.filter((o) => o.val === String(P.channels[+no - 1].idx) && o.also) : [];
+  if (byNo.length === 1) { const cb = pend.get(id); pend.delete(id); pendOpts.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); return () => cb(byNo[0].val); }
   const byName = opts.filter((o) => (o.also || []).concat([o.text]).some((n) => sameName(n, tn) || sameName(tn, n)));
   if (byName.length === 1) { const cb = pend.get(id); pend.delete(id); pendOpts.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); return () => cb(byName[0].val); }
   if (tn.length < 2) return null;
@@ -1277,16 +1300,17 @@ function ask(question, options, cb, { danger = false, extra = "" } = {}) {
   return bot(question, { card: `<div class="card${danger ? " danger" : ""}">${extra}<div class="row">${options.map(([val, label, cls]) => `<button class="btn ${cls || ""}" data-pend="${id}" data-val="${esc(val)}">${label}</button>`).join("")}</div></div>` });
 }
 async function withTarget(t, verb, cont) {
-  if (!P.channels.length) await refreshChannels();
+  // names change in Cubase too (a rename by hand, live run 32): a list older than a few seconds is read again
+  if (!P.channels.length || now() - refreshedAt > 3000) await refreshChannels();
   if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו.");
   // "לערוץ הנבחר": the channel selected in Cubase (Daniel, 2026-12-01)
   if (/ (ה?נבחר|שנבחר|ה?מסומן|שמסומן|selected) /.test(t) && drv.selected) {
     const name = String(await drv.selected() || "").trim(), key = name.toLowerCase().replace(/\s+/g, "");
     const hit = P.channels.filter((c) => { const ttl = c.title.toLowerCase().replace(/\s+/g, ""); return key && (ttl === key || key.startsWith(ttl.replace(/\d+$/, "").slice(0, 4)) && (ttl.match(/\d+$/) || [""])[0] === (key.match(/\d+$/) || [""])[0]); });
+    // Same-named channels (live runs 31–32: two "Vocal" tracks): the Select LED tells which one; with no name match,
+    // the LEDs of all channels. Never fall through to the request's words: "תוסיף אפקט דילאי לערוץ הנבחר" names no channel.
+    const lit = hit.length !== 1 && drv.selectedAmong ? await drv.selectedAmong(hit.length ? hit : P.channels) : null;
     if (hit.length === 1) return cont(hit);
-    // Same-named channels (live run 31: two "Vocal" tracks): the Select LED tells which one; otherwise ask among them.
-    // Never fall through to the request's words: "תוסיף אפקט דילאי לערוץ הנבחר" names no channel.
-    const lit = hit.length > 1 && drv.selectedAmong ? await drv.selectedAmong(hit) : null;
     logLine("target", `selected ${JSON.stringify(name)}: ${hit.length} match, select LED on ${lit ? lit.map((c) => c.idx).join(",") || "none" : "unknown"}`);
     if (lit && lit.length === 1) return cont(lit);
     const pick = hit.length > 1 ? hit : P.channels.slice(0, 12);
@@ -1296,7 +1320,8 @@ async function withTarget(t, verb, cont) {
   const r = findChannels(t);
   const list = () => P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`);
   if (r.missing) return ask(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". על איזה ערוץ ${verb}?`, P.channels.slice(0, 12).map((c) => [c.idx, chLabel(c)]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
-  if (!r.length) return bot(`על איזה ערוץ ${verb}? אפשר לכתוב את השם שלו כמו ב-Cubase, או "ערוץ 3".`, { card: rbCard(list()) });
+  // a question with the channels as buttons, so a typed answer ("FX 1-RoomWorks", "ערוץ 5") is its answer (live run 32)
+  if (!r.length) return ask(`על איזה ערוץ ${verb}? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, או "ערוץ 3".`, P.channels.slice(0, 16).map((c) => [c.idx, chLabel(c)]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
   if (r.length > 1 && r.length <= 4) return ask(`יש כמה ערוצים מתאימים. על איזה ${verb}?`, [...r.map((c) => [c.idx, chLabel(c, r)]), ["*", "על כולם"]], (v) => cont(v === "*" ? r : r.filter((c) => String(c.idx) === v)));
   if (r.length > 4) return bot(`יש ${r.length} ערוצים מתאימים. אפשר לדייק עם השם המלא או "ערוץ N"?`);
   return cont(r);
@@ -1844,7 +1869,8 @@ const openInstrument = (name, raw) => addTrack(" ערוץ אינסטרומנט "
 // "תשלח מהסינת לרוורב": the source follows מ/מה/from, the destination follows ל/אל/to.
 function sendParts(text) {
   const t = norm(text).replace(/ (תשלח|שלח|send|סנד|תעשה|תוסיף|הוסף)( את)? /g, " ");
-  const m = t.match(/ (?:from )?מ-?(\S.*?) (?:to |אל |ל-?|לה)(\S.*?) $/) || t.match(/ from (.+?) to (.+?) $/);   // "מהליון": the ה belongs to HALion
+  const m = t.match(/ (?:from )?מ-?(\S.*?) (?:to |אל |ל-?|לה)(\S.*?) $/) || t.match(/ from (.+?) to (.+?) $/) ||   // "מהליון": the ה belongs to HALion
+    t.match(/^ (\S.*?) (?:to |אל |ל-?)(\S.*?) $/);   // "תשלח את הליון לרוורב" (live run 32)
   return m ? { src: " " + m[1] + " ", dest: " " + m[2] + " " } : null;
 }
 async function routeSend(text) {
@@ -2033,8 +2059,8 @@ async function applySetting(t, text, cat) {
   // With a category word ("בלימיטר") only an effect of that kind counts: after a delay, the limiter was looked for as
   // StereoDelay (live run 30). "עליו" is the very slot just placed.
   const inCat = (p) => !cat || catHit(p.name, cat) || fxInCat(p.name, cat) > 0;
-  const placed = (REF_RE.test(t) && P.placed.length ? P.placed[P.placed.length - 1] : null) || [placedHit(fxText)].find((p) => p && inCat(p)) ||
-    (cat ? [...P.placed].reverse().find(inCat) || null : null);
+  const placed = (REF_RE.test(t) ? livePlaced()[0] || null : null) || [placedHit(fxText)].find((p) => p && inCat(p)) ||
+    (cat ? livePlaced().find(inCat) || null : null);
   const wantName = r.name && r.named ? r.name : placed ? placed.name : null, wantQ = !wantName ? r.unknown || null : null;
   const label = wantName || wantQ || (cat ? CATS[cat].he : "האפקט");
   const hits = (fx) => !/^copilot$/i.test(fx) && ((wantName && (matchName(fx, wantName) || productOf(fx) === productOf(wantName))) ||
@@ -2108,7 +2134,7 @@ function settingRequest(t, cat, text) {
   return param || ((amount) && (catPrep || master || !!effectNamed(fxText)));
 }
 // Effects Copilot put on, so "תעיף את הקומפרסור" without a channel finds it: { idx (null = Stereo Out), title, name, slot }.
-const placedHit = (text) => P.placed.find((p) => effectWordsHit(text, p.name)) || null;
+const placedHit = (text) => livePlaced().find((p) => effectWordsHit(text, p.name)) || null;
 function effectWordsHit(text, fx) {
   // each word as written, and without one or two prefix letters ("הולהאלה" → "ולהאלה", whose ו is a v)
   const words = norm(text).trim().split(/\s+/).filter((w) => !FX_FILLER.test(w) && !/^[והבלמש]{0,2}(מאסטר|סטריאו|אאוט|master|stereo|out|של|את|עם|על)$/.test(w))
@@ -2174,7 +2200,13 @@ function deleteTracks(chs) {
   return ask(`למחוק את ${chs.map((c) => b(nameOf(c))).join(", ")}? אפשר לבטל עם "בטל".`, [["yes", "מחיקה", "danger"], ["no", "ביטול"]], async (v) => {
     if (v !== "yes") return bot("לא מחקתי כלום.");
     const before = P.channels.length;
-    for (const ch of [...chs].sort((a, b) => b.idx - a.idx)) { if (drv.select) await drv.select(P.channels[ch.idx] || ch); await drv.command("removeSelected"); await sleep(500); await refreshChannels(); }
+    for (const ch of [...chs].sort((a, b) => b.idx - a.idx)) {
+      const n0 = P.channels.length;
+      if (drv.select) await drv.select(P.channels[ch.idx] || ch);
+      await drv.command("removeSelected");
+      // Cubase can take a moment to drop the strip from Mackie (live run 32 said "no change" although it was gone)
+      for (const end = now() + 4000; ; ) { await sleep(400); await refreshChannels(); if (P.channels.length < n0 || now() > end) break; }
+    }
     const removed = before - P.channels.length;
     if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { for (let k = 0; k < removed; k++) { await drv.command("undo"); await sleep(600); } await refreshChannels(); return P.channels.length === before; }]);
     bot(removed === chs.length ? (chs.length > 1 ? `נמחקו ${chs.length} ערוצים.` : "נמחק.") : removed > 0 ? `נמחקו ${removed} מתוך ${chs.length}.` : "שלחתי מחיקה, אבל לא ראיתי שינוי ברשימת הערוצים.", { err: removed !== chs.length });
@@ -2230,11 +2262,35 @@ async function loadPresetInto(editor, query) {
   await native.click("Results", ...at(L.clear)); await sleep(300);
   await native.click("Results", ...at(L.search)); await sleep(300);
   await native.type(query); await sleep(1000);
-  // The first double-click can only focus the window (probe); loading takes a few seconds before it closes (live run 30).
-  const gone = async (ms) => { for (const end = now() + ms; now() < end;) { await sleep(250); const i = await native.windowInfo("Results"); if (!(i && i.ok)) return true; } return false; };
+  // Loaded: Results closes by itself, or the field in the plug-in's header shows another name. Results can stay open
+  // for many seconds after the preset loaded (live run 32: 13 s, reported NOT_LOADED), so the field's own pixels are
+  // compared with how it looked just before the double-click.
+  const fieldPx = async () => { const r = await native.pixels(editor, f.left, f.top, f.right - f.left, f.bottom - f.top); return r && r.ok && r.rgb ? r.rgb : null; };
+  const differs = (p, q) => {
+    if (!p || !q || p.length !== q.length) return false;
+    let n = 0;
+    for (let i = 0; i < p.length; i++) if (Math.abs(((p[i] >> 16) & 255) - ((q[i] >> 16) & 255)) + Math.abs(((p[i] >> 8) & 255) - ((q[i] >> 8) & 255)) + Math.abs((p[i] & 255) - (q[i] & 255)) > 90) n++;
+    return n >= Math.max(12, p.length * 0.01);
+  };
+  const shown = await fieldPx();
+  const loaded = async (ms) => {
+    for (const end = now() + ms; now() < end;) {
+      await sleep(250);
+      const i = await native.windowInfo("Results");
+      if (!(i && i.ok)) return "closed";
+      if (differs(shown, await fieldPx())) return "field";
+    }
+    return null;
+  };
+  // The first double-click can only focus the window (probe).
   for (let k = 0; k < 2; k++) {
     await native.click("Results", ...at(L.row1), false, true);
-    if (await gone(k ? 8000 : 3000)) return { ok: true };
+    const how = await loaded(k ? 8000 : 5000);
+    if (how) {
+      logLine("native", `preset loaded (${how === "closed" ? "Results closed" : "the field shows another name"})`);
+      if (how === "field") { for (let w = 0; w < 8; w++) { await sleep(250); const i = await native.windowInfo("Results"); if (!(i && i.ok)) break; if (w === 7) await native.close("Results"); } }
+      return { ok: true };
+    }
   }
   await native.close("Results");
   return { ok: false, error: "NOT_LOADED" };
@@ -2469,6 +2525,14 @@ async function runCommand(text) {
     const preset = presetWord || (!cat0 && !effectNamed(text)) ? presetRequest(t, text) : null;   // 'תטען בדיליי את הפריסט "Ping Pong"' (live run 30)
     if (preset) return loadPresetCmd(t, text, preset);
     const removing = REMOVE_RE.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t);
+    // "תעיף את ערוץ הריוורב": the FX channel whose effect is a reverb, deleted (live run 32 asked which channel)
+    // Not "תעיף את הדיליי מערוץ הרוורב" (an effect besides the channel's), and "תוריד" on a channel is its volume.
+    const chanCat = removing && !/ [וה]?(תוריד|הורד) /.test(t) && ((t.match(/ ערוץ (?:ה)?(\S+) /) || [])[1] || "");
+    const rest = chanCat ? t.replace(/ ערוץ (?:ה)?\S+ /, " ") : "";
+    const cc = chanCat && !/^\d/.test(chanCat) && !catOf(rest) && !effectNamed(rest) ? catOf(" " + chanCat + " ") : null;
+    const fxOfCat = cc ? bestInCat(P.channels, cc) : [];
+    if (fxOfCat.length === 1) return deleteTracks(fxOfCat);
+    if (fxOfCat.length > 1) return ask("איזה ערוץ למחוק?", fxOfCat.map((c) => [c.idx, chLabel(c, fxOfCat)]), (v) => deleteTracks(P.channels.filter((c) => String(c.idx) === v)));
     if (removing && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0);
     if (removing && !/ [וה]?(תוריד|הורד) /.test(t)) return withTarget(t, "למחוק", (chs) => deleteTracks(chs));
     if (/(תשנה|שנה|rename).*(שם)/.test(t)) {

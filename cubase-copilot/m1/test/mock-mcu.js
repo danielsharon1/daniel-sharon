@@ -220,7 +220,7 @@
         if (S.chs && S.chsAutoClose > 0) { S.chsAutoClose--; var opened = S.chs; setTimeout(function () { if (S.chs === opened) S.chs = null; }, 200); }
       }
       else if (n === 0x4F) { S.motors = !S.motors; if (S.motors) { feedback(true); return; } }
-      else if (n === 0x3B) { var sel = selected(); if (sel) { var idx = S.tracks.indexOf(sel); S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); } }
+      else if (n === 0x3B) { var sel = selected(); if (sel) { var del = function () { var idx = S.tracks.indexOf(sel); if (idx < 0) return; S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); lcd(); }; if (S.removeDelayMs) setTimeout(del, S.removeDelayMs); else del(); } }   // S.removeDelayMs: the strip goes a moment later (live run 32)
       else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); } }
       else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
       S.offset = Math.min(S.offset, maxOff());
@@ -313,7 +313,7 @@
         else if (dbl && Math.abs(fy - 151 / 573) < 0.02 && !S.results.loading) {
           if (S.results.focusOnce) { S.results.focusOnce = false; return { ok: true, result: "sent" }; }   // the first double-click only focuses it (probe)
           var hit = presetHits(pluginOfEditor(S.results.editor), S.results.query)[0];
-          if (hit) { var R = S.results; (S.loaded = S.loaded || {})[R.editor] = hit; S.lastQuery[R.editor] = R.query; R.loading = true; setTimeout(function () { if (S.results === R) S.results = null; }, S.resultsCloseMs || 0); }
+          if (hit) { var R = S.results; (S.loaded = S.loaded || {})[R.editor] = hit; S.lastQuery[R.editor] = R.query; R.loading = true; if (!S.resultsStayOpen) setTimeout(function () { if (S.results === R) S.results = null; }, S.resultsCloseMs || 0); }   // S.resultsStayOpen: it stays open after loading (live run 32)
         }
         return { ok: true, result: "sent" };
       }
@@ -380,7 +380,16 @@
         effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: /Delay|Timeless/.test(n) ? "Fx|Delay" : /Verb|Room/i.test(n) ? "Fx|Reverb" : "Fx" }; }) };
     },
     pixels: function (title, x, y, w, h) {
-      if (title !== PROJ || w * h > 20000) return { ok: false };
+      if (w * h > 20000) return { ok: false };
+      if (S.editors.indexOf(title) >= 0) {   // a plug-in window: the preset field shows the loaded preset's name as light pixels
+        var name = (S.loaded || {})[title] || "", px = [];
+        for (var r2 = 0; r2 < h; r2++) for (var c2 = 0; c2 < w; c2++) {
+          var ch = name ? name.charCodeAt(Math.floor(c2 / 7) % name.length) : 0;
+          px.push(name && r2 > 4 && r2 < h - 4 && (ch * 31 + r2 * 7 + c2) % 4 === 0 ? 0xDDDDDD : 0x222223);
+        }
+        return { ok: true, x: x, y: y, width: w, height: h, clientWidth: 658, clientHeight: 400, rgb: px };
+      }
+      if (title !== PROJ) return { ok: false };
       var rgb = []; for (var r = 0; r < h; r++) for (var c = 0; c < w; c++) rgb.push(projPixel(x + c, y + r));
       return { ok: true, x: x, y: y, width: w, height: h, clientWidth: PW.w, clientHeight: PW.h, rgb: rgb };
     },

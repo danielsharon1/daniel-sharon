@@ -493,14 +493,22 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("live run 31: two tracks named 'Vocal', 'תוסיך אפקט דילאי לערוץ הנבחר' puts it on the selected one (Select LED)", async () => {
     const last = await page.evaluate(() => window.__mcu.S.tracks.length - 1);
-    await page.evaluate(async (i) => { window.__mcu.S.tracks[i].name = "Vocal"; const c = window.__copilot; c.P.channels = await c.drv.channels(); }, last);
+    // renamed by hand in Cubase: Copilot's list still says "Vocal 2" until it reads the names again (live run 32)
+    await page.evaluate((i) => { window.__mcu.S.tracks[i].name = "Vocal"; window.__mcu.feedback(); }, last);
+    await new Promise((r) => setTimeout(r, 3500));
     await say(`תבחר את ערוץ ${last + 1}`);
     await page.waitForFunction((i) => window.__mcu.S.tracks[i].sel === true, last, { timeout: 15000 });
     await say("תוסיך אפקט דילאי לערוץ הנבחר");
     await until(`S.tracks[${last}].inserts.includes("StereoDelay")`, 40000);
     if (await page.evaluate(() => window.__mcu.S.tracks.filter((t) => t.name === "Vocal" && t.inserts.includes("StereoDelay")).length) !== 1) throw new Error("the delay went on both or the other one");
     await say("בטל"); await until(`!S.tracks[${last}].inserts.includes("StereoDelay")`, 30000);
-    await page.evaluate(async (i) => { window.__mcu.S.tracks[i].name = "Vocal 2"; const c = window.__copilot; c.P.channels = await c.drv.channels(); }, last);
+    // selected with the mouse in Cubase, no command: the Select LED decides
+    await page.evaluate((i) => { const S = window.__mcu.S; S.tracks.concat(S.io).forEach((t) => (t.sel = false)); S.tracks[i].sel = true; window.__mcu.feedback(); }, last);
+    await new Promise((r) => setTimeout(r, 3500));
+    await say("תוסיך אפקט דילאי לערוץ הנבחר");
+    await until(`S.tracks[${last}].inserts.includes("StereoDelay")`, 40000);
+    await say("בטל"); await until(`!S.tracks[${last}].inserts.includes("StereoDelay")`, 30000);
+    await page.evaluate((i) => { window.__mcu.S.tracks[i].name = "Vocal 2"; window.__mcu.feedback(); }, last);
   });
   await check("Daniel 4: metronome off and on (key C), with undo; the state is read, not guessed", async () => {
     await sayWait("תכבה את המטרונום", /המטרונום כבוי/);
@@ -575,10 +583,42 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("an effect's preset (live run 30): 'תשים דיליי על ערוץ 8', then 'תטען עליו את הפריסט \"Ping Pong\"'", async () => {
     await say("תשים דיליי על ערוץ 8"); await until(`S.tracks[7].inserts.includes("StereoDelay")`, 30000);
+    await page.evaluate(() => { window.__mcu.S.resultsStayOpen = true; });   // live run 32: Results stayed open after loading
     await say('תטען עליו את הפריסט "Ping Pong"');
     await page.waitForFunction(() => Object.entries(window.__mcu.S.loaded || {}).some(([k, v]) => /StereoDelay/.test(k) && v === "Ping Pong"), null, { timeout: 40000 });
-    await page.locator(".msg.bot", { hasText: "טענתי ב-StereoDelay את הפריסט Ping Pong" }).last().waitFor({ timeout: 10000 });
+    await page.locator(".msg.bot", { hasText: "טענתי ב-StereoDelay את הפריסט Ping Pong" }).last().waitFor({ timeout: 15000 });
+    await page.evaluate(() => { window.__mcu.S.resultsStayOpen = false; });
+    if (await page.evaluate(() => window.__mcu.S.results)) throw new Error("Results was left open");
     await say("תוריד את הדיליי מערוץ 8"); await until(`!S.tracks[7].inserts.includes("StereoDelay")`, 30000);
+  });
+  await check("live run 32: the effect named is the one placed last ('הולהאלה' after two ValhallaDelays)", async () => {
+    await say("תשים ולהאלה דיליי על ערוץ 4"); await until(`S.tracks[3].inserts.includes("ValhallaDelay")`, 30000);
+    await say("תשים ולהאלה דיליי על ערוץ 5"); await until(`S.tracks[4].inserts.includes("ValhallaDelay")`, 30000);
+    await sayWait("תגביר את הפידבק של הולהאלה ל-80", /ValhallaDelay ב-Hats: Feedback/, 60000);
+    await say("בטל"); await new Promise((r) => setTimeout(r, 3000));
+    await say("תוריד את הולהאלה מערוץ 5"); await until(`!S.tracks[4].inserts.includes("ValhallaDelay")`, 30000);
+    await say("תוריד את הולהאלה מערוץ 4"); await until(`!S.tracks[3].inserts.includes("ValhallaDelay")`, 30000);
+  });
+  await check("live run 32: a typed 'ערוץ 2' answers 'על איזה ערוץ…?'; 'תשלח את הליון לרוורב' finds HALion", async () => {
+    await sayWait("תשתיק", /על איזה ערוץ/);
+    await say("ערוץ 2"); await until(`S.tracks[1].mute === true`);
+    await say("בטל"); await until(`S.tracks[1].mute === false`);
+    await sayWait("תשלח את הליון לרוורב", /HALion Sonic SE 01 נשלח אל|Send \d של HALion/, 60000);
+    await say("בטל"); await new Promise((r) => setTimeout(r, 3000));
+  });
+  await check("live run 32: 'תעיף את ערוץ הריוורב' deletes the reverb FX channel (asks first); the delete is seen even when Cubase is slow", async () => {
+    const n = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await say("תפתח ערוץ אפקט ריוורב"); await page.waitForFunction((k) => window.__mcu.S.tracks.length === k + 1, n, { timeout: 30000 });
+    await page.locator(".msg.bot", { hasText: "פתחתי RoomWorks בערוץ האפקט" }).last().waitFor({ timeout: 30000 });
+    const made = await page.evaluate(() => window.__mcu.S.tracks[window.__mcu.S.tracks.length - 1].name);
+    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 1500; });
+    await sayWait("תעיף את ערוץ הריוורב", /(למחוק את FX|איזה ערוץ למחוק)/);
+    // several reverb FX channels by now: the one just made is the last option
+    if (await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).count()) { await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).last().locator("button.btn").last().click(); await page.locator(".msg.bot", { hasText: "למחוק את FX" }).last().waitFor({ timeout: 10000 }); }
+    await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
+    await page.waitForFunction(([k, m]) => window.__mcu.S.tracks.length === k && !window.__mcu.S.tracks.some((t) => t.name === m), [n, made], { timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: "נמחק." }).last().waitFor({ timeout: 15000 });
+    await page.evaluate(() => { window.__mcu.S.removeDelayMs = 0; });
   });
   await check("'תעיף את ערוץ 3' deletes the track after a confirmation; 'בטל' brings it back", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
