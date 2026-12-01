@@ -747,16 +747,17 @@ function makeMackieDriver(inp, out) {
        NAME/VALUE off, values with it on. INSTRUMENT shows the instrument's Quick Controls the same way. One V-Pot tick
        moves a value by about 1/128 of its range (0.78 % for a Mix, 0.15 dB for Brickwall Limiter's threshold), so a value
        is set in a loop on what Cubase shows. */
-    paramList(target) {
+    paramList(target, until) {
       return run(async () => {
         const err = await paramTarget(target); if (err) { await toPage1(); await ensurePan(); return { ok: false, error: err }; }
         const head = target.instrument ? (slotInfo() || {}).fx : (slotLine() || {}).fx;
         const total = (pageOf() || { total: 1 }).total, params = [];
-        for (let p = 2; p <= total; p++) {
+        let seenAt = 0;   // with `until`, one more page after the first match (a pair like Feedback 1 / 2 spans two)
+        for (let p = 2; p <= total && !(seenAt && p > seenAt + 1); p++) {
           await press(MCU.pageR); await settle(450);
           const pg = pageOf(); if (!pg || pg.cur !== p) break;
           const c = await pageCells();
-          c.names.forEach((name, k) => { if (name) params.push({ page: p, k, name, value: c.values[k] }); });
+          c.names.forEach((name, k) => { if (name) { params.push({ page: p, k, name, value: c.values[k] }); if (until && !seenAt && until.test(name)) seenAt = p; } });
         }
         await toPage1(); await ensurePan();
         return { ok: true, plugin: head || "", params };
@@ -1987,12 +1988,16 @@ async function applySetting(t, text, cat) {
   // the effect is named by what's left once the amount and the parameter's own word are out ("3 dB", "הפידבק")
   let fxText = norm(text); for (const p of PARAMS) fxText = fxText.replace(p.he, " ");
   const r = effectRequest(fxText, cat || null);
-  const placed = placedHit(fxText) || (REF_RE.test(t) ? P.placed[P.placed.length - 1] : null) ||
-    (cat ? [...P.placed].reverse().find((p) => catHit(p.name, cat) || fxInCat(p.name, cat) > 0) || null : null);   // "של הדיליי": the delay Copilot put on
+  // With a category word ("בלימיטר") only an effect of that kind counts: after a delay, the limiter was looked for as
+  // StereoDelay (live run 30). "עליו" is the very slot just placed.
+  const inCat = (p) => !cat || catHit(p.name, cat) || fxInCat(p.name, cat) > 0;
+  const placed = (REF_RE.test(t) && P.placed.length ? P.placed[P.placed.length - 1] : null) || [placedHit(fxText)].find((p) => p && inCat(p)) ||
+    (cat ? [...P.placed].reverse().find(inCat) || null : null);
   const wantName = r.name && r.named ? r.name : placed ? placed.name : null, wantQ = !wantName ? r.unknown || null : null;
   const label = wantName || wantQ || (cat ? CATS[cat].he : "האפקט");
   const hits = (fx) => !/^copilot$/i.test(fx) && ((wantName && (matchName(fx, wantName) || productOf(fx) === productOf(wantName))) ||
     (wantQ && soundMatch(wantQ, [fx]).some((m) => m.score >= 2)) || (!wantName && !wantQ && !!cat && (catHit(fx, cat) || fxInCat(fx, cat) > 0)));
+  const wantSlot = placed && placed.slot;
   // the amount: "ב-3" / "3 dB" change it by, "ל-40" / "על 40" / "40%" alone set it to; down-verbs make it negative
   // amountOf: the hyphen of "ל-20" / "ב-3" is the Hebrew prefix's, not a minus; "מינוס 3" and "-3" are.
   const amt = amountOf(text), nums = amt == null || Number.isNaN(amt) ? [] : [amt];
@@ -2001,10 +2006,11 @@ async function applySetting(t, text, cat) {
   const param = PARAMS.find((p) => p.he.test(t));
   const go = async (target, where) => {
     const tbl = target.master || target.slot !== undefined ? await slotTableOf(target.master ? null : P.channels[target.idx]) : null;
-    const row = tbl && tbl.ok ? tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).find((x) => !x.empty && hits(x.fx)) : null;
+    const rows = tbl && tbl.ok ? tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).filter((x) => !x.empty && hits(x.fx)) : [];
+    const row = rows.find((x) => x.n === target.slot) || rows.find((x) => x.n === wantSlot && target.idx === (placed && placed.idx)) || rows[0] || null;   // two StereoDelays: the one meant
     if (!row) return bot(tbl && tbl.ok ? `לא מצאתי ${b(label)} ב-${b(where)}.` : `לא הצלחתי לקרוא את ה-Inserts של ${b(where)}.`, { err: true });
     const tg = target.master ? { master: true, slot: row.n } : { idx: target.idx, slot: row.n };
-    const list = await drv.paramList(tg);
+    const list = await drv.paramList(tg, param ? param.re : null);
     logLine("params", `${row.fx} on ${where}: ${JSON.stringify(list.params || list.error)}`);
     if (!list.ok || !list.params.length) return botErr(`לא הצלחתי לקרוא את ההגדרות של ${b(row.fx)} (${esc(list.error || "אין פרמטרים בתצוגה")}).`);
     // which parameter: by its word; with none, the first one in dB for an amount in dB ("תוריד 3 dB בלימיטר": Threshold)
@@ -2063,7 +2069,8 @@ function settingRequest(t, cat, text) {
 const placedHit = (text) => P.placed.find((p) => effectWordsHit(text, p.name)) || null;
 function effectWordsHit(text, fx) {
   // each word as written, and without one or two prefix letters ("הולהאלה" → "ולהאלה", whose ו is a v)
-  const words = norm(text).trim().split(/\s+/).flatMap((w) => [w, /^[והבלמש]\S{3,}/.test(w) ? w.slice(1) : null, /^[והבלמש]{2}\S{3,}/.test(w) ? w.slice(2) : null].filter(Boolean));
+  const words = norm(text).trim().split(/\s+/).filter((w) => !FX_FILLER.test(w) && !/^[והבלמש]{0,2}(מאסטר|סטריאו|אאוט|master|stereo|out|של|את|עם|על)$/.test(w))
+    .flatMap((w) => [w, /^[והבלמש]\S{3,}/.test(w) ? w.slice(1) : null, /^(ו[הבלמש]|[בלמש]ה)\S{3,}/.test(w) ? w.slice(2) : null].filter(Boolean));
   const fxSkel = skel(String(fx).replace(/\d+/g, ""));
   return words.some((w) => {
     const q = skel(w);
@@ -2086,7 +2093,8 @@ function channelPart(t, r, cat) {
 }
 async function removeEffect(t, text, cat) {
   if (!canAutoInsert()) return bot("הסרה של אפקט עובדת לבד בתוך Cubase (בפלאגין Copilot). כאן: בערוץ, לחיצה על החץ של הסלוט ובחירה ב-No Effect.");
-  const r = effectRequest(text, cat || null), placed = placedHit(text);
+  const r = effectRequest(text, cat || null), ph = placedHit(text);
+  const placed = ph && (!cat || catHit(ph.name, cat) || fxInCat(ph.name, cat) > 0) ? ph : null;   // with a category word, only one of that kind
   const wantName = r.name && r.named ? r.name : placed ? placed.name : null, wantQ = !wantName ? r.unknown || null : null;
   const label = wantName || wantQ || (cat ? CATS[cat].he : "האפקט");
   const hits = (fx) => !/^copilot$/i.test(fx) && (
@@ -2153,13 +2161,14 @@ function presetRequest(t, text) {
   // the preset's name: quoted, or the Latin words after "פריסט", or a sound word in English
   const latin = (String(text).match(/(?:פריסט|preset)\s+([A-Za-z0-9][A-Za-z0-9 \-\[\]\.]*[A-Za-z0-9\]])/i) || [])[1];
   const query = quoted || latin || (kind && kind[1]);
-  return query ? { query: query.trim() } : { query: null };
+  return query ? { query: query.trim(), exact: !!(quoted || latin) } : { query: null };
 }
 // The plug-in window a preset is for: one Copilot just opened ("בו", "עליו"), or an open window of the named plug-in.
 async function presetTarget(t, text) {
   const wins = ((await native.windows()) || []).filter((w) => / - /.test(w) && !/^(Cubase|MixConsole|Channel Settings|Add Track|Results)/.test(w));
   const pluginOf = (w) => w.replace(/^.*? - /, "");
-  const named = wins.filter((w) => effectWordsHit(text, pluginOf(w)) || (instrumentRequest(t) || {}).name === pluginOf(w));
+  const cat = catOf(t);
+  const named = wins.filter((w) => effectWordsHit(text, pluginOf(w)) || (instrumentRequest(t) || {}).name === pluginOf(w) || (cat && (catHit(pluginOf(w), cat) || fxInCat(pluginOf(w), cat) > 0)));
   if (named.length) return named[named.length - 1];
   if (P.lastEditor && wins.includes(P.lastEditor)) return P.lastEditor;
   return wins.length === 1 ? wins[0] : null;
@@ -2179,9 +2188,11 @@ async function loadPresetInto(editor, query) {
   await native.click("Results", ...at(L.clear)); await sleep(300);
   await native.click("Results", ...at(L.search)); await sleep(300);
   await native.type(query); await sleep(1000);
-  for (let k = 0; k < 2; k++) {   // the first double-click can only focus the window (probe)
+  // The first double-click can only focus the window (probe); loading takes a few seconds before it closes (live run 30).
+  const gone = async (ms) => { for (const end = now() + ms; now() < end;) { await sleep(250); const i = await native.windowInfo("Results"); if (!(i && i.ok)) return true; } return false; };
+  for (let k = 0; k < 2; k++) {
     await native.click("Results", ...at(L.row1), false, true);
-    for (let w = 0; w < 8; w++) { await sleep(250); const i = await native.windowInfo("Results"); if (!(i && i.ok)) return { ok: true }; }
+    if (await gone(k ? 8000 : 3000)) return { ok: true };
   }
   await native.close("Results");
   return { ok: false, error: "NOT_LOADED" };
@@ -2194,7 +2205,11 @@ async function loadPresetCmd(t, text, req) {
   const plugin = editor.replace(/^.*? - /, "");
   const r = await loadPresetInto(editor, req.query);
   logLine("native", `preset ${JSON.stringify(req.query)} → ${editor}: ${JSON.stringify(r)}`);
-  if (r.ok) { P.lastEditor = editor; return bot(`טענתי ב-${b(plugin)} את הפריסט הראשון שמתאים ל-${b(req.query)}.`, { meta: "מתוך הפריסטים של Cubase · אפשר לבקש שם מדויק" }); }
+  if (r.ok) {
+    P.lastEditor = editor;
+    return bot(req.exact ? `טענתי ב-${b(plugin)} את הפריסט ${b(req.query)}.` : `טענתי ב-${b(plugin)} את הפריסט הראשון שמתאים ל-${b(req.query)}.`,
+      { meta: req.exact ? "מתוך הפריסטים של Cubase" : "מתוך הפריסטים של Cubase (לפי סדר האלף-בית) · אפשר לבקש שם מדויק" });
+  }
   if (r.error === "NOT_LOADED") return bot(`לא מצאתי ב-${b(plugin)} פריסט שמתאים ל-${b(req.query)}. ייתכן שהפריסטים שלו נמצאים רק בתוך החלון שלו (כמו ב-Serum).`, { err: true });
   return botErr(`לא הצלחתי לפתוח את חלון הפריסטים של ${b(plugin)} (${esc(r.error)}).`);
 }
@@ -2281,7 +2296,8 @@ async function runCommand(text) {
     // and a send was once taken for a delete (live run 26). "תוריד" on a channel alone is still its volume.
     // "תוריד 3 dB בלימיטר של המאסטר" changes a setting inside the effect (live: it put another limiter on, 2026-12-01).
     if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
-    const preset = !cat0 && !effectNamed(text) ? presetRequest(t, text) : null;
+    const presetWord = / (פריסט|פריסטים|preset|סאונד|צליל) /.test(t);
+    const preset = presetWord || (!cat0 && !effectNamed(text)) ? presetRequest(t, text) : null;   // 'תטען בדיליי את הפריסט "Ping Pong"' (live run 30)
     if (preset) return loadPresetCmd(t, text, preset);
     const removing = REMOVE_RE.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t);
     if (removing && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0);

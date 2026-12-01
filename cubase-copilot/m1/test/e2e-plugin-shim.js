@@ -436,11 +436,13 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
   // Presets (Daniel 2026-12-01: "תפתח סינת מסוים ותטען עליו את הסאונד הזה"; probe and live run 29 for the browser).
   const loadedIn = (re) => page.evaluate((src) => { const L = window.__mcu.S.loaded || {}; const k = Object.keys(L).filter((x) => new RegExp(src).test(x)).pop(); return k ? L[k] : null; }, re);
   await check("'תפתח סינת רטרולוג ותטען עליו בס' opens Retrologue and loads a Bass preset through Cubase's browser", async () => {
-    await page.evaluate(() => { window.__mcu.S.resultsFocusOnce = true; });   // the first double-click only focuses the browser
+    await page.evaluate(() => { window.__mcu.S.resultsFocusOnce = true; window.__mcu.S.resultsCloseMs = 5000; });   // the first double-click only focuses it; it closes ~5 s after loading (live run 30)
     await say("תפתח סינת רטרולוג ותטען עליו בס");
     await page.waitForFunction(() => Object.keys(window.__mcu.S.loaded || {}).some((k) => /Retrologue/.test(k)), null, { timeout: 60000 });
     const p = await loadedIn("Retrologue"); if (!/Bass/i.test(p)) throw new Error("loaded " + p);
-    if (await page.evaluate(() => !!window.__mcu.S.results)) throw new Error("browser left open");
+    await page.waitForFunction(() => !window.__mcu.S.results, null, { timeout: 15000 }).catch(() => { throw new Error("browser left open"); });
+    await page.locator(".msg.bot", { hasText: "טענתי ב-Retrologue את הפריסט הראשון שמתאים ל-Bass" }).last().waitFor({ timeout: 15000 });   // reported as loaded (live run 30 said NOT_LOADED)
+    await page.evaluate(() => { window.__mcu.S.resultsCloseMs = 0; });
   });
   await check("'תטען בו תופים' (Daniel's words) loads a drum preset into the synth just opened", async () => {
     await say("תטען בו תופים");
@@ -513,6 +515,26 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await page.evaluate(() => { window.__mcu.S.noSelector = false; });
     if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("the dialog was left open");
     await sayWait("אילו ערוצים יש?", /ערוצים:/, 20000);
+  });
+  await check("live run 30: two StereoDelays, 'תטען עליו 40% פנינג' changes the one just placed; then the limiter is still found after delays", async () => {
+    await say("תשים דיליי על ערוץ 8"); await until(`S.tracks[7].inserts.filter((x) => x === "StereoDelay").length === 1`, 30000);
+    await say("תשים דיליי על ערוץ 8"); await until(`S.tracks[7].inserts.filter((x) => x === "StereoDelay").length === 2`, 30000);
+    await say("תטען עליו 40% פנינג");
+    await page.waitForFunction(() => { const t = window.__mcu.S.tracks[7], slots = t.inserts.map((x, i) => (x === "StereoDelay" ? i : -1)).filter((i) => i >= 0); const pan = (i) => t.params && t.params[i] ? t.params[i].list.filter((p) => /^Pan/.test(p.n)).map((p) => p.v) : [-100, 100];
+      const a = pan(slots[0]), b = pan(slots[1]); return a[0] === -100 && a[1] === 100 && Math.abs(b[0] + 40) <= 1.6 && Math.abs(b[1] - 40) <= 1.6; }, null, { timeout: 120000 });
+    await say("תשים לימיטר על הסטריאו אאוט"); await until(`S.master.includes("Brickwall Limiter")`, 40000);
+    await say("תוריד 3 dB בלימיטר של המאסטר");
+    await page.locator(".msg.bot", { hasText: /Brickwall Limiter ב-Stereo Out: Threshold -3\.0 dB → -[56]\.\d dB/ }).last().waitFor({ timeout: 60000 });
+    await say("תוריד את הלימיטר מהמאסטר"); await until(`!S.master.includes("Brickwall Limiter")`, 40000);
+    for (let k = 0; k < 2; k++) { await say("תוריד את הדיליי מערוץ 8"); await page.waitForTimeout(200); }
+    await until(`!S.tracks[7].inserts.includes("StereoDelay")`, 60000);
+  });
+  await check("an effect's preset (live run 30): 'תשים דיליי על ערוץ 8', then 'תטען עליו את הפריסט \"Ping Pong\"'", async () => {
+    await say("תשים דיליי על ערוץ 8"); await until(`S.tracks[7].inserts.includes("StereoDelay")`, 30000);
+    await say('תטען עליו את הפריסט "Ping Pong"');
+    await page.waitForFunction(() => Object.entries(window.__mcu.S.loaded || {}).some(([k, v]) => /StereoDelay/.test(k) && v === "Ping Pong"), null, { timeout: 40000 });
+    await page.locator(".msg.bot", { hasText: "טענתי ב-StereoDelay את הפריסט Ping Pong" }).last().waitFor({ timeout: 10000 });
+    await say("תוריד את הדיליי מערוץ 8"); await until(`!S.tracks[7].inserts.includes("StereoDelay")`, 30000);
   });
   await check("'תעיף את ערוץ 3' deletes the track after a confirmation; 'בטל' brings it back", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);

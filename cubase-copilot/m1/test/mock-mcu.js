@@ -291,10 +291,10 @@
         var rs = resultsSize(), fx = x / rs.w, fy = y / rs.h, big = S.results.big;
         if (Math.abs(fx - (big ? 1240 / 1267 : 490 / 517)) < 0.02 && Math.abs(fy - 96 / 573) < 0.02) { S.results.query = ""; S.results.focus = false; }
         else if (Math.abs(fx - (big ? 998 / 1267 : 250 / 517)) < 0.05 && Math.abs(fy - 97 / 573) < 0.02) S.results.focus = true;
-        else if (dbl && Math.abs(fy - 151 / 573) < 0.02) {
+        else if (dbl && Math.abs(fy - 151 / 573) < 0.02 && !S.results.loading) {
           if (S.results.focusOnce) { S.results.focusOnce = false; return { ok: true, result: "sent" }; }   // the first double-click only focuses it (probe)
           var hit = presetHits(pluginOfEditor(S.results.editor), S.results.query)[0];
-          if (hit) { (S.loaded = S.loaded || {})[S.results.editor] = hit; S.lastQuery[S.results.editor] = S.results.query; S.results = null; }
+          if (hit) { var R = S.results; (S.loaded = S.loaded || {})[R.editor] = hit; S.lastQuery[R.editor] = R.query; R.loading = true; setTimeout(function () { if (S.results === R) S.results = null; }, S.resultsCloseMs || 0); }
         }
         return { ok: true, result: "sent" };
       }
