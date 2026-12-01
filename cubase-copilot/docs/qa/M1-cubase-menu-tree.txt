@@ -1,0 +1,1185 @@
+# Cubase 11.0.41 main menu (Win32 HMENU on the hidden 'SmtgMain MenuWindowClass' window), dumped 2026-12-01 by live\menudump.ps1.
+# Format: text  [shortcut]  (id N)  {flags}. '>' = submenu. Recent Projects entries are redacted. The {sep} flag on submenu rows is an artefact (item-count bits).
+&File  >
+  &New Project...  [Ctrl+N]  (id 100)
+  N&ew Library...  (id 101)
+  &Open...  [Ctrl+O]  (id 102)
+  O&pen Library...  (id 103)
+  &Close  [Ctrl+W]  (id 104)
+  ~-~  (id 105)  {grey,disabled,sep}
+  &Save  [Ctrl+S]  (id 106)
+  S&ave As...  [Ctrl+Shift+S]  (id 107)
+  Sa&ve New Version  [Ctrl+Alt+S]  (id 108)
+  &Revert  (id 109)
+  ~-~  (id 110)  {grey,disabled,sep}
+  Pa&ge Setup...  (id 111)
+  Pr&int...  (id 112)
+  ~-~  (id 113)  {grey,disabled,sep}
+  I&mport  >  {sep}
+    &Audio File...  (id 114)
+    &Track Archive...  (id 115)
+    T&racks from Project...  (id 116)
+    A&udio CD...  (id 117)
+    ~-~  (id 118)  {grey,disabled,sep}
+    &Video File...  (id 119)
+    Au&dio from Video File...  (id 120)
+    ~-~  (id 121)  {grey,disabled,sep}
+    &OMF...  (id 122)
+    AA&F...  (id 123)
+    ~-~  (id 124)  {grey,disabled,sep}
+    &MIDI File...  (id 125)
+    Mu&sicXML...  (id 126)
+    T&empo Track...  (id 127)
+  E&xport  >  {sep}
+    &Audio Mixdown...  (id 129)
+    &Selected Tracks...  (id 130)
+    ~-~  (id 131)  {grey,disabled,sep}
+    &Video...  (id 132)
+    ~-~  (id 133)  {grey,disabled,sep}
+    &OMF...  (id 134)
+    AA&F...  (id 135)
+    ~-~  (id 136)  {grey,disabled,sep}
+    &MIDI File...  (id 137)
+    M&IDI Loop...  (id 138)
+    M&usicXML...  (id 139)
+    S&cores...  (id 140)
+    &Tempo Track...  (id 141)
+    &Notepad Data...  (id 142)
+  &Back up Project...  (id 144)
+  Save as &Template...  (id 145)
+  Save &Library...  (id 146)
+  ~-~  (id 147)  {grey,disabled,sep}
+  Recent Pro&jects  >  {sep}
+        <recent project redacted>  (id 148)
+        <recent project redacted>  (id 149)
+        <recent project redacted>  (id 150)
+        <recent project redacted>  (id 151)
+        <recent project redacted>  (id 152)
+        <recent project redacted>  (id 153)
+        <recent project redacted>  (id 154)
+        <recent project redacted>  (id 155)
+        <recent project redacted>  (id 156)
+    1    <recent project redacted>  (id 157)
+        <recent project redacted>  (id 158)
+        <recent project redacted>  (id 159)
+        <recent project redacted>  (id 160)
+        <recent project redacted>  (id 161)
+        <recent project redacted>  (id 162)
+        <recent project redacted>  (id 163)
+        <recent project redacted>  (id 164)
+        <recent project redacted>  (id 165)
+        <recent project redacted>  (id 166)
+        <recent project redacted>  (id 167)
+        <recent project redacted>  (id 168)
+        <recent project redacted>  (id 169)
+        <recent project redacted>  (id 170)
+        <recent project redacted>  (id 171)
+        <recent project redacted>  (id 172)
+        <recent project redacted>  (id 173)
+        <recent project redacted>  (id 174)
+        <recent project redacted>  (id 175)
+        <recent project redacted>  (id 176)
+        <recent project redacted>  (id 177)
+  ~-~  (id 179)  {grey,disabled,sep}
+  &Quit  [Ctrl+Q]  (id 180)
+&Edit  >
+  &Undo  [Ctrl+Z]  (id 182)
+  &Redo  [Ctrl+Shift+Z]  (id 183)  {disabled}
+  &History...  (id 184)
+  ~-~  (id 185)  {grey,disabled,sep}
+  &Cut  [Ctrl+X]  (id 186)
+  C&opy  [Ctrl+C]  (id 187)
+  &Paste  [Ctrl+V]  (id 188)
+  &Delete  [Backspace]  (id 189)
+  &Functions  >  {sep}
+    &Paste at Origin  [Alt+V]  (id 190)
+    P&aste Relative to Cursor  [Shift+V]  (id 191)
+    Pa&ste to Matching Track Name  (id 192)
+    Sp&lit at Cursor  [Alt+X]  (id 193)
+    Spl&it Loop  (id 194)
+    ~-~  (id 195)  {grey,disabled,sep}
+    &Duplicate  [Ctrl+D]  (id 196)
+    &Repeat...  [Ctrl+K]  (id 197)
+    &Fill Loop  (id 198)
+    ~-~  (id 199)  {grey,disabled,sep}
+    &Convert to Real Copy  (id 200)
+    ~-~  (id 201)  {grey,disabled,sep}
+    S&et Spacer between Selected Events  (id 202)
+  R&ender in Place  >
+    &Render (with Current Settings)  (id 204)
+    R&ender Settings...  (id 205)
+  R&ange  >  {sep}
+    &Global Copy  (id 207)
+    &Cut Time  [Ctrl+Shift+X]  (id 208)
+    &Delete Time  [Shift+Backspace]  (id 209)
+    &Paste Time  [Ctrl+Shift+V]  (id 210)
+    P&aste Time at Origin  (id 211)
+    &Split  [Shift+X]  (id 212)
+    C&rop  (id 213)
+    &Insert Silence  [Ctrl+Shift+E]  (id 214)
+    ~-~  (id 215)  {grey,disabled,sep}
+    C&ut Head  (id 216)
+    Cu&t Tail  (id 217)
+  ~-~  (id 219)  {grey,disabled,sep}
+  &Select  >
+    &All  [Ctrl+A]  (id 220)
+    &None  [Ctrl+Shift+A]  (id 221)
+    &Invert  [Ctrl+Alt+I]  (id 222)
+    In &Loop  (id 223)
+    &From Start to Cursor  (id 224)
+    F&rom Cursor to End  (id 225)
+    &Equal Pitch - all Octaves  (id 226)
+    E&qual Pitch - same Octave  (id 227)
+    &Select Controllers in Note Range  (id 228)
+    All &on Selected Tracks  (id 229)
+    E&vents under Cursor  (id 230)
+    Sele&ct Event  (id 231)
+    Lef&t Selection Side to Cursor  [E]  (id 232)
+    Ri&ght Selection Side to Cursor  [D]  (id 233)
+    ~-~  (id 234)  {grey,disabled,sep}
+    Range to Ne&xt Event  (id 235)
+    Range to &Previous Event  (id 236)
+    Enlarge Range to Next Event  (id 237)
+    Enlarge Range to Previo&us Event  (id 238)
+  ~-~  (id 240)  {grey,disabled,sep}
+  &Quantize  [Q]  (id 241)
+  Rese&t Quantize  (id 242)
+  Qua&ntize Panel  (id 243)
+  Ad&vanced Quantize  >
+    &Quantize MIDI Event Lengths  (id 244)
+    Q&uantize MIDI Event Ends  (id 245)
+    &Freeze MIDI Quantize  (id 246)
+    ~-~  (id 247)  {grey,disabled,sep}
+    &Create Groove Quantize Preset  (id 248)
+  ~-~  (id 250)  {grey,disabled,sep}
+  &Move to  >
+    &Cursor  [Ctrl+L]  (id 251)
+    &Origin  (id 252)
+    &Selected Track  (id 253)
+    &Front  [U]  (id 254)
+    &Back   (id 255)
+  &Group  [Ctrl+G]  (id 257)
+  Ungroup  [Ctrl+U]  (id 258)
+  &Lock...  [Ctrl+Shift+L]  (id 259)
+  Unloc&k  [Ctrl+Shift+U]  (id 260)
+  Mute  [Shift+M]  (id 261)
+  Unmute  [Shift+U]  (id 262)
+  Glue  (id 263)
+  ~-~  (id 264)  {grey,disabled,sep}
+  Automat&ion Follows Events  (id 265)
+  Auto Select Events under Cursor  (id 266)
+  Enlarge Selected Track  (id 267)
+  ~-~  (id 268)  {grey,disabled,sep}
+  &Zoom  >
+    &Zoom In  [H]  (id 269)
+    Z&oom Out  [G]  (id 270)
+    Zoo&m Full  [Shift+F]  (id 271)
+    Zoom &to Selection  [Alt+S]  (id 272)
+    Zoom to &Selection (Horiz.)  (id 273)
+    Zoom to &Event  [Shift+E]  (id 274)
+    ~-~  (id 275)  {grey,disabled,sep}
+    Zoom &In Vertically  [Shift+H]  (id 276)
+    Zoom O&ut Vertically  [Shift+G]  (id 277)
+    Zoom I&n On Waveform Vertically  [Alt+H]  (id 278)
+    Zoom Out O&f Waveform Vertically  [Alt+G]  (id 279)
+    Zoom In T&racks  [Ctrl+Down]  (id 280)
+    Zoom Out Tr&acks  [Ctrl+Up]  (id 281)
+    Zoom Se&lected Tracks  [Z]  (id 282)
+    ~-~  (id 283)  {grey,disabled,sep}
+    Un&do Zoom  (id 284)
+    Redo Zoom  (id 285)
+  ~-~  (id 287)  {grey,disabled,sep}
+  Macros  >
+    &Duplicate Selected Tracks without Data  (id 288)
+    &Export Audio Mixdown Whole Song  (id 289)
+    &Move Selection to New TrackVersion  (id 290)
+    &Selected Tracks to new Folder and Add Group Channel  (id 291)
+    &Zoom to Project  (id 292)
+  ~-~  (id 294)  {grey,disabled,sep}
+  Profile Manager...  (id 295)
+  Ke&y Commands...  (id 296)
+  Preferences...  (id 297)
+&Project  >
+  &Add Track  >
+    &Audio  (id 299)  {grey,disabled}
+    &Instrument  (id 300)  {grey,disabled}
+    &MIDI  (id 301)  {grey,disabled}
+    &Sampler  (id 302)  {grey,disabled}
+    ~-~  (id 303)  {grey,disabled,sep}
+    &Effect  (id 304)  {grey,disabled}
+    &Group  (id 305)  {grey,disabled}
+    &VCA  (id 306)  {grey,disabled}
+    ~-~  (id 307)  {grey,disabled,sep}
+    &Folder  (id 308)  {grey,disabled}
+    Ma&rker  (id 309)  {grey,disabled}
+    R&uler  (id 310)  {grey,disabled}
+    ~-~  (id 311)  {grey,disabled,sep}
+    Usi&ng Track Preset...  (id 312)
+    ~-~  (id 313)  {grey,disabled,sep}
+    Arranger  (id 314)  {grey,disabled}
+    &Chord  (id 315)  {grey,disabled}
+    Signa&ture  (id 316)  {grey,disabled}
+    Tem&po  (id 317)  {grey,disabled}
+    Transp&ose  (id 318)  {grey,disabled}
+    Vi&deo  (id 319)  {grey,disabled}
+  ~-~  (id 321)  {grey,disabled,sep}
+  &Colorize  [Alt+Shift+C]  (id 322)
+  ~-~  (id 323)  {grey,disabled,sep}
+  &Duplicate Tracks  (id 324)
+  &Remove Selected Tracks  [Shift+Del.]  (id 325)
+  R&emove Empty Tracks  (id 326)
+  ~-~  (id 327)  {grey,disabled,sep}
+  D&ivide Track List  (id 328)
+  &Track Folding  >  {sep}
+    &Toggle Selected Track  (id 329)
+    ~-~  (id 330)  {grey,disabled,sep}
+    &Fold Tracks  (id 331)
+    &Unfold Tracks  (id 332)
+    F&lip Fold States  (id 333)
+    &Move Selected Tracks to New Folder  (id 334)
+    ~-~  (id 335)  {grey,disabled,sep}
+    &Show All Used Automation  (id 336)
+    &Hide All Automation  (id 337)
+  Trac&k Versions  >
+    &New Version  [Ctrl+Shift+N]  (id 339)
+    &Duplicate Version  [Ctrl+Shift+D]  (id 340)
+    &Rename Version  (id 341)
+    D&elete Version  (id 342)
+    ~-~  (id 343)  {grey,disabled,sep}
+    Ne&xt Version  [Ctrl+Shift+H]  (id 344)
+    &Previous Version  [Ctrl+Shift+G]  (id 345)
+    ~-~  (id 346)  {grey,disabled,sep}
+    &Create Lanes from Versions  (id 347)
+    Cre&ate Versions from Lanes  (id 348)
+    ~-~  (id 349)  {grey,disabled,sep}
+    &Select Tracks with Same Version ID  (id 350)
+    Ass&ign Common Version ID  (id 351)
+    ~-~  (id 352)  {grey,disabled,sep}
+    De&lete Inactive Versions of Selected Tracks  (id 353)
+    Dele&te Inactive Versions of All Tracks  (id 354)
+  ~-~  (id 356)  {grey,disabled,sep}
+  C&onvert Tracks  >
+    &Multi-Channel to Mono...  (id 357)
+    M&ono to Multi-Channel...  (id 358)
+  &Head Tracking  (id 360)
+  &GoPro VR Player Remote  (id 361)
+  ~-~  (id 362)  {grey,disabled,sep}
+  &Pool  [Ctrl+P]  (id 363)
+  &Markers  [Ctrl+M]  (id 364)
+  Tempo Track  [Ctrl+T]  (id 365)
+  &Browser  [Ctrl+B]  (id 366)
+  A&utomation Panel  [F6]  (id 367)
+  Beat Ca&lculator...  (id 368)
+  Tempo Detectio&n...  (id 369)
+  Notepad  (id 370)
+  Pro&ject Logical Editor...  (id 371)
+  Appl&y Project Logical Editor Preset  >
+  ~-~  (id 373)  {grey,disabled,sep}
+  Chord Pad&s  >
+    &Show/Hide Chord Pads  [Ctrl+Shift+C]  (id 374)
+    ~-~  (id 375)  {grey,disabled,sep}
+    &Chord Pads Setup...  (id 376)
+  Chord Track  >
+    &Create Chord Symbols  (id 378)
+    &Assign Voices to Notes  (id 379)
+    &Map to Chord Track  (id 380)
+    C&hords to MIDI  (id 381)
+    &Set up Musical Scales...  (id 382)
+  Signature Track  >  {sep}
+    &Copy Click Pattern to Clipboard  (id 384)
+    &Paste Click Pattern to Selected Signatures  (id 385)
+    &Apply Click Pattern to Equal Signatures  (id 386)
+    &Reset Click Pattern to Default  (id 387)
+    ~-~  (id 388)  {grey,disabled,sep}
+    &Show Click Patterns  (id 389)
+    ~-~  (id 390)  {grey,disabled,sep}
+    R&ender MIDI Click between Locators  (id 391)
+    Re&nder Audio Click between Locators  (id 392)
+    ~-~  (id 393)  {grey,disabled,sep}
+    Pr&ocess Bars Dialog...  (id 394)
+  ~-~  (id 396)  {grey,disabled,sep}
+  Set Timecode at Cursor...  (id 397)
+  Auto &Fades Settings...  (id 398)
+  ~-~  (id 399)  {grey,disabled,sep}
+  Project Colors Setup...  [Alt+Shift+S]  (id 400)
+  Project Setup...  [Shift+S]  (id 401)
+&Audio  >
+  &Open Sample Editor  (id 403)
+  O&pen Audio Part Editor  (id 404)
+  &Set up Editor Preferences  (id 405)
+  ~-~  (id 406)  {grey,disabled,sep}
+  &Direct Offline Processing  [F7]  (id 407)
+  P&lug-ins  >
+    &Ambisonics  >
+      &VST AmbiConverter  (id 408)
+    A&nalyzer  >
+      &bx_solo  (id 410)
+      &SuperVision  (id 411)
+      &Youlean Loudness Meter 2  (id 412)
+    &Bass  >
+      &RBass Mono  (id 414)
+      R&Bass Stereo  (id 415)
+    &Channel Strip  >
+      &SSL EV2 Channel Mono  (id 417)
+      SS&L EV2 Channel Stereo  (id 418)
+    C&ommon Files  >
+      &VST2  >
+        &Spaz  (id 420)
+      V&ST3  >
+        &OTT_x64  (id 422)
+    &Delay  >  {sep}
+      &Stereo  >
+        &Lunar Lander  (id 425)
+      &ModMachine  (id 427)
+      M&onoDelay  (id 428)
+      M&ultiTap Delay  (id 429)
+      &PingPongDelay  (id 430)
+      &Replika  (id 431)
+      S&tereoDelay  (id 432)
+      T&imeless 3  (id 433)
+      TR&5 Space Delay  (id 434)
+      TR5 T&ape Echo  (id 435)
+      &ValhallaDelay  (id 436)
+      Va&lhallaFreqEcho  (id 437)
+    D&istortion  >  {sep}
+      &Ampeg SVTVR Classic  (id 439)
+      A&mplifikation Creme  (id 440)
+      Am&plifikation Vermilion  (id 441)
+      Amp&liTube 5  (id 442)
+      Amp&Simulator  (id 443)
+      &Berzerk Distortion Mono  (id 444)
+      B&erzerk Distortion Stereo  (id 445)
+      B&itcrusher  (id 446)
+      Bla&ck Box Analog Design HG-2  (id 447)
+      b&x_rockrack V3  (id 448)
+      bx_&rockrack V3 Player  (id 449)
+      &DaTube  (id 450)
+      Dir&ty Tape  (id 451)
+      Dist&ortion  (id 452)
+      Distro&yer  (id 453)
+      E&fektor OD3603  (id 454)
+      &Grungelizer  (id 455)
+      I&VGI2  (id 456)
+      &J37 Mono  (id 457)
+      J&37 Stereo  (id 458)
+      Magma Lil T&ube Mono  (id 459)
+      Magma Lil Tube Stereo  (id 460)
+      Mag&neto II  (id 461)
+      MBitFun  (id 462)
+      MSaturator  (id 463)
+      M&WaveFolder  (id 464)
+      MWaveS&haper  (id 465)
+      P&42 Climax  (id 466)
+      &Quadrafuzz v2  (id 467)
+      Saturation &Knob  (id 468)
+      Saturn &2  (id 469)
+      SDRR2tube  (id 470)
+      SoftClipper  (id 471)
+      Spa&z  (id 472)
+      Tape MELLO-FI  (id 473)
+      TONEX  (id 474)
+      TR&5 Tape Machine 24  (id 475)
+      TR5 Tape Machine 44&0  (id 476)
+      TR5 Tape Machine &80  (id 477)
+      TR5 Tape Machine &99  (id 478)
+      TR5 TASCAM 388  (id 479)
+      TR5 TASCAM PORTA ONE  (id 480)
+      TR5 TEAC A-3340S  (id 481)
+      TR5 TEAC A-&6100 MKII  (id 482)
+      Vinyl  (id 483)
+      VST Amp Rack  (id 484)
+      VST Bass Amp  (id 485)
+    D&ynamics  >  {sep}
+      &Brickwall Limiter  (id 487)
+      b&x_opto  (id 488)
+      &CLA-2A Mono  (id 489)
+      C&LA-2A Stereo  (id 490)
+      C&ompressor  (id 491)
+      &DC1A3  (id 492)
+      D&eEsser  (id 493)
+      El &Juan Limiter  (id 494)
+      E&nvelopeShaper  (id 495)
+      Ex&pander  (id 496)
+      &Gate  (id 497)
+      &H-Comp Mono  (id 498)
+      H-Co&mp Stereo  (id 499)
+      L&imiter  (id 500)
+      M&AGC  (id 501)
+      Maximi&zer  (id 502)
+      MComp&ressor  (id 503)
+      MidiGa&te  (id 504)
+      MJ&UCjr  (id 505)
+      MultibandCompre&ssor  (id 506)
+      MultibandEn&velopeShaper  (id 507)
+      MultibandExpander  (id 508)
+      P&11 Abyss  (id 509)
+      Pro-C &2  (id 510)
+      Pro-DS  (id 511)
+      Pro-G  (id 512)
+      Pro-L 2  (id 513)
+      Pro-MB  (id 514)
+      pureComp  (id 515)
+      pureLimit  (id 516)
+      Shado&w Hills Mastering Compressor  (id 517)
+      Sil&k Vocal Live Mono  (id 518)
+      Silk Vocal Live Stereo  (id 519)
+      Silk Vocal Mono  (id 520)
+      Silk Vocal Stereo  (id 521)
+      SPL Attacker Plus  (id 522)
+      S&quasher  (id 523)
+      Supercharger  (id 524)
+      TR&5 Black 76  (id 525)
+      TR5 Brickwall Limiter  (id 526)
+      TR5 Bus Compressor  (id 527)
+      TR5 Classic Clipper  (id 528)
+      TR5 Classic Comp  (id 529)
+      TR5 Classic Multi Band Limiter  (id 530)
+      TR5 Comprexxor  (id 531)
+      TR5 De Esser  (id 532)
+      TR5 D&yna-Mu  (id 533)
+      TR5 Joe Chiccarelli Vocal Strip  (id 534)
+      TR5 Opto Comp  (id 535)
+      TR5 Precision Comp-Limiter  (id 536)
+      TR5 Quad Compressor  (id 537)
+      TR5 Quad Limiter  (id 538)
+      TR5 Saturator X  (id 539)
+      TR5 Stealth Limiter  (id 540)
+      TR5 VC-&670  (id 541)
+      TR5 White 2A  (id 542)
+      TransX Wide Mono  (id 543)
+      TransX Wide Stereo  (id 544)
+      Tube Compressor  (id 545)
+      VintageCompressor  (id 546)
+      VSTDynamics  (id 547)
+    Dyna&mics - Multiband  >
+      &C4 Mono  (id 549)
+      C&4 Stereo  (id 550)
+      &TransX Multi Mono  (id 551)
+      T&ransX Multi Stereo  (id 552)
+    DYNA&SAUR_VST_WIN  >
+      &DYNASAUR  (id 554)
+    &EQ  >
+      &Stereo  >
+        &P914 FFB  (id 556)
+      &bx_cleansweep V2  (id 558)
+      b&x_console Focusrite SC  (id 559)
+      bx_&masterdesk  (id 560)
+      bx_s&ubfilter  (id 561)
+      &CurveEQ  (id 562)
+      &DJ-Eq  (id 563)
+      &elysia niveau filter  (id 564)
+      E&VE-AT4  (id 565)
+      EVE-M&P5  (id 566)
+      &Frequency  (id 567)
+      &GEQ-10  (id 568)
+      GE&Q-30  (id 569)
+      M&aag EQ2  (id 570)
+      MEqua&lizer  (id 571)
+      &Neutron 3 Elements  (id 572)
+      P&ro-Q 3  (id 573)
+      SPL Free Ranger  (id 574)
+      S&tudioEQ  (id 575)
+      TDR V&OS SlickEQ  (id 576)
+      TR&5 British Channel  (id 577)
+      TR5 Class&ic EQ  (id 578)
+      TR5 EQ-&73  (id 579)
+      TR5 EQ-&81  (id 580)
+      TR5 EQ-PA  (id 581)
+      TR5 EQ-PB  (id 582)
+      TR5 EQ-PG  (id 583)
+      TR5 EQP-&1A  (id 584)
+      TR5 EQual  (id 585)
+      TR5 Linear P&hase EQ  (id 586)
+      TR5 Master EQ-&432  (id 587)
+      TR5 Master Match  (id 588)
+      TR5 &White Channel  (id 589)
+    &FabFilter  >
+      &FabFilter Micro  (id 591)
+      F&abFilter Micro (Mono)  (id 592)
+      Fa&bFilter Pro-C 2  (id 593)
+      FabF&ilter Pro-C 2 (Mono)  (id 594)
+      FabFi&lter Pro-DS  (id 595)
+      FabFil&ter Pro-DS (Mono)  (id 596)
+      FabFilt&er Pro-G  (id 597)
+      FabFilte&r Pro-G (Mono)  (id 598)
+      FabFilter &Pro-L 2  (id 599)
+      FabFilter Pr&o-MB  (id 600)
+      FabFilter Pro-&MB (Mono)  (id 601)
+      FabFilter Pro-&Q 3  (id 602)
+      FabFilter Pro-R  (id 603)
+      FabFilter Pro-R (Mo&no)  (id 604)
+      FabFilter &Saturn 2  (id 605)
+      FabFilter Simplon  (id 606)
+      FabFilter Timeless &3  (id 607)
+      FabFilter &Volcano 3  (id 608)
+    Fi&lter  >  {sep}
+      &DualFilter  (id 610)
+      &MBandPass  (id 611)
+      M&Comb  (id 612)
+      M&icro  (id 613)
+      M&orphFilter  (id 614)
+      &Simplon  (id 615)
+      S&tepFilter  (id 616)
+      To&neBooster  (id 617)
+      &Volcano 3  (id 618)
+      &WahWah  (id 619)
+    f&reeTILT! (PC)  >
+      &freeTILT! (PC)  >
+        &VST  >
+    &Kuassa  >
+      &AmplifikationCreme  (id 625)
+      A&mplifikationVermilion  (id 626)
+      &EVE-AT4  (id 627)
+      E&VE-MP5  (id 628)
+    Mas&tering  >
+      &Basslane  (id 630)
+      &IMPusher Mono  (id 631)
+      I&MPusher Stereo  (id 632)
+      &Ozone 9 Elements  (id 633)
+      &UV22HR  (id 634)
+    Melda&Production  >  {sep}
+      &Distortion  >
+        &MBitFun  (id 636)
+        M&Saturator  (id 637)
+        M&WaveFolder  (id 638)
+        MW&aveShaper  (id 639)
+      D&ynamics  >
+        &MAGC  (id 641)
+        M&Compressor  (id 642)
+      &EQ  >
+        &MEqualizer  (id 644)
+      &Filter  >
+        &MBandPass  (id 646)
+        M&Comb  (id 647)
+      &Modulation  >
+        &MAutopan  (id 649)
+        M&Flanger  (id 650)
+        MF&reqShifter  (id 651)
+        M&Phaser  (id 652)
+        MR&ingModulator  (id 653)
+        M&Tremolo  (id 654)
+        M&Vibrato  (id 655)
+      &Pitch Shift  >
+        &MAutoPitch  (id 657)
+      &Reverb  >
+        &MCharmVerb  (id 659)
+        M&ConvolutionEZ  (id 660)
+      &Stereo  >
+        &MSpectralPan  (id 662)
+        M&StereoExpander  (id 663)
+        MS&tereoScope  (id 664)
+      &Tools  >  {sep}
+        &MCCGenerator  (id 666)
+        M&ChannelMatrix  (id 667)
+        M&FreeformPhase  (id 668)
+        M&LoudnessAnalyzer  (id 669)
+        MM&etronome  (id 670)
+        M&NoiseGenerator  (id 671)
+        MN&otepad  (id 672)
+        MO&scillator  (id 673)
+        MOsc&illoscope  (id 674)
+        M&Ratio  (id 675)
+        MR&atioMB  (id 676)
+        MRecor&der  (id 677)
+        M&Tuner  (id 678)
+        M&Utility  (id 679)
+    Mod&ulation  >  {sep}
+      &AutoPan  (id 682)
+      &Chopper  (id 683)
+      C&horus  (id 684)
+      C&loner  (id 685)
+      &Efektor CH3604  (id 686)
+      &Flanger  (id 687)
+      &Kaleidoscopes Mono  (id 688)
+      Kale&idoscopes Mono/Stereo  (id 689)
+      Kalei&doscopes Stereo  (id 690)
+      &MAutopan  (id 691)
+      Me&talizer  (id 692)
+      MFla&nger  (id 693)
+      MF&reqShifter  (id 694)
+      M&Phaser  (id 695)
+      MRin&gModulator  (id 696)
+      MTrem&olo  (id 697)
+      M&Vibrato  (id 698)
+      Pha&ser  (id 699)
+      RingMod&ulator  (id 700)
+      Rotar&y  (id 701)
+      StudioChorus  (id 702)
+      Tranceformer  (id 703)
+      Tremolo  (id 704)
+      ValhallaSpaceModulator  (id 705)
+      Vi&brato  (id 706)
+      Vocal Doubler  (id 707)
+      VORTE&X Trip  (id 708)
+    Net&work  >
+      &VST Connect CUE Mix  (id 710)
+      V&ST Connect Monitor  (id 711)
+      VS&T Connect SE  (id 712)
+    Ot&her  >  {sep}
+      &Auburn Sounds Graillon 2-64  (id 714)
+      A&uto-Key  (id 715)
+      &Baby Comeback  (id 716)
+      B&C Chorus 4 VST(Mono)  (id 717)
+      BC C&horus 4 VST(Stereo)  (id 718)
+      BC &Free Amp VST  (id 719)
+      C&omeback Kid  (id 720)
+      C&rystalline  (id 721)
+      Cr&ystalline  (id 722)
+      Fr&esh Air  (id 723)
+      &Gatekeeper  (id 724)
+      Gu&itar Rig 6  (id 725)
+      HoR&NetAnalogStage  (id 726)
+      I Hear&t NY  (id 727)
+      I &Wish  (id 728)
+      &Limiter6-x64  (id 729)
+      Loo&pMash FX  (id 730)
+      Lou&dMax64  (id 731)
+      &MadFilter  (id 732)
+      Magic Dice  (id 733)
+      Magic &Switch  (id 734)
+      MagicDice  (id 735)
+      Manipulator  (id 736)
+      Mi&xBox  (id 737)
+      MixBox  (id 738)
+      Mo&vement  (id 739)
+      Neutron &3 Elements  (id 740)
+      O&zone 9 Elements  (id 741)
+      Ozone Imager &2  (id 742)
+      PanCa&ke2-64bit  (id 743)
+      Parallel Aggressor  (id 744)
+      ParallelAggressor  (id 745)
+      Pianote&q 8 STAGE  (id 746)
+      RareSE  (id 747)
+      ReValver &4 x64  (id 748)
+      Schoeps Double MS  (id 749)
+      Smooth Operator  (id 750)
+      SmoothOperator  (id 751)
+      Spaced Out  (id 752)
+      SpacedOut  (id 753)
+      Super VHS  (id 754)
+      TAIP  (id 755)
+      TAIP  (id 756)
+      TAL-Reverb-2  (id 757)
+      TENS&jr  (id 758)
+      TONEX  (id 759)
+      TR&5 Leslie  (id 760)
+      TR5 Metering  (id 761)
+      TR5 Mic Room  (id 762)
+      TR5 One  (id 763)
+      TR5 Suite  (id 764)
+      ValhallaPlate  (id 765)
+      ValhallaSupermassive  (id 766)
+      ValhallaUberMod  (id 767)
+      ValhallaVintageVerb  (id 768)
+      Vinyl  (id 769)
+      Vocal Doubler  (id 770)
+      VocalSynth 2  (id 771)
+      Voltage Modular FX  (id 772)
+      Youlean Loudness Meter 2  (id 773)
+      Zebrify(x&64)  (id 774)
+      ZRev(x64)  (id 775)
+    Pitch Shift  >
+      &Auto-Tune Pro  (id 777)
+      &Graillon 2  (id 778)
+      &MAutoPitch  (id 779)
+      &Octaver  (id 780)
+      &Pitch Correct  (id 781)
+      &Waves Tune Real-Time Mono  (id 782)
+      Wa&ves Tune Real-Time Stereo  (id 783)
+    Re&verb  >
+      &Stereo  >
+        &DevilSpring  (id 785)
+      &Efektor RV3604  (id 787)
+      &Little Plate  (id 788)
+      &MCharmVerb  (id 789)
+      M&ConvolutionEZ  (id 790)
+      &Pro-R  (id 791)
+      p&ureVerb  (id 792)
+      &REVelation  (id 793)
+      RE&Verence  (id 794)
+      R&oomWorks  (id 795)
+      Room&Works SE  (id 796)
+      &TENSjr  (id 797)
+      TR&5 CSR Hall  (id 798)
+      TR5 CSR &Inverse  (id 799)
+      TR5 CSR Pl&ate  (id 800)
+      TR5 CSR Room  (id 801)
+      TR5 &Fame Studio Reverb  (id 802)
+      TR5 Su&nset Sound Studio Reverb  (id 803)
+      Val&hallaRoom  (id 804)
+      ValhallaShimmer  (id 805)
+    Slate Di&gital  >
+      &Fresh Air  (id 807)
+    Softube  >
+      &Dirty Tape  (id 809)
+      &Saturation Knob  (id 810)
+    Spatial + Panner  >  {sep}
+      &dearVR MICRO  (id 812)
+      &Imager  (id 813)
+      &MixConvert V6  (id 814)
+      M&onoToStereo  (id 815)
+      O&zone Imager 2  (id 816)
+      &StereoEnhancer  (id 817)
+      &TR5 Quad Image  (id 818)
+      &VST AmbiDecoder  (id 819)
+      VST M&ultiPanner  (id 820)
+      &Wider  (id 821)
+    Stereo  >
+      &MSpectralPan  (id 823)
+      M&StereoExpander  (id 824)
+      MS&tereoScope  (id 825)
+    Surround  >
+      &Mix6To2  (id 827)
+      M&ixerDelay  (id 828)
+    Synth  >
+      &Twin 3  (id 830)
+    Tools  >
+      &Copilot  (id 832)
+      &MCCGenerator  (id 833)
+      MC&hannelMatrix  (id 834)
+      M&FreeformPhase  (id 835)
+      M&LoudnessAnalyzer  (id 836)
+      MM&etronome  (id 837)
+      M&NoiseGenerator  (id 838)
+      MN&otepad  (id 839)
+      MO&scillator  (id 840)
+      MOsc&illoscope  (id 841)
+      M&Ratio  (id 842)
+      MR&atioMB  (id 843)
+      MRecor&der  (id 844)
+      M&Tuner  (id 845)
+      M&Utility  (id 846)
+      SM&PTEGenerator  (id 847)
+      Test&Generator  (id 848)
+      Tuner  (id 849)
+    u-he  >
+      &Zebrify  (id 851)
+      Z&Rev  (id 852)
+    Vocals  >
+      &VocalSynth 2  (id 854)
+    ~-~  (id 856)  {grey,disabled,sep}
+  P&rocesses  >  {sep}
+    &Envelope  (id 858)
+    &Fade In  (id 859)
+    F&ade Out  (id 860)
+    &Gain  (id 861)
+    &Invert Phase  (id 862)
+    &Normalize  (id 863)
+    &Pitch Shift  (id 864)
+    &Remove DC Offset  (id 865)
+    Re&sample  (id 866)
+    Re&verse  (id 867)
+    Si&lence  (id 868)
+    S&tereo Flip  (id 869)
+    Ti&me Stretch  (id 870)
+  &Make Direct Offline Processing Permanent  (id 872)
+  &Extensions  >
+    &Auto-Tune Pro  (id 873)
+    &SpectraLayers  (id 874)
+    ~-~  (id 875)  {grey,disabled,sep}
+    &Remove Extension from Selected Events  (id 876)
+  ~-~  (id 878)  {grey,disabled,sep}
+  Spe&ctrum Analyzer  (id 879)
+  S&tatistics  (id 880)
+  &Hitpoints  >
+    &Calculate Hitpoints  (id 881)
+    C&reate Audio Slices from Hitpoints  (id 882)
+    Cr&eate Markers from Hitpoints  (id 883)
+    &Divide Audio Events at Hitpoints  (id 884)
+    Re&move Hitpoints  (id 885)
+  Re&altime Processing  >
+    &Create Warp Markers from Hitpoints  (id 887)
+    &Flatten Realtime Processing  (id 888)
+    &Unstretch Audio  (id 889)
+  Ad&vanced  >  {sep}
+    &Detect Silence  (id 891)
+    &Event or Range as Region  (id 892)
+    E&vents from Regions  (id 893)
+    &Set Tempo From Event  (id 894)
+    Se&t Definition From Tempo...  (id 895)
+    &Close Gaps (Time Stretch)  (id 896)
+    C&lose Gaps (Crossfade)  (id 897)
+    St&retch to Project Tempo  (id 898)
+    Delete &Overlaps  (id 899)
+  Eve&nts to Part  (id 901)
+  D&issolve Part  (id 902)
+  Snap Point to C&ursor  (id 903)
+  &Bounce Selection  (id 904)
+  &Find Selected in Pool  (id 905)
+  Update Ori&gin  (id 906)
+  ~-~  (id 907)  {grey,disabled,sep}
+  Generate Harmon&y Voices...  (id 908)
+  Open Audio Alignment Panel  (id 909)
+  ~-~  (id 910)  {grey,disabled,sep}
+  Crossfade  [X]  (id 911)
+  Remove Fades  (id 912)
+  Open Fade Editor(s)  (id 913)
+  Ad&just Fades to Range  [A]  (id 914)
+  Fade In to Cursor  (id 915)
+  Fade Out to Cursor  (id 916)
+  Remove Volume Curve  (id 917)
+  Invert Phase On/Off  (id 918)
+  ~-~  (id 919)  {grey,disabled,sep}
+  Create Sampler Trac&k  (id 920)
+&MIDI  >  {sep}
+  &Open Key Editor  (id 922)
+  O&pen Score Editor  [Ctrl+R]  (id 923)
+  Op&en Drum Editor  (id 924)
+  Ope&n List Editor  (id 925)
+  Open &In-Place Editor  (id 926)
+  &Set up Editor Preferences  (id 927)
+  ~-~  (id 928)  {grey,disabled,sep}
+  &Transpose Setup...  (id 929)
+  &Merge MIDI in Loop...  (id 930)
+  &Freeze MIDI Modifiers  (id 931)
+  &Dissolve Part  (id 932)
+  &Bounce MIDI  (id 933)
+  O-Note &Conversion  (id 934)
+  &Repeat Loop  (id 935)
+  F&unctions  >
+    &Legato  (id 936)
+    &Fixed Lengths  (id 937)
+    &Pedals to Note Length  (id 938)
+    &Delete Overlaps (mono)  (id 939)
+    D&elete Overlaps (poly)  (id 940)
+    ~-~  (id 941)  {grey,disabled,sep}
+    &Velocity...  (id 942)
+    F&ixed Velocity  (id 943)
+    ~-~  (id 944)  {grey,disabled,sep}
+    Dele&te Doubles  (id 945)
+    Delete &Notes...  (id 946)
+    Delete &Controllers  (id 947)
+    Delete C&ontinuous Controllers  (id 948)
+    ~-~  (id 949)  {grey,disabled,sep}
+    &Restrict Polyphony...  (id 950)
+    T&hin Out Data  (id 951)
+    E&xtract MIDI Automation  (id 952)
+    Rever&se  (id 953)
+    &Mirror  (id 954)
+    Mer&ge Tempo from Tapping  (id 955)
+  ~-~  (id 957)  {grey,disabled,sep}
+  &Logical Editor...  (id 958)
+  Lo&gical Presets  >
+  Drum M&ap Setup...  (id 960)
+  Insert &Velocities...  (id 961)
+  CC Automation Setup...  (id 962)
+  ~-~  (id 963)  {grey,disabled,sep}
+  Note E&xpression  >  {sep}
+    &Open Note Expression Editor  (id 964)
+    ~-~  (id 965)  {grey,disabled,sep}
+    &Convert to Note Expression  (id 966)
+    Co&nsolidate Note Expression Overlaps  (id 967)
+    &Distribute Notes to MIDI Channels  (id 968)
+    D&issolve Note Expression  (id 969)
+    &Remove Note Expression  (id 970)
+    &Trim Note Expression to Note Length  (id 971)
+    Not&e Expression MIDI Setup...  (id 972)
+  Expression Map Setup...  (id 974)
+  ~-~  (id 975)  {grey,disabled,sep}
+  Reset  (id 976)
+&Scores  >  {sep}
+  &Open Score Editor  [Ctrl+R]  (id 978)
+  O&pen Layout...  (id 979)
+  ~-~  (id 980)  {grey,disabled,sep}
+  P&age Mode  (id 981)
+  ~-~  (id 982)  {grey,disabled,sep}
+  &Settings...  (id 983)
+  ~-~  (id 984)  {grey,disabled,sep}
+  &Group/Ungroup Notes  (id 985)
+  &Convert to Grace Note  (id 986)
+  &Build N-Tuplet...  (id 987)
+  &Insert Slur  (id 988)
+  &Hide/Show  (id 989)
+  &Flip  (id 990)
+  ~-~  (id 991)  {grey,disabled,sep}
+  A&lign Elements  >
+    &Left  (id 992)
+    &Right  (id 993)
+    &Top  (id 994)
+    &Bottom  (id 995)
+    &Center Vertically  (id 996)
+    C&enter Horizontally  (id 997)
+    &Dynamics  (id 998)
+  ~-~  (id 1000)  {grey,disabled,sep}
+  &Make Chord Symbols  (id 1001)
+  ~-~  (id 1002)  {grey,disabled,sep}
+  F&unctions  >  {sep}
+    &Merge All Staves  (id 1003)
+    &Extract Voices  (id 1004)
+    E&xplode  (id 1005)
+    ~-~  (id 1006)  {grey,disabled,sep}
+    &Score Notes to MIDI  (id 1007)
+    &Lyrics from Clipboard  (id 1008)
+    &Text from Clipboard  (id 1009)
+    ~-~  (id 1010)  {grey,disabled,sep}
+    &Find and Replace...  (id 1011)
+    F&orce Update  (id 1012)
+  &Rhythm Notation  >
+    &Show Rhythmic Notation  (id 1014)
+    S&how Bar Repeat Sign  (id 1015)
+    &Clear Bar  (id 1016)
+    Sh&ow Regular Notation  (id 1017)
+  ~-~  (id 1019)  {grey,disabled,sep}
+  Au&to Layout...  (id 1020)
+  R&eset Layout...  (id 1021)
+  A&dvanced Layout  >
+    &Number of Bars  (id 1022)
+    ~-~  (id 1023)  {grey,disabled,sep}
+    &Display Markers  (id 1024)
+    &Show Chord Track  (id 1025)
+    &Marker Track to Form  (id 1026)
+Me&dia  >  {sep}
+  &Open Pool Window  [Ctrl+P]  (id 1029)
+  ~-~  (id 1030)  {grey,disabled,sep}
+  &MediaBay  [F5]  (id 1031)
+  &Loop Browser  (id 1032)
+  &Sound Browser  (id 1033)
+  ~-~  (id 1034)  {grey,disabled,sep}
+  &Import Medium...  (id 1035)
+  Im&port Audio CD...  (id 1036)
+  Impo&rt Pool...  (id 1037)
+  &Export Pool...  (id 1038)
+  ~-~  (id 1039)  {grey,disabled,sep}
+  S&how in Explorer  (id 1040)
+  &Find Missing Files...  (id 1041)
+  Remo&ve Missing Files  (id 1042)
+  Re&construct  (id 1043)
+  Co&nvert Files...  (id 1044)
+  &Write Attributes to File  (id 1045)
+  E&xtract Audio from Video File  (id 1046)
+  &Generate Thumbnail Cache  (id 1047)
+  ~-~  (id 1048)  {grey,disabled,sep}
+  Cre&ate Folder  (id 1049)
+  Emp&ty Trash  (id 1050)
+  Remove &Unused Media  (id 1051)
+  Prepare Archive...  (id 1052)
+  Set Pool Recor&d Folder  (id 1053)
+  ~-~  (id 1054)  {grey,disabled,sep}
+  Minimi&ze File  (id 1055)
+  New Version  (id 1056)
+  Create Sampler Trac&k  (id 1057)
+  Insert into Pro&ject  >
+    &At Cursor  (id 1058)
+    A&t Left Locator  (id 1059)
+    At &Origin  (id 1060)
+  Select in Project  (id 1062)
+&Transport  >  {sep}
+  &Transport Panel  [F2]  (id 1064)
+  ~-~  (id 1065)  {grey,disabled,sep}
+  T&ransport Commands  >
+    &Start  [Enter]  (id 1066)
+    S&top  [Num 0]  (id 1067)
+    St&art/Stop  [Space]  (id 1068)
+    &Cycle  [Num /]  (id 1069)
+    &Record  [Num *]  (id 1070)
+    ~-~  (id 1071)  {grey,disabled,sep}
+    R&ewind  [Num -]  (id 1072)
+    &Forward  [Num +]  (id 1073)
+    Fast Re&wind  [Shift+Num -]  (id 1074)
+    Fast F&orward  [Shift+Num +]  (id 1075)
+    &Nudge Cursor Left  [Ctrl+Num -]  (id 1076)
+    N&udge Cursor Right  [Ctrl+Num +]  (id 1077)
+    ~-~  (id 1078)  {grey,disabled,sep}
+    Enter &Project Cursor Position  [Shift+P]  (id 1079)
+    Enter Te&mpo  [Shift+T]  (id 1080)
+    Enter T&ime Signature  [Shift+C]  (id 1081)
+    ~-~  (id 1082)  {grey,disabled,sep}
+    &Go to Project Start  [,]  (id 1083)
+    Go to Pro&ject End  (id 1084)
+    ~-~  (id 1085)  {grey,disabled,sep}
+    E&xchange Time Formats  [.]  (id 1086)
+  &Locators  >  {sep}
+    &Go to Left Locator Position  [Num 1]  (id 1088)
+    G&o to Right Locator Position  [Num 2]  (id 1089)
+    &Set Left Locator to Project Cursor Position  [Ctrl+Num 1]  (id 1090)
+    S&et Right Locator to Project Cursor Position  [Ctrl+Num 2]  (id 1091)
+    E&nter Left Locator Position  [Shift+L]  (id 1092)
+    En&ter Right Locator Position  [Shift+R]  (id 1093)
+    Ente&r Locator Range Duration  [Shift+D]  (id 1094)
+    ~-~  (id 1095)  {grey,disabled,sep}
+    Set &Locators to Selection Range  [P]  (id 1096)
+    E&xchange Left && Right Locator Positions  (id 1097)
+    Loo&p Selection Range  [Alt+P]  (id 1098)
+  &Punch Points  >  {sep}
+    &Activate Punch In  [I]  (id 1100)
+    A&ctivate Punch Out  [O]  (id 1101)
+    ~-~  (id 1102)  {grey,disabled,sep}
+    &Go to Punch In Position  (id 1103)
+    G&o to Punch Out Position  (id 1104)
+    ~-~  (id 1105)  {grey,disabled,sep}
+    &Lock Punch Points to Locators  (id 1106)
+    ~-~  (id 1107)  {grey,disabled,sep}
+    &Set Punch In to Project Cursor Position  (id 1108)
+    S&et Punch Out to Project Cursor Position  (id 1109)
+    E&nter Punch In Position  [Shift+I]  (id 1110)
+    En&ter Punch Out Position  [Shift+O]  (id 1111)
+    ~-~  (id 1112)  {grey,disabled,sep}
+    Set &Punch Points to Selection Range  (id 1113)
+  &Set Project Cursor Position  >  {sep}
+    &Locate Selection Start  [L]  (id 1115)
+    L&ocate Selection End  (id 1116)
+    Lo&cate Next Marker  [Shift+N]  (id 1117)
+    Loc&ate Previous Marker  [Shift+B]  (id 1118)
+    Loca&te Next Hitpoint  [Alt+N]  (id 1119)
+    Locat&e Previous Hitpoint  [Alt+B]  (id 1120)
+    Locate &Next Event  [N]  (id 1121)
+    Locate &Previous Event  [B]  (id 1122)
+  Pl&ay Project Range  >
+    &Play from Selection Start  (id 1124)
+    P&lay from Selection End  (id 1125)
+    Pl&ay until Selection Start  (id 1126)
+    Pla&y until Selection End  (id 1127)
+    Play &until Next Marker  (id 1128)
+    Play &Selection Range  [Alt+Space]  (id 1129)
+  Pr&e-roll && Post-roll  >
+    &Use Pre-roll  (id 1131)
+    U&se Post-roll  (id 1132)
+    ~-~  (id 1133)  {grey,disabled,sep}
+    &Post-roll from Selection Start  (id 1134)
+    P&ost-roll from Selection End  (id 1135)
+    P&re-roll to Selection Start  (id 1136)
+    Pr&e-roll to Selection End  (id 1137)
+  ~-~  (id 1139)  {grey,disabled,sep}
+  &Use Tempo Track  (id 1140)
+  ~-~  (id 1141)  {grey,disabled,sep}
+  &Common Record Modes  >
+    &Punch In/Out  (id 1142)
+    &Re-Record  (id 1143)
+    ~-~  (id 1144)  {grey,disabled,sep}
+    &Start Recording at Project Cursor Position  (id 1145)
+    S&tart Recording at Left Locator/Punch In Position  (id 1146)
+  Au&dio Record Mode  >
+    &Keep History  (id 1148)
+    &Cycle History + Replace  (id 1149)
+    &Replace  (id 1150)
+  &MIDI Record Mode  >
+    &New Parts  (id 1152)
+    &Merge  (id 1153)
+    &Replace  (id 1154)
+    ~-~  (id 1155)  {grey,disabled,sep}
+    &Auto Quantize in Record  (id 1156)
+  M&IDI Cycle Record Mode  >
+    &Mix  (id 1158)
+    &Overwrite  (id 1159)
+    &Keep Last  (id 1160)
+    &Stacked  (id 1161)
+    M&ix-Stacked (No Mute)  (id 1162)
+    ~-~  (id 1163)  {grey,disabled,sep}
+    &Auto Quantize in Record  (id 1164)
+  MIDI Retr&ospective Recording  >
+    &Insert from All MIDI Inputs  [Shift+Num *]  (id 1166)
+    ~-~  (id 1167)  {grey,disabled,sep}
+    I&nsert from Track Input as Linear Recording  (id 1168)
+    In&sert from Track Input as Cycle Recording  (id 1169)
+    ~-~  (id 1170)  {grey,disabled,sep}
+    &Empty All Buffers  (id 1171)
+  ~-~  (id 1173)  {grey,disabled,sep}
+  Use &Video Follows Edit Mode  (id 1174)
+  ~-~  (id 1175)  {grey,disabled,sep}
+  Metro&nome Setup...  (id 1176)
+  Activate Metronome  [C]  (id 1177)
+  ~-~  (id 1178)  {grey,disabled,sep}
+  Pro&ject Synchronization Setup...  (id 1179)
+  Activate E&xternal Sync  [Alt+Shift+T]  (id 1180)
+St&udio  >
+  &Audio Connections...  [F4]  (id 1182)
+  ~-~  (id 1183)  {grey,disabled,sep}
+  &MixConsole  [F3]  (id 1184)
+  M&ixConsole 2  (id 1185)
+  Mi&xConsole 3  (id 1186)
+  Mix&Console in Project Window  [Alt+F3]  (id 1187)
+  C&ontrol Room  (id 1188)
+  ~-~  (id 1189)  {grey,disabled,sep}
+  &VST Plug-in Manager  (id 1190)
+  V&ST Instruments  [F11]  (id 1191)
+  A&udio Performance...  [F12]  (id 1192)
+  Vi&deo Player  [F8]  (id 1193)
+  O&n-Screen Keyboard...  [Alt+K]  (id 1194)
+  ~-~  (id 1195)  {grey,disabled,sep}
+  Mo&re Options  >  {sep}
+    &MIDI Device Manager...  (id 1196)
+    MM&C Master Panel  (id 1197)
+    M&ackie Control  (id 1198)
+    Ma&x. Record Time  (id 1199)
+    &Time Display  (id 1200)
+    ~-~  (id 1201)  {grey,disabled,sep}
+    &System Component Information  (id 1202)
+    St&udio Panel  (id 1208)
+  ~-~  (id 1204)  {grey,disabled,sep}
+  R&eWire  >
+    &ReWire Setup...  (id 1206)
+  ~-~  (id 1207)  {grey,disabled,sep}
+  S&tudio Setup...  (id 1209)
+&Workspaces  >
+  &No Workspace  (id 1276)
+  &Update Workspace  (id 1277)  {disabled}
+  &Add Workspace  (id 1278)
+  &Organize...  (id 1279)
+W&indow  >
+  &Minimize  (id 1212)
+  M&aximize  (id 1213)
+  ~-~  (id 1214)  {grey,disabled,sep}
+  &Close All  (id 1215)
+  M&inimize All  (id 1216)
+  &Restore All  (id 1217)
+  ~-~  (id 1218)  {grey,disabled,sep}
+  &Show Plug-in Windows  (id 1219)
+  S&elect Next Plug-in Window  (id 1220)
+  C&lose All Plug-in Windows  (id 1221)
+  ~-~  (id 1222)  {grey,disabled,sep}
+  S&how Cubase Pro Desktop  (id 1223)
+  ~-~  (id 1224)  {grey,disabled,sep}
+  &Windows...  (id 1225)
+  ~-~  (id 1280)  {grey,disabled,sep}
+  C&ubase Pro Project - Untitled1  (id 1281)
+    (id 1282)
+  S&tereo Out: Ins. 1 - Copilot  (id 1283)
+&VST Cloud  >
+  &VST Connect SE  >
+    &Create VST Connect  (id 1227)
+    &Remove VST Connect  (id 1228)
+    &Open VST Connect editor  (id 1229)
+    &Add Talkback Channel  (id 1230)
+    Cr&eate Performer Track  (id 1231)
+    C&heck And Repair Configuration  (id 1232)
+  V&ST Transit  (id 1234)
+&Hub  >  {sep}
+  &Open Hub  (id 1236)
+  ~-~  (id 1237)  {grey,disabled,sep}
+  &Register Now...  (id 1238)
+  ~-~  (id 1239)  {grey,disabled,sep}
+  &Community  >
+    &Facebook  (id 1240)
+    &Twitter  (id 1241)
+    &YouTube  (id 1242)
+    &SoundCloud  (id 1243)
+    &Instagram  (id 1244)
+    &Cubase Forum  (id 1245)
+  &Support  >
+    &Steinberg Service and Support  (id 1247)
+    &Check for Updates  (id 1248)
+    &Download latest eLCC Software  (id 1249)
+    C&ubase Forum  (id 1250)
+  ~-~  (id 1252)  {grey,disabled,sep}
+  So&ftware Trials  (id 1253)
+  ~-~  (id 1254)  {grey,disabled,sep}
+  &Hardware for Cubase  >
+    &Steinberg Audio Interfaces  (id 1255)
+    &CC121 - USB Controller for Cubase  (id 1256)
+  &Apps for Cubase  >
+    &Cubasis  (id 1258)
+    &Studio Pass  (id 1259)
+    &VST Connect Performer  (id 1260)
+He&lp  >
+  &Cubase Help  (id 1263)
+  ~-~  (id 1264)  {grey,disabled,sep}
+  C&redits and Copyrights  >  {sep}
+    &Cubase (64 bit) Application © Steinberg Media Technologies GmbH 2021  (id 1265)
+    ~-~  (id 1266)  {grey,disabled,sep}
+    &MPEX - time and pitch scaling technology licensed from Prosoniq  (id 1267)
+    M&P3 SURROUND - audio coding technology licensed from Fraunhofer IIS, Agere Systems and Thomson  (id 1268)
+    MP&EG Layer-3 - audio coding technology licensed from Fraunhofer IIS and Thomson multimedia  (id 1269)
+    é&lastique Pro by zplane.development  (id 1270)
+    ~-~  (id 1271)  {grey,disabled,sep}
+    &Trademarks, copyrights and intellectual property  (id 1272)
+  &About Cubase...  (id 1274)
