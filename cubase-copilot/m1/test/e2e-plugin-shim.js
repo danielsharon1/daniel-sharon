@@ -401,19 +401,36 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
     await say("תמחק את הלימיטר");
     await until(`!S.master.includes("Brickwall Limiter") && S.master[0] === "Copilot"`, 40000);
   });
-  await check("'תוריד 3 dB בלימיטר של המאסטר' is a setting: nothing put on or removed (Daniel's request, 2026-12-01)", async () => {
+  // Settings inside effects (Daniel, 2026-12-01; pages measured in M1-probe-params-presets.md).
+  await check("'תוריד 3 dB בלימיטר של המאסטר' lowers Brickwall Limiter's Threshold from -3 to -6 dB, read back; 'בטל' restores it", async () => {
     await say("תשים לימיטר על הסטריאו אאוט");
     await until(`S.master.includes("Brickwall Limiter")`, 40000);
-    const before = await page.evaluate(() => JSON.stringify(window.__mcu.S.master));
-    for (const text of ["תוריד 3 דציבל בלימיטר של המאסטר", "תוריד את הלימיטר במאסטר ב-3", "תגביר את הפידבק בדיליי"]) {
-      const k = await page.locator(".msg.bot", { hasText: "שינוי הגדרות בתוך אפקט" }).count();
-      await say(text);
-      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].filter((m) => m.textContent.includes("שינוי הגדרות בתוך אפקט")).length > n, k, { timeout: 15000 });
-    }
-    if ((await page.evaluate(() => JSON.stringify(window.__mcu.S.master))) !== before) throw new Error("Stereo Out changed");
-    await page.waitForFunction(() => (window.__logged || []).some((l) => l.includes("effect-setting")), null, { timeout: 5000 });
-    await say("תוריד את הלימיטר מהמאסטר");
-    await until(`!S.master.includes("Brickwall Limiter")`, 40000);
+    const thr = () => page.evaluate(() => { const h = window.__mcu.S.masterHolder.params; const slot = window.__mcu.S.master.indexOf("Brickwall Limiter"); return h && h[slot] ? h[slot].list[0].v : -3; });
+    const masterBefore = await page.evaluate(() => JSON.stringify(window.__mcu.S.master));
+    await say("תוריד 3 dB בלימיטר של המאסטר");   // live, 2026-12-01: this put another limiter (and a De Esser) on Stereo Out
+    await page.locator(".msg.bot", { hasText: /Brickwall Limiter ב-Stereo Out: Threshold -3\.0 dB → -[56]\.\d/ }).last().waitFor({ timeout: 60000 });
+    if ((await page.evaluate(() => JSON.stringify(window.__mcu.S.master))) !== masterBefore) throw new Error("Stereo Out's inserts changed");
+    const v = await thr(); if (Math.abs(v + 6) > 0.2) throw new Error("threshold " + v);
+    await say("בטל");
+    await page.waitForFunction(() => { const S = window.__mcu.S, slot = S.master.indexOf("Brickwall Limiter"); return Math.abs(S.masterHolder.params[slot].list[0].v + 3) <= 0.2; }, null, { timeout: 60000 });
+    await say("תוריד את הלימיטר מהמאסטר"); await until(`!S.master.includes("Brickwall Limiter")`, 40000);
+  });
+  await check("delay on channel 4: 'תגביר לו את הפידבק' (+10 % on Feedback 1 and 2), 'תטען עליו 40% פנינג', 'תוריד את המיקס של הדיליי ל-20'", async () => {
+    await say("תשים דיליי על ערוץ 4");
+    await until(`S.tracks[3].inserts.includes("StereoDelay")`, 30000);
+    const pv = (name) => page.evaluate((n) => { const t = window.__mcu.S.tracks[3], slot = t.inserts.indexOf("StereoDelay"); return t.params[slot].list.filter((p) => p.n === n).map((p) => p.v); }, name);
+    await say("תגביר לו את הפידבק");
+    await page.waitForFunction(() => { const t = window.__mcu.S.tracks[3], slot = t.inserts.indexOf("StereoDelay"); return t.params && t.params[slot] && t.params[slot].list.filter((p) => /^Feedba/.test(p.n)).every((p) => Math.abs(p.v - 60) <= 0.8); }, null, { timeout: 90000 })
+      .catch(async () => { throw new Error("feedback: " + JSON.stringify([await pv("Feedba1"), await pv("Feedba2")])); });
+    await say("תטען עליו 40% פנינג");
+    await page.waitForFunction(() => { const t = window.__mcu.S.tracks[3], slot = t.inserts.indexOf("StereoDelay"); return t.params[slot].list.filter((p) => /^Pan/.test(p.n)).every((p) => Math.abs(p.v - 40) <= 1.6); }, null, { timeout: 90000 })
+      .catch(async () => { throw new Error("pan: " + JSON.stringify([await pv("Pan1"), await pv("Pan2")])); });
+    await say("תוריד את המיקס של הדיליי ל-20");
+    await page.waitForFunction(() => { const t = window.__mcu.S.tracks[3], slot = t.inserts.indexOf("StereoDelay"); return t.params[slot].list.filter((p) => /^Mix/.test(p.n)).every((p) => Math.abs(p.v - 20) <= 0.8); }, null, { timeout: 90000 })
+      .catch(async () => { throw new Error("mix: " + JSON.stringify([await pv("Mix1"), await pv("Mix2")])); });
+    const safe = await page.evaluate(() => ({ vpot3: window.__mcu.S.vpot3, page1: window.__mcu.S.page1Turns }));
+    if (safe.vpot3 || safe.page1) throw new Error("turned a V-Pot on page 01: " + JSON.stringify(safe));
+    await say("תוריד את הדיליי מערוץ 4"); await until(`!S.tracks[3].inserts.includes("StereoDelay")`, 30000);
   });
   await check("'תעיף את ערוץ 3' deletes the track after a confirmation; 'בטל' brings it back", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);

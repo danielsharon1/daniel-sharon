@@ -559,6 +559,33 @@ function makeMackieDriver(inp, out) {
     return table;
   }
   async function readSlots() { return (await readSlotTable()).filter((x) => !x.empty).map((x) => x.fx); }
+  // Open the parameter pages' mode for a target: { idx, slot } (channel insert), { master: true, slot } (Stereo Out) or
+  // { idx, instrument: true } (an instrument's Quick Controls), with the slot chosen on page 01 by V-Pot 1.
+  async function paramTarget(target) {
+    if (target.master) await enterMaster();
+    else {
+      const s = await moveTo(target.idx); if (s == null) return "NOT_VISIBLE";
+      if (target.instrument) { await ensurePan(); await selectStrip(s); await enterMode(MCU.instrument); return null; }
+      await enterInserts(s)();
+    }
+    await toPage1();
+    for (let k = 0; k < 4 && !slotLine(); k++) await settle(500);
+    await slotsToStart();
+    for (let k = 0; k < 16; k++) {
+      const a = slotLine(); if (!a) return "NO_SLOT";
+      if (+((a.slot.match(/\d+/) || [0])[0]) === target.slot) return a.empty ? "EMPTY_SLOT" : null;
+      await turn(0, 1); const n = slotLine(); if (!n || n.slot === a.slot) return "NO_SLOT";
+    }
+    return "NO_SLOT";
+  }
+  // The current page's 8 cells both ways (NAME/VALUE pressed twice: as it was). Values start with a digit or a sign more
+  // often than 7-character names do.
+  async function pageCells() {
+    const read = () => [...Array(8).keys()].map((k) => cellOf(0, k));
+    const a = read(); await press(MCU.nameValue); await settle(400); const c = read(); await press(MCU.nameValue); await settle(400);
+    const score = (xs) => xs.filter((x) => /^[-+]?\d|^-oo$/.test(x)).length;
+    return score(a) > score(c) ? { names: c, values: a, valuesShown: true } : { names: a, values: c, valuesShown: false };
+  }
 
   /* ---- Sends of the selected channel (LAST): one send slot per V-Pot.
      Page 01 level, 02 on/off, 03 pre/post, 04 destination bus ("No Bus" when empty). ---- */
@@ -692,6 +719,64 @@ function makeMackieDriver(inp, out) {
         const list = await readSlots();
         await ensurePan();
         return { ok: true, list, raw };
+      });
+    },
+    /* Plug-in parameters (docs/qa/M1-probe-params-presets.md). In PLUG-INS (a channel's inserts) and MASTER (Stereo Out)
+       page 01 is the slot list: V-Pot 1 picks the slot, and V-Pot 3 there would load plugins, so on page 01 nothing but
+       V-Pot 1 is ever turned. Pages 02..NN are the selected slot's parameters, 8 per page: 7-character names with
+       NAME/VALUE off, values with it on. INSTRUMENT shows the instrument's Quick Controls the same way. One V-Pot tick
+       moves a value by about 1/128 of its range (0.78 % for a Mix, 0.15 dB for Brickwall Limiter's threshold), so a value
+       is set in a loop on what Cubase shows. */
+    paramList(target) {
+      return run(async () => {
+        const err = await paramTarget(target); if (err) { await toPage1(); await ensurePan(); return { ok: false, error: err }; }
+        const head = target.instrument ? (slotInfo() || {}).fx : (slotLine() || {}).fx;
+        const total = (pageOf() || { total: 1 }).total, params = [];
+        for (let p = 2; p <= total; p++) {
+          await press(MCU.pageR); await settle(450);
+          const pg = pageOf(); if (!pg || pg.cur !== p) break;
+          const c = await pageCells();
+          c.names.forEach((name, k) => { if (name) params.push({ page: p, k, name, value: c.values[k] }); });
+        }
+        await toPage1(); await ensurePan();
+        return { ok: true, plugin: head || "", params };
+      });
+    },
+    // want: { abs: n } | { delta: n } | { on: true/false }. Returns the value Cubase showed before and after.
+    paramSet(target, page, k, want) {
+      return run(async () => {
+        const fail = async (error) => { await toPage1(); await ensurePan(); return { ok: false, error }; };
+        const err = await paramTarget(target); if (err) return fail(err);
+        for (let p = 1; p < page; p++) { await press(MCU.pageR); await settle(450); }
+        const pg = pageOf(); if (!pg || pg.cur !== page || page < 2) return fail("NO_PAGE");   // never turn anything on page 01
+        const c = await pageCells(); if (!c.names[k]) return fail("NO_PARAM");
+        const flip = !c.valuesShown; if (flip) { await press(MCU.nameValue); await settle(400); }
+        const val = () => cellOf(0, k), before = val();
+        let ok = true;
+        if (want.on != null || /^(on|off)$/i.test(before)) {
+          const on = want.on != null ? want.on : (want.delta || want.abs || 0) > 0;
+          if (/^on$/i.test(val()) !== on) { await turn(k, on ? 1 : -1); await settle(300); }
+          ok = /^on$/i.test(val()) === on;
+        } else {
+          let cur = paramNumber(before); if (cur == null || cur === -Infinity) { if (flip) { await press(MCU.nameValue); await settle(400); } return fail("NOT_NUMERIC"); }
+          const goal = want.abs != null ? want.abs : cur + want.delta;
+          let step = null;
+          for (let it = 0; it < 14; it++) {
+            const diff = goal - cur;
+            if (step ? Math.abs(diff) <= step / 2 : Math.abs(diff) < 1e-9) break;
+            const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) : Math.sign(diff);
+            if (!ticks) break;
+            await turn(k, ticks); await settle(300, 60);
+            const nx = paramNumber(val()); if (nx == null) break;
+            if (nx !== cur) step = Math.abs(nx - cur) / Math.abs(ticks); else if (step || it > 2) break;   // at the end of its range
+            cur = nx;
+          }
+          ok = step ? Math.abs(goal - cur) <= Math.max(step, Math.abs(goal) * 0.02) : cur === goal;
+        }
+        const after = val();
+        if (flip) { await press(MCU.nameValue); await settle(400); }
+        await toPage1(); await ensurePan();
+        return { ok, before, after };
       });
     },
     // The VST instrument of an instrument track: INSTRUMENT mode shows "User   On   HALion Sonic SE".
@@ -946,7 +1031,7 @@ function categoryDefault(cat) {
   if (!list) return C.prefer[0];
   return C.prefer.find((p) => list.some((x) => x.name === p)) || (list.find((x) => C.re.test(x.sub || "") || C.re.test(x.name)) || {}).name || C.prefer[0];
 }
-const FX_FILLER = /^(תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|\d+)$/;
+const FX_FILLER = /^(תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תקבע|קבע|תשנה|שנה|תזיז|תכוון|תגדיל|תקטין|תעמיד|תעיף|העף|תמחק|מחק|תסיר|הסר|תוציא|הוצא|תזרוק|db|דציבל|דציבלים|אחוז|אחוזים|ms|-?\d+%?|ל-?\d+%?|ב-?\d+%?|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|\d+)$/;
 // The effect a request names: { name, named }, { unknown, suggestions, cat } or { name: null }. The channel part
 // ("על הבס", "בשם Big Verb") is left out first; any run of the remaining words may be the name ("תשים את הסאטורן לבס").
 function effectRequest(text, cat) {
@@ -1115,6 +1200,7 @@ async function withTarget(t, verb, cont) {
   if (r.length > 4) return bot(`יש ${r.length} ערוצים מתאימים. אפשר לדייק עם השם המלא או "ערוץ N"?`);
   return cont(r);
 }
+const paramNumber = (x) => { const s = String(x || "").trim(); if (/^-oo/.test(s)) return -Infinity; const m = s.match(/^[-+]?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
 const fmtDb = (x) => (x == null ? "?" : x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));
 
 /* ==================================================================
@@ -1785,14 +1871,101 @@ function askOpen(t, text) {
   return true;
 }
 const REMOVE_RE = / [וה]?(תמחק|תמחוק|מחק|delete|remove|תסיר|הסר|תעיף|העף|תזרוק|זרוק|תוציא|הוצא|תוריד|הורד) /;
+// "עליו", "בו": the effect Copilot just put on.
+const REF_RE = / (עליו|עליה|בו|בה|לו|לה|שלו|שלה) /;
+// Parameter words → the 7-character names Cubase shows on the Mackie display ("Feedba1", "Thresho", "Mix1").
+const PARAMS = [
+  { he: / ה?(פידבק|פידבאק|feedback|חזרות) /, re: /^feed/i, en: "Feedback" },
+  { he: / ה?(מיקס|mix|דריי|dry|ווט|wet|דריי וט) /, re: /^(mix|dry|wet)/i, en: "Mix" },
+  { he: / ה?(פנינג|פאנינג|פאן|pan|panning) /, re: /^pan/i, en: "Pan" },
+  { he: / ה?(טרשהולד|threshold|סף|ת'רשהולד) /, re: /^thre/i, en: "Threshold" },
+  { he: / ה?(גיין|gain|אאוטפוט|output|מייקאפ|makeup|אוטפוט) /, re: /gain|^out|^make|level/i, en: "Gain" },
+  { he: / ה?(רשיו|ratio|יחס) /, re: /^rat/i, en: "Ratio" },
+  { he: / ה?(אטאק|attack|התקפה) /, re: /attac|^att/i, en: "Attack" },
+  { he: / ה?(ריליס|release|שחרור) /, re: /^rel/i, en: "Release" },
+  { he: / ה?(דיקיי|decay|דעיכה) /, re: /decay|^dcy/i, en: "Decay" },
+  { he: / ה?(זמן|טיים|time|דיליי טיים) /, re: /time|^delay/i, en: "Time" },
+  { he: / ה?(קאטוף|cutoff|פילטר|filter|תדר) /, re: /cut|filt|freq/i, en: "Cutoff" },
+  { he: / ה?(רזוננס|resonance|רזו) /, re: /^res/i, en: "Resonance" },
+  { he: / ה?(דרייב|drive) /, re: /drive/i, en: "Drive" },
+  { he: / ה?(רוחב|width|ווידת) /, re: /width/i, en: "Width" },
+  { he: / ה?(סילינג|ceiling|תקרה) /, re: /ceil/i, en: "Ceiling" },
+  { he: / ה?(גודל|size|סייז) /, re: /size/i, en: "Size" },
+  { he: / ה?(פרידיליי|predelay|פרי דיליי) /, re: /^pre/i, en: "Pre-delay" },
+];
+const PARAM_NAMES = { thresho: "Threshold", feedbac: "Feedback", release: "Release", autorel: "Auto Release", gainred: "Gain Reduction" };
+const paramLabel = (n) => PARAM_NAMES[String(n).toLowerCase()] || String(n).replace(/^Feedba(\d)$/i, "Feedback $1").replace(/^(Mix|Pan|Delay)(\d)$/i, "$1 $2");
+// "תוריד 3 dB בלימיטר של המאסטר", "תגביר את הפידבק בדיליי", "תטען עליו 40% פנינג" (Daniel, 2026-12-01).
+async function applySetting(t, text, cat) {
+  if (drv.kind !== "mackie" || !drv.paramList) return bot("בחיבור הזה אין גישה להגדרות בתוך אפקטים.");
+  // the effect is named by what's left once the amount and the parameter's own word are out ("3 dB", "הפידבק")
+  let fxText = norm(text); for (const p of PARAMS) fxText = fxText.replace(p.he, " ");
+  const r = effectRequest(fxText, cat || null);
+  const placed = placedHit(fxText) || (REF_RE.test(t) ? P.placed[P.placed.length - 1] : null) ||
+    (cat ? [...P.placed].reverse().find((p) => catHit(p.name, cat) || fxInCat(p.name, cat) > 0) || null : null);   // "של הדיליי": the delay Copilot put on
+  const wantName = r.name && r.named ? r.name : placed ? placed.name : null, wantQ = !wantName ? r.unknown || null : null;
+  const label = wantName || wantQ || (cat ? CATS[cat].he : "האפקט");
+  const hits = (fx) => !/^copilot$/i.test(fx) && ((wantName && (matchName(fx, wantName) || productOf(fx) === productOf(wantName))) ||
+    (wantQ && soundMatch(wantQ, [fx]).some((m) => m.score >= 2)) || (!wantName && !wantQ && !!cat && (catHit(fx, cat) || fxInCat(fx, cat) > 0)));
+  // the amount: "ב-3" / "3 dB" change it by, "ל-40" / "על 40" / "40%" alone set it to; down-verbs make it negative
+  // amountOf: the hyphen of "ל-20" / "ב-3" is the Hebrew prefix's, not a minus; "מינוס 3" and "-3" are.
+  const amt = amountOf(text), nums = amt == null || Number.isNaN(amt) ? [] : [amt];
+  const down = / [וה]?(תוריד|הורד|תנמיך|הנמך|תקטין|הקטן) /.test(t), up = / [וה]?(תעלה|העלה|תגביר|הגבר|תגדיל|הגדל) /.test(t);
+  const absolute = / (ל-?|על )-?\d/.test(t) || (!down && !up && nums.length > 0);
+  const param = PARAMS.find((p) => p.he.test(t));
+  const go = async (target, where) => {
+    const tbl = target.master || target.slot !== undefined ? await slotTableOf(target.master ? null : P.channels[target.idx]) : null;
+    const row = tbl && tbl.ok ? tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).find((x) => !x.empty && hits(x.fx)) : null;
+    if (!row) return bot(tbl && tbl.ok ? `לא מצאתי ${b(label)} ב-${b(where)}.` : `לא הצלחתי לקרוא את ה-Inserts של ${b(where)}.`, { err: true });
+    const tg = target.master ? { master: true, slot: row.n } : { idx: target.idx, slot: row.n };
+    const list = await drv.paramList(tg);
+    logLine("params", `${row.fx} on ${where}: ${JSON.stringify(list.params || list.error)}`);
+    if (!list.ok || !list.params.length) return botErr(`לא הצלחתי לקרוא את ההגדרות של ${b(row.fx)} (${esc(list.error || "אין פרמטרים בתצוגה")}).`);
+    // which parameter: by its word; with none, the first one in dB for an amount in dB ("תוריד 3 dB בלימיטר": Threshold)
+    let picks = param ? list.params.filter((p) => param.re.test(p.name)) : [];
+    if (!param && (/ (db|דציבל|דציבלים) /.test(t) || nums.length)) picks = list.params.filter((p) => /\sd(b)?$/i.test(p.value)).slice(0, 1);   // an amount alone: the first value in dB
+    if (!param && /%| אחוז/.test(text + t)) picks = picks.length ? picks : list.params.filter((p) => /^mix/i.test(p.name)).slice(0, 1);
+    if (!picks.length) {
+      return ask(`איזו הגדרה של ${b(row.fx)} לשנות?`, list.params.filter((p) => !/^bypass$/i.test(p.name)).slice(0, 10).map((p) => [`${p.page}:${p.k}`, `${esc(paramLabel(p.name))} (${esc(p.value)})`]).concat([["-", "ביטול"]]),
+        (v) => (v === "-" ? bot("לא שיניתי כלום.") : setOne(tg, row, where, list.params.find((p) => `${p.page}:${p.k}` === v))));
+    }
+    // a parameter that exists twice (StereoDelay's Feedback 1 and 2) is changed in both
+    for (const p of picks.slice(0, 2)) await setOne(tg, row, where, p);
+  };
+  const setOne = async (tg, row, where, p) => {
+    const cur = paramNumber(p.value);
+    let want;
+    if (/^(on|off)$/i.test(p.value)) want = { on: !down };
+    else if (nums.length) want = absolute ? { abs: nums[0] } : { delta: (down ? -1 : 1) * Math.abs(nums[0]) };
+    else want = { delta: (down ? -1 : 1) * (/%/.test(p.value) ? 10 : /\sd/.test(p.value) ? 3 : Math.max(1, Math.abs(cur || 1) * 0.25)) };
+    const res = await drv.paramSet(tg, p.page, p.k, want);
+    logLine("params", `${row.fx} ${p.name} ${JSON.stringify(want)} → ${JSON.stringify(res)}`);
+    if (!res.before) return botErr(`לא הצלחתי לשנות את ${b(paramLabel(p.name))} ב-${b(row.fx)} (${esc(res.error)}).`);
+    bot(`${b(row.fx)} ב-${b(where)}: ${b(paramLabel(p.name))} ${esc(res.before)} → ${esc(res.after)}`, { err: !res.ok, meta: res.ok ? "נקרא בחזרה מ-Cubase דרך Mackie" : "לא הגיע בדיוק לערך שביקשת" });
+    const back = paramNumber(res.before);
+    if (res.after !== res.before) remember(`${paramLabel(p.name)} ב-${row.fx}`, [async () => (await drv.paramSet(tg, p.page, p.k, /^(on|off)$/i.test(res.before) ? { on: /^on$/i.test(res.before) } : { abs: back })).ok]);
+  };
+  if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t)) return go({ master: true }, "Stereo Out");
+  const tt = channelPart(t, r, cat);
+  const found = findChannels(tt);
+  if (!Array.isArray(found) || !found.length) {
+    if (placed) return go(placed.idx == null ? { master: true } : { idx: placed.idx, slot: placed.slot }, placed.idx == null ? "Stereo Out" : nameOf(P.channels[placed.idx] || { title: placed.title }));
+    const mt = await drv.masterSlotTable();
+    if (mt.ok && mt.table.some((x) => !x.empty && hits(x.fx))) return go({ master: true }, "Stereo Out");
+  }
+  return withTarget(tt, "לשנות", async (chs) => { for (const ch of chs) await go({ idx: ch.idx, slot: null }, nameOf(ch)); });
+}
 const PLACE_VERB = /(תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תפתח|פתח|תכניס|הכנס|\bput\b|\badd\b|\binsert\b|\bload\b|\bopen\b)/;
 // A change inside an effect: an amount or a parameter word, with the effect named after a preposition ("בלימיטר",
 // "של הקומפרסור") or on the master. "תעלה את הרוורב ב-3" stays the reverb channel's volume.
 function settingRequest(t, cat, text) {
-  if (!/ [וה]?(תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תזיז|תקבע|קבע|תכוון|כוון|תסובב|תגדיל|תקטין) /.test(t)) return false;
-  if (!(cat || effectNamed(text))) return false;
+  const paramWord = PARAMS.some((p) => p.he.test(t));
+  const setVerb = / [וה]?(תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תזיז|תקבע|קבע|תכוון|כוון|תסובב|תגדיל|תקטין) /.test(t);
+  const putVerb = / [וה]?(תטען|טען|תשים|שים|תעמיד|תכניס) /.test(t);
+  if (!setVerb && !(putVerb && paramWord)) return false;
+  if (!(cat || effectNamed(text) || (paramWord && (REF_RE.test(t) || placedHit(text))))) return false;
   const amount = /\d/.test(t) || / (דציבל|דציבלים|db|אחוז|אחוזים)/.test(t) || /%/.test(text);
-  const param = / ה?(פידבק|feedback|מיקס|mix|גיין|gain|טרשהולד|threshold|סף|פנינג|ratio|רשיו|אטאק|attack|ריליס|release|דריי|dry|ווט|wet|דיקיי|decay|זמן|time|סילינג|ceiling|אאוטפוט|output) /.test(t);
+  const param = paramWord;
   const catPrep = cat && new RegExp(" (ב|מה|של ה|על ה)(" + CATS[cat].words.map(reEsc).join("|") + ") ").test(t);
   const master = /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t);
   return param || ((amount) && (catPrep || master || !!effectNamed(text)));
@@ -1926,10 +2099,7 @@ async function runCommand(text) {
     // put on, or a track / synth ("תמחק את הזברה", with a confirmation). Whole words only: "הסר" is inside "מהסרום",
     // and a send was once taken for a delete (live run 26). "תוריד" on a channel alone is still its volume.
     // "תוריד 3 dB בלימיטר של המאסטר" changes a setting inside the effect (live: it put another limiter on, 2026-12-01).
-    if (settingRequest(t, cat0, text)) {
-      toTeach(text, "effect-setting");
-      return bot("שינוי הגדרות בתוך אפקט או סינת (למשל להוריד 3 dB בלימיטר, להגביר פידבק) זה הדבר הבא שאני בונה. כרגע לא שיניתי כלום, ושמרתי את הבקשה.");
-    }
+    if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
     const removing = REMOVE_RE.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t);
     if (removing && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0);
     if (removing && !/ [וה]?(תוריד|הורד) /.test(t)) return withTarget(t, "למחוק", (chs) => deleteTracks(chs));

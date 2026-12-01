@@ -20,7 +20,7 @@
 //   to all channels (SHIFT+button 1) closes Stereo Out's window; S.editDeaf: EDIT does nothing (live run 17).
 (function () {
   var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
-    mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1,
+    mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1, masterHolder: {}, page1Turns: 0,
     view: "all", io: [], editors: [], shiftEdit: 0 };
   var abbrev = function (name) {        // "Audio 01" -> "Audi01", "TB-303 01" -> "TB-301", "FX 1-ValhallaVintageVerb" -> "FX1-Va"
     var m = name.match(/^(.*\S)\s+(\d+)$/);
@@ -64,10 +64,15 @@
       if (S.mode === "first") up = header("Routing", "Output Bus", 1, 5);
       else if (showValues) { var v = []; for (var j = 0; j < 8; j++) v.push(strip(j) ? center(panText(strip(j).pan)) : ""); up = v.map(function (x) { return (x + "       ").slice(0, 7); }).join(""); }
       else up = header("Pan", S.page === 1 ? "Left-Right" : "Front-Rear", S.page, 2);
+    } else if ((S.mode === "plugins" || S.mode === "master") && S.page > 1 && slotFx()) {
+      var pl = paramsOf(slotHolder(), S.slot, slotFx()), pc = [];
+      for (var q = 0; q < 8; q++) { var pp = pl[(S.page - 2) * 8 + q]; pc.push(pp ? (S.values ? pval(pp) : pp.n) : ""); }
+      up = pc.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
+      low = S.mode === "master" ? header("Master FX", slotFx(), S.page, pagesNow()) : header(slotFx(), sel ? sel.name : "", S.page, pagesNow());
     } else if (S.mode === "plugins" || S.mode === "master") {
       var list = S.mode === "master" ? S.master : (sel ? sel.inserts : []), fx = list[S.slot];
       up = fx ? at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [9, "On"], [17, fx]]) : at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [20, "No Effect"]]);
-      low = S.mode === "master" ? header("Master FX", "", 1, fx ? 25 : 1) : header("Inserts", sel ? sel.name : "", 1, fx ? 25 : 1);
+      low = S.mode === "master" ? header("Master FX", "", 1, pagesNow()) : header("Inserts", sel ? sel.name : "", 1, pagesNow());
     } else if (S.mode === "instrument") {
       up = sel && sel.instrument ? at([[2, "User"], [10, "On"], [19, sel.instrument]]) : at([[2, "User"], [19, "No VST Instrument"]]);
       low = header("Instrument", sel ? sel.name : "", 1, sel && sel.instrument ? 20 : 1);
@@ -112,6 +117,25 @@
     }
     if (first) shown.led[0x5E] = S.playing ? 127 : 0; else led(0x5E, S.playing ? 127 : 0);
   }
+  // Plug-in parameters on PLUG-INS / MASTER pages 02.. (M1-probe-params-presets.md): 8 per page, 7-character names,
+  // values with NAME/VALUE on; one V-Pot tick = 1/128 of the range.
+  var PDEF = {
+    StereoDelay: [["Bypass", "b", 0], ["Delay1", "ms", 150, 0, 5000], ["TempoS1", "b", 1], ["SyncNo1", "t", "1 / 1"], ["Feedba1", "%", 50], ["Mix1", "%", 50], ["Pan1", "%", -100, -100, 100], ["Filter1", "Hz", 50, 0, 100],
+      ["Filter1", "b", 1], ["Filter1", "", 15, 0, 100], ["Filter1", "b", 1], ["Delay2", "ms", 550, 0, 5000], ["TempoS2", "b", 1], ["SyncNo2", "t", "1 / 1"], ["Feedba2", "%", 50], ["Mix2", "%", 50], ["Pan2", "%", 100, -100, 100]],
+    "Brickwall Limiter": [["Thresho", "dB", -3, -20, 0], ["Release", "ms", 5, 3, 1000], ["AutoRel", "b", 0], ["Bypass", "b", 0], ["Link", "b", 1], ["GainRed", "", 0, 0, 0]],
+    Compressor: [["Thresho", "dB", -20, -60, 0], ["Ratio", "", 2, 1, 8], ["Attack", "ms", 1, 0.1, 100], ["Release", "ms", 500, 10, 1000], ["MakeUp", "dB", 0, 0, 24], ["Mix", "%", 100], ["Bypass", "b", 0]],
+    RoomWorks: [["PreDela", "ms", 0, 0, 500], ["Size", "%", 50], ["Decay", "s", 2, 0.1, 20], ["Mix", "%", 50], ["Bypass", "b", 0]],
+  };
+  function pnew(fx) { return (PDEF[fx] || []).map(function (d) { return { n: d[0], unit: d[1], v: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100 }; }); }
+  function paramsOf(holder, slot, fx) { holder.params = holder.params || {}; var p = holder.params[slot]; if (!p || p.fx !== fx) { p = holder.params[slot] = { fx: fx, list: pnew(fx) }; } return p.list; }
+  function pval(p) {
+    if (p.unit === "b") return p.v ? "On" : "Off"; if (p.unit === "t") return p.v;
+    var x = Math.abs(p.v) >= 100 ? p.v.toFixed(0) : p.v.toFixed(1);
+    return x + (p.unit === "%" ? " %" : p.unit === "dB" ? " dB" : p.unit === "ms" ? " ms" : p.unit === "Hz" ? " Hz" : p.unit === "s" ? " s" : "");
+  }
+  function slotHolder() { var sel = selected(); return S.mode === "master" ? S.masterHolder : sel; }
+  function slotFx() { var h = slotHolder(); var list = S.mode === "master" ? S.master : (h ? h.inserts : []); return list[S.slot]; }
+  function pagesNow() { var fx = slotFx(); return fx ? 1 + Math.ceil(paramsOf(slotHolder(), S.slot, fx).length / 8) : 1; }
   function selectOnly(t) { S.tracks.concat(S.io).forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
   function addTrack(type, choice, name) {
     var count = S.tracks.filter(function (x) { return x.type === type; }).length + 1, nn = ("0" + count).slice(-2), t;
@@ -144,7 +168,7 @@
     if (st === 0x90 && d[2] > 0) {
       var n = d[1];
       if (n === 0x30 || n === 0x31) {
-        var pages = S.mode === "pan" ? 2 : S.mode === "last" ? 4 : 1;
+        var pages = S.mode === "pan" ? 2 : S.mode === "last" ? 4 : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
         S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); S.busShown = false; S.p2Shown = false; lcd(); return;
       }
       if (n === 0x34) { S.values = !S.values; if (S.mode === "last" && S.page === 4) S.busShown = !S.busShown; lcd(); return; }
@@ -193,7 +217,14 @@
     if (st === 0xB0 && d[1] >= 0x10 && d[1] <= 0x17) {
       var v = d[1] - 0x10, dir = d[2] & 0x40 ? -1 : 1, ticks = d[2] & 0x3F, selT = selected();
       if (S.mode === "pan") { var tp = strip(v); if (!tp) return; tp.pan = Math.max(-100, Math.min(100, tp.pan + dir * ticks * 2)); S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100); return; }
+      if ((S.mode === "plugins" || S.mode === "master") && S.page > 1) {
+        var pm = slotFx() && paramsOf(slotHolder(), S.slot, slotFx())[(S.page - 2) * 8 + v];
+        if (pm && pm.unit === "b") pm.v = dir > 0 ? 1 : 0;
+        else if (pm && pm.unit !== "t") pm.v = Math.max(pm.min, Math.min(pm.max, Math.round((pm.v + dir * ticks * (pm.max - pm.min) / 128) * 1000) / 1000));
+        lcd(); return;
+      }
       if (S.mode === "plugins" || S.mode === "master") {
+        if (v !== 0 && v !== 2) S.page1Turns++;
         if (v === 0) { S.slot = Math.max(0, Math.min(15, S.slot + dir)); lcd(); }
         if (v === 2) { S.vpot3++; var lst = S.mode === "master" ? S.master : (selT ? selT.inserts : []); lst[S.slot] = dir > 0 ? "SuperVision" : undefined; lcd(); }
         return;
