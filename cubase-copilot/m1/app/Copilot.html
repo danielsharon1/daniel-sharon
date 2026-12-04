@@ -3897,7 +3897,11 @@ function handle(raw) {
   const undoing = /^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(text);
   let j0 = 0, q0 = 0;
   cmdChain = cmdChain.then(() => { j0 = journal.length; q0 = pendId; return answer ? answer() : runCommand(text); })
-    .then(() => { if (!answer && !undoing && journal.length === j0 && pendId === q0) rememberNothing(text); })
+    .then(() => {
+      // "כבר כבוי": the state asked for is there, so "בטל" still means the change that made it (no question)
+      const last = [...msgs.querySelectorAll(".msg.bot")].pop(), already = last && /(^|\s)כבר\s/.test(last.textContent);
+      if (!answer && !undoing && !already && journal.length === j0 && pendId === q0) rememberNothing(text);
+    })
     .catch((e) => logLine("!", e.stack || String(e))).then(afterCommand).finally(() => busy--);
   return cmdChain;
 }

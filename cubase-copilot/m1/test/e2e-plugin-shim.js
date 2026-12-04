@@ -551,7 +551,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוריד את הטמפו ב-3", /הטמפו: 123 → 120 BPM/);
     await sayWait("מה הטמפו?", /הטמפו עכשיו 120 BPM/);
     await sayWait("תשנה את הטמפו ל-500", /בין 30 ל-300/);
-    await sayWait("בטל", /ביטלתי: טמפו 120/);
+    // live run 47: the out-of-range request changed nothing, so "בטל" asks before undoing the change before it
+    await sayWait("בטל", /לבטל את הפעולה שלפניה: טמפו 120/);
+    { const k = await page.locator(".msg.bot").count(); await page.locator(".msg.bot button", { hasText: "לבטל אותה" }).last().click();
+      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /ביטלתי: טמפו 120/.test(m.textContent)), k, { timeout: 30000 }); }
     if ((await page.evaluate(() => window.__mcu.S.tempo)) !== 123) throw new Error("undo: tempo " + (await page.evaluate(() => window.__mcu.S.tempo)));
     await sayWait("תכבה את המטרונום ותשנה את הטמפו ל-120", /הטמפו: 123 → 120 BPM/);
     if (await page.evaluate(() => window.__mcu.S.metronome)) throw new Error("the first clause didn't turn the metronome off");
