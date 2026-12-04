@@ -2828,7 +2828,11 @@ async function prefCheckbox(key, want, label, undo) {
   await sleep(500);
   const states = []; for (const top of Object.values(PREF_EDITING)) states.push(await boxState(T, s, top));
   logLine("settings", `Preferences Editing boxes: ${JSON.stringify(states)}`);
-  if (states.some((x) => x == null)) { P.leaveFocus = true; return bot(`פתחתי את Preferences, אבל לא הצלחתי לוודא שהדף Editing מוצג (ייתכן שרשימת הדפים גלולה). אפשר ללחוץ על Editing ולסמן בעצמך: ${esc(label)}.`, { err: true }); }
+  if (states.some((x) => x == null)) {
+    // the click may have opened another page (live run 45): Cancel leaves Preferences as it was
+    if (!wasOpen) await cancel();
+    return bot(`לא הצלחתי לוודא שהדף Editing מוצג ב-Preferences (ייתכן שרשימת הדפים גלולה), אז לא שיניתי כלום${wasOpen ? "" : " וסגרתי אותו"}. אפשר לפתוח את Preferences ← Editing ולסמן בעצמך: ${esc(label)}.`, { err: true });
+  }
   const cur = await boxState(T, s, PREF_EDITING[key]);
   if (want == null) { P.leaveFocus = true; return bot(`פתחתי את Preferences בדף Editing. ${esc(label)}: ${cur ? "מסומן" : "לא מסומן"}.`, { meta: "נקרא מתיבת הסימון" }); }
   if (cur === want) { await cancel(); return bot(`${esc(label)} כבר ${want ? "מסומן" : "לא מסומן"}.`, { meta: "נקרא מתיבת הסימון ב-Preferences" }); }
@@ -3237,7 +3241,8 @@ async function runCommand(text) {
   }
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
-    const later = !menuHit(t) && !transportRequest(t) && NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
+    // a setting about automation ("שהאוטומציה תזוז עם הקליפים") is a setting, not the "not yet" automation (live run 45)
+    const later = !menuHit(t) && !transportRequest(t) && !(native.available() && (settingByEnglish(t) || catalogHit(t))) && NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
     if (later) { toTeach(text, "feature:" + later[1]); return bot(`${later[2]} עוד לא נתמך. שמרתי את הבקשה, ונלמד אותה בהמשך.`, { meta: "רשימת \"ללמד\"" }); }
     const parts = String(text).split(CLAUSE_SPLIT);
     if (parts.length > 1) { for (const part of parts) await runCommand(part.trim()); return; }
