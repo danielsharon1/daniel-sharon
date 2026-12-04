@@ -131,6 +131,8 @@
       fader(i, f, forceFaders);
     }
     if (first) shown.led[0x5E] = S.playing ? 127 : 0; else led(0x5E, S.playing ? 127 : 0);
+    var selT = selected(), extra = { 0x56: S.cycle, 0x57: S.punch, 0x4A: selT && selT.autoRead, 0x4B: selT && selT.autoWrite };
+    Object.keys(extra).forEach(function (k) { var v = extra[k] ? 127 : 0; if (first) shown.led[k] = v; else led(+k, v); });
   }
   // Plug-in parameters on PLUG-INS / MASTER pages 02.. (M1-probe-params-presets.md): 8 per page, 7-character names,
   // values with NAME/VALUE on; one V-Pot tick = 1/128 of the range.
@@ -231,6 +233,12 @@
       else if (n === 0x3B && selected() && S.askOnData && selected().inserts.some(Boolean)) S.modal = { title: "Cubase Pro", track: selected() };   // a track with data: Cubase asks first (live run 37)
       else if (n === 0x3B) { var sel = selected(); if (sel) { var del = function () { var idx = S.tracks.indexOf(sel); if (idx < 0) return; S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: sel, idx: idx }); if (!S.staleDelete) lcd(); /* S.staleDelete: the display keeps the old name until it is written again */ }; if (S.removeDelayMs) setTimeout(del, S.removeDelayMs); else del(); } }   // S.removeDelayMs: the strip goes a moment later (live run 32)
       else if (n === 0x46) { var u = S.undo.pop(); if (u) { S.redo.push(u); if (u.type === "add") S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); if (u.type === "delmany") u.list.forEach(function (e) { S.tracks.splice(e.idx, 0, e.t); }); } }
+      // Cycle, Punch In, markers, automation Read/Write of the selected channel (SHIFT: all), locators (SHIFT: set)
+      else if (n === 0x56) S.cycle = !S.cycle;
+      else if (n === 0x57) S.punch = !S.punch;
+      else if (n === 0x59) { (S.markers = S.markers || []).push(S.cursor || 0); S.undo.push({ type: "marker" }); }
+      else if (n === 0x4A || n === 0x4B) { var k = n === 0x4A ? "autoRead" : "autoWrite", sl = selected(), list = S.shift ? S.tracks : sl ? [sl] : []; var v = !(sl && sl[k]); list.forEach(function (x) { x[k] = v; }); }
+      else if (n === 0x54 || n === 0x55) { if (S.shift) S[n === 0x54 ? "leftLoc" : "rightLoc"] = S.cursor || 0; else S.cursor = S[n === 0x54 ? "leftLoc" : "rightLoc"] || 0; }
       else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
       S.offset = Math.min(S.offset, maxOff());
       feedback(); return;
@@ -421,6 +429,7 @@
     },
     raise: function () { S.fg = null; S.tempoEdit = null; return { ok: true }; },
     // Cubase's menu (probe P41): window.__cubaseMenu is the probed tree (fixtures/cubase-menu.json), set by the test.
+    keyCommands: function () { var k = window.__keyCommands || []; return { ok: k.length > 0, commands: k }; },
     menu: function () { var m = window.__cubaseMenu || []; return { ok: m.length > 0, items: m }; },
     menuCommand: function (id) {
       var it = (window.__cubaseMenu || []).filter(function (x) { return x.id === id; })[0];
@@ -440,6 +449,7 @@
     key: function (k) {
       if (S.modal && S.fg === S.modal.title) { if (k === "enter") { var t = S.modal.track, idx = S.tracks.indexOf(t); S.modal = null; S.fg = null; if (idx >= 0) { S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: t, idx: idx }); lcd(); } } return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "c") { if (!S.clickKeyDeaf) S.metronome = !S.metronome; return { ok: true, result: "sent" }; }
+      if (S.fg === PROJ && !S.dialog && !S.selector && k !== "c" && k !== "f2" && k !== "enter" && k !== "escape") { (S.keys = S.keys || []).push(k); return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "f2") { S.panel = !S.panel; S.panelOpens = (S.panelOpens || 0) + (S.panel ? 1 : 0); return { ok: true, result: "sent" }; }
       if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window
       if (k === "enter" && S.selector && S.selector.cs) {

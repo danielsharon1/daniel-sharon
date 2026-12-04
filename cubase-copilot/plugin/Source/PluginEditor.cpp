@@ -172,7 +172,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand" || type == "keyCommands")
         emitToPage (hostReply (message));
 }
 
@@ -241,6 +241,15 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         result->setProperty ("right", f.right);
         result->setProperty ("top", f.top);
         result->setProperty ("bottom", f.bottom);
+    }
+    else if (message["type"].toString() == "keyCommands")
+    {
+        const auto steinberg = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Steinberg");
+        const auto folder = copilot::cubaseSettingsFolder (steinberg, juce::String (copilot::hostVersion().c_str()));
+        const auto kc = copilot::readKeyCommands (folder);
+        if (auto* obj = kc.getDynamicObject())
+            for (const auto& prop : obj->getProperties())
+                result->setProperty (prop.name, prop.value);
     }
     else if (message["type"].toString() == "menu")
     {

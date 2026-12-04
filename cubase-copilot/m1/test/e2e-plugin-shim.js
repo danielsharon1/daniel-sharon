@@ -27,6 +27,7 @@ const fakeBackend = `(function () {
       if (o.type === "click") fire({ type: "reply", id: o.id, result: U.click(o.title, o.x, o.y, o.real, o.double) });
       if (o.type === "setText") fire({ type: "reply", id: o.id, result: U.setText(o.title, o.text, o.enter) });
       if (o.type === "raise") { window.__raised = (window.__raised || 0) + 1; fire({ type: "reply", id: o.id, result: U.raise() }); }
+      if (o.type === "keyCommands") fire({ type: "reply", id: o.id, result: U.keyCommands() });
       if (o.type === "menu") fire({ type: "reply", id: o.id, result: U.menu() });
       if (o.type === "menuCommand") fire({ type: "reply", id: o.id, result: U.menuCommand(o.cmd) });
       if (o.type === "pixels") fire({ type: "reply", id: o.id, result: U.pixels(o.title, o.x, o.y, o.w, o.h) });
@@ -62,6 +63,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   page = await browser.newPage({ viewport: { width: 440, height: 760 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript({ content: "window.__keyCommands = " + fs.readFileSync(path.join(ROOT, "test/fixtures/key-commands.json"), "utf8") + ";" });
   await page.addInitScript({ content: "window.__cubaseMenu = " + fs.readFileSync(path.join(ROOT, "test/fixtures/cubase-menu.json"), "utf8") + ";" });
   await page.addInitScript({ content: mockSrc + "\n" + fakeBackend + "\n" + shim });
   await page.goto("file://" + path.join(ROOT, "app/Copilot.html"));
@@ -751,6 +753,29 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // the existing handlers still win: mute and the mixer
     await say("תשתיק את הקיק"); await until(`T("Kick").mute === true`); await say("בטל"); await until(`T("Kick").mute === false`);
     await page.evaluate(() => { window.__mcu.S.openWindows = []; });
+  });
+  await check("Mackie master buttons: Cycle/Punch by LED (twice = no change), marker, locators, automation Read/Write per channel and for all; undo", async () => {
+    const S = (k) => page.evaluate((x) => window.__mcu.S[x], k);
+    await sayWait("תדליק את הלופ", /Cycle \(לופ\): דלוק/); if (!(await S("cycle"))) throw new Error("cycle off");
+    await sayWait("תדליק את הלופ", /כבר דלוק/); if (!(await S("cycle"))) throw new Error("toggled off");
+    await sayWait("בטל", /ביטלתי/); if (await S("cycle")) throw new Error("undo");
+    await sayWait("תפעיל פאנץ אין", /Punch In: דלוק/); await sayWait("תכבה את הפאנץ אין", /Punch In: כבוי/);
+    const m = ((await S("markers")) || []).length; await sayWait("תוסיף מרקר", /הוספתי מרקר/); if (((await S("markers")) || []).length !== m + 1) throw new Error("marker");
+    await sayWait("תפעיל כתיבת אוטומציה לבס", /Write .* ב-.*: דלוק/);
+    if (!(await page.evaluate(() => window.__mcu.S.tracks[1].autoWrite))) throw new Error("write not on Bass");
+    await sayWait("בטל", /ביטלתי/); if (await page.evaluate(() => window.__mcu.S.tracks[1].autoWrite)) throw new Error("write undo");
+    await sayWait("תשים את הלוקייטור השמאלי כאן", /הלוקייטור השמאלי נקבע/);
+  });
+  await check("key commands (layer 2): this computer's keys from Key Commands.xml, sent to the project window in front", async () => {
+    const keys = () => page.evaluate(() => (window.__mcu.S.keys || []).slice());
+    const sent = async (text, key, re) => { const k = (await keys()).length; await sayWait(text, re); const r = (await keys()).slice(k); if (!r.includes(key)) throw new Error(`${text}: sent ${JSON.stringify(r)}, not ${key}`); };
+    await sent("תבחר את כלי העיפרון", "8", /כלי העיפרון/);
+    await sent("תכבה את הסנאפ", "j", /Snap/);
+    await sent("תזיז קצת שמאלה", "ctrl+left", /Nudge שמאלה/);
+    await sent("תעבור למרקר 3", "pad3", /עברתי למרקר 3/);
+    await sent("תשים מרקר 2", "ctrl+2", /מרקר 2 במקום הסמן/);
+    await sent("תסתיר את האינספקטור", "ctrl+alt+l", /האזור השמאלי/);
+    await sent("וורקספייס 1", "alt+pad1", /Workspace 1/);
   });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());

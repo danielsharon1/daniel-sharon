@@ -632,16 +632,24 @@ InputResult pressKey (const std::wstring& key)
         { L"up", VK_UP }, { L"down", VK_DOWN }, { L"left", VK_LEFT }, { L"right", VK_RIGHT },
         { L"home", VK_HOME }, { L"end", VK_END }, { L"backspace", VK_BACK }, { L"delete", VK_DELETE },
         { L"f1", VK_F1 }, { L"f2", VK_F2 }, { L"f3", VK_F3 }, { L"f4", VK_F4 }, { L"f5", VK_F5 }, { L"f6", VK_F6 },
-        { L"f7", VK_F7 }, { L"f8", VK_F8 }, { L"f9", VK_F9 }, { L"f10", VK_F10 }, { L"f11", VK_F11 }, { L"f12", VK_F12 } };
+        { L"f7", VK_F7 }, { L"f8", VK_F8 }, { L"f9", VK_F9 }, { L"f10", VK_F10 }, { L"f11", VK_F11 }, { L"f12", VK_F12 },
+        { L"del", VK_DELETE }, { L"insert", VK_INSERT }, { L"pgup", VK_PRIOR }, { L"pgdown", VK_NEXT }, { L"return", VK_RETURN },
+        { L"pad0", VK_NUMPAD0 }, { L"pad1", VK_NUMPAD1 }, { L"pad2", VK_NUMPAD2 }, { L"pad3", VK_NUMPAD3 }, { L"pad4", VK_NUMPAD4 },
+        { L"pad5", VK_NUMPAD5 }, { L"pad6", VK_NUMPAD6 }, { L"pad7", VK_NUMPAD7 }, { L"pad8", VK_NUMPAD8 }, { L"pad9", VK_NUMPAD9 },
+        { L"pad+", VK_ADD }, { L"pad-", VK_SUBTRACT }, { L"pad*", VK_MULTIPLY }, { L"pad/", VK_DIVIDE }, { L"pad.", VK_DECIMAL } };
 
     static const std::pair<const wchar_t*, WORD> modifierNames[] = { { L"ctrl+", VK_CONTROL }, { L"shift+", VK_SHIFT }, { L"alt+", VK_MENU } };
 
     std::wstring rest = key;
     std::vector<WORD> modifiers;
-    for (const auto& m : modifierNames)
+    for (bool more = true; more; )   // in any order: "alt+shift+1"
     {
-        const std::wstring prefix (m.first);
-        if (rest.rfind (prefix, 0) == 0) { modifiers.push_back (m.second); rest = rest.substr (prefix.size()); }
+        more = false;
+        for (const auto& m : modifierNames)
+        {
+            const std::wstring prefix (m.first);
+            if (rest.size() > prefix.size() && rest.rfind (prefix, 0) == 0) { modifiers.push_back (m.second); rest = rest.substr (prefix.size()); more = true; }
+        }
     }
 
     WORD vk = 0;
@@ -650,6 +658,11 @@ InputResult pressKey (const std::wstring& key)
             vk = n.second;
     if (vk == 0 && rest.size() == 1 && iswalnum (rest[0]))
         vk = (WORD) towupper (rest[0]);
+    if (vk == 0 && rest.size() == 1)   // "," "." "-": the key that types it on this keyboard layout, without its modifiers
+    {
+        const SHORT scan = VkKeyScanW (rest[0]);
+        if (scan != -1 && (scan >> 8) == 0) vk = (WORD) (scan & 0xFF);
+    }
     if (vk == 0)
         return InputResult::unsupported;
 

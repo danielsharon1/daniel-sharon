@@ -874,6 +874,20 @@ function makeMackieDriver(inp, out) {
     // row exactly as PLUG-INS wrote it (or as it was), there are no channels, and the row is cleared.
     redraw() { return run(async () => { await enterMode(MCU.plugins); const pl = row(1); await ensurePan(); if (row(1) === pl) for (let i = 56; i < 112; i++) M.lcd[i] = " "; }); },
     select(ch) { return this.setSwitch(ch, "select", true); },
+    // A master-section button (docs/research/cubase11-mackie-control.md): pressed once, or, with want, only when its LED
+    // shows otherwise. { ok, led } with the LED read back (null when Cubase never sent it).
+    button(name, { shift = false, want = null } = {}) {
+      return run(async () => {
+        const note = MCU[name]; if (note == null) return { ok: false, error: "UNSUPPORTED" };
+        const seen = !!M.ledSeen[note];
+        if (want != null && seen && !!M.leds[note] === want) return { ok: true, led: want, already: true };
+        const pressIt = async () => { if (shift) await withShift(note); else await press(note); await settle(400); };
+        await pressIt();
+        let led = M.ledSeen[note] ? !!M.leds[note] : null;
+        if (want != null && !seen && led === !want) { await pressIt(); led = M.ledSeen[note] ? !!M.leds[note] : null; }   // it was already as asked
+        return { ok: want == null ? true : led === want, led };
+      });
+    },
     // Of channels with the same name, the ones whose Select LED is on (live run 31: two tracks named "Vocal").
     // null: Cubase hasn't sent the LED of one of them since Copilot connected.
     // unseenOff: a Select LED Cubase never sent since Copilot connected counts as off (it sends the lit ones).
@@ -1091,7 +1105,9 @@ const catOf = (t) => Object.keys(CATS).find((k) => hasAny(t, CATS[k].words)) || 
   return t.trim().split(/\s+/).some((w) => [w, w.replace(/^[והבלמש]{1,2}(?=\S{4,})/, "")].some((v) => v.length >= 4 && heWords.some((cw) => skel(v) === skel(cw))));
 });
 // The first words of a request, corrected when one letter is off a known verb ("תוסיך" → "תוסיף", "תצודד" → "תצדד").
-const VERBS = ["תפתח", "תשים", "תוסיף", "תטען", "תמחק", "תעיף", "תוריד", "תעלה", "תגביר", "תנמיך", "תשתיק", "תבטל", "תשלח", "תזיז", "תשנה", "תבחר", "תסיר", "תכבה", "תדליק", "תנגן", "תעצור", "תקליט", "תשמור", "תצדד", "תקבע", "תחליף"];
+const VERBS = ["תפתח", "תשים", "תוסיף", "תטען", "תמחק", "תעיף", "תוריד", "תעלה", "תגביר", "תנמיך", "תשתיק", "תבטל", "תשלח", "תזיז", "תשנה", "תבחר", "תסיר", "תכבה", "תדליק", "תנגן", "תעצור", "תקליט", "תשמור", "תצדד", "תקבע", "תחליף",
+  // real verbs one letter away from those, so never "corrected": "תסתיר" (hide) is not "תסיר" (remove)
+  "תסתיר", "תציג", "תסגור", "תחתוך", "תעביר", "תפעיל", "תייצא", "תייבא", "תשכפל", "תקפל", "תחזור", "תעבור"];
 function fixVerbs(t) {
   const words = t.trim().split(/\s+/);
   for (let i = 0; i < Math.min(2, words.length); i++) {
@@ -2658,6 +2674,119 @@ async function menuCmd(req, text) {
 // Asked for by Daniel (2026-12-01) and not possible yet: answered by name, kept for teaching.
 // Track words that name a new audio track ("תפתח ערוץ ווקאל" → an audio track named Vocal).
 const AUDIO_NAMES = [[/ [והבלמש]{0,2}(ווקאל|ווקאלים|שירה|vocal|vocals) /, "Vocal"], [/ [והבלמש]{0,2}(גיטרה|guitar) /, "Guitar"], [/ [והבלמש]{0,2}(הקלטה|recording) /, "Recording"]];
+/* Key commands (layer 2; docs/research/cubase11-key-commands.md). Commands with a key but no menu item (tools, snap,
+   autoscroll, nudge, numbered markers, window zones, workspaces) are sent as keys to the project window, only while
+   it is in front. The keys are this computer's, read from Cubase's own "Key Commands.xml" (probe P41), so a changed
+   key still works; a command with no key here is said so. Their state isn't readable: they are reported as sent. */
+let KEYCMDS = null;
+async function keyCommands() {
+  if (KEYCMDS) return KEYCMDS;
+  const r = native.available() ? await window.__copilotNative("keyCommands", {}).catch(() => null) : null;
+  KEYCMDS = new Map(); if (r && r.ok) for (const c of r.commands) KEYCMDS.set(c.cat + "/" + c.name, c.keys);
+  return KEYCMDS;
+}
+// Cubase's key names → the plugin's: "Ctrl+Pad1" → "ctrl+pad1", "Left Arrow" → "left", "Pad /" → "pad/", "Shift+Del" → "shift+del".
+function nativeKey(k) {
+  let rest = String(k), mods = "";
+  for (let m; (m = rest.match(/^(Ctrl|Shift|Alt)\+(?=.)/i)); ) { mods += m[1].toLowerCase() + "+"; rest = rest.slice(m[0].length); }
+  const r = rest.trim().toLowerCase().replace(/\s+arrow$/, "").replace(/^pad\s*/, "pad").replace(/^page ?up$/, "pgup").replace(/^page ?down$/, "pgdown").replace(/^delete$/, "del");
+  return mods + r;
+}
+const KEY_HE = [
+  [/ (כלי (ה)?עיפרון|כלי (ה)?ציור|draw tool|עיפרון) /, "Tool", "Draw Tool", "view", "כלי העיפרון (Draw)"],
+  [/ (כלי (ה)?בחירה|select tool|object selection|החץ) /, "Tool", "Select Tool", "view", "כלי הבחירה"],
+  [/ (כלי (ה)?טווח|range tool) /, "Tool", "Range Tool", "view", "כלי הטווח (Range)"],
+  [/ (כלי (ה)?חיתוך|כלי (ה)?ספליט|split tool|מספריים) /, "Tool", "Split Tool", "view", "כלי החיתוך (Split)"],
+  [/ (כלי (ה)?דבק|כלי (ה)?גלו|glue tool) /, "Tool", "Glue Tool", "view", "כלי הדבק (Glue)"],
+  [/ (כלי (ה)?מחיקה|מחק|eraser|delete tool) /, "Tool", "Delete Tool", "view", "כלי המחיקה"],
+  [/ (כלי (ה)?זום|zoom tool|זכוכית מגדלת) /, "Tool", "Zoom Tool", "view", "כלי הזום"],
+  [/ (כלי (ה)?השתקה|mute tool) /, "Tool", "Mute Tool", "view", "כלי ההשתקה"],
+  [/ (כלי (ה)?ניגון|play tool) /, "Tool", "Play Tool", "view", "כלי הניגון"],
+  [/ (דראמסטיק|drumstick) /, "Tool", "Drumstick Tool", "view", "כלי ה-Drumstick"],
+  [/ (סנאפ|סנפ|\bsnap\b|הצמדה לגריד|ההצמדה) /, "Edit", "Snap On/Off", "toggle", "Snap (הצמדה לגריד)"],
+  [/ (אוטו ?סקרול|autoscroll|גלילה אוטומטית) /, "Edit", "Autoscroll", "toggle", "Autoscroll"],
+  [/ (תזיז|הזז|nudge) .*(קצת|נאדג'|nudge)? ?(שמאלה|left) /, "Nudge", "Left", "edit", "Nudge שמאלה"],
+  [/ (תזיז|הזז|nudge) .*(קצת|נאדג'|nudge)? ?(ימינה|right) /, "Nudge", "Right", "edit", "Nudge ימינה"],
+  [/ (אינספקטור|inspector|האזור השמאלי|left zone) /, "Window Zones", "Show/Hide Left Zone", "view", "האזור השמאלי (Inspector)"],
+  [/ (האזור הימני|right zone|מדיה בצד ימין) /, "Window Zones", "Show/Hide Right Zone", "view", "האזור הימני"],
+  [/ (האזור התחתון|lower zone) /, "Window Zones", "Show/Hide Lower Zone", "view", "האזור התחתון"],
+  [/ (פס הטרנספורט|transport zone|שורת הטרנספורט) /, "Window Zones", "Show/Hide Transport Zone", "view", "פס הטרנספורט"],
+  [/ (תחפש|חפש|find) .*(ערוץ|טרק|track|channel) /, "Edit", "Find Track/Channel", "view", "חיפוש ערוץ"],
+  [/ (בטל|undo) .*(במיקסר|mixconsole) /, "MixConsole History", "Undo MixConsole Step", "view", "Undo במיקסר"],
+  [/ (מסלולי קונטרולר|controller lanes) /, "MIDI", "Show/Hide Controller Lanes", "view", "מסלולי הקונטרולרים"],
+];
+function keyRequest(t) {
+  const t2 = noArticle(t), hit = KEY_HE.find(([re]) => re.test(t) || re.test(t2));
+  if (hit) return { cat: hit[1], name: hit[2], kind: hit[3], label: hit[4] };
+  let m = t.match(/ (?:ל|אל ה?)מרקר (?:מספר )?([1-9]) /); if (m) return { cat: "Transport", name: `To Marker ${m[1]}`, kind: "view", label: `עברתי למרקר ${m[1]}` };
+  m = t.match(/ (?:תשים|תקבע|שים|set) (?:את )?(?:ה)?מרקר (?:מספר )?([1-9]) /); if (m) return { cat: "Transport", name: `Set Marker ${m[1]}`, kind: "edit", label: `מרקר ${m[1]} במקום הסמן` };
+  m = t.match(/ (?:סייקל מרקר|cycle marker|לופ) (?:מספר )?([1-9]) /); if (m) return { cat: "Transport", name: `Recall Cycle Marker ${m[1]}`, kind: "view", label: `הלופ של Cycle Marker ${m[1]}` };
+  m = t.match(/ (?:וורקספייס|workspace|סביבת עבודה) (?:מספר )?([1-9]) /); if (m) return { cat: "Workspaces", name: `Workspace ${m[1]}`, kind: "view", label: `Workspace ${m[1]}` };
+  return null;
+}
+async function keyCmd(req) {
+  if (!native.available()) return bot("קיצורי מקלדת של Cubase עובדים רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
+  const keys = (await keyCommands()).get(req.cat + "/" + req.name);
+  if (!keys || !keys.length) return bot(`לפקודה ${b(req.cat + " > " + req.name)} אין קיצור מקלדת אצלך ב-Cubase, אז אין לי דרך להפעיל אותה. אפשר להוסיף לה קיצור ב-Edit ← Key Commands.`, { err: true });
+  const pw = await projectWindow();
+  if (!pw) return botErr("לא מצאתי את חלון הפרויקט של Cubase.");
+  const press = async () => {
+    await native.activate(pw.title); await sleep(200);
+    const fg = await native.foreground();
+    if (!(fg && fg.title === pw.title)) return false;   // a key elsewhere would land in another window
+    const r = await native.key(nativeKey(keys[0]));
+    logLine("keys", `${req.cat}/${req.name}: ${keys[0]} → ${nativeKey(keys[0])} ${JSON.stringify(r)}`);
+    return !!(r && r.ok);
+  };
+  if (!(await press())) return botErr(`לא הצלחתי לשלוח ל-Cubase את ${b(req.label)} (חלון הפרויקט לא עבר לפנים).`);
+  bot(req.kind === "toggle" ? `${req.label}: שלחתי (${esc(keys[0])}).` : `${req.label}.`, { meta: `קיצור מקלדת של Cubase (${esc(keys[0])})${req.kind === "toggle" ? " · מחליף מצב, ו-Cubase לא מחזיר אם עכשיו דלוק או כבוי" : ""}` });
+  if (req.kind === "toggle") remember(req.label, [press]);
+  if (req.kind === "edit") remember(req.label, [async () => (await runMenuPath("Edit > Undo")).ok]);
+}
+/* Master-section buttons of Mackie Control in Cubase mode (docs/research/cubase11-mackie-control.md): Cycle (0x56) and
+   Punch In (0x57) with their LEDs, Add Marker (0x59), previous / next marker (0x58 / 0x5A), the left / right locator
+   (0x54 / 0x55; with SHIFT: set to the cursor), automation Read / Write of the selected channel (0x4A / 0x4B; with
+   SHIFT: all channels). The LED is the state, so "תדליק לופ" twice changes nothing the second time. */
+const ON_RE = / [וה]?(תדליק|הדלק|תפעיל|הפעל|תשים|on) /, OFF_RE = / [וה]?(תכבה|כבה|תבטל|תוריד|off) /;
+function transportRequest(t) {
+  const want = OFF_RE.test(t) ? false : ON_RE.test(t) ? true : null;
+  if (/(לופ|סייקל|\bcycle\b)/.test(t) && !/\d/.test(t) && !/(תמלא|fill|בראוזר|browser)/.test(t)) return { name: "cycle", want, label: "ה-Cycle (לופ)" };
+  if (/(פאנץ'?|פאנץ׳|\bpunch\b) ?(אין|in)/.test(t)) return { name: "punch", want, label: "ה-Punch In" };
+  if (/(תוסיף|הוסף|תשים|שים|\badd\b|תיצור) .*(מרקר|marker)/.test(t) && !/(ערוץ|טרק|טראק|track|חלון)/.test(t) && !/(מרקר|marker) (מספר )?\d/.test(t)) return { name: "markerAdd", once: true, label: "מרקר", undo: true };
+  if (/(למרקר הבא|next marker)/.test(t)) return { name: "markerNext", once: true, label: "עברתי למרקר הבא" };
+  if (/(למרקר הקודם|previous marker)/.test(t)) return { name: "markerPrev", once: true, label: "עברתי למרקר הקודם" };
+  const side = /(שמאל|left)/.test(t) ? "left" : /(ימני|ימין|right)/.test(t) ? "right" : null;
+  if (side && /(לוקייטור|locator)/.test(t)) return /(תשים|תקבע|תזיז|set)/.test(t) ? { name: side, shift: true, once: true, label: `הלוקייטור ה${side === "left" ? "שמאלי" : "ימני"} נקבע במקום הסמן` } : { name: side, once: true, label: `הסמן עבר ללוקייטור ה${side === "left" ? "שמאלי" : "ימני"}` };
+  const mode = /(קריא|ריד|\bread\b)/.test(t) ? "read" : /(כתיב|רייט|\bwrite\b)/.test(t) ? "write" : null;
+  if (mode && /(אוטומציה|אוטמציה|automation)/.test(t)) return { name: mode, want, auto: true, all: /(כל הערוצים|לכולם|all)/.test(t), label: `${mode === "read" ? "Read (קריאת" : "Write (כתיבת"} אוטומציה)` };
+  return null;
+}
+async function transportCmd(req, t) {
+  if (drv.kind !== "mackie" || !drv.button) return bot("הפקודה הזו עובדת דרך Mackie Control בתוך Cubase.");
+  let where = "";
+  if (req.auto && !req.all) {
+    // a channel's automation mode: that channel selected first
+    return withTarget(t, `להפעיל ${req.label}`, async (chs) => {
+      const ch = chs[0];
+      if (drv.select) await drv.select(P.channels[ch.idx] || ch);
+      return transportCmd({ ...req, auto: false, where: ` ב-${b(nameOf(ch))}` }, t);
+    });
+  }
+  where = req.where || (req.all ? " בכל הערוצים" : "");
+  const r = await drv.button(req.name, { shift: !!(req.shift || req.all), want: req.once ? null : req.want });
+  logLine("mcu", `${req.name} ${JSON.stringify(r)}`);
+  if (req.once) {
+    bot(req.name === "markerAdd" ? `הוספתי ${req.label} במקום הסמן.` : `${req.label}.`, { meta: "Mackie Control" });
+    if (req.undo) remember("הוספת מרקר", [async () => (await drv.command("undo")).ok !== false]);
+    return;
+  }
+  if (!r.ok && r.led == null) return bot(`לחצתי על ${req.label}${where}, אבל Cubase לא החזיר את מצב הנורית.`, { meta: "Mackie Control" });
+  if (!r.ok) return botErr(`ניסיתי ${req.want ? "להדליק" : "לכבות"} את ${req.label}${where}, ו-Cubase לא אישר.`);
+  const state = r.led ? "דלוק" : "כבוי";
+  if (r.already) return bot(`${req.label}${where} כבר ${state}.`, { meta: "נקרא מהנורית ב-Mackie" });
+  bot(`${req.label}${where}: ${state}.`, { meta: "אומת בנורית ב-Mackie" });
+  remember(`${req.label}${where}`, [async () => (await drv.button(req.name, { shift: !!(req.shift || req.all), want: !r.led })).ok]);
+}
 /* Metronome and tempo (Daniel's session 2026-12-01; probe P32, docs/qa/M1-probe-metronome-tempo.md). Neither is on
    Mackie Control; both are in the project window's Transport Bar zone, 26 px above the client bottom (125 %): the Click
    button is anchored to the right edge (W − 246), the tempo value to the centre (W/2 + 503), the Tempo Track button to
@@ -2906,13 +3035,17 @@ async function runCommand(text) {
   const t = fixVerbs(norm(text));
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
-    const later = !menuHit(t) && NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
+    const later = !menuHit(t) && !transportRequest(t) && NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
     if (later) { toTeach(text, "feature:" + later[1]); return bot(`${later[2]} עוד לא נתמך. שמרתי את הבקשה, ונלמד אותה בהמשך.`, { meta: "רשימת \"ללמד\"" }); }
     const parts = String(text).split(CLAUSE_SPLIT);
     if (parts.length > 1) { for (const part of parts) await runCommand(part.trim()); return; }
     // "הגדרות מטרונום", "עורך הטמפו", "תוסיף טרק טמפו" are menu items, not the Click button or the tempo value
     if (/(מטרונום|מטרונם|metronome|קליק|\bclick\b)/.test(t) && !menuHit(t)) return metronomeCmd(t, text);
     if (/(טמפו|tempo|\bbpm\b|ביפיאם|בי פי אם)/.test(t) && !menuHit(t)) return tempoCmd(t, text);
+    const treq = transportRequest(t);
+    if (treq) return transportCmd(treq, t);
+    const kreq = keyRequest(t);
+    if (kreq) return keyCmd(kreq);
     // Cubase's own menu (probe P41): the rest of what Cubase can do, by Hebrew words or an item's English name
     const mreq = await menuRequest(t, text);
     if (mreq) return menuCmd(mreq, text);

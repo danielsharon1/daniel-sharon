@@ -30,4 +30,9 @@ namespace copilot
 
     // { ok, sources, instruments: [{ name, vendor, format, sub }], effects: [...] }, hidden ones left out.
     juce::var pluginCachesToVar (const PluginCaches&);
+
+    // Cubase's key commands as set on this computer, read (never written) from "Key Commands.xml" in the settings
+    // folder (probe P41: every command is listed; Key holds its key or keys). Only commands that have a key:
+    // { ok, commands: [{ cat, name, keys: ["Ctrl+Pad1", ...] }] }.
+    juce::var readKeyCommands (const juce::File& settingsFolder);
 }

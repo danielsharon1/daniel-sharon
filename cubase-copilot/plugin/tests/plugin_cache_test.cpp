@@ -30,6 +30,14 @@ int main (int, char** argv)
     const auto json = juce::JSON::toString (v, true);
     check ((bool) v["ok"] && v["instruments"].size() == 5 && v["effects"].size() == 4, "to the page: 5 instruments, 4 effects, hidden ones left out · " + json.substring (0, 160));
 
+    // Key commands (Daniel's Key Commands.xml, probe P41): commands with a key, in their categories.
+    const auto kc = copilot::readKeyCommands (fixtures.getChildFile ("Cubase 11_64"));
+    const auto findKc = [&] (const juce::String& cat, const juce::String& name) { for (auto& c : *kc["commands"].getArray()) if (c["cat"] == cat && c["name"] == name) return c; return juce::var(); };
+    check ((bool) kc["ok"] && kc["commands"].size() > 200, "key commands with a key: " + juce::String (kc["commands"].size()));
+    check (findKc ("Transport", "Set Left Locator")["keys"][0] == "Ctrl+Pad1", "Transport > Set Left Locator = Ctrl+Pad1");
+    check (findKc ("Window Zones", "Show/Hide Left Zone")["keys"].size() == 2, "two keys for Show/Hide Left Zone");
+    check (findKc ("Tool", "Draw Tool")["keys"][0] == "8", "Tool > Draw Tool = 8");
+
     // Settings folder: the one for this Cubase's major version, 64-bit preferred.
     const auto tmp = juce::File::createTempFile ("steinberg");
     tmp.createDirectory();

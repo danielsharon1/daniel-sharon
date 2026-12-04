@@ -168,6 +168,46 @@ PluginCaches readPluginCaches (const juce::File& folder)
     return result;
 }
 
+juce::var readKeyCommands (const juce::File& folder)
+{
+    auto* r = new juce::DynamicObject();
+    juce::Array<juce::var> commands;
+    const auto file = folder.getChildFile ("Key Commands.xml");
+    if (auto xml = parse (file))
+        if (auto* cats = xml->getChildByAttribute ("name", "Categories"))
+            for (auto* cat : cats->getChildIterator())
+            {
+                juce::String catName;
+                for (auto* v : cat->getChildIterator())
+                    if (v->getStringAttribute ("name") == "Name") catName = v->getStringAttribute ("value");
+                auto* list = cat->getChildByAttribute ("name", "Commands");
+                if (list == nullptr)
+                    continue;
+                for (auto* cmd : list->getChildIterator())
+                {
+                    juce::String name;
+                    juce::Array<juce::var> keys;
+                    for (auto* v : cmd->getChildIterator())
+                    {
+                        const auto field = v->getStringAttribute ("name");
+                        if (field == "Name") name = v->getStringAttribute ("value");
+                        else if (field == "Key" && v->hasAttribute ("value")) keys.add (v->getStringAttribute ("value"));
+                        else if (field == "Key") for (auto* k : v->getChildIterator()) keys.add (k->getStringAttribute ("value"));
+                    }
+                    if (name.isEmpty() || keys.isEmpty())
+                        continue;
+                    auto* o = new juce::DynamicObject();
+                    o->setProperty ("cat", catName);
+                    o->setProperty ("name", name);
+                    o->setProperty ("keys", keys);
+                    commands.add (juce::var (o));
+                }
+            }
+    r->setProperty ("ok", ! commands.isEmpty());
+    r->setProperty ("commands", commands);
+    return juce::var (r);
+}
+
 juce::var pluginCachesToVar (const PluginCaches& caches)
 {
     juce::Array<juce::var> instruments, effects, sources;
