@@ -126,6 +126,12 @@
       var qs = sel && sel.instrument ? qcOf(sel) : [], showQ = S.values || Date.now() < S.valuesUntil;
       up = [0, 1, 2, 3, 4, 5, 6, 7].map(function (k) { var x = qs[k]; return ((x ? (showQ ? "  " + x.v : x.n) : "") + "       ").slice(0, 7); }).join("");
       low = header("VST QC", sel ? sel.name + (sel.instrument ? "- Instr" : "") : "", 1, 1);
+    } else if (S.mode === "dynfx") {
+      // Channel Strip (P48): page 1 "  Gate    " (V1 category), "On"/"Off" (V2), the module (V3) or "Not Loaded";
+      // page 2 the module's parameters (labels, values with NAME/VALUE on); lower row "ChanStrip  <channel>  Page"
+      var mod = stripMod(), st = sel ? stripOf(sel) : null;
+      if (S.page === 1) { up = at([[2, STRIP_CATS[S.stripCat]], [9, st && st.on ? "On" : "Off"], [17, STRIP_CATS[S.stripCat] === "EQ" ? "" : mod ? mod.name : "Not Loaded"]]); low = header("ChanStrip", sel ? sel.name : "", 1, mod ? 2 : 1); }
+      else if (mod) { up = mod.params.map(function (pp) { return ((S.values ? pp.v.toFixed(1) : pp.n) + "       ").slice(0, 7); }).join(""); low = header(mod.name.slice(0, 16), sel ? sel.name : "", 2, 2); }
     } else if (S.mode === "eq") {
       up = "EQ1FreqEQ1GainEQ2FreqEQ2GainEQ3FreqEQ3GainEQ4FreqEQ4Gain"; low = header("EQFlip", sel ? sel.name : "", 1, 1);
     } else if (S.mode === "instrument") {
@@ -229,7 +235,7 @@
     if (st === 0x90 && d[2] > 0) {
       var n = d[1];
       if (n === 0x30 || n === 0x31) {
-        var pages = S.mode === "pan" ? 2 : S.mode === "first" ? 5 : S.mode === "last" ? 4 : S.mode === "eqs" ? 2 : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
+        var pages = S.mode === "pan" ? 2 : S.mode === "first" ? 5 : S.mode === "last" ? 4 : S.mode === "eqs" ? 2 : S.mode === "dynfx" ? (stripMod() ? 2 : 1) : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
         S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); if (S.mode === "first") S.firstPage = S.page; S.busShown = false; S.p2Shown = false; lcd(); return;
       }
       if (n === 0x34) { S.values = !S.values; if (S.mode === "last" && S.page === 4) S.busShown = !S.busShown; lcd(); return; }
@@ -255,7 +261,7 @@
       else if (n === 0x51 && S.shift) { S.mode = "qc"; S.page = 1; }   // SHIFT+MASTER: the VST Quick Controls (probe P48)
       else if (n === 0x51) { S.mode = "master"; S.page = 1; S.slot = 0; }
       else if (n === 0x50) { S.mode = S.shift ? "rack" : "instrument"; S.page = 1; }
-      else if (n === 0x2C || n === 0x2D) { S.mode = n === 0x2C ? (S.shift ? "eqs" : "eq") : "dynfx"; S.page = 1; }
+      else if (n === 0x2C || n === 0x2D) { S.mode = n === 0x2C ? (S.shift ? "eqs" : "eq") : "dynfx"; S.page = 1; S.stripCat = 0; }   // the category starts at Gate on each entry (P48)
       else if (n === 0x5E) S.playing = true;
       else if (n === 0x5D) S.playing = false;
       else if (n === 0x48) S.saved = true;
@@ -319,6 +325,17 @@
         if (v === 2) { S.vpot3++; var lst = S.mode === "master" ? S.master : (selT ? selT.inserts : []); lst[S.slot] = dir > 0 ? "SuperVision" : undefined; lcd(); }
         return;
       }
+      if (S.mode === "dynfx" && selT) {
+        var stt = stripOf(selT), cat = STRIP_CATS[S.stripCat];
+        if (S.page === 1 && v === 0) S.stripCat = Math.max(0, Math.min(STRIP_CATS.length - 1, S.stripCat + dir));
+        else if (S.page === 1 && v === 1) stt.on = dir > 0;   // the whole strip section (P48)
+        else if (S.page === 1 && v === 2 && STRIP_MODS[cat]) {
+          var ml = ["Not Loaded"].concat(STRIP_MODS[cat]), cur2 = stt.mods[cat] ? ml.indexOf(stt.mods[cat].name) : 0, nx2 = Math.max(0, Math.min(ml.length - 1, cur2 + dir * ticks));
+          stt.mods[cat] = nx2 ? { name: ml[nx2], params: [["THRES", -20, 0.5], ["RATIO", 2, 0.1], ["ATTACK", 1, 0.1], ["RELEASE", 500, 10], ["MAKE UP", 0, 0.5]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }) } : null;   // loaded at once (P48)
+          if (nx2) stt.on = true;
+        } else if (S.page === 2 && stripMod()) { var pq = stripMod().params[v]; if (pq) pq.v = Math.round((pq.v + dir * ticks * pq.step) * 10) / 10; }
+        lcd(); return;
+      }
       if (S.mode === "qc" && selT && selT.instrument) {
         var qx = qcOf(selT)[v]; if (!qx) return;
         qx.v = Math.max(0, Math.min(qx.n === "FilterC" ? 22000 : 100, Math.round((qx.v + dir * ticks * qx.step) * 10) / 10));
@@ -379,6 +396,10 @@
   function freqText(f) { return (f < 1000 ? f.toFixed(1) + "H" : f < 10000 ? Math.round(f) + "Hz" : Math.round(f) + "H").slice(0, 6); }
   // an instrument's 8 VST Quick Controls (Retrologue's, measured in P48)
   function qcOf(t) { if (!t.qc) t.qc = [["FilterC", 22000, 220], ["FilterR", 0, 0.8], ["FilterD", 0, 0.8], ["FilterE", 0, 0.8], ["DCFAtta", 0, 1], ["DCFDeca", 30, 1], ["DCAAtta", 0, 1], ["DCADeca", 30, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }); return t.qc; }
+  var STRIP_CATS = ["Gate", "Comp", "EQ", "Tools", "Sat", "Limit"];
+  var STRIP_MODS = { Gate: ["Gate"], Comp: ["Standard Compressor", "Tube Compressor", "VintageCompressor"], Tools: ["DeEsser", "EnvelopeShaper"], Sat: ["Magneto II", "Tape Saturation", "Tube Saturation"], Limit: ["Brickwall Limiter", "Maximizer", "Standard Limiter"] };
+  function stripOf(t) { if (!t.strip) t.strip = { on: false, mods: {} }; return t.strip; }
+  function stripMod() { var sel = selected(); return sel ? stripOf(sel).mods[STRIP_CATS[S.stripCat]] || null : null; }
   function presetHits(plugin, q) { q = q.toLowerCase(); return (PRESETS[plugin] || []).filter(function (p) { return !q || p[0].toLowerCase().indexOf(q) >= 0 || p[1].toLowerCase() === q; }).map(function (p) { return p[0]; }).sort(); }
   function resultsSize() { return S.results && S.results.big ? { w: 1267, h: 573 } : { w: 517, h: 573 }; }
   function editorTitle(t, n, fx) { return t.name + ": Ins. " + n + " - " + fx; }

@@ -867,6 +867,67 @@ function makeMackieDriver(inp, out) {
         return { ok: true, label: labels[k], knob: k + 1, before, after, changed: before !== after };
       });
     },
+    /* The Channel Strip over DYN/FX (0x2D, probe P48): page 1 V-Pot 1 = category (Gate, Comp, EQ, Tools, Sat, Limit; Gate
+       on each entry), V-Pot 3 = module (turning loads it at once; "Not Loaded" unloads), V-Pot 2 switches the whole strip
+       section and is left alone. Page 2 = the loaded module's parameters. No undo in Cubase: the old state is returned.
+       want: { module } a name part ("vintage", "tube") or true for the first one; { unload }; { param, delta | abs }; {} reads. */
+    strip(ch, cat, want = {}) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        await ensurePan(); await selectStrip(s); await enterMode(MCU.dynfx);
+        const fail = async (error, extra) => { await ensurePan(); return { ok: false, error, ...extra }; };
+        if (!/chan\s*strip/i.test(row(1))) return fail("NO_STRIP");
+        const CATS = ["Gate", "Comp", "EQ", "Tools", "Sat", "Limit"];
+        const catNow = () => { const c = row(0).slice(0, 8).trim(); return CATS.findIndex((x) => x.toLowerCase() === c.toLowerCase()); };
+        const modNow = () => row(0).slice(14, 49).trim();
+        const loaded = () => !!modNow() && !/not\s*loaded/i.test(modNow());
+        const goal = CATS.indexOf(cat); if (goal < 0) return fail("NO_CATEGORY");
+        for (let k = 0; k < 8 && catNow() !== goal; k++) { const c = catNow(); await turn(0, c < 0 || c < goal ? 1 : -1); await settle(250, 60); }
+        if (catNow() !== goal) return fail("NO_CATEGORY");
+        const before = loaded() ? modNow() : null;
+        if (want.module) {
+          const wantRe = want.module === true ? null : new RegExp(String(want.module).replace(/[^a-z0-9]/gi, ".?"), "i");
+          if (!loaded() || (wantRe && !wantRe.test(modNow()))) {
+            if (!loaded()) { await turn(2, 1); await settle(400, 80); }
+            for (let k = 0; k < 8 && wantRe && !wantRe.test(modNow()); k++) { const m0 = modNow(); await turn(2, 1); await settle(400, 80); if (modNow() === m0) break; }
+            for (let k = 0; k < 8 && wantRe && !wantRe.test(modNow()); k++) { const m0 = modNow(); await turn(2, -1); await settle(400, 80); if (modNow() === m0 || !loaded()) break; }
+          }
+          const after = loaded() ? modNow() : null;
+          const ok = !!after && (!wantRe || wantRe.test(after));
+          if (!ok && after !== before) { /* not found: back as it was */ for (let k = 0; k < 8 && (loaded() ? modNow() : null) !== before; k++) { await turn(2, before ? 1 : -1); await settle(300, 60); if (!before && !loaded()) break; } }
+          await ensurePan();
+          return { ok, before, after: ok ? after : before };
+        }
+        if (want.unload) {
+          for (let k = 0; k < 8 && loaded(); k++) { await turn(2, -1); await settle(400, 80); }
+          const ok = !loaded(); await ensurePan(); return { ok, before, after: null };
+        }
+        if (want.param) {
+          if (!loaded()) return fail("NOT_LOADED");
+          await press(MCU.pageR); await settle(400);
+          const labels = [...Array(8).keys()].map((k) => cellOf(0, k).replace(/\s+/g, ""));
+          const k = labels.findIndex((l) => want.param.test(l));
+          if (k < 0) { await toPage1(); return fail("NO_PARAM", { labels: labels.filter(Boolean) }); }
+          await press(MCU.nameValue); await settle(400);
+          const num = (v) => { const m = String(v).match(/-?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+          const b0 = cellOf(0, k), goal2 = want.abs != null ? want.abs : num(b0) + want.delta;
+          let cur = num(b0), step = null;
+          for (let it = 0; it < 24 && cur != null; it++) {
+            const diff = goal2 - cur; if (step ? Math.abs(diff) <= step / 2 : Math.abs(diff) < 1e-9) break;
+            const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) || Math.sign(diff) : Math.sign(diff);
+            await turn(k, ticks); await settle(250, 60);
+            const nx = num(cellOf(0, k)); if (nx == null) break;
+            if (nx !== cur) step = Math.abs(nx - cur) / Math.abs(ticks); else if (it > 2) break;
+            cur = nx;
+          }
+          const a0 = cellOf(0, k);
+          await press(MCU.nameValue); await settle(300); await toPage1(); await ensurePan();
+          return { ok: true, module: before, label: labels[k], before: b0, after: a0 };
+        }
+        await ensurePan();
+        return { ok: true, before, after: before };
+      });
+    },
     /* The channel EQ over SHIFT+EQ (probe P48): "EQ  <channel>  Page:0N/02"; page 1 V-Pot 2b = band b+1 Gain (0.4 dB a
        tick), 2b+1 = its Freq; page 2 V-Pot 2b = Q, 2b+1 = On (+1 On, -1 Off). A band doesn't switch on when its gain is
        turned, and none of this is in Cubase's undo history, so the old values are returned for Copilot's own undo.
@@ -3376,6 +3437,62 @@ async function qcCmd(req, t, text) {
   const tt = QC_PARAMS.reduce((x, [re]) => x.replace(new RegExp(re.source, "g"), " "), t);
   return withTarget(tt, `לשנות ${req.name}`, go);
 }
+/* The Channel Strip (inventory MIX-37/38) over Mackie DYN/FX: "תשים קומפרסור בסטריפ של הבס", "תשנה את הקומפרסור בסטריפ
+   לווינטג'", "תוריד את הת'רשהולד של הקומפרסור בסטריפ ל--30", "תוריד את הקומפרסור מהסטריפ". The word "סטריפ" is needed:
+   without it a compressor is an insert plug-in. */
+const STRIP_WORD = /(סטריפ|ה?סטריפ|strip|צ'?אנל סטריפ)/;
+const STRIP_CAT = [[/(קומפרסור|קומפ|comp)/, "Comp", "קומפרסור"], [/(גייט|gate)/, "Gate", "גייט"], [/(סטורציה|סאטורציה|saturation|מגנטו|magneto|טייפ|tape)/, "Sat", "סטורציה"],
+  [/(לימיטר|limiter|מקסימייזר|maximizer|בריקוול|brickwall)/, "Limit", "לימיטר"], [/(דיאסר|דה-?אסר|de-?esser|אנבלופ שייפר|envelope shaper)/, "Tools", "כלים"]];
+const STRIP_TYPE = [[/(ווינטג|וינטג|vintage)/, "vintage"], [/(טיוב|tube)/, "tube"], [/(סטנדרט|standard)/, "standard"], [/(מגנטו|magneto)/, "magneto"], [/(טייפ|tape)/, "tape"],
+  [/(מקסימייזר|maximizer)/, "maximizer"], [/(בריקוול|brickwall)/, "brickwall"], [/(דיאסר|דה-?אסר|de-?esser)/, "deesser"], [/(אנבלופ שייפר|envelope shaper)/, "envelope"]];
+const STRIP_PARAM = [[/(ת'?רשהולד|טרשהולד|threshold|סף)/, /^thr/i, "Threshold"], [/(רשיו|רציו|ratio|יחס)/, /^rat/i, "Ratio"], [/(אטאק|אטק|attack)/, /^att/i, "Attack"],
+  [/(ריליס|release)/, /^rel/i, "Release"], [/(מייק ?אפ|make ?up|גיין|gain|אאוטפוט|output)/, /^(make|gain|out)/i, "Make Up"]];
+function stripRequest(t, text) {
+  if (!STRIP_WORD.test(t)) return null;
+  const c = STRIP_CAT.find(([re]) => re.test(t)) || (/(מגנטו|טייפ|magneto|tape)/.test(t) ? STRIP_CAT[2] : null);
+  if (!c) return { which: true };
+  const type = (STRIP_TYPE.find(([re]) => re.test(t)) || [])[1];
+  const par = STRIP_PARAM.find(([re]) => re.test(t));
+  const n = amountOf(text);
+  if (par && n != null) {
+    const down = / [וה]?(תוריד|הורד|תנמיך|הנמך) /.test(t), abs = /ל-?\s*-?\d/.test(String(text));
+    return { cat: c[1], he: c[2], param: par[1], pname: par[2], want: abs ? { abs: n } : { delta: down ? -Math.abs(n) : Math.abs(n) } };
+  }
+  if (/ (מה|תראה|תקרא) /.test(t)) return { cat: c[1], he: c[2], read: true };
+  if (/ [וה]?(תוריד|הורד|תסיר|הסר|תעיף|עיף|תכבה|כבה|תמחק|מחק) /.test(t)) return { cat: c[1], he: c[2], unload: true };
+  return { cat: c[1], he: c[2], module: type || true };
+}
+async function stripCmd(req, t, text) {
+  if (drv.kind !== "mackie" || !drv.strip) return bot("ה-Channel Strip עובד דרך Mackie Control בתוך Cubase.");
+  if (req.which) return bot(`איזה מודול ב-Channel Strip? יש: גייט, קומפרסור, כלים (דיאסר, אנבלופ שייפר), סטורציה, לימיטר. למשל: "תשים קומפרסור בסטריפ של הבס".`);
+  const tt = [STRIP_WORD, ...STRIP_CAT.map((x) => x[0]), ...STRIP_TYPE.map((x) => x[0]), ...STRIP_PARAM.map((x) => x[0])].reduce((x, re) => x.replace(new RegExp(re.source, "g"), " "), t).replace(/-?\d+(\.\d+)?/g, " ");
+  return withTarget(tt, "לשנות את ה-Channel Strip", async (chs) => {
+    for (const ch of chs.slice(0, 4)) {
+      const where = b(nameOf(ch));
+      if (req.param) {
+        const r = await drv.strip(ch, req.cat, { param: req.param, ...req.want });
+        logLine("mcu", `strip ${req.cat} ${req.pname} ${ch.title}: ${JSON.stringify(r)}`);
+        if (r.error === "NOT_LOADED") { bot(`אין ${req.he} ב-Channel Strip של ${where}. אפשר להוסיף: "תשים ${req.he} בסטריפ של ${nameOf(ch)}".`, { err: true }); continue; }
+        if (r.error === "NO_PARAM") { bot(`ב-${b(r.module || req.he)} של ${where} אין ${b(req.pname)}. יש: ${esc((r.labels || []).join(", "))}.`, { err: true }); continue; }
+        if (!r.ok) { botErr(`לא הצלחתי לשנות את ה-Channel Strip של ${where} (${esc(r.error)}).`); continue; }
+        bot(`${b(r.label)} של ${b(r.module)} ב-${where}: ${esc(r.before)} → ${b(r.after)}.`, { meta: "נקרא בחזרה מ-Mackie (Channel Strip) · \"בטל\" של Copilot מחזיר" });
+        const back = parseFloat(r.before);
+        if (!isNaN(back)) remember(`${r.label} ב-${nameOf(ch)}`, [async () => (await drv.strip(ch, req.cat, { param: req.param, abs: back })).ok]);
+        continue;
+      }
+      const r = await drv.strip(ch, req.cat, req.read ? {} : req.unload ? { unload: true } : { module: req.module });
+      logLine("mcu", `strip ${req.cat} ${ch.title}: ${JSON.stringify(r)}`);
+      if (!r.ok && r.error) { botErr(`לא הצלחתי להגיע ל-Channel Strip של ${where} (${esc(r.error)}).`); continue; }
+      if (req.read) { bot(r.before ? `ב-Channel Strip של ${where}, ${req.he}: ${b(r.before)}.` : `אין ${req.he} ב-Channel Strip של ${where}.`, { meta: "נקרא מ-Mackie (Channel Strip)" }); continue; }
+      if (!r.ok) { botErr(`לא מצאתי ${req.he} מהסוג הזה ב-Channel Strip של ${where}.`); continue; }
+      if (r.before === r.after) { bot(req.unload ? `אין ${req.he} ב-Channel Strip של ${where}.` : `${b(r.after)} כבר ב-Channel Strip של ${where}.`); continue; }
+      bot(req.unload ? `הורדתי את ${b(r.before)} מה-Channel Strip של ${where}.` : r.before ? `ב-Channel Strip של ${where}: ${esc(r.before)} → ${b(r.after)}.` : `הוספתי ${b(r.after)} ל-Channel Strip של ${where}.`,
+        { meta: req.unload ? "נקרא בחזרה מ-Mackie (Channel Strip) · \"בטל\" של Copilot יחזיר אותו, בהגדרות ההתחלתיות שלו" : "נקרא בחזרה מ-Mackie (Channel Strip) · Cubase לא שומר את זה ב-Undo שלו, אז \"בטל\" של Copilot מחזיר" });
+      const prev = r.before;
+      remember(`Channel Strip של ${nameOf(ch)}`, [async () => (await drv.strip(ch, req.cat, prev ? { module: prev } : { unload: true })).ok]);
+    }
+  });
+}
 /* The channel EQ (inventory MIX-29..36) over Mackie SHIFT+EQ: "תוריד 3 דציבל ב-800 בבס", "תעלה את הבנד השני ב-2 בווקאל",
    "בוסט של 2 דציבל ב-5 קילו בווקאל", "תדליק את הבנד הראשון באקווליזר של הבס", "תכבה את ה-EQ של הבס", "מה ה-EQ של הבס",
    "תאפס את האקווליזר של הבס". Filter types (low cut, shelf) aren't on Mackie: Channel Settings is opened for them. */
@@ -3813,6 +3930,7 @@ async function runCommand(text) {
     // put on, or a track / synth ("תמחק את הזברה", with a confirmation). Whole words only: "הסר" is inside "מהסרום",
     // and a send was once taken for a delete (live run 26). "תוריד" on a channel alone is still its volume.
     // "תוריד 3 dB בלימיטר של המאסטר" changes a setting inside the effect (live: it put another limiter on, 2026-12-01).
+    const stReq = stripRequest(t, text); if (stReq) return stripCmd(stReq, t, text);
     const eqReq = eqRequest(t, text); if (eqReq) return eqCmd(eqReq, t, text);
     const qcReq = !cat0 && !effectNamed(text) && !placedHit(text) ? qcRequest(t, text) : null; if (qcReq) return qcCmd(qcReq, t, text);
     if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);

@@ -886,6 +886,18 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("מה האטאק של הפילטר בטיבי", /DCFAtta ב-/, 60000);
     await sayWait("תוריד את הקאטאוף בבס", /אין Quick Controls/, 60000);
   });
+  await check("Channel Strip over DYN/FX (probe P48): a compressor module loaded, its type changed, threshold to -30 and undo, read, removed and undo; no word 'סטריפ' = an insert", async () => {
+    const st = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__mcu.S.tracks[1].strip || { mods: {} })));
+    await page.evaluate(() => { delete window.__mcu.S.tracks[1].strip; });
+    await sayWait("תשים קומפרסור בסטריפ של הבס", /הוספתי Standard Compressor ל-Channel Strip/, 60000);
+    await sayWait("תשנה את הקומפרסור בסטריפ של הבס לווינטג'", /Standard Compressor → VintageCompressor/, 60000);
+    await sayWait("תוריד את הת'רשהולד של הקומפרסור בסטריפ של הבס ל--30", /-20\.0 → -30\.0/, 60000);
+    await sayWait("בטל", /ביטלתי: THRES/); if ((await st()).mods.Comp.params[0].v !== -20) throw new Error("threshold undo");
+    await sayWait("מה הקומפרסור בסטריפ של הבס", /VintageCompressor/, 60000);
+    await sayWait("תוריד את הקומפרסור מהסטריפ של הבס", /הורדתי את VintageCompressor/, 60000); if ((await st()).mods.Comp) throw new Error("not removed");
+    await sayWait("בטל", /ביטלתי: Channel Strip/, 60000); if (!/Vintage/.test(((await st()).mods.Comp || {}).name)) throw new Error("removal undo");
+    await page.evaluate(() => { delete window.__mcu.S.tracks[1].strip; });
+  });
   await check("routing (probe P47): monitor on/off, input bus by name (missing name: back as it was), input gain, output; undo", async () => {
     const tr = (i) => page.evaluate((k) => Object.assign({}, window.__mcu.S.tracks[k]), i);
     await sayWait("תדליק מוניטור בערוץ 2", /Monitor של .*: Off → On/); if (!(await tr(1)).monitor) throw new Error("monitor");
