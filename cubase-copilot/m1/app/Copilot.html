@@ -2407,8 +2407,11 @@ async function presetTarget(t, text) {
   const wins = ((await native.windows()) || []).filter((w) => / - /.test(w) && !/^(Cubase|MixConsole|Channel Settings|Add Track|Results)/.test(w));
   const pluginOf = (w) => w.replace(/^.*? - /, "");
   const cat = catOf(t);
-  const named = wins.filter((w) => effectWordsHit(text, pluginOf(w)) || (instrumentRequest(t) || {}).name === pluginOf(w) || (cat && (catHit(pluginOf(w), cat) || fxInCat(pluginOf(w), cat) > 0)));
+  const inText = instrumentInText(t);
+  const named = wins.filter((w) => effectWordsHit(text, pluginOf(w)) || (instrumentRequest(t) || {}).name === pluginOf(w) || (inText && inText.inst === pluginOf(w)) || (cat && (catHit(pluginOf(w), cat) || fxInCat(pluginOf(w), cat) > 0)));
   if (named.length) return named[named.length - 1];
+  // an instrument named in the request whose window isn't open: open it, never another synth's (suite: Diva was open)
+  if (inText) return null;
   if (P.lastEditor && wins.includes(P.lastEditor)) return P.lastEditor;
   return wins.length === 1 ? wins[0] : null;
 }
@@ -2416,12 +2419,16 @@ async function presetTarget(t, text) {
    piano icon at (width/2 + 146, 24) that toggles the instrument's window, titled "NN - <instrument>" (NN: its rack
    slot). Found by an instrument named in the request, misspelt or glued to a preposition too ("בלהיון" = ב + הליון,
    Daniel's own request), or the instrument Copilot opened last. */
-async function openInstrumentEditor(t) {
-  let inst = null, word = null;
+function instrumentInText(t) {
   for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[בלמהו]/, ""), w.replace(/^[בלמהו]{2}/, "")]) {
-    if (inst || v.length < 3) continue;
-    const r = instrumentRequest(" " + v + " "); if (r && r.name) { inst = r.name; word = v; }
+    if (v.length < 3 || PRESET_WORDS.some(([re]) => re.test(" " + v + " "))) continue;
+    const r = instrumentRequest(" " + v + " "); if (r && r.name) return { inst: r.name, word: v };
   }
+  return null;
+}
+async function openInstrumentEditor(t) {
+  const hit = instrumentInText(t);
+  let inst = hit ? hit.inst : null; const word = hit ? hit.word : null;
   if (!inst && P.lastInstrument) inst = P.lastInstrument;
   if (!inst) return null;
   const key = inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
@@ -3361,7 +3368,7 @@ async function runCommand(text) {
     if (/(טמפו|tempo|\bbpm\b|ביפיאם|בי פי אם)/.test(t) && !menuHit(t)) return tempoCmd(t, text);
     const treq = transportRequest(t);
     if (treq) return transportCmd(treq, t);
-    const rreq = !menuHit(t) && !(native.available() && (settingByEnglish(t) || catalogHit(t)) && !/(ערוץ|לערוץ|בערוץ|של ה)/.test(t)) ? routingRequest(t, text) : null;
+    const rreq = !menuHit(t) && !/ [וה]?(תפתח|פתח|תוסיף|הוסף|תיצור) .*(ערוץ|טרק|טראק|track).*(חדש|new)/.test(t) && !/ (חדש|new) /.test(t) && !(native.available() && (settingByEnglish(t) || catalogHit(t)) && !/(ערוץ|לערוץ|בערוץ|של ה)/.test(t)) ? routingRequest(t, text) : null;
     if (rreq && linkedOk()) return routingCmd(rreq, t);
     const kreq = keyRequest(t);
     if (kreq) return keyCmd(kreq);
