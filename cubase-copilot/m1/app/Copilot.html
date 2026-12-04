@@ -2614,7 +2614,8 @@ async function loadPresetCmd(t, text, req) {
   logLine("native", `preset ${JSON.stringify(req.query)} → ${editor}: ${JSON.stringify(r)}`);
   // no synth named and not in this one: the other open plug-in windows (live run 46: "פריסט Tiger Blood" went to HALion
   // while Retrologue was open too)
-  if (r.error === "NOT_LOADED" && !instrumentInText(t) && !effectWordsHit(text, plugin)) {
+  // only for a preset's exact name: a sound kind ("פד") is for the synth just opened, even if it has none (Serum)
+  if (r.error === "NOT_LOADED" && req.exact && !REF_RE.test(t) && !instrumentInText(t) && !effectWordsHit(text, plugin)) {
     for (const w of (await pluginWindows()).filter((x) => x !== editor)) {
       const r2 = await loadPresetInto(w, req.query);
       logLine("native", `preset ${JSON.stringify(req.query)} → ${w}: ${JSON.stringify(r2)}`);
