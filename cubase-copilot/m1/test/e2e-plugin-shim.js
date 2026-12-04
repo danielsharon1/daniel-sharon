@@ -824,6 +824,13 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תפתח סינת דיווה", /פתחתי Diva|Diva/, 40000);
     await page.evaluate(() => { window.__mcu.S.newInstruments = []; });
   });
+  await check("Daniel's preset request 'תטען בלהיון גיטרה חשמלית': HALion's track found, its window opened from Channel Settings, a Guitar preset loaded", async () => {
+    await page.evaluate(() => { window.__mcu.S.editors = window.__mcu.S.editors.filter((e) => !/HALion/.test(e)); });
+    if (!(await page.evaluate(() => window.__mcu.S.tracks.some((t) => t.instrument === "HALion Sonic SE")))) { await say("תפתח סינת הליון"); await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.instrument === "HALion Sonic SE"), null, { timeout: 30000 }); await page.waitForTimeout(3000); }
+    await page.evaluate(() => { window.__mcu.S.editors = window.__mcu.S.editors.filter((e) => !/HALion/.test(e)); });
+    await sayWait("תטען בלהיון גיטרה חשמלית", /טענתי ב-HALion Sonic SE את הפריסט הראשון שמתאים ל-Guitar/, 60000);
+    if (!(await page.evaluate(() => Object.entries(window.__mcu.S.loaded || {}).some(([k, v]) => /HALion/.test(k) && /Guitar/.test(v))))) throw new Error("not loaded");
+  });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
     let k = (await runs()).length;

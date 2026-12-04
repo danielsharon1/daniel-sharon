@@ -2035,6 +2035,7 @@ async function addTrack(t, raw, opts = {}) {
     if (i.ok && !aliasOf(added) && nn && head(added.title) === head(i.name)) setAlias(added.idx, `${i.name} ${nn.padStart(2, "0")}`);   // "HALion Sonic SE 01"
     created();
     if (i.ok && want && !matchName(i.name, want) && filled && filled.ok) return offerKeep(added, i.name, want, "אינסטרומנט");
+    if (i.ok) P.lastInstrument = i.name;
     if (i.ok) bot(!want || matchName(i.name, want) ? `פתחתי ${b(i.name)} בערוץ ${b(nameOf(added))}.` : `האינסטרומנט בערוץ: ${b(i.name)}. ביקשת ${b(want)}: אפשר להחליף ב-Inspector או ב-VST Instruments.`,
       { err: !!want && !matchName(i.name, want), meta: "נקרא בחזרה מ-Cubase" });
   }
@@ -2371,6 +2372,34 @@ async function presetTarget(t, text) {
   if (P.lastEditor && wins.includes(P.lastEditor)) return P.lastEditor;
   return wins.length === 1 ? wins[0] : null;
 }
+/* An instrument track's synth window when it isn't open (probe P46): its Channel Settings (Mackie SELECT + EDIT) has a
+   piano icon at (width/2 + 146, 24) that toggles the instrument's window, titled "NN - <instrument>" (NN: its rack
+   slot). Found by an instrument named in the request, misspelt or glued to a preposition too ("בלהיון" = ב + הליון,
+   Daniel's own request), or the instrument Copilot opened last. */
+async function openInstrumentEditor(t) {
+  let inst = null, word = null;
+  for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[בלמהו]/, ""), w.replace(/^[בלמהו]{2}/, "")]) {
+    if (inst || v.length < 3) continue;
+    const r = instrumentRequest(" " + v + " "); if (r && r.name) { inst = r.name; word = v; }
+  }
+  if (!inst && P.lastInstrument) inst = P.lastInstrument;
+  if (!inst) return null;
+  const key = inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
+  const chs = P.channels.filter((c) => nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key) || (P.kinds[c.title] === "instrument" && c.title.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key)));
+  logLine("native", `instrument for the preset: ${inst} (${word || "last opened"}) → ${chs.map((c) => c.title).join(", ") || "no channel"}`);
+  if (!chs.length) return null;
+  const ch = chs[chs.length - 1];
+  const before = (await native.windows()) || [];
+  const opened = await openChannelSettings(ch);
+  if (!opened.ok) return null;
+  const info = await native.windowInfo(opened.title), s = ((info && info.dpi) || 120) / 120;
+  await native.click(opened.title, info.width / 2 + 146 * s, 24 * s, false);
+  let ed = null;
+  for (const end = now() + 3000; now() < end && !ed; ) { await sleep(200); ed = ((await native.windows()) || []).find((w) => !before.includes(w) && /^\d+ - /.test(w)) || null; }
+  await closeChannelSettings(opened);
+  if (ed) { P.lastEditor = ed; await native.moveOutFromUnder(ed); }
+  return ed;
+}
 async function loadPresetInto(editor, query) {
   const f = await native.presetField(editor);
   logLine("native", `preset field of ${JSON.stringify(editor)}: ${JSON.stringify(f)}`);
@@ -2423,7 +2452,7 @@ async function loadPresetCmd(t, text, req) {
   if (!native.available()) return bot("טעינת פריסטים עובדת לבד בתוך Cubase (בפלאגין Copilot).");
   if (!req.query && req.heName) return bot(`את שם הפריסט צריך לכתוב באותיות לועזיות, כמו שהוא מופיע ב-Cubase (למשל: תטען את הפריסט Tiger Blood). "${esc(req.heName)}" כתוב בעברית, ואין לי דרך לדעת איך הוא נכתב באנגלית. אפשר גם לבקש סוג צליל: בס, פד, ליד, תופים…`);
   if (!req.query) return bot("איזה פריסט לטעון? אפשר לכתוב שם (למשל: תטען את הפריסט \"Tiger Blood\") או סוג צליל (בס, פד, תופים, פסנתר…).");
-  const editor = await presetTarget(t, text);
+  const editor = (await presetTarget(t, text)) || (drv && drv.select ? await openInstrumentEditor(t) : null);
   if (!editor) return bot("לא מצאתי חלון פתוח של הסינת או האפקט. אפשר לפתוח אותו (או לבקש \"תפתח סינת …\") ולבקש שוב.", { err: true });
   const plugin = editor.replace(/^.*? - /, "");
   const r = await loadPresetInto(editor, req.query);

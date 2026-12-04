@@ -303,7 +303,7 @@
   // Cubase's preset browser ("Results", probe 2026-12-01): the field in a plug-in window's header opens it; ✕ clears the
   // search, typing filters (names and categories), a double-click on the first row loads it and closes the window.
   var PRESETS = { Retrologue: [["Bass Drum Synth", "Drum"], ["Deep Bass", "Bass"], ["Fat Bass", "Bass"], ["Synth Bassdrum 01", "Drum"], ["Tiger Blood", "Lead"], ["Warm Pad", "Pad"]],
-    "HALion Sonic SE": [["[GM 001] Acoustic Grand Piano", "Piano"], ["Drum Kit Rock", "Drum"], ["Soft Pad", "Pad"]], StereoDelay: [["Ping Pong", "Delay"], ["Slapback", "Delay"]] };
+    "HALion Sonic SE": [["[GM 001] Acoustic Grand Piano", "Piano"], ["Drum Kit Rock", "Drum"], ["Electric Guitar Clean", "Guitar"], ["Soft Pad", "Pad"]], StereoDelay: [["Ping Pong", "Delay"], ["Slapback", "Delay"]] };
   var FIELD = { x: 329, y: 17 };
   function pluginOfEditor(title) { return title.replace(/^.*? - /, ""); }
   function presetHits(plugin, q) { q = q.toLowerCase(); return (PRESETS[plugin] || []).filter(function (p) { return !q || p[0].toLowerCase().indexOf(q) >= 0 || p[1].toLowerCase() === q; }).map(function (p) { return p[0]; }).sort(); }
@@ -372,6 +372,8 @@
       if (S.chs && title === chsTitle()) {
         if (S.selector) { S.selector = null; return { ok: true, result: "sent" }; }   // a click elsewhere closes the selector
         if (dbl && near(x, y, CHS.w, CHS.h, CHS.name)) S.chs.editing = true;
+        // the piano icon toggles the instrument's window "NN - <instrument>" (probe P46)
+        if (!dbl && Math.abs(x - (CHS.w / 2 + 146)) < 10 && Math.abs(y - 24) < 8 && S.chs.track.instrument) toggleEditor("01 - " + S.chs.track.instrument);
         var hit = !dbl && chsSlot(x, y), tr = S.chs.track;
         if (hit && (hit.part === "arrow" || !tr.inserts[hit.n - 1])) { S.selector = { query: "", cs: { track: tr, n: hit.n, remove: hit.part === "arrow" }, behind: !!S.selectorBehindOnce }; S.selectorBehindOnce = false; }
         else if (hit) toggleEditor(editorTitle(tr, hit.n, tr.inserts[hit.n - 1]));
