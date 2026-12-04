@@ -2480,6 +2480,8 @@ const MENU_HE = [
   [/ (תחתוך|חתוך|ספליט|split) .*(בסמן|במיקום|cursor)? /, "Edit > Functions > Split at Cursor", "edit"],
   [/ (תשכפל|שכפל|דופליקייט|duplicate) .*(ערוץ|ערוצים|טראק|track)/, "Project > Duplicate Tracks", "edit"],
   [/ (תשכפל|שכפל|דופליקייט|duplicate) /, "Edit > Functions > Duplicate", "edit"],
+  [/ (תמחק|מחק|delete) .*(זמן|תיבות|time) /, "Edit > Range > Delete Time", "edit", true],
+  [/ (תעלה|תוריד|הזז|transpose) .*(אוקטבה|אוקטבות|חצי טון|חצאי טונים|סמיטון) /, "MIDI > Transpose Setup...", "dialog"],
   [/ (תמלא את הלופ|fill loop) /, "Edit > Functions > Fill Loop", "edit"],
   [/ (תחזור על|repeat) .*(קטע|אירוע|event|פעמים)? /, "Edit > Functions > Repeat...", "dialog"],
   [/ (תבחר הכל|בחר הכל|select all|תסמן הכל) /, "Edit > Select > All", "view"],
@@ -2504,13 +2506,13 @@ const MENU_HE = [
   [/ (ערוץ|טראק|track) (ארנג'ר|ארנג׳ר|arranger) /, "Project > Add Track > Arranger", "edit"],
   [/ (ערוץ|טראק|track) (אקורדים|אקורד|chord) /, "Project > Add Track > Chord", "edit"],
   [/ (ערוץ|טראק|track) (סמפלר|sampler) /, "Project > Add Track > Sampler", "edit"],
-  [/ (ערוץ|טראק|track) (vca|וי סי איי) /, "Project > Add Track > VCA", "edit"],
+  [/ (ערוץ|טראק|טרק|track) (vca|וי סי איי) | (תוסיף|הוסף|תפתח|פתח|add) (vca|וי סי איי) /, "Project > Add Track > VCA", "edit"],
   [/ (ערוץ|טראק|track) (חתימת זמן|signature) /, "Project > Add Track > Signature", "edit"],
   [/ (ערוץ|טראק|track) (טרנספוז|transpose) /, "Project > Add Track > Transpose", "edit"],
   [/ (ערוץ|טראק|track) (וידאו|video) /, "Project > Add Track > Video", "edit"],
   [/ (טראק פריסט|track preset|פריסט ערוץ) /, "Project > Add Track > Using Track Preset...", "dialog"],
   [/ (תצבע|צבע|colorize|צבעים) .*(ערוץ|ערוצים|טראק)? /, "Project > Colorize", "edit"],
-  [/ (תמחק|תעיף|הסר|remove) .*(ערוצים ריקים|empty tracks) /, "Project > Remove Empty Tracks", "edit", true],
+  [/ (תמחק|תעיף|הסר|remove) .*(ערוצים ריקים|טרקים ריקים|טראקים ריקים|empty tracks) /, "Project > Remove Empty Tracks", "edit", true],
   [/ (תקפל|קפל|fold) .*(ערוצים|טראקים|תיקיות)? /, "Project > Track Folding > Fold Tracks", "view"],
   [/ (תפתח את התיקיות|unfold|תפרוס) /, "Project > Track Folding > Unfold Tracks", "view"],
   [/ (תראה|הצג|show) .*(אוטומציה|automation) /, "Project > Track Folding > Show All Used Automation", "view"],
@@ -2565,7 +2567,7 @@ const MENU_HE = [
   [/ (מדיה ביי|mediabay|מדיה באי) /, "Media > MediaBay", "view"],
   [/ (לופ בראוזר|loop browser|דפדפן לופים) /, "Media > Loop Browser", "view"],
   [/ (סאונד בראוזר|sound browser|דפדפן סאונדים) /, "Media > Sound Browser", "view"],
-  [/ (תמחק קבצים לא בשימוש|remove unused media|נקה מדיה) /, "Media > Remove Unused Media", "edit", true],
+  [/(לא בשימוש|remove unused media|unused media|נקה מדיה)/, "Media > Remove Unused Media", "edit", true],
   // Transport
   [/ (פאנל טרנספורט|transport panel|טרנספורט פאנל) /, "Transport > Transport Panel", "view"],
   [/ (לתחילת הפרויקט|לתחילת השיר|להתחלה|go to start|תחזור להתחלה) /, "Transport > Transport Commands > Go to Project Start", "view"],
@@ -2893,6 +2895,7 @@ const KEY_HE = [
   [/ (תחפש|חפש|find) .*(ערוץ|טרק|track|channel) /, "Edit", "Find Track/Channel", "view", "חיפוש ערוץ"],
   [/ (בטל|undo) .*(במיקסר|mixconsole) /, "MixConsole History", "Undo MixConsole Step", "view", "Undo במיקסר"],
   [/ (מסלולי קונטרולר|controller lanes) /, "MIDI", "Show/Hide Controller Lanes", "view", "מסלולי הקונטרולרים"],
+  [/ (תפתח|פתח|open) (את )?(ה)?(עורך|אדיטור|editor) $/, "Edit", "Open", "view", "העורך של מה שמסומן"],
 ];
 function keyRequest(t) {
   const t2 = noArticle(t), hit = KEY_HE.find(([re]) => re.test(t) || re.test(t2));
@@ -2946,6 +2949,8 @@ function transportRequest(t) {
   if (/(פאנץ'?|פאנץ׳|\bpunch\b) ?(אין|in)/.test(t)) return { name: "punch", want, label: "ה-Punch In" };
   // "תשים מרקר 2" too: Cubase's Set Marker N key did nothing live (runs 42–43), so it is Add Marker; Cubase numbers it
   if (/(תוסיף|הוסף|תשים|שים|\badd\b|תיצור) .*(מרקר|marker)/.test(t) && !/(ערוץ|טרק|טראק|track|חלון)/.test(t)) return { name: "markerAdd", once: true, label: "מרקר", undo: true };
+  if (/(תבטל|בטל|תכבה|כבה) (את )?כל ה?(סולו|סולואים|solo)/.test(t)) return { name: "soloDefeat", once: true, label: "ביטלתי את כל הסולואים" };
+  if (/(תבטל|בטל|תכבה|כבה) (את )?כל ה?(מיוט|מיוטים|השתקות|mute)/.test(t)) return { name: "soloDefeat", shift: true, once: true, label: "ביטלתי את כל ההשתקות" };
   if (/(למרקר הבא|next marker)/.test(t)) return { name: "markerNext", once: true, label: "עברתי למרקר הבא" };
   if (/(למרקר הקודם|previous marker)/.test(t)) return { name: "markerPrev", once: true, label: "עברתי למרקר הקודם" };
   const side = /(שמאל|left)/.test(t) ? "left" : /(ימני|ימין|right)/.test(t) ? "right" : null;
