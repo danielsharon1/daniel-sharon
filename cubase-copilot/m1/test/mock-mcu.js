@@ -130,7 +130,7 @@
       // Channel Strip (P48): page 1 "  Gate    " (V1 category), "On"/"Off" (V2), the module (V3) or "Not Loaded";
       // page 2 the module's parameters (labels, values with NAME/VALUE on); lower row "ChanStrip  <channel>  Page"
       var mod = stripMod(), st = sel ? stripView(sel) : null;
-      if (S.page === 1) { up = at([[2, STRIP_CATS[S.stripCat]], [9, st && st.on ? "On" : "Off"], [17, STRIP_CATS[S.stripCat] === "EQ" ? "" : mod ? mod.name : "Not Loaded"]]); low = header("ChanStrip", sel ? sel.name : "", 1, mod ? 2 : 1); }
+      if (S.page === 1) { up = at([[2, STRIP_CATS[S.stripCat]], [9, st && st.on ? "On" : "Off"], [17, STRIP_CATS[S.stripCat] === "EQ" ? "" : mod ? mod.name : "Not Loaded"]]); low = header("ChanStrip", sel ? sel.name : "", 1, mod && !mod.noPage && !(S.stripBusyUntil && Date.now() < S.stripBusyUntil) ? 2 : 1); }
       else if (mod) { up = mod.params.map(function (pp) { return ((S.values ? pp.v.toFixed(1) : pp.n) + "       ").slice(0, 7); }).join(""); low = header((mod.shown || mod.name).slice(0, 16), sel ? sel.name : "", 2, 2); }
     } else if (S.mode === "eq") {
       up = "EQ1FreqEQ1GainEQ2FreqEQ2GainEQ3FreqEQ3GainEQ4FreqEQ4Gain"; low = header("EQFlip", sel ? sel.name : "", 1, 1);
@@ -235,7 +235,7 @@
     if (st === 0x90 && d[2] > 0) {
       var n = d[1];
       if (n === 0x30 || n === 0x31) {
-        var pages = S.mode === "pan" ? 2 : S.mode === "first" ? 5 : S.mode === "last" ? 4 : S.mode === "eqs" ? 2 : S.mode === "dynfx" ? (stripMod() ? 2 : 1) : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
+        var pages = S.mode === "pan" ? 2 : S.mode === "first" ? 5 : S.mode === "last" ? 4 : S.mode === "eqs" ? 2 : S.mode === "dynfx" ? (stripMod() && !stripMod().noPage && !(S.stripBusyUntil && Date.now() < S.stripBusyUntil) ? 2 : 1) : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
         S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); if (S.mode === "first") S.firstPage = S.page; S.busShown = false; S.p2Shown = false; lcd(); return;
       }
       if (n === 0x34) { S.values = !S.values; if (S.mode === "last" && S.page === 4) S.busShown = !S.busShown; lcd(); return; }
@@ -333,8 +333,11 @@
         else if (S.page === 1 && v === 2 && STRIP_MODS[cat]) {
           var ml = ["Not Loaded"].concat(STRIP_MODS[cat]), cur2 = stt.mods[cat] ? ml.indexOf(stt.mods[cat].name) : 0, nx2 = Math.max(0, Math.min(ml.length - 1, cur2 + dir * ticks));
           var prevMod = stt.mods[cat], turnDir = dir;
+          // live run 50: a module takes a moment to get ready (its page 2 and "On"); a step before that leaves the
+          // new one without a parameter page
+          var early = S.stripBusyUntil && Date.now() < S.stripBusyUntil; S.stripBusyUntil = Date.now() + 300; setTimeout(lcd, 320);
           stt.mods[cat] = nx2 ? { name: ml[nx2], params: [["THRES", -20, 0.5], ["RATIO", 2, 0.1], ["ATTACK", 1, 0.1], ["RELEASE", 500, 10], ["MAKE UP", 0, 0.5]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }) } : null;   // loaded at once (P48)
-          if (nx2) stt.on = true;
+          if (nx2) { stt.on = true; if (early) stt.mods[cat].noPage = true; }
           // P50 (live run 49): a type change leaves page 2 on the old module; turning V-Pot 3 the other way refreshes it
           if (nx2 && prevMod && nx2 !== cur2) { var pageOf = prevMod.lastDir && prevMod.lastDir !== turnDir ? null : (prevMod.shown || prevMod.name); stt.mods[cat].shown = pageOf; stt.mods[cat].lastDir = turnDir; }
         } else if (S.page === 2 && stripMod()) { var pq = stripMod().params[v]; if (pq) pq.v = Math.round((pq.v + dir * ticks * pq.step) * 10) / 10; }
