@@ -497,9 +497,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   const sayWait = async (text, re, ms = 30000) => {
     const k = await page.locator(".msg.bot").count(); await say(text);
     // "בטל" after a request that changed nothing asks first (live runs 47, 49): the checks that undo past one answer yes
-    const ask = /לבטל את הפעולה שלפניה/.source, src = text === "בטל" && !new RegExp(re.source).test("לבטל את הפעולה שלפניה") ? `${re.source}|${ask}` : re.source;
+    const ask = /לבטל את הפעולה שלפניה/.source, src = text === "בטל" && !re.source.includes("לבטל את הפעולה שלפניה") ? `${re.source}|${ask}` : re.source;
     await page.waitForFunction(([n, s]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(s).test(m.textContent)), [k, src], { timeout: ms });
-    if (src !== re.source && !(await page.evaluate(([n, s]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(s).test(m.textContent)), [k, re.source]))) {
+    if (src !== re.source && (await page.evaluate(([n, s]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(s).test(m.textContent)), [k, ask]))) {
       const k2 = await page.locator(".msg.bot").count();
       await page.locator(".msg.bot button", { hasText: "לבטל אותה" }).last().click();
       await page.waitForFunction(([n, s]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(s).test(m.textContent)), [k2, re.source], { timeout: ms });

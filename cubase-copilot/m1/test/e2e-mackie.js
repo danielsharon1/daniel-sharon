@@ -20,7 +20,7 @@ const check = async (name, fn) => {
   const browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 420, height: 780 } });
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => { errors.push(e.message); if (process.env.STACK) console.log("PAGEERR", e.stack); });
   await page.addInitScript({ content: (process.env.DEBUG ? "window.__copilotDebug=1;" : "") + mockSrc });
   await page.goto("file://" + path.join(ROOT, "app/Copilot.html"));
   const M = (expr) => page.evaluate(`(() => { const S = window.__mcu.S; const T = window.__mcu.byName; return ${expr}; })()`);
