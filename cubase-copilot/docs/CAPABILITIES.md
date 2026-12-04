@@ -21,12 +21,12 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | Operations | Settings | Total |
 |---|---|---|---|
 | ✅ | 89 | 12 | 101 |
-| 🟢 | 215 | 39 | 254 |
-| 🟡 | 2 | 159 | 161 |
-| ❓ | 37 | 1 | 38 |
-| 🔑 | 20 | 0 | 20 |
+| 🟢 | 222 | 43 | 265 |
+| 🟡 | 1 | 158 | 159 |
+| ❓ | 42 | 2 | 44 |
+| 🔑 | 19 | 0 | 19 |
 | 🖱 | 70 | 0 | 70 |
-| ⬜ | 98 | 23 | 121 |
+| ⬜ | 88 | 19 | 107 |
 
 
 ## 1. Project and file handling
@@ -111,7 +111,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | TRK-53 | Edit channel settings window | "תפתח את ערוץ המיקסר של הטרק" | Copilot: נוצר ערוץ Audio 12 (14 ערוצים). אומת ברשימת הערוצים |
 | 🟢 | TRK-54 | Import tracks from another project (Pro) (dialog) | "תייבא את טרק הבס מפרויקט אחר" | תפריט: File > Import > Tracks from Project... |
 | ✅ | TRK-55 | Export selected tracks as track archive (dialog) | "תייצא את הטרקים המסומנים כארכיון" | תפריט: File > Export > Audio Mixdown... · נבדק ב-Cubase האמיתי |
-| 🟢 | TRK-56 | Import track archive (dialog) | "תייבא ארכיון טרקים" | תפריט: File > Import > Track Archive... |
+| 🟢 | TRK-56 | Import track archive (dialog) | "תייבא ארכיון טרקים" | תפריט: File > Import > Track Archive... · Copilot שואל: להריץ ב-Cubase את Media ← Prepare Archive? זו פעולה שמוחקת,  |
 | 🖱 | TRK-57 | Divide track list (pin global tracks on top) | "תקבע את טרקי המרקרים למעלה" | Project window toolbar > Divide Track List |
 | 🖱 | TRK-58 | Set up track controls shown in track headers (dialog) | "תציג בכותרת הטרק גם את כפתור הפריז" | Right-click track header > Track Controls Settings |
 
@@ -257,7 +257,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | MIX-05 | Set pan | "תזיז את הגיטרה 30 שמאלה" | Mackie V-Pot |
 | 🖱 | MIX-06 | Change panner mode (Stereo Balance / Combined / Dual) | "פאנר דואלי לטרק" | Right-click panner > mode |
 | ✅ | MIX-07 | Add insert effect to slot | "תוסיף קומפרסור לווקאל" | Channel Settings insert slot |
-| 🖱 | MIX-08 | Bypass insert | "תעקוף את ה-EQ" | Insert slot Bypass button; Alt+click · Copilot שואל: על איזה ערוץ לכבות? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
+| 🖱 | MIX-08 | Bypass insert | "תעקוף את ה-EQ" | Insert slot Bypass button; Alt+click · Copilot שואל: על איזה ערוץ לשנות EQ? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase |
 | ⬜ | MIX-09 | Deactivate insert | "תכבה את הפלאגין" | Insert slot Activate/Deactivate button |
 | ✅ | MIX-10 | Remove insert | "תוריד את הדיליי מהאינסרטים" | Channel Settings insert slot |
 | 🖱 | MIX-11 | Move insert to post-fader | "תשים את הלימיטר אחרי הפיידר" | Drag slot below the post-fader divider · Copilot שואל: על איזה ערוץ לשים? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, או |
@@ -278,15 +278,15 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ⬜ | MIX-26 | Route output to group/bus | "תנתב את הגיטרות לגרופ" | Routing rack > Output Routing |
 | ❓ | MIX-27 | Change input routing | "תשנה את הכניסה" | Routing rack > Input Routing · Copilot שואל: על איזה ערוץ לשנות Input? אפשר ללחוץ, לכתוב את השם כמו ב-Cub |
 | ⬜ | MIX-28 | Direct Routing (summing destinations, Pro) | "תוסיף יעד ניתוב שני" | Direct Routing rack |
-| ⬜ | MIX-29 | Enable channel EQ band | "תדליק את הבנד הראשון באקווליזר" | EQ rack / Channel Settings EQ band On |
-| ❓ | MIX-30 | Set EQ band frequency/gain/Q | "תוריד 3 דציבל ב-300 הרץ" | Channel Settings EQ curve or values · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| ❓ | MIX-29 | Enable channel EQ band | "תדליק את הבנד הראשון באקווליזר" | EQ rack / Channel Settings EQ band On · Copilot שואל: על איזה ערוץ לשנות EQ? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase |
+| ❓ | MIX-30 | Set EQ band frequency/gain/Q | "תוריד 3 דציבל ב-300 הרץ" | Channel Settings EQ curve or values · Copilot שואל: על איזה ערוץ לשנות EQ? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase |
 | ⬜ | MIX-31 | Set EQ band type (shelf, cut, parametric) | "תעשה לואו-קאט ב-100" | EQ band Type menu |
 | ⬜ | MIX-32 | Pre-filter: high-cut / low-cut | "לואו-קאט בפרי" | Pre rack HC/LC filters |
 | ❓ | MIX-33 | Input gain (trim) | "תוריד את הגיין ב-4" | Pre rack Gain · Copilot שואל: על איזה ערוץ לשנות Input Gain? אפשר ללחוץ, לכתוב את השם כמו  |
 | 🟢 | MIX-34 | Phase invert | "תהפוך פאזה" | תפריט: Audio > Processes > Reverse |
 | ⬜ | MIX-35 | Spectral Comparison EQ (Pro, v11) | "תשווה את ה-EQ לבס" | Channel Settings EQ > Show Spectral Comparison |
-| ⬜ | MIX-36 | EQ presets / reset EQ | "תאפס את האקווליזר" | EQ section Preset menu / Reset |
-| ❓ | MIX-37 | Enable Channel Strip module (Gate, Comp, Tools, Saturation, Limiter) | "תדליק את הקומפרסור בסטריפ" | Strip rack > module On · Copilot שואל: על איזה ערוץ להדליק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| ❓ | MIX-36 | EQ presets / reset EQ | "תאפס את האקווליזר" | EQ section Preset menu / Reset · Copilot שואל: על איזה ערוץ לשנות EQ? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase |
+| ❓ | MIX-37 | Enable Channel Strip module (Gate, Comp, Tools, Saturation, Limiter) | "תדליק את הקומפרסור בסטריפ" | Strip rack > module On · Copilot שואל: על איזה ערוץ לשנות את ה-Channel Strip? אפשר ללחוץ, לכתוב את  |
 | ⬜ | MIX-38 | Change Strip module type (Standard/Tube/Vintage comp, Magneto/Tape/Tube sat., etc.) | "תשנה את הקומפרסור לווינטג'" | Strip rack module type menu |
 | 🖱 | MIX-39 | Reorder strip modules / EQ position | "תשים את ה-EQ לפני הקומפרסור" | Channel Settings > Strip, drag modules · Copilot שואל: לא מצאתי אפקט בשם "ה-eq" בפלאגינים שמותקנים אצלך. התכוונת לא |
 | ❓ | MIX-40 | Copy/paste channel settings | "תעתיק את ההגדרות של הערוץ לטרק השני" | Channel context menu > Copy/Paste First Selected Channel's Settings · Copilot שואל: על איזה ערוץ להשתיק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
@@ -311,7 +311,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ⬜ | MIX-59 | Activate VSTi multi-outputs | "תפעיל יציאות נפרדות ל-Groove Agent" | VSTi window > Activate Outputs |
 | ❓ | MIX-60 | Insert MIDI insert effect (Arpache, Chorder, etc.) | "תוסיף ארפג'יאטור למידי" | Inspector > MIDI Inserts · Copilot שואל: לא מצאתי אפקט בשם "ארפגיאטור למידי" בפלאגינים שמותקנים אצלך. |
 | ⬜ | MIX-61 | MIDI modifiers (transpose, velocity shift, random, delay) | "תוסיף 20 לוולוסיטי בטרק" | Inspector > MIDI Modifiers |
-| 🟡 | MIX-62 | Track Quick Controls assign | "תמפה את הפילטר לקוויק קונטרול" | Inspector > Quick Controls |
+| ❓ | MIX-62 | Track Quick Controls assign | "תמפה את הפילטר לקוויק קונטרול" | Inspector > Quick Controls · Copilot שואל: על איזה ערוץ לשנות Cutoff? אפשר ללחוץ, לכתוב את השם כמו ב-Cu |
 | 🟢 | MIX-63 | Open VST Plug-in Manager | "תראה לי את רשימת הפלאגינים" | תפריט: Studio > VST Plug-in Manager |
 | 🟢 | MIX-64 | Open Audio Performance (VST Performance) meter | "תראה לי עומס CPU" | תפריט: Studio > Audio Performance... |
 
@@ -441,13 +441,13 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | MID-31 | Bounce MIDI | "תאחד את הפארטים" | תפריט: MIDI > Bounce MIDI |
 | 🟢 | MID-32 | Repeat loop (part content) | "תמלא את הפארט בחזרות" | תפריט: MIDI > Repeat Loop |
 | 🔑 | MID-33 | Add / select controller lane (CC1, pitchbend…) | "תוסיף ליין של מודולציה" | קיצור מקלדת: Key Editor controller lane menu; Alt+L shows/hides lanes † |
-| 🖱 | MID-34 | Draw CC curve (line/sine/parabola) | "תצייר עקומת פילטר" | Line tool modes in controller lane |
+| 🖱 | MID-34 | Draw CC curve (line/sine/parabola) | "תצייר עקומת פילטר" | Line tool modes in controller lane · Copilot שואל: על איזה ערוץ לשנות Cutoff? אפשר ללחוץ, לכתוב את השם כמו ב-Cu |
 | 🟢 | MID-35 | Select all notes of equal pitch | "תסמן את כל הדו" | תפריט: Edit > Select > All |
 | 🟢 | MID-36 | Split / glue notes | "תחתוך את התו" | תפריט: Edit > Functions > Split at Cursor |
 | 🖱 | MID-37 | Mute notes | "תשתיק את התו" | Mute tool in Key Editor · Copilot שואל: על איזה ערוץ להשתיק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | ⬜ | MID-38 | Scale Assistant: show/snap to scale (v11) | "תציג את סולם דו מינור בפיאנו רול" | Key Editor Inspector > Scale Assistant |
 | ❓ | MID-39 | Show editor in lower zone vs window | "תפתח את העורך בתחתית" | Preferences > Editors (setting) · Copilot שואל: לא בטוח למה התכוונת ב"העורך בתחתית". אחד מאלה? Kontakt (סינת |
-| ⬜ | MID-40 | Drum map assign (GM map) | "תשים דראם מפ של GM" | Inspector > Drum Map menu |
+| 🟢 | MID-40 | Drum map assign (GM map) | "תשים דראם מפ של GM" | תפריט: MIDI > Drum Map Setup... |
 | 🟢 | MID-41 | Drum map setup (dialog) | "תערוך את הדראם מפ" | תפריט: MIDI > Drum Map Setup... |
 | 🖱 | MID-42 | Drumstick tool | "תוסיף מכות היי-האט" | Drum Editor > Drumstick tool |
 | 🟢 | MID-43 | Expression map setup (dialog) | "תגדיר אקספרשן מפ" | תפריט: MIDI > Expression Map Setup... · Copilot שואל: על איזה ערוץ להגביר? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
@@ -558,7 +558,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🔑 | AUT-05 | Read/Write all tracks | "תדליק קריאה בכל הטרקים" | קיצור מקלדת: Automation Panel; Alt+R / Alt+W † |
 | 🖱 | AUT-06 | Set automation mode (Touch, Auto-Latch, Cross-Over) | "תעבור לאוטו-לאץ'" | Project window toolbar Global Automation Mode / Automation Panel |
 | 🟢 | AUT-07 | Open Automation Panel | "תפתח פאנל אוטומציה" | תפריט: Project > Automation Panel |
-| 🖱 | AUT-08 | Draw automation curve | "תצייר עליית פילטר" | Draw/Line tool in lane |
+| 🖱 | AUT-08 | Draw automation curve | "תצייר עליית פילטר" | Draw/Line tool in lane · Copilot שואל: על איזה ערוץ לשנות Cutoff? אפשר ללחוץ, לכתוב את השם כמו ב-Cu |
 | ⬜ | AUT-09 | Delete automation in range | "תמחק אוטומציה פה" | Select points/range > Delete |
 | ⬜ | AUT-10 | Automate plug-in parameter | "תעשה אוטומציה לקאטאוף" | Write on + move parameter; or add lane > More |
 | ⬜ | AUT-11 | Fill (to punch/start/end/loop) | "תמלא את הערך עד הסוף" | Automation Panel > Fill options |
@@ -597,11 +597,11 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ⬜ | MED-10 | Save VST preset | "תשמור את הסאונד" | Plug-in window > Save Preset |
 | ✅ | MED-11 | Open Pool | "תפתח את הפול" | תפריט: Project > Pool · נבדק ב-Cubase האמיתי |
 | ❓ | MED-12 | Remove unused media | "תוריד קבצים לא בשימוש" | Pool > Remove Unused Media · Copilot שואל: להריץ ב-Cubase את Media ← Remove Unused Media? זו פעולה שמוח |
-| ⬜ | MED-13 | Import into Pool (dialog) | "תייבא קבצים לפול" | Pool > Import Medium |
-| ⬜ | MED-14 | Convert files / conform (dialog) | "תמיר את כל הקבצים ל-48" | Pool > Convert Files / Conform Files |
-| ⬜ | MED-15 | Find missing files (dialog) | "תמצא קבצים חסרים" | Pool > Find Missing Files |
-| ⬜ | MED-16 | Prepare archive | "תכין לארכיון" | Pool > Prepare Archive |
-| ⬜ | MED-17 | Minimize files | "תקצץ קבצים למה שבשימוש" | Pool > Minimize File |
+| 🟢 | MED-13 | Import into Pool (dialog) | "תייבא קבצים לפול" | תפריט: Media > Import Medium... |
+| 🟢 | MED-14 | Convert files / conform (dialog) | "תמיר את כל הקבצים ל-48" | תפריט: Media > Convert Files... |
+| 🟢 | MED-15 | Find missing files (dialog) | "תמצא קבצים חסרים" | תפריט: Media > Find Missing Files... |
+| ❓ | MED-16 | Prepare archive | "תכין לארכיון" | Pool > Prepare Archive · Copilot שואל: להריץ ב-Cubase את Media ← Prepare Archive? זו פעולה שמוחקת,  |
+| ❓ | MED-17 | Minimize files | "תקצץ קבצים למה שבשימוש" | Pool > Minimize File · Copilot שואל: להריץ ב-Cubase את Media ← Minimize File? זו פעולה שמוחקת, סו |
 
 ## 19. Import and export
 
@@ -613,7 +613,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | IMP-04 | Import audio from video file | "תייבא את האודיו מהווידאו" | תפריט: File > Import > Audio File... |
 | 🟢 | IMP-05 | Import video file | "תייבא ווידאו" | תפריט: File > Import > Video File... |
 | 🟢 | IMP-06 | Import audio CD (dialog) | "תייבא מדיסק" | תפריט: File > Import > Audio CD... |
-| ⬜ | IMP-07 | Import MusicXML / OMF (dialog) | "תייבא OMF" | File > Import > MusicXML / OMF |
+| 🟢 | IMP-07 | Import MusicXML / OMF (dialog) | "תייבא OMF" | תפריט: File > Import > OMF... |
 | ✅ | EXP-01 | Export audio mixdown (dialog) | "תייצא מיקסדאון ל-WAV" | תפריט: File > Export > Audio Mixdown... · נבדק ב-Cubase האמיתי |
 | ✅ | EXP-02 | Choose file type (WAV/AIFF/MP3/FLAC/OGG/Wave64) | "תייצא MP3 של 320" | תפריט: File > Export > Audio Mixdown... · נבדק ב-Cubase האמיתי |
 | ✅ | EXP-03 | Set export sample rate / bit depth | "תייצא ב-44.1 ו-24 ביט" | תפריט: File > Export > Audio Mixdown... · נבדק ב-Cubase האמיתי |
@@ -638,7 +638,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | VID-02 | Show thumbnails on video track | "תציג תמונות בטרק הווידאו" | תפריט: Studio > Video Player |
 | ⬜ | VID-03 | Set video window size | "תגדיל את חלון הווידאו" | Video window context menu > Size |
 | ⬜ | VID-04 | Get frame rate from video | "תתאים פריים רייט לווידאו" | Project Setup > Get from Video |
-| ⬜ | VID-05 | Video follows editing | "שהווידאו יעקוב אחרי העריכה" | Transport > Video Follows Editing |
+| 🟢 | VID-05 | Video follows editing | "שהווידאו יעקוב אחרי העריכה" | תפריט: Transport > Use Video Follows Edit Mode |
 | 🟢 | VID-06 | Project synchronization setup (dialog) | "תגדיר סנכרון MTC" | תפריט: Transport > Project Synchronization Setup... · Copilot שואל: על איזה ערוץ להגביר? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | ❓ | VID-07 | Send MIDI clock / MTC | "תשלח מידי קלוק לסינת'" | Project Synchronization Setup > MIDI Clock / MIDI Timecode Destinations · Copilot שואל: לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או |
 
@@ -658,7 +658,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🔑 | WIN-10 | Zoom to selection | "תזמזם על הבחירה" | קיצור מקלדת: Alt+S |
 | 🟢 | WIN-11 | Zoom tracks exclusive | "תגדיל רק את הטרק הזה" | תפריט: Edit > Enlarge Selected Track |
 | 🔑 | WIN-12 | Zoom vertically | "תגדיל גובה טרקים" | קיצור מקלדת: Shift+H / Shift+G |
-| 🔑 | WIN-13 | Create workspace | "תשמור את סידור החלונות" | קיצור מקלדת: Window > Workspaces > New Workspace, Ctrl+Num 0 |
+| 🟢 | WIN-13 | Create workspace | "תשמור את סידור החלונות" | תפריט: Workspaces > Add Workspace |
 | 🔑 | WIN-14 | Switch workspace N | "תעבור לוורקספייס 2" | קיצור מקלדת: Alt+Num 1…9 |
 | 🟢 | WIN-15 | Organize workspaces (dialog) | "תנהל וורקספייסים" | תפריט: Workspaces > Organize... |
 | 🟢 | WIN-16 | Lock workspace | "תנעל את הוורקספייס" | תפריט: Edit > Lock... |
@@ -707,7 +707,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟡 | PRF-35 | (setting) Select tool: show extra info | "שיציג מידע ליד העכבר" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-36 | (setting) Quick zoom / zoom anchor / zoom tool horizontal only | "שהזום יתמקד בבחירה" | פותח את Edit > Preferences ומראה איפה |
 | 🟢 | PRF-37 | (setting) Default MIDI editor (Key / Drum / List / Score / In-Place) | "שדאבל-קליק יפתח פיאנו רול" | תפריט: MIDI > Open Key Editor |
-| 🟡 | PRF-38 | (setting) Use Drum Editor when drum map assigned | "שטרק עם דראם מפ ייפתח בעורך תופים" | פותח את Edit > Preferences ומראה איפה |
+| 🟢 | PRF-38 | (setting) Use Drum Editor when drum map assigned | "שטרק עם דראם מפ ייפתח בעורך תופים" | תפריט: MIDI > Drum Map Setup... |
 | 🟡 | PRF-39 | (setting) Editors open in window vs lower zone | "שהעורך ייפתח בחלון נפרד" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-40 | (setting) Editor content follows event selection | "שהעורך יעקוב אחרי הבחירה" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-41 | (setting) Show event names / hide truncated names | "תסתיר שמות על הקליפים" | פותח את Edit > Preferences ומראה איפה |
@@ -858,7 +858,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | KEY-05 | (setting) Import key commands / export (HTML) | "תייצא רשימת קיצורים" | תפריט: File > Export > Audio Mixdown... · נבדק ב-Cubase האמיתי |
 | 🟡 | KEY-06 | (setting) Reset to defaults | — | פותח את Edit > Key Commands ומראה איפה |
 | 🟢 | KEY-07 | (setting) Create macro (sequence of commands) | "תעשה מאקרו: נרמל ואז פייד אאוט" | תפריט: Audio > Processes > Normalize |
-| ⬜ | KEY-08 | (setting) Run macro | "תריץ את המאקרו" | Edit > Macros > [name] (or its key) |
+| ❓ | KEY-08 | (setting) Run macro | "תריץ את המאקרו" | Edit > Macros > [name] (or its key) · Copilot שואל: איזה מאקרו להריץ? (השמות שלהם ב-Cubase באנגלית) Edit ← Macro |
 
 ## 27. Metronome Setup (Transport > Metronome Setup) (dialog)
 
@@ -947,9 +947,9 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | WSS-02 | (setting) Toolbar items | "תוסיף לטולבר כפתור מטרונום" | Copilot: המטרונום כבוי. אומת בכפתור ה-Click ב-Cubase |
 | ⬜ | WSS-03 | (setting) Inspector sections shown | — | Right-click Inspector section header > Setup |
 | ⬜ | WSS-04 | (setting) Track controls per track type (dialog) | — | Right-click track header > Track Controls Settings |
-| ⬜ | WSS-05 | (setting) Workspace store / update / organize | "תשמור את הסידור כוורקספייס 'מיקס'" | Window > Workspaces > New / Organize |
+| 🟢 | WSS-05 | (setting) Workspace store / update / organize | "תשמור את הסידור כוורקספייס 'מיקס'" | תפריט: Workspaces > Add Workspace |
 | 🟢 | WSS-06 | (setting) Profiles (user settings sets) | — | תפריט: Edit > Profile Manager... |
 | 🟢 | WSS-07 | (setting) MixConsole configurations / channel visibility configs | "תשמור תצוגת מיקסר רק לתופים" | Copilot: פתחתי את ה-MixConsole. |
 | 🟢 | WSS-08 | (setting) Project colors palette | — | תפריט: Project > Project Colors Setup... |
-| ⬜ | WSS-09 | (setting) VST plug-in collections / hide plug-ins | "תסתיר את הפלאגינים שאני לא משתמש בהם" | Studio > VST Plug-in Manager > Collections / Hide |
-| ⬜ | WSS-10 | (setting) Plug-in blocklist / rescan | "תסרוק מחדש פלאגינים" | Studio > VST Plug-in Manager > Blocklist / Update Plug-in Information |
+| 🟢 | WSS-09 | (setting) VST plug-in collections / hide plug-ins | "תסתיר את הפלאגינים שאני לא משתמש בהם" | תפריט: Studio > VST Plug-in Manager |
+| 🟢 | WSS-10 | (setting) Plug-in blocklist / rescan | "תסרוק מחדש פלאגינים" | תפריט: Studio > VST Plug-in Manager |

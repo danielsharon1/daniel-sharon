@@ -1309,12 +1309,28 @@ const HE2EN = [
   [["ארפ", "ארפגיו"], ["arp"]], [["אפקטים", "אפקט"], ["fx", "riser", "sweep"]], [["מאסטר", "סטריאו אאוט"], ["stereo out", "master", "main"]], [["פרקשן", "פרקשנים"], ["perc"]],
   [["רוורב", "ריוורב"], ["reverb", "verb", "room", "hall"], "fx"], [["דיליי", "דילאי"], ["delay", "echo"], "fx"],
 ];
+// "באודיו 1", "ב-Audio 01", "למידי 2", "גרופ 1": Cubase's default names "<Type> NN", full or as the display cuts them
+// ("Audi01"). Live run 47: "תוסיף קומפרסור באודיו 1" asked which channel.
+const NUMBERED_TYPES = [[/^(אודיו|audio)$/, "audio"], [/^(מידי|midi)$/, "midi"], [/^(גרופ|group)$/, "group"], [/^(אינסטרומנט|instrument)$/, "instrument"]];
+function numberedTrack(t) {
+  const m = t.match(/(?:^|\s)(?:[והבלמש]{1,2}-?)?(אודיו|audio|מידי|midi|גרופ|group|אינסטרומנט|instrument)\s*-?\s*0*(\d{1,3})(?=\s)/);
+  if (!m) return [];
+  const en = NUMBERED_TYPES.find(([re]) => re.test(m[1]))[1], n = +m[2];
+  const hit = P.channels.filter((c) => [nameOf(c), c.title].some((nm) => {
+    const x = String(nm || "").toLowerCase().replace(/[^a-z0-9]/g, ""), d = (x.match(/\d+$/) || [""])[0], letters = x.slice(0, x.length - d.length);
+    return d !== "" && +d === n && letters.length >= 3 && en.startsWith(letters);
+  }));
+  // "באודיו 7" with no Audio 07: that name, not some other channel ("אפקטים" → the FX channels)
+  if (!hit.length) { const miss = []; miss.missing = `${m[1]} ${m[2]}`; return miss; }
+  return hit;
+}
 function findChannels(t) {
   const L = (c) => c.title.toLowerCase();
   // a Hebrew name Copilot set counts by any of its words too: "בס עמוק" is "הבס" (Mackie shows it as "???")
   const heWords = (c) => (aliasOf(c) || "").split(/\s+/).filter((w) => w.length >= 2 && /[\u05d0-\u05ea]/.test(w));
   const byTitle = P.channels.filter((c) => (c.title.length > 1 && t.includes(" " + L(c) + " ")) || (aliasOf(c) && word(aliasOf(c).toLowerCase()).test(t)) || heWords(c).some((w) => word(w).test(t)));
   if (byTitle.length) return byTitle;
+  const nt = numberedTrack(t); if (nt.length || nt.missing) return nt;
   const m = t.match(/ערוץ (?:מספר )?(\d+)/); if (m) { const c = P.channels[+m[1] - 1]; if (c) return [c]; }
   // Latin words with at least one letter ("tb-303", "vocal"); bare numbers are amounts ("ימינה 30"), not names.
   const lat = (t.match(/[a-z0-9][a-z0-9 \-_]*[a-z0-9]/g) || []).filter((w) => w.length > 1 && /[a-z]/.test(w) && !/^(db|eq|fx)$/.test(w));
@@ -1430,6 +1446,7 @@ function effectRequest(text, cat) {
   if (cat && /(של (קיוב(י)?יס|cubase)|המובנה|של סטיינברג)/i.test(text)) return { name: categoryDefault(cat), named: true, strong: true };   // "הקומפרסור של קיוביס"
   const catWord = cat ? new RegExp("^[והבלמש]{0,2}(" + CATS[cat].words.map(reEsc).join("|") + ")$", "i") : null;
   const words = norm(String(text).replace(/בשם\s+.*$/, " ")).replace(/ (על|on|to) .*$/, " ").trim().split(/\s+/)
+    .map((w) => w.replace(/^[והבלמש]{1,2}-(?=[a-z0-9])/, ""))   // "ב-audio" is "audio" (live run 47: taken for an effect's name)
     .filter((w) => w && !FX_FILLER.test(w) && !(catWord && catWord.test(w)) && !/^(ה|ל)?(סטריאו|stereo|אאוט|out|מאסטר|master)$/.test(w));
   let best = null;
   for (let a = 0; a < words.length; a++) for (let z = a + 1; z <= words.length; z++) {
@@ -1452,7 +1469,7 @@ function effectRequest(text, cat) {
     return { unknown: best.q, suggestions: products.map((p) => top.find((x) => productOf(x.name) === p).name).slice(0, 4), cat, ambiguous: true };
   }
   // A Latin name Copilot can't check (the Edge app has no installed list): Cubase's own search tries it.
-  const latin = words.filter((w) => /[a-z]/.test(w) && !P.channels.some((c) => c.title.toLowerCase().includes(w)));
+  const latin = words.filter((w) => /[a-z]/.test(w) && !TRACK_WORDS.test(w) && !P.channels.some((c) => c.title.toLowerCase().includes(w) || nameOf(c).toLowerCase().includes(w)));
   if (latin.length && !installedEffects()) return { name: (String(text).match(new RegExp(reEsc(latin[0]), "i")) || [latin[0]])[0], named: true };
   // With a category word, other Hebrew words are the channel ("תוסיף רוורב לבס"): the category's effect. A Latin
   // word there is a name that isn't installed.
@@ -1543,8 +1560,25 @@ function rememberCubaseUndo(label) {
 // since then would be undone instead (live run 43: a track the user redid by hand was removed).
 function cubaseUndoAsks(label) { const j = journal[journal.length - 1]; if (j && j.label === label) j.confirm = `לבטל את ${b(label)} דרך ה-Undo של Cubase? אם עשית משהו ב-Cubase מאז, ה-Undo יבטל אותו במקום.`; }
 function remember(label, restores) { const fns = restores.filter(Boolean); if (fns.length) journal.push({ label, undo: async () => { let ok = true; for (const f of fns.reverse()) { const r = await f(); if (r === false || (r && r.ok === false)) ok = false; } return ok; } }); }
+// A request that changed nothing (a question, a failure, a menu command Copilot can't undo) still counts as the last
+// one: "בטל" right after it doesn't silently undo an older action (live run 47: it removed a StereoDelay added
+// earlier). It says so and offers that older action.
+function rememberNothing(label, why) {
+  const top = journal[journal.length - 1];
+  if (top && top.none) journal.pop();
+  journal.push({ label, none: true, why });
+}
 async function undoLast() {
   const j = journal.pop();
+  if (j && j.none) {
+    const prev = journal[journal.length - 1];
+    const said = j.why || `הבקשה האחרונה ("${esc(j.label)}") לא שינתה משהו ש-Copilot יכול לבטל, אז לא ביטלתי כלום.`;
+    if (!prev) return bot(`${said} אין פעולה קודמת של Copilot לבטל.`);
+    return ask(`${said} לבטל את הפעולה שלפניה: ${b(prev.label)}?`, [["yes", "לבטל אותה", "danger"], ["no", "לא"]],
+      (v) => (v === "yes" ? undoLast() : (journal.push(j), bot("לא ביטלתי כלום."))));
+  }
+  if (j && j.choose) return ask(`${b(j.label)} הוא מצב בתפריט של Cubase. לאיזה מצב להחזיר?`, j.choose.map((p) => [p, esc(leafOf(p))]).concat([["-", "להשאיר"]]),
+    async (v) => { if (v === "-") { journal.push(j); return bot("לא שיניתי כלום."); } const r = await runMenuPath(v); bot(r.ok ? `החזרתי: ${b(pathHe(v))}.` : `Cubase לא קיבל את הפקודה ${b(pathHe(v))}.`, { err: !r.ok, meta: "פקודה מהתפריט של Cubase" }); if (!r.ok) journal.push(j); });
   if (!j) return bot("אין פעולה של Copilot לבטל.");
   // Cubase's own Undo undoes whatever Cubase did last. When Copilot couldn't see its command take effect, that may be
   // the user's own earlier action (live run 42: an Add Track item only opened its dialog, and two "בטל" undid a rename
@@ -2655,7 +2689,9 @@ function presetRequest(t, text) {
   const inText = instrumentInText(t);
   const inSynth = inText && new RegExp(" [ו]?" + (inText.word.startsWith("ב") ? "" : "ב") + reEsc(inText.word) + " ").test(t);   // the word may keep its ב
   const latinAfter = inSynth ? (String(text).match(/(?:את|the)\s+([A-Za-z0-9][A-Za-z0-9 \-\[\]\.]*[A-Za-z0-9\]])\s*$/i) || [])[1] : null;
-  if (latinAfter && !(instrumentRequest(" " + latinAfter.toLowerCase() + " ") || {}).name) return { query: latinAfter.trim(), exact: true };
+  // only the synth's own name alone isn't a preset ("Init Retrologue 2" is one, live run 47)
+  const alnum = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (latinAfter && alnum(latinAfter) !== alnum((instrumentRequest(" " + latinAfter.toLowerCase() + " ") || {}).name) && alnum(latinAfter) !== alnum(inText.inst)) return { query: latinAfter.trim(), exact: true };
   if (!(quoted || word || (kind && REF_RE.test(t)) || shortKind)) return null;
   // the preset's name: quoted, or the Latin words after "פריסט", or a sound word in English
   const latin = (String(text).match(/(?:פריסט|preset)\s+([A-Za-z0-9][A-Za-z0-9 \-\[\]\.]*[A-Za-z0-9\]])/i) || [])[1];
@@ -2742,6 +2778,16 @@ async function loadPresetInto(editor, query) {
     return n >= Math.max(12, p.length * 0.01);
   };
   const shown = await fieldPx();
+  // whether the search found anything: the first row of the list has text (light pixels on the dark list)
+  const rowHasText = async () => {
+    const [cx, cy] = at(L.row1), x0 = Math.round(res.width * 0.04), w = Math.min(Math.round(res.width * 0.9), Math.floor(19000 / 14)), y0 = Math.round(cy - 7);
+    const r = await native.pixels("Results", x0, y0, w, 14);
+    if (!(r && r.ok && r.rgb && r.rgb.length)) return false;
+    const lum = (p) => ((p >> 16) & 255) + ((p >> 8) & 255) + (p & 255), sorted = r.rgb.map(lum).sort((a, b) => a - b), bg = sorted[Math.floor(sorted.length / 2)];
+    return r.rgb.filter((p) => lum(p) - bg > 150).length >= 20;
+  };
+  const found = await rowHasText();
+  logLine("native", `preset search ${JSON.stringify(query)}: ${found ? "a row" : "no row"} in Results`);
   const loaded = async (ms) => {
     for (const end = now() + ms; now() < end;) {
       await sleep(250);
@@ -2762,6 +2808,9 @@ async function loadPresetInto(editor, query) {
     }
   }
   await native.close("Results");
+  // A row was there and the field kept its name: that preset is the one already loaded (live run 47: "Tiger Blood"
+  // asked for again was answered "not found").
+  if (found) return { ok: true, already: true };
   return { ok: false, error: "NOT_LOADED" };
 }
 async function loadPresetCmd(t, text, req) {
@@ -2785,6 +2834,7 @@ async function loadPresetCmd(t, text, req) {
   }
   if (r.ok) {
     P.lastEditor = editor;
+    if (r.already) return bot(`${b(req.query)} כבר טעון ב-${b(plugin)}: הפריסט נמצא, והשם בחלון של ${b(plugin)} לא השתנה.`, { meta: "מתוך הפריסטים של Cubase" });
     return bot(req.exact ? `טענתי ב-${b(plugin)} את הפריסט ${b(req.query)}.` : `טענתי ב-${b(plugin)} את הפריסט הראשון שמתאים ל-${b(req.query)}.`,
       { meta: req.exact ? "מתוך הפריסטים של Cubase" : "מתוך הפריסטים של Cubase (לפי סדר האלף-בית) · אפשר לבקש שם מדויק" });
   }
@@ -3131,7 +3181,14 @@ async function menuCmd(req, text) {
       return remember(leafOf(r.item.path), [async () => { const u = await runMenuPath("Edit > Undo"); await sleep(600); await refreshChannels(); return u.ok && P.channels.length === n0; }]);
     }
     bot(`בוצע: ${label}${scope}.`, { meta: "פקודה מהתפריט של Cubase" });
-    if (req.kind === "edit") rememberCubaseUndo(leafOf(r.item.path));
+    if (req.kind === "edit") return rememberCubaseUndo(leafOf(r.item.path));
+    // a mode ("Transport > Audio Record Mode > Replace"): "בטל" asks which mode to go back to; Cubase's menu doesn't
+    // say which one was on before (live run 47: "בטל" removed older inserts instead)
+    const parent = r.item.path.split(" > ").slice(0, -1).join(" > ");
+    if (/mode/i.test(parent)) {
+      const sib = (await menuItems()).filter((x) => x.path.startsWith(parent + " > ") && x.path !== r.item.path && x.path.split(" > ").length === r.item.path.split(" > ").length && !/auto quantize/i.test(x.path)).map((x) => x.path);
+      if (sib.length) journal.push({ label: pathHe(r.item.path), choose: sib });
+    }
   };
   if (req.danger) return ask(`להריץ ב-Cubase את ${b(pathHe(req.path))}? זו פעולה שמוחקת, סוגרת או מחליפה משהו.`, [["yes", "להריץ", "danger"], ["no", "ביטול"]], (v) => (v === "yes" ? go() : bot("לא הרצתי כלום.")), { danger: true });
   return go();
@@ -3837,7 +3894,11 @@ function handle(raw) {
   clearTimeout(raiseLater);
   busy++;
   const answer = /^\s*(בטל|תבטל|undo)\s*$/.test(text) ? null : typedAnswer(text);
-  cmdChain = cmdChain.then(() => (answer ? answer() : runCommand(text))).catch((e) => logLine("!", e.stack || String(e))).then(afterCommand).finally(() => busy--);
+  const undoing = /^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(text);
+  let j0 = 0, q0 = 0;
+  cmdChain = cmdChain.then(() => { j0 = journal.length; q0 = pendId; return answer ? answer() : runCommand(text); })
+    .then(() => { if (!answer && !undoing && journal.length === j0 && pendId === q0) rememberNothing(text); })
+    .catch((e) => logLine("!", e.stack || String(e))).then(afterCommand).finally(() => busy--);
   return cmdChain;
 }
 // Cubase brings its MixConsole to the front after some actions, hiding Copilot (live run 11): put Copilot back, except

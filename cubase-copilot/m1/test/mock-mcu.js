@@ -113,7 +113,7 @@
     } else if (S.mode === "eqs") {
       // SHIFT+EQ (probe P48): "EQ  <channel>  Page:0N/02"; page 1 EQnGain EQnFreq, page 2 " EQ n Q" "EQ n On";
       // values on the upper row for ~1.2 s after a turn or with NAME/VALUE on
-      var eqb = sel ? eqOf(sel) : [], ec = [], showV = S.values || Date.now() < S.valuesUntil;
+      var eqb = sel ? eqView(sel) : [], ec = [], showV = S.values || Date.now() < S.valuesUntil;
       for (var e = 0; e < 4; e++) {
         var bd = eqb[e]; if (!bd) { ec.push("", ""); continue; }
         if (S.page === 1) ec.push(showV ? gainText(bd.g) : "EQ" + (e + 1) + "Gain", showV ? freqText(bd.f) : "EQ" + (e + 1) + "Freq");
@@ -123,13 +123,13 @@
       low = header("EQ", sel ? sel.name : "", S.page, 2);
     } else if (S.mode === "qc") {
       // "VST QC  Retrologue 01- Instr  Page:01/01", the 8 QC names cut to 7 characters, values after a turn (P48)
-      var qs = sel && sel.instrument ? qcOf(sel) : [], showQ = S.values || Date.now() < S.valuesUntil;
+      var qs = sel && sel.instrument ? qcView(sel) : [], showQ = S.values || Date.now() < S.valuesUntil;
       up = [0, 1, 2, 3, 4, 5, 6, 7].map(function (k) { var x = qs[k]; return ((x ? (showQ ? "  " + x.v : x.n) : "") + "       ").slice(0, 7); }).join("");
       low = header("VST QC", sel ? sel.name + (sel.instrument ? "- Instr" : "") : "", 1, 1);
     } else if (S.mode === "dynfx") {
       // Channel Strip (P48): page 1 "  Gate    " (V1 category), "On"/"Off" (V2), the module (V3) or "Not Loaded";
       // page 2 the module's parameters (labels, values with NAME/VALUE on); lower row "ChanStrip  <channel>  Page"
-      var mod = stripMod(), st = sel ? stripOf(sel) : null;
+      var mod = stripMod(), st = sel ? stripView(sel) : null;
       if (S.page === 1) { up = at([[2, STRIP_CATS[S.stripCat]], [9, st && st.on ? "On" : "Off"], [17, STRIP_CATS[S.stripCat] === "EQ" ? "" : mod ? mod.name : "Not Loaded"]]); low = header("ChanStrip", sel ? sel.name : "", 1, mod ? 2 : 1); }
       else if (mod) { up = mod.params.map(function (pp) { return ((S.values ? pp.v.toFixed(1) : pp.n) + "       ").slice(0, 7); }).join(""); low = header(mod.name.slice(0, 16), sel ? sel.name : "", 2, 2); }
     } else if (S.mode === "eq") {
@@ -383,7 +383,7 @@
   }
   // Cubase's preset browser ("Results", probe 2026-12-01): the field in a plug-in window's header opens it; ✕ clears the
   // search, typing filters (names and categories), a double-click on the first row loads it and closes the window.
-  var PRESETS = { Retrologue: [["Bass Drum Synth", "Drum"], ["Deep Bass", "Bass"], ["Fat Bass", "Bass"], ["Synth Bassdrum 01", "Drum"], ["Tiger Blood", "Lead"], ["Warm Pad", "Pad"]],
+  var PRESETS = { Retrologue: [["Bass Drum Synth", "Drum"], ["Deep Bass", "Bass"], ["Fat Bass", "Bass"], ["Init Retrologue 2", "Init"], ["Synth Bassdrum 01", "Drum"], ["Tiger Blood", "Lead"], ["Warm Pad", "Pad"]],
     "HALion Sonic SE": [["[GM 001] Acoustic Grand Piano", "Piano"], ["Drum Kit Rock", "Drum"], ["Electric Guitar Clean", "Guitar"], ["Soft Pad", "Pad"]], StereoDelay: [["Ping Pong", "Delay"], ["Slapback", "Delay"]] };
   var FIELD = { x: 329, y: 17 };
   function pluginOfEditor(title) { return title.replace(/^.*? - /, ""); }
@@ -398,8 +398,12 @@
   function qcOf(t) { if (!t.qc) t.qc = [["FilterC", 22000, 220], ["FilterR", 0, 0.8], ["FilterD", 0, 0.8], ["FilterE", 0, 0.8], ["DCFAtta", 0, 1], ["DCFDeca", 30, 1], ["DCAAtta", 0, 1], ["DCADeca", 30, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }); return t.qc; }
   var STRIP_CATS = ["Gate", "Comp", "EQ", "Tools", "Sat", "Limit"];
   var STRIP_MODS = { Gate: ["Gate"], Comp: ["Standard Compressor", "Tube Compressor", "VintageCompressor"], Tools: ["DeEsser", "EnvelopeShaper"], Sat: ["Magneto II", "Tape Saturation", "Tube Saturation"], Limit: ["Brickwall Limiter", "Maximizer", "Standard Limiter"] };
+  // drawing never adds state to a track (the display snapshot checks the project is unchanged)
+  function eqView(t) { return t.eq || [100, 800, 2000, 12000].map(function (f) { return { f: f, g: 0, q: 1, on: false }; }); }
+  function qcView(t) { var keep = t.qc; var v = qcOf(t); if (!keep) delete t.qc; return v; }
+  function stripView(t) { return t.strip || { on: false, mods: {} }; }
   function stripOf(t) { if (!t.strip) t.strip = { on: false, mods: {} }; return t.strip; }
-  function stripMod() { var sel = selected(); return sel ? stripOf(sel).mods[STRIP_CATS[S.stripCat]] || null : null; }
+  function stripMod() { var sel = selected(); return sel ? stripView(sel).mods[STRIP_CATS[S.stripCat]] || null : null; }
   function presetHits(plugin, q) { q = q.toLowerCase(); return (PRESETS[plugin] || []).filter(function (p) { return !q || p[0].toLowerCase().indexOf(q) >= 0 || p[1].toLowerCase() === q; }).map(function (p) { return p[0]; }).sort(); }
   function resultsSize() { return S.results && S.results.big ? { w: 1267, h: 573 } : { w: 517, h: 573 }; }
   function editorTitle(t, n, fx) { return t.name + ": Ins. " + n + " - " + fx; }
@@ -455,6 +459,8 @@
         else if (dbl && Math.abs(fy - 151 / 573) < 0.02 && !S.results.loading) {
           if (S.results.focusOnce) { S.results.focusOnce = false; return { ok: true, result: "sent" }; }   // the first double-click only focuses it (probe)
           var hit = presetHits(pluginOfEditor(S.results.editor), S.results.query)[0];
+          // the preset that is already loaded: nothing changes and Results stays open (live run 47)
+          if (hit && (S.loaded || {})[S.results.editor] === hit) return { ok: true, result: "sent" };
           if (hit) { var R = S.results; (S.loaded = S.loaded || {})[R.editor] = hit; S.lastQuery[R.editor] = R.query; R.loading = true; if (!S.resultsStayOpen) setTimeout(function () { if (S.results === R) S.results = null; }, S.resultsCloseMs || 0); }   // S.resultsStayOpen: it stays open after loading (live run 32)
         }
         return { ok: true, result: "sent" };
@@ -538,6 +544,11 @@
         var cur = S.prefPending || S.pref, col = 0x3C3C3C;
         if (S.prefPage === "Editing" && x >= 343 && x <= 358) PREF_TOPS.forEach(function (t) { if (y >= t && y <= t + 15) col = cur[t] ? 0x61686C : 0x000000; });
         var a = []; for (var i = 0; i < w * h; i++) a.push(col); return { ok: true, x: x, y: y, width: w, height: h, rgb: a };
+      }
+      if (title === "Results" && S.results) {   // the list: light text on the rows that match the search
+        var rsz = resultsSize(), n = presetHits(pluginOfEditor(S.results.editor), S.results.query === "keep" ? "" : S.results.query).length, out = [];
+        for (var r3 = 0; r3 < h; r3++) for (var c3 = 0; c3 < w; c3++) { var row = Math.floor((y + r3 - 151 / 573 * rsz.h + 10) / 20); out.push(row >= 0 && row < n && (c3 + r3) % 5 === 0 && (x + c3) < rsz.w * 0.6 ? 0xD0D0D0 : 0x303032); }
+        return { ok: true, x: x, y: y, width: w, height: h, rgb: out };
       }
       if (S.editors.indexOf(title) >= 0) {   // a plug-in window: the preset field shows the loaded preset's name as light pixels
         var name = (S.loaded || {})[title] || "", px = [];

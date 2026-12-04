@@ -856,7 +856,35 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await page.evaluate(() => { window.__mcu.S.loaded = {}; });
       await sayWait("תטען ברטרולוג את Tiger Blood", /טענתי ב-Retrologue את הפריסט Tiger Blood/, 60000);
       if (await page.evaluate(() => window.__mcu.S.tracks.length) !== n0) throw new Error("a track was added");
+      // live run 47: the preset already loaded is said so, not "not found"; a preset named after the synth is a preset
+      await sayWait("פריסט Tiger Blood", /Tiger Blood כבר טעון ב-Retrologue/, 60000);
+      await sayWait("תטען ברטרולוג את Init Retrologue 2", /טענתי ב-Retrologue את הפריסט Init Retrologue 2/, 60000);
+      if (await page.evaluate(() => window.__mcu.S.tracks.length) !== n0) throw new Error("a track was added for 'Init Retrologue 2'");
+      await sayWait("פריסט Nothing Here", /לא מצאתי ב-Retrologue פריסט/, 60000);
     } finally { await page.evaluate(() => { window.__mcu.S.copilotWindow = false; }); }
+  });
+  await check("live run 47: 'באודיו 1' / 'ב-Audio 01' name Audio 01 (add, switch on, all off); 'בטל' after a request that changed nothing asks before undoing the one before", async () => {
+    const was = await page.evaluate(() => window.__mcu.S.tracks[0].name);
+    await page.evaluate(() => { window.__mcu.S.tracks[0].name = "Audio 01"; });
+    try {
+      await sayWait("אילו ערוצים יש?", /Audi01/, 30000);
+      await sayWait("תוסיף StereoDelay באודיו 1", /StereoDelay ב-Insert \d של Audi01/, 60000);
+      await sayWait("תכבה את הדיליי ב-Audio 01", /StereoDelay ב-Audi01: כבוי/, 60000);
+      await sayWait("תדליק את הדיליי ב-Audio 01", /StereoDelay ב-Audi01: דלוק/, 60000);
+      await sayWait("תעקוף את כל האפקטים באודיו 1", /כל האפקטים ב-Audi01 כבויים/, 60000);
+      await sayWait("בטל", /ביטלתי: 1 אפקטים דלוקים|ביטלתי: 1 אפקטים כבויים/, 60000);
+      await sayWait("תעקוף את כל האפקטים באודיו 7", /באיזה ערוץ/, 30000);
+      await sayWait("בטל", /לא שינתה משהו ש-Copilot יכול לבטל.*לבטל את הפעולה שלפניה: StereoDelay דלוק/, 30000);
+      await page.locator(".msg.bot button", { hasText: "לא" }).last().click();
+      await page.waitForFunction(() => [...document.querySelectorAll(".msg.bot")].slice(-2).some((m) => /לא ביטלתי כלום/.test(m.textContent)), null, { timeout: 15000 });
+      if (!(await page.evaluate(() => window.__mcu.S.tracks[0].inserts.some((x) => x && /StereoDelay/.test(x.name || x))))) throw new Error("StereoDelay was removed");
+      await sayWait("תמחק את הדיליי מאודיו 1", /מחקתי|הסרתי את StereoDelay/, 60000);
+      // a record mode: "בטל" asks which mode to go back to (it doesn't undo the inserts before it)
+      await sayWait("שכל הקלטה תחליף את הקודמת", /Audio Record Mode ← Replace/, 30000);
+      await sayWait("בטל", /לאיזה מצב להחזיר/, 30000);
+      await page.locator(".msg.bot button", { hasText: "Keep History" }).last().click();
+      await page.waitForFunction(() => [...document.querySelectorAll(".msg.bot")].slice(-2).some((m) => /החזרתי: Transport ← Audio Record Mode ← Keep History/.test(m.textContent)), null, { timeout: 15000 });
+    } finally { await page.evaluate((n) => { window.__mcu.S.tracks[0].name = n; }, was); }
   });
   await check("channel EQ over SHIFT+EQ (probe P48): read, cut at a frequency (band switched on), boost by band, to a value, low cut → Channel Settings, reset; undo restores", async () => {
     const eq = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__mcu.S.tracks[1].eq || [])));
