@@ -339,7 +339,7 @@
           stt.mods[cat] = nx2 ? { name: ml[nx2], params: [["THRES", -20, 0.5], ["RATIO", 2, 0.1], ["ATTACK", 1, 0.1], ["RELEASE", 500, 10], ["MAKE UP", 0, 0.5]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }) } : null;   // loaded at once (P48)
           if (nx2) { stt.on = true; if (early) stt.mods[cat].noPage = true; }
           // P50 (live run 49): a type change leaves page 2 on the old module; turning V-Pot 3 the other way refreshes it
-          if (nx2 && prevMod && nx2 !== cur2) { var pageOf = prevMod.lastDir && prevMod.lastDir !== turnDir ? null : (prevMod.shown || prevMod.name); stt.mods[cat].shown = pageOf; stt.mods[cat].lastDir = turnDir; }
+          if (nx2 && prevMod && nx2 !== cur2) { var pageOf = prevMod.lastDir && prevMod.lastDir !== turnDir && Date.now() - (prevMod.lastAt || 0) >= 300 ? null : (prevMod.shown || prevMod.name); stt.mods[cat].shown = pageOf; stt.mods[cat].lastDir = turnDir; stt.mods[cat].lastAt = Date.now(); }
         } else if (S.page === 2 && stripMod()) { var pq = stripMod().params[v]; if (pq) pq.v = Math.round((pq.v + dir * ticks * pq.step) * 10) / 10; }
         lcd(); return;
       }
