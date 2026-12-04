@@ -494,7 +494,17 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   // Daniel's own session (2026-12-01, build f4eea27), request by request.
   const lastBot = () => page.locator(".msg.bot").last().innerText();
-  const sayWait = async (text, re, ms = 30000) => { const k = await page.locator(".msg.bot").count(); await say(text); await page.waitForFunction(([n, src]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(src).test(m.textContent)), [k, re.source], { timeout: ms }); };
+  const sayWait = async (text, re, ms = 30000) => {
+    const k = await page.locator(".msg.bot").count(); await say(text);
+    // "בטל" after a request that changed nothing asks first (live runs 47, 49): the checks that undo past one answer yes
+    const ask = /לבטל את הפעולה שלפניה/.source, src = text === "בטל" && !new RegExp(re.source).test("לבטל את הפעולה שלפניה") ? `${re.source}|${ask}` : re.source;
+    await page.waitForFunction(([n, s]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(s).test(m.textContent)), [k, src], { timeout: ms });
+    if (src !== re.source && !(await page.evaluate(([n, s]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(s).test(m.textContent)), [k, re.source]))) {
+      const k2 = await page.locator(".msg.bot").count();
+      await page.locator(".msg.bot button", { hasText: "לבטל אותה" }).last().click();
+      await page.waitForFunction(([n, s]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(s).test(m.textContent)), [k2, re.source], { timeout: ms });
+    }
+  };
   await check("Daniel 1: with no channels, 'תשתיק את הקיק' says there are none (it showed an empty choice)", async () => {
     await page.evaluate(() => { const d = window.__copilot.drv; window.__realChannels = d.channels; d.channels = async () => []; window.__copilot.P.channels = []; });
     await sayWait("תשתיק את הקיק", /אין עדיין ערוצים בפרויקט/);
@@ -924,9 +934,13 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תשנה את הקומפרסור בסטריפ של הבס לווינטג'", /Standard Compressor → VintageCompressor/, 60000);
     // live run 48: Cubase shows the parameter page only right after a module was loaded; for one loaded before,
     // Channel Settings is opened and page 1 is never read as parameters
-    await sayWait("תוריד את הת'רשהולד של הקומפרסור בסטריפ של הבס ל--30", /רק מיד אחרי שהמודול נטען/, 60000);
-    if ((await st()).mods.Comp.params[0].v !== -20) throw new Error("threshold changed");
-    await page.evaluate(() => { window.__mcu.S.chs = null; });
+    // P50: after the type change the parameter page is refreshed (V-Pot 3 back and forth), so it is the new module's
+    await sayWait("תוריד את הת'רשהולד של הקומפרסור בסטריפ של הבס ל--30", /של VintageCompressor .*-20\.0 → -30\.0/, 60000);
+    await sayWait("בטל", /ביטלתי: THRES/); if ((await st()).mods.Comp.params[0].v !== -20) throw new Error("threshold undo");
+    // a page left from another module (a type changed by hand): not read; Channel Settings instead
+    await page.evaluate(() => { window.__mcu.S.tracks[1].strip.mods.Comp.shown = "Tube Compressor"; });
+    await sayWait("תוריד את הת'רשהולד של הקומפרסור בסטריפ של הבס ל--30", /עוד מציג את המודול הקודם/, 60000);
+    await page.evaluate(() => { const S = window.__mcu.S; S.chs = null; delete S.tracks[1].strip.mods.Comp.shown; });
     await sayWait("מה הקומפרסור בסטריפ של הבס", /VintageCompressor/, 60000);
     await sayWait("תוריד את הקומפרסור מהסטריפ של הבס", /הורדתי את VintageCompressor/, 60000); if ((await st()).mods.Comp) throw new Error("not removed");
     await sayWait("בטל", /ביטלתי: Channel Strip/, 60000); if (!/Vintage/.test(((await st()).mods.Comp || {}).name)) throw new Error("removal undo");
