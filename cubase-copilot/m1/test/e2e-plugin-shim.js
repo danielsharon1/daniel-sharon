@@ -57,7 +57,9 @@ const results = [];
 let page;
 // ONLY=<regex>: run just the checks whose name matches (checks share state, so a later one may need an earlier one).
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
-const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { await fn(); results.push(["PASS", name]); } catch (e) { results.push(["FAIL", name, e.message.split("\n")[0]]); } };
+const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { await fn(); results.push(["PASS", name]); } catch (e) {
+  const last = page ? await page.evaluate(() => [...document.querySelectorAll(".msg")].slice(-3).map((m) => m.innerText.replace(/\s+/g, " ").slice(0, 120)).join(" / ") + " · log: " + (window.__copilot.LOG || []).filter((l) => / (mcu|menu|keys|settings) /.test(l)).slice(-3).join(" | ")).catch(() => "") : "";
+  results.push(["FAIL", name, e.message.split("\n")[0] + (last ? "  [last: " + last + "]" : "")]); } };
 
 (async () => {
   const browser = await chromium.launch();
@@ -830,6 +832,16 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.editors = window.__mcu.S.editors.filter((e) => !/HALion/.test(e)); });
     await sayWait("תטען בלהיון גיטרה חשמלית", /טענתי ב-HALion Sonic SE את הפריסט הראשון שמתאים ל-Guitar/, 60000);
     if (!(await page.evaluate(() => Object.entries(window.__mcu.S.loaded || {}).some(([k, v]) => /HALion/.test(k) && /Guitar/.test(v))))) throw new Error("not loaded");
+  });
+  await check("routing (probe P47): monitor on/off, input bus by name (missing name: back as it was), input gain, output; undo", async () => {
+    const tr = (i) => page.evaluate((k) => Object.assign({}, window.__mcu.S.tracks[k]), i);
+    await sayWait("תדליק מוניטור בערוץ 2", /Monitor של .*: Off → On/); if (!(await tr(1)).monitor) throw new Error("monitor");
+    await sayWait("בטל", /ביטלתי/); if ((await tr(1)).monitor) throw new Error("monitor undo");
+    await sayWait("תשנה את הכניסה של ערוץ 1 ל-No Bus", /Input של .*: Stereo → No Bus/); if ((await tr(0)).input !== "No Bus") throw new Error("input");
+    await sayWait("תשנה את הכניסה של ערוץ 1 ל-Mic 7", /לא מצאתי Mic 7/); if ((await tr(0)).input !== "No Bus") throw new Error("not restored: " + (await tr(0)).input);
+    await sayWait("תשנה את הכניסה של ערוץ 1 ל-Stereo", /No Bus → Stereo/);
+    await sayWait("תוריד את הגיין של הכניסה בערוץ 2 ב-4", /Input Gain של .*: 0.0dB → -4.0dB/);
+    await sayWait("בטל", /ביטלתי/); if ((await tr(1)).gain !== 0) throw new Error("gain undo " + (await tr(1)).gain);
   });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());

@@ -875,6 +875,45 @@ function makeMackieDriver(inp, out) {
     // row exactly as PLUG-INS wrote it (or as it was), there are no channels, and the row is cleared.
     redraw() { return run(async () => { await enterMode(MCU.plugins); const pl = row(1); await ensurePan(); if (row(1) === pl) for (let i = 56; i < 112; i++) M.lcd[i] = " "; }); },
     select(ch) { return this.setSwitch(ch, "select", true); },
+    // ROUTING (FIRST 0x28, probe P47): pages 1 Output Bus, 2 Monitor, 3 Input Bus, 4 Input Gain, 5 Input Phase, by the
+    // CHANNEL buttons; strip n's value is cell n of the upper row (6 characters) for ~1.2 s after a turn, or while
+    // NAME/VALUE is on. want: { on } (Monitor: +1 = On, -1 = Off), { value } (stepped until the cell matches),
+    // { delta } (Input Gain, 0.8 dB a tick), or none (read only). { ok, before, after, values }.
+    routing(ch, page, want = {}) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        // after a turn the values hide the header ("Page:0N/05") for ~1.2 s: wait for it before paging
+        const header = async () => { for (let k = 0; k < 16 && !pageOf(); k++) await sleep(250); return pageOf(); };
+        await enterMode(MCU.first);
+        for (let k = 0; k < 6; k++) { const q = await header(); if (!q || q.cur === page) break; await press(q.cur > page ? MCU.pageL : MCU.pageR); await settle(350); }
+        const p = await header();
+        if (!(p && p.cur === page)) { await ensurePan(); return { ok: false, error: "NO_PAGE", page: p }; }
+        const show = async () => { await press(MCU.nameValue); await settle(350); const v = cellOf(0, s); await press(MCU.nameValue); await settle(250); return v; };
+        const cell = () => cellOf(0, s);
+        const before = await show();
+        let after = before; const seen = [before];
+        const same = (a, b) => { const x = String(a).toLowerCase().replace(/[^a-z0-9.+-]/g, ""), y = String(b).toLowerCase().replace(/[^a-z0-9.+-]/g, ""); return !!x && !!y && (x.startsWith(y.slice(0, 6)) || y.startsWith(x)); };
+        if (want.on != null) { await turn(s, want.on ? 1 : -1); after = cell(); }
+        else if (want.delta != null) { await turn(s, Math.round(want.delta / 0.8) || (want.delta > 0 ? 1 : -1)); after = cell(); }
+        else if (want.value != null && !same(before, want.value)) {
+          const seek = async (goal) => {
+            for (const dir of [1, -1]) {
+              for (let k = 0; k < 12; k++) {
+                const prev = cell(); await turn(s, dir); const v = cell(); seen.push(v);
+                if (same(v, goal)) return v;
+                if (v === prev && k > 0) break;   // the end of the list
+              }
+            }
+            return null;
+          };
+          after = (await seek(want.value)) || cell();
+          if (!same(after, want.value) && !same(after, before)) after = (await seek(before.trim())) || cell();   // not there: back as it was
+        }
+        await ensurePan();
+        const ok = want.on != null ? /^\s*(on|off)\s*$/i.test(after) && /on/i.test(after) === want.on : want.value != null ? same(after, want.value) : true;
+        return { ok, before: before.trim(), after: after.trim(), values: [...new Set(seen.map((x) => x.trim()).filter(Boolean))] };
+      });
+    },
     // A master-section button (docs/research/cubase11-mackie-control.md): pressed once, or, with want, only when its LED
     // shows otherwise. { ok, led } with the LED read back (null when Cubase never sent it).
     button(name, { shift = false, want = null } = {}) {
@@ -994,7 +1033,8 @@ async function boot() {
     await sleep(drv ? 15000 : 3000);
   }
 }
-let holdPing = 0, lastLinkOk = 0;   // > 0 while Copilot waits for the user in a Cubase dialog
+let holdPing = 0, lastLinkOk = 0;
+const linkedOk = () => !!drv && /^מחובר/.test(($("#status") || {}).textContent || "");   // > 0 while Copilot waits for the user in a Cubase dialog
 let refreshedAt = 0;
 async function refreshChannels() { if (!drv) return false; const list = await drv.channels(); if (list) { P.channels = list; refreshedAt = now(); followTitles(); saveKnown(); } return !!list; }
 // Cubase puts a new track after the selected one, so positions move (live run 32): what Copilot knows by position
@@ -2967,6 +3007,32 @@ async function keyCmd(req) {
   if (req.kind === "toggle") remember(req.label, [press]);
   if (req.kind === "edit") rememberCubaseUndo(req.label);
 }
+/* Routing of a channel over Mackie's ROUTING pages (probe P47): monitoring, input bus (or a MIDI track's MIDI input),
+   input gain, output bus. Values are what Cubase shows, 6 characters ("Stereo", "No Bus", "   V49", "Left-S"). */
+function routingRequest(t, text) {
+  const target = (String(text).match(/(?:ל-?|אל |to )\s*([A-Za-z0-9][A-Za-z0-9 \-]*[A-Za-z0-9])\s*$/i) || [])[1] || (/(no bus|בלי כניסה|ללא כניסה|לנתק)/.test(t) ? "No Bus" : null);
+  if (/(מוניטור|מוניטורינג|monitor)/.test(t)) return { page: 2, label: "Monitor", want: { on: !OFF_RE.test(t) } };
+  if (/(גיין|gain)/.test(t) && /(כניסה|אינפוט|input|גיין)/.test(t) && amountOf(text) != null) { const n = amountOf(text); const down = / [וה]?(תוריד|הורד|תנמיך) /.test(t); return { page: 4, label: "Input Gain", want: { delta: (down ? -1 : 1) * Math.abs(n) } }; }
+  if (/(אינפוט|input|כניסה|הכניסה)/.test(t) && !/(גיין|gain)/.test(t)) return { page: 3, label: "Input", want: target ? { value: target } : {} };
+  if (/(יציאה|היציאה|אאוטפוט|output|תנתב|נתב)/.test(t) && target) return { page: 1, label: "Output", want: { value: target } };
+  return null;
+}
+async function routingCmd(req, t) {
+  if (drv.kind !== "mackie" || !drv.routing) return bot("ניתוב עובד דרך Mackie Control בתוך Cubase.");
+  const tt = req.want && req.want.value ? t.replace(new RegExp("(ל-?|אל |to )\\s*" + reEsc(String(req.want.value).toLowerCase()) + "\\s*$"), " ") : t;
+  return withTarget(tt, `לשנות ${req.label}`, async (chs) => {
+    for (const ch of chs.slice(0, 4)) {
+      const r = await drv.routing(ch, req.page, req.want);
+      logLine("mcu", `routing ${req.label} ${ch.title}: ${JSON.stringify(r)}`);
+      if (r.error) { botErr(`לא הצלחתי להגיע לדף ${req.label} של ${b(nameOf(ch))} ב-Mackie (${esc(r.error)}).`); continue; }
+      if (!req.want || (req.want.on == null && req.want.value == null && req.want.delta == null)) { bot(`${req.label} של ${b(nameOf(ch))}: ${b(r.before || "?")}.`, { meta: "נקרא מ-Mackie (Routing)" }); continue; }
+      if (!r.ok) { botErr(`${req.label} של ${b(nameOf(ch))}: לא מצאתי ${b(req.want.value || "")}. האפשרויות שראיתי: ${esc(r.values.join(", "))}.`); continue; }
+      bot(`${req.label} של ${b(nameOf(ch))}: ${esc(r.before || "?")} → ${b(r.after)}.`, { meta: "נקרא בחזרה מ-Mackie (Routing)" });
+      const back = r.before;
+      if (back && back !== r.after) remember(`${req.label} של ${nameOf(ch)}`, [async () => { const u = await drv.routing(ch, req.page, req.want.on != null ? { on: /^\s*on\s*$/i.test(back) } : req.want.delta != null ? { delta: -req.want.delta } : { value: back }); logLine("mcu", `routing undo ${req.label} ${ch.title}: ${JSON.stringify(u)}`); return u.ok; }]);
+    }
+  });
+}
 /* Master-section buttons of Mackie Control in Cubase mode (docs/research/cubase11-mackie-control.md): Cycle (0x56) and
    Punch In (0x57) with their LEDs, Add Marker (0x59), previous / next marker (0x58 / 0x5A), the left / right locator
    (0x54 / 0x55; with SHIFT: set to the cursor), automation Read / Write of the selected channel (0x4A / 0x4B; with
@@ -3203,7 +3269,6 @@ async function tempoCmd(t, text) {
 const NOT_YET = [
   [/(אוטומציה|אוטמציה|אוטומטציה|automation)/, "automation", "אוטומציה"],
   [/(ספלייס|splice)/, "splice", "פתיחת תוכנות אחרות (Splice)"],
-  [/(אינפוט|input|כניסה)/, "input", "בחירת אינפוט לערוץ"],
 ];
 // "תפתח סינת רטרולוג ותטען עליו בס": two requests, one after the other.
 const CLAUSE_SPLIT = / ו(?=(?:תטען|תשים|תכבה|תדליק|תשנה|תגביר|תוריד|תעלה|תנמיך|תקבע|תשלח|תפתח|תמחק|תעיף|תוסיף|תשתיק|תזיז) )/;
@@ -3271,7 +3336,7 @@ async function runCommand(text) {
     if (await drv.ping(10000)) lastLinkOk = now();
     else { drv = null; setStatus("החיבור ל-Cubase נותק", "bad"); logLine("#", "no answer from Cubase before a command: link lost"); }
   }
-  const linked = drv && /^מחובר/.test(($("#status") || {}).textContent || "");
+  const linked = linkedOk();
   // what needs Mackie (mute, solo, volume, pan, sends, inserts…) never falls to a menu item that sounds alike
   const MCU_ONLY = /(תשתיק|השתק|מיוט|\bmute\b|סולו|solo|תגביר|תנמיך|ווליום|volume|פאן|\bpan\b|תזיז את|סנד|send|תשלח|תשים .* על|תטען|תעיף|תמחק|תכין להקלטה|\barm\b)/;
   if (!linked) {
@@ -3296,6 +3361,8 @@ async function runCommand(text) {
     if (/(טמפו|tempo|\bbpm\b|ביפיאם|בי פי אם)/.test(t) && !menuHit(t)) return tempoCmd(t, text);
     const treq = transportRequest(t);
     if (treq) return transportCmd(treq, t);
+    const rreq = !menuHit(t) && !(native.available() && (settingByEnglish(t) || catalogHit(t)) && !/(ערוץ|לערוץ|בערוץ|של ה)/.test(t)) ? routingRequest(t, text) : null;
+    if (rreq && linkedOk()) return routingCmd(rreq, t);
     const kreq = keyRequest(t);
     if (kreq) return keyCmd(kreq);
     // Cubase's own menu (probe P41): the rest of what Cubase can do, by Hebrew words or an item's English name

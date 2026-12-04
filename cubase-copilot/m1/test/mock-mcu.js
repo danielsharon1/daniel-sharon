@@ -79,13 +79,25 @@
   var OUTPUTS = [{ name: "Stereo Out", type: "output" }, { name: "Left-Stereo Out", type: "output" }];
   // "No Bus", then FX channels and groups, then the outputs; turning past either end stays there.
   function busList() { return [null].concat(S.tracks.filter(function (t) { return t.type === "fx" || t.type === "group"; }), OUTPUTS); }
+  var ROUTE = { out: ["Stereo Out", "Left-Stereo Out", "Group 1"], inAudio: ["No Bus", "Stereo In"], inMidi: ["Not Connected", "All MIDI Inputs", "ChordPads", "   V49", "MIDIIN2", "Focusrite USB MIDI"] };
+  function routeValue(t, page) {
+    if (page === 1) return t.out || "Stereo";
+    if (page === 2) return t.monitor ? "On" : "Off";
+    if (page === 3) return t.input != null ? t.input : (t.type === "midi" ? "AllMID" : "Stereo");
+    if (page === 4) return t.type === "midi" ? "" : ((t.gain || 0) === 0 ? "0.0dB" : (t.gain > 0 ? " " : "") + t.gain.toFixed(1) + "dB");
+    return "Normal";
+  }
   function lcd() {
     if (S.silentWhenEmpty && !S.tracks.length) return;   // no channels: Cubase writes no names at all (live run 35)
     var up = "", low = "", sel = selected(), showValues = S.values || Date.now() < S.valuesUntil;
     var names = []; for (var i = 0; i < 8; i++) names.push(strip(i) ? abbrev(strip(i).name) : "");
     if (S.mode === "pan" || S.mode === "first") {
       low = cells(names);
-      if (S.mode === "first") up = header("Routing", "Output Bus", 1, 5);
+      // ROUTING (probe P47): values on the upper row after a turn (~1.2 s) or with NAME/VALUE on, else the header
+      if (S.mode === "first") {
+        if (showValues) { var rv = []; for (var ri = 0; ri < 8; ri++) rv.push(strip(ri) ? routeValue(strip(ri), S.page) : ""); up = rv.map(function (x) { return (x.slice(0, 6) + "       ").slice(0, 7); }).join(""); }
+        else up = header("Routing", ["Output Bus", "Monitor", "Input Bus", "Input Gain", "Input Phase"][S.page - 1], S.page, 5);
+      }
       else if (showValues) { var v = []; for (var j = 0; j < 8; j++) v.push(strip(j) ? center(panText(strip(j).pan)) : ""); up = v.map(function (x) { return (x + "       ").slice(0, 7); }).join(""); }
       else up = header("Pan", S.page === 1 ? "Left-Right" : "Front-Rear", S.page, 2);
     } else if ((S.mode === "plugins" || S.mode === "master") && S.page > 1 && slotFx()) {
@@ -198,8 +210,8 @@
     if (st === 0x90 && d[2] > 0) {
       var n = d[1];
       if (n === 0x30 || n === 0x31) {
-        var pages = S.mode === "pan" ? 2 : S.mode === "last" ? 4 : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
-        S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); S.busShown = false; S.p2Shown = false; lcd(); return;
+        var pages = S.mode === "pan" ? 2 : S.mode === "first" ? 5 : S.mode === "last" ? 4 : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
+        S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); if (S.mode === "first") S.firstPage = S.page; S.busShown = false; S.p2Shown = false; lcd(); return;
       }
       if (n === 0x34) { S.values = !S.values; if (S.mode === "last" && S.page === 4) S.busShown = !S.busShown; lcd(); return; }
       if (n < 0x20) {
@@ -218,7 +230,7 @@
       if (n === 0x2E) S.offset = Math.max(0, S.offset - (S.shift ? 1 : 8));
       else if (n === 0x2F) S.offset = Math.min(maxOff(), S.offset + (S.shift ? 1 : 8));
       else if (n === 0x2A) { S.mode = "pan"; S.page = 1; }
-      else if (n === 0x28) { S.mode = "first"; S.page = 1; }
+      else if (n === 0x28) { S.mode = "first"; S.page = S.firstPage || 1; }   // ROUTING re-enters on the last page used (P47)
       else if (n === 0x29) { S.mode = "last"; S.page = 1; }
       else if (n === 0x2B) { S.mode = "plugins"; S.page = 1; S.slot = 0; }
       else if (n === 0x51) { S.mode = "master"; S.page = 1; S.slot = 0; }
@@ -256,6 +268,14 @@
     if (st === 0xE0 && ch < 8) { var tf = strip(ch); if (tf) { tf.fader = d[1] | (d[2] << 7); if (shown.fader) shown.fader[ch] = tf.fader; } return; }
     if (st === 0xB0 && d[1] >= 0x10 && d[1] <= 0x17) {
       var v = d[1] - 0x10, dir = d[2] & 0x40 ? -1 : 1, ticks = d[2] & 0x3F, selT = selected();
+      if (S.mode === "first") {
+        var tr = strip(v); if (!tr) return;
+        if (S.page === 2) tr.monitor = dir > 0;
+        if (S.page === 3) { var lst = tr.type === "midi" ? ["NotCon", "AllMID", "ChordP", "   V49", "MIDIIN", "Focusr"] : ["No Bus", "Stereo"]; var cur = lst.indexOf(routeValue(tr, 3)); tr.input = lst[Math.max(0, Math.min(lst.length - 1, (cur < 0 ? 1 : cur) + dir * ticks))]; }
+        if (S.page === 4 && tr.type !== "midi") tr.gain = Math.max(-24, Math.min(24, Math.round(((tr.gain || 0) + dir * ticks * 0.8) * 10) / 10));
+        if (S.page === 1) { var ol = ["Stereo", "Left-S", "Group1"]; var oc = ol.indexOf(tr.out || "Stereo"); tr.out = ol[Math.max(0, Math.min(ol.length - 1, oc + dir * ticks))]; }
+        S.valuesUntil = Date.now() + 1200; lcd(); setTimeout(lcd, 1300); return;
+      }
       if (S.mode === "pan") { var tp = strip(v); if (!tp) return; tp.pan = Math.max(-100, Math.min(100, tp.pan + dir * ticks * 2)); S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100); return; }
       if ((S.mode === "plugins" || S.mode === "master") && S.page > 1) {
         var pm = slotFx() && paramsOf(slotHolder(), S.slot, slotFx())[(S.page - 2) * 8 + v];
