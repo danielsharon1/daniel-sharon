@@ -107,7 +107,8 @@
       low = S.mode === "master" ? header("Master FX", slotFx(), S.page, pagesNow()) : header(slotFx(), sel ? sel.name : "", S.page, pagesNow());
     } else if (S.mode === "plugins" || S.mode === "master") {
       var list = S.mode === "master" ? S.master : (sel ? sel.inserts : []), fx = list[S.slot];
-      up = fx ? at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [9, "On"], [17, fx]]) : at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [20, "No Effect"]]);
+      var hOff = (S.mode === "master" ? S.masterHolder : sel) || {};
+      up = fx ? at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [9, hOff.off && hOff.off[S.slot] ? "Off" : "On"], [17, fx]]) : at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [20, "No Effect"]]);
       low = S.mode === "master" ? header("Master FX", "", 1, pagesNow()) : header("Inserts", sel ? sel.name : "", 1, pagesNow());
     } else if (S.mode === "instrument") {
       up = sel && sel.instrument ? at([[2, "User"], [10, "On"], [19, sel.instrument]]) : at([[2, "User"], [19, "No VST Instrument"]]);
@@ -284,7 +285,9 @@
         lcd(); return;
       }
       if (S.mode === "plugins" || S.mode === "master") {
-        if (v !== 0 && v !== 2) S.page1Turns++;
+        if (v !== 0 && v !== 1 && v !== 2) S.page1Turns++;
+        // V-Pot 2: the slot's On/Off (Activate/Deactivate)
+        if (v === 1) { var h = S.mode === "master" ? S.masterHolder : selT; if (h) { h.off = h.off || {}; h.off[S.slot] = dir < 0; } lcd(); }
         if (v === 0) { S.slot = Math.max(0, Math.min(15, S.slot + dir)); lcd(); }
         if (v === 2) { S.vpot3++; var lst = S.mode === "master" ? S.master : (selT ? selT.inserts : []); lst[S.slot] = dir > 0 ? "SuperVision" : undefined; lcd(); }
         return;

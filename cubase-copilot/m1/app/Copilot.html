@@ -818,6 +818,17 @@ function makeMackieDriver(inp, out) {
         return info && !info.empty && /instrument/i.test(raw[1]) ? { ok: true, name: info.fx, track, raw } : { ok: false, error: "NO_INSTRUMENT", raw };
       });
     },
+    // An insert slot on or off (PLUG-INS / MASTER page 01: V-Pot 1 = slot, V-Pot 2 = On/Off), read back on the slot line.
+    insertOn(target, slot, on) {
+      return run(async () => {
+        const err = await paramTarget({ ...target, slot }); if (err) { await ensurePan(); return { ok: false, error: err }; }
+        const a = slotLine(), before = a && a.on;
+        if (before !== on) { await turn(1, on ? 1 : -1); await settle(300); }
+        const b2 = slotLine(), after = b2 && b2.on;
+        await toPage1(); await ensurePan();
+        return { ok: after === on, before, after, fx: b2 && b2.fx };
+      });
+    },
     // An existing send of src to dest (an FX channel or group; null: its only send): level (page 01, values with
     // NAME/VALUE on), on/off (page 02: +1 on, -1 off), pre/post (page 03). want: { level: { abs | delta } } | { on } | { pre }.
     sendEdit(src, dest, want) {
@@ -2160,7 +2171,7 @@ const PARAMS = [
   { he: / ה?(פידבק|פידבאק|feedback|חזרות) /, re: /^feed/i, en: "Feedback" },
   { he: / ה?(מיקס|mix|דריי|dry|ווט|wet|דריי וט) /, re: /^(mix|dry|wet)/i, en: "Mix" },
   { he: / ה?(פנינג|פאנינג|פאן|pan|panning) /, re: /^pan/i, en: "Pan" },
-  { he: / ה?(טרשהולד|threshold|סף|ת'רשהולד) /, re: /^thre/i, en: "Threshold" },
+  { he: / ה?(טרשהולד|threshold|סף|ת'?רשהולד) /, re: /^thre/i, en: "Threshold" },
   { he: / ה?(גיין|gain|אאוטפוט|output|מייקאפ|makeup|אוטפוט) /, re: /gain|^out|^make|level/i, en: "Gain" },
   { he: / ה?(רשיו|ratio|יחס) /, re: /^rat/i, en: "Ratio" },
   { he: / ה?(אטאק|attack|התקפה) /, re: /attac|^att/i, en: "Attack" },
@@ -2288,7 +2299,7 @@ function channelPart(t, r, cat) {
   });
   return " " + keep.join(" ") + " ";
 }
-async function removeEffect(t, text, cat) {
+async function removeEffect(t, text, cat, onOff = null, all = false) {
   if (!canAutoInsert()) return bot("הסרה של אפקט עובדת לבד בתוך Cubase (בפלאגין Copilot). כאן: בערוץ, לחיצה על החץ של הסלוט ובחירה ב-No Effect.");
   const r = effectRequest(text, cat || null), ph = placedHit(text);
   const placed = ph && (!cat || catHit(ph.name, cat) || fxInCat(ph.name, cat) > 0) ? ph : null;   // with a category word, only one of that kind
@@ -2302,10 +2313,34 @@ async function removeEffect(t, text, cat) {
     const where = ch ? nameOf(ch) : "Stereo Out";
     const tbl = await slotTableOf(ch);
     if (!tbl.ok) return botErr(`לא הצלחתי לקרוא את ה-Inserts של ${b(where)} (${esc(tbl.error)}).`);
+    // "תכבה את כל האפקטים בבס": every insert of the channel (Cubase's "Bypass: Inserts" has no key by default)
+    if (all && onOff != null) {
+      const rows = tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).filter((x) => !x.empty && !/^copilot$/i.test(x.fx));
+      if (!rows.length) return bot(`אין אפקטים ב-${b(where)}.`);
+      const target = ch ? { idx: ch.idx } : { master: true }, changed = [], failed = [];
+      for (const row of rows) {
+        const r2 = await drv.insertOn(target, row.n, onOff);
+        logLine("mcu", `insert ${row.fx} slot ${row.n} on ${where} → ${onOff}: ${JSON.stringify(r2)}`);
+        if (!r2.ok) failed.push(row.fx); else if (r2.before !== onOff) changed.push(row);
+      }
+      if (changed.length) remember(`${changed.length} אפקטים ${onOff ? "דלוקים" : "כבויים"} ב-${where}`, changed.map((row) => async () => (await drv.insertOn(target, row.n, !onOff)).ok));
+      const state = onOff ? "דלוקים" : "כבויים";
+      if (failed.length) return botErr(`ב-${b(where)}: ${changed.length ? changed.map((x) => b(x.fx)).join(", ") + " " + state + ", " : ""}לא הצלחתי עם ${failed.map(b).join(", ")}.`);
+      return bot(changed.length ? `כל האפקטים ב-${b(where)} ${state}: ${rows.map((x) => b(x.fx)).join(", ")}.` : `כל האפקטים ב-${b(where)} כבר ${state}.`, { meta: "נקרא בחזרה מ-Mackie" });
+    }
     const row = tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).find((x) => !x.empty && hits(x.fx));
     if (!row) {
       const list = tbl.table.filter((x) => !x.empty && !/^copilot$/i.test(x.fx)).map((x) => x.fx);
       return bot(list.length ? `לא מצאתי ${b(label)} ב-${b(where)}. יש שם: ${list.map(b).join(", ")}.` : `אין אפקטים ב-${b(where)}.`, { err: true });
+    }
+    // switched off or on (Cubase's Activate/Deactivate), not removed
+    if (onOff != null) {
+      const r2 = await drv.insertOn(ch ? { idx: ch.idx } : { master: true }, row.n, onOff);
+      logLine("mcu", `insert ${row.fx} slot ${row.n} on ${where} → ${onOff}: ${JSON.stringify(r2)}`);
+      if (!r2.ok) return botErr(`לא הצלחתי ${onOff ? "להדליק" : "לכבות"} את ${b(row.fx)} ב-${b(where)} (${esc(r2.error || "")}).`);
+      bot(r2.before === onOff ? `${b(row.fx)} ב-${b(where)} כבר ${onOff ? "דלוק" : "כבוי"}.` : `${b(row.fx)} ב-${b(where)}: ${onOff ? "דלוק" : "כבוי"} (Insert ${row.n}).`, { meta: "נקרא בחזרה מ-Mackie" });
+      if (r2.before !== onOff) remember(`${row.fx} ${onOff ? "דלוק" : "כבוי"}`, [async () => (await drv.insertOn(ch ? { idx: ch.idx } : { master: true }, row.n, !onOff)).ok]);
+      return;
     }
     const ok = await removeInsert(ch, row.n);
     logLine("native", `remove ${row.fx} (slot ${row.n}) from ${where}: ${ok}`);
@@ -2317,12 +2352,13 @@ async function removeEffect(t, text, cat) {
   if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t)) return go(null);
   const tt = channelPart(t, r, cat);
   const found = findChannels(tt);
+  if (all && (!Array.isArray(found) || !found.length)) return bot(`באיזה ערוץ? למשל: "${onOff ? "תדליק" : "תכבה"} את כל האפקטים בבס".`);
   if (!Array.isArray(found) || !found.length) {
     if (placed) return go(placed.idx == null ? null : P.channels[placed.idx] || null);
     const mt = await drv.masterSlotTable();   // "תמחק את הלימיטר": often on Stereo Out
     if (mt.ok && mt.table.some((x) => !x.empty && hits(x.fx))) return go(null);
   }
-  return withTarget(tt, "להסיר", async (chs) => { for (const ch of chs) await go(ch); });
+  return withTarget(tt, onOff == null ? "להסיר" : onOff ? "להדליק" : "לכבות", async (chs) => { for (const ch of chs) await go(ch); });
 }
 // Delete tracks (a synth's instrument track too), after a confirmation; "בטל" is Cubase's own undo.
 // Select this channel alone: select it, then switch off any other lit Select LED; { ok } only when the LEDs show
@@ -2621,7 +2657,7 @@ const MENU_HE = [
   [/ (תעביר|העבר) .*(לתיקייה חדשה|to new folder) /, "Project > Track Folding > Move Selected Tracks to New Folder", "edit"],
   [/ (תיקייה|תיקיה|פולדר|folder) /, "Project > Add Track > Folder", "edit"],
   [/ (ערוץ|טראק|track) (מרקר|מרקרים|marker) /, "Project > Add Track > Marker", "edit"],
-  [/ (ערוץ|טראק|track) (ארנג'ר|ארנג׳ר|arranger) /, "Project > Add Track > Arranger", "edit"],
+  [/ (ערוץ|טראק|track) (ארנג'?ר|ארנג׳?ר|arranger) /, "Project > Add Track > Arranger", "edit"],
   [/ (ערוץ|טראק|track) (אקורדים|אקורד|chord) /, "Project > Add Track > Chord", "edit"],
   [/ (ערוץ|טראק|track) (סמפלר|sampler) /, "Project > Add Track > Sampler", "edit"],
   [/ (ערוץ|טראק|טרק|track) (vca|וי סי איי) | (תוסיף|הוסף|תפתח|פתח|add) (vca|וי סי איי) /, "Project > Add Track > VCA", "edit"],
@@ -2645,7 +2681,7 @@ const MENU_HE = [
   [/ (זיהוי טמפו|tempo detection|תזהה טמפו) /, "Project > Tempo Detection...", "dialog"],
   [/ (מחשבון ביט|beat calculator) /, "Project > Beat Calculator...", "dialog"],
   [/ (פנקס|notepad|הערות פרויקט) /, "Project > Notepad", "view"],
-  [/ (צ'ורד פאדס|chord pads|פדים של אקורדים) /, "Project > Chord Pads > Show/Hide Chord Pads", "view"],
+  [/ (צ'?ורד פאדס|chord pads|פדים של אקורדים) /, "Project > Chord Pads > Show/Hide Chord Pads", "view"],
   [/ (הגדרות פרויקט|project setup|קצב דגימה|סמפל רייט|sample rate|עומק ביט|bit depth) /, "Project > Project Setup...", "dialog"],
   [/ (פיידים אוטומטיים|auto fades) /, "Project > Auto Fades Settings...", "dialog"],
   // Audio
@@ -2654,8 +2690,8 @@ const MENU_HE = [
   [/ (פייד אין|fade in) /, "Audio > Processes > Fade In", "dialog"],
   [/ (פייד אאוט|fade out) /, "Audio > Processes > Fade Out", "dialog"],
   [/ (גיין|gain) .*(לקטע|לאירוע|event|process)/, "Audio > Processes > Gain", "dialog"],
-  [/ (פיץ' שיפט|pitch shift|תשנה פיץ'|טרנספוז אודיו) /, "Audio > Processes > Pitch Shift", "dialog"],
-  [/ (טיים סטרץ'|time stretch|למתוח) /, "Audio > Processes > Time Stretch", "dialog"],
+  [/ (פיץ'? שיפט|pitch shift|תשנה פיץ'?|טרנספוז אודיו) /, "Audio > Processes > Pitch Shift", "dialog"],
+  [/ (טיים סטרץ'?|time stretch|למתוח) /, "Audio > Processes > Time Stretch", "dialog"],
   [/ (תהפוך פאזה|invert phase|היפוך פאזה) /, "Audio > Processes > Invert Phase", "edit"],
   [/ (שקט|silence) .*(לקטע|אירוע|process)? /, "Audio > Processes > Silence", "edit"],
   [/ (עורך סמפל|sample editor|עורך אודיו) /, "Audio > Open Sample Editor", "view"],
@@ -2679,7 +2715,7 @@ const MENU_HE = [
   [/ (תמחק חפיפות|delete overlaps) /, "MIDI > Functions > Delete Overlaps (mono)", "edit"],
   [/ (תבאנס מידי|bounce midi) /, "MIDI > Bounce MIDI", "edit"],
   [/ (טרנספוז|transpose) .*(הגדרות|setup|מידי|midi)? /, "MIDI > Transpose Setup...", "dialog"],
-  [/ (לוג'יקל|logical editor) /, "MIDI > Logical Editor...", "dialog"],
+  [/ (לוג'?יקל|logical editor) /, "MIDI > Logical Editor...", "dialog"],
   [/ (דראם מאפ|drum map) /, "MIDI > Drum Map Setup...", "dialog"],
   // Media
   [/ (מדיה ביי|mediabay|מדיה באי) /, "Media > MediaBay", "view"],
@@ -2695,8 +2731,8 @@ const MENU_HE = [
   [/ (ללוקייטור השמאלי|go to left locator) /, "Transport > Locators > Go to Left Locator Position", "view"],
   [/ (ללוקייטור הימני|go to right locator) /, "Transport > Locators > Go to Right Locator Position", "view"],
   [/ (לוקייטורים לבחירה|locators to selection|תלפלף את הבחירה|loop selection) /, "Transport > Locators > Set Locators to Selection Range", "view"],
-  [/ (פאנץ' אין|פאנץ אין|punch in) /, "Transport > Punch Points > Activate Punch In", "toggle"],
-  [/ (פאנץ' אאוט|פאנץ אאוט|punch out) /, "Transport > Punch Points > Activate Punch Out", "toggle"],
+  [/ (פאנץ'? אין|פאנץ אין|punch in) /, "Transport > Punch Points > Activate Punch In", "toggle"],
+  [/ (פאנץ'? אאוט|פאנץ אאוט|punch out) /, "Transport > Punch Points > Activate Punch Out", "toggle"],
   [/ (למרקר הבא|next marker) /, "Transport > Set Project Cursor Position > Locate Next Marker", "view"],
   [/ (למרקר הקודם|previous marker) /, "Transport > Set Project Cursor Position > Locate Previous Marker", "view"],
   [/ (פרי רול|pre-?roll|פריי רול) /, "Transport > Pre-roll & Post-roll > Use Pre-roll", "toggle"],
@@ -2706,14 +2742,33 @@ const MENU_HE = [
   [/ (הגדרות מטרונום|metronome setup|הגדרות קליק|click setup) /, "Transport > Metronome Setup...", "dialog"],
   [/ (מצב הקלטה|record mode) .*(החלפה|replace) /, "Transport > Audio Record Mode > Replace", "view"],
   [/ (מצב הקלטה|record mode) .*(היסטוריה|keep history) /, "Transport > Audio Record Mode > Keep History", "view"],
-  [/ (מידי|midi) .*(מרג'|merge) .*(הקלטה|record)? /, "Transport > MIDI Record Mode > Merge", "view"],
+  [/ (מידי|midi) .*(מרג'?|merge)/, "Transport > MIDI Record Mode > Merge", "view"],
   [/ (קוונטייז אוטומטי|auto quantize) /, "Transport > MIDI Record Mode > Auto Quantize in Record", "toggle"],
+  // record modes said as what they do (inventory REC-03/04/07)
+  [/ (שכל הקלטה|כל הקלטה|הקלטה חדשה) .*(תחליף|תמחק|תדרוס)|(תדרוס|דריסה) .*(הקלטה|טייק)/, "Transport > Audio Record Mode > Replace", "view"],
+  [/ (תשמור|לשמור|שישמור) .*(כל ה)?(טייקים|הקלטות קודמות|היסטוריה)/, "Transport > Audio Record Mode > Keep History", "view"],
+  [/ (cycle history|היסטוריית סייקל|היסטוריה בסייקל)/, "Transport > Audio Record Mode > Cycle History + Replace", "view"],
+  [/ (מידי|midi) .*(פארטים חדשים|פארט חדש|new parts)/, "Transport > MIDI Record Mode > New Parts", "view"],
+  [/(הקלטת מידי|תקליט מידי|midi record|הקלטות מידי) .*(במצב החלפה|replace|שיחליף|תחליף|יחליפו) /, "Transport > MIDI Record Mode > Replace", "view"],
+  [/ (סייקל|לופ|cycle) .*(מידי|midi) .*(ערבוב|מיקס|\bmix\b)|(מידי|midi) .*(סייקל|לופ|cycle) .*(ערבוב|מיקס|\bmix\b) /, "Transport > MIDI Cycle Record Mode > Mix", "view"],
+  [/ (סייקל|לופ|cycle) .*(מידי|midi) .*(שכבות|stacked)|(מידי|midi) .*(סייקל|לופ|cycle) .*(שכבות|stacked) /, "Transport > MIDI Cycle Record Mode > Stacked", "view"],
+  [/ (סייקל|לופ|cycle) .*(מידי|midi) .*(האחרון|keep last)|(מידי|midi) .*(סייקל|לופ|cycle) .*(האחרון|keep last) /, "Transport > MIDI Cycle Record Mode > Keep Last", "view"],
+  [/ (להקליט|להתחיל להקליט|תקליט|הקלטה) .*(מהסמן|ממיקום הסמן|from (the )?cursor) /, "Transport > Common Record Modes > Start Recording at Project Cursor Position", "view"],
+  [/ (להקליט|להתחיל להקליט|תקליט|הקלטה) .*(מהלוקטור|מהלוקייטור|from (the )?left locator) /, "Transport > Common Record Modes > Start Recording at Left Locator/Punch In Position", "view"],
+  [/ (ריי? ?רקורד|re-?record) /, "Transport > Common Record Modes > Re-Record", "view"],
+  // Audio > Advanced (EDT-63) and Direct Offline Processing (AUD-17)
+  [/ (תסגור|סגור|close) (את ה)?(רווחים|גאפים|החורים|gaps) .*(סטרץ'?|מתיחה|stretch) /, "Audio > Advanced > Close Gaps (Time Stretch)", "edit"],
+  [/ (תסגור|סגור|close) (את ה)?(רווחים|גאפים|החורים|gaps) /, "Audio > Advanced > Close Gaps (Crossfade)", "edit"],
+  [/ (תקבע|קבע|תצרוב|make permanent|freeze edits) .*(עיבוד|העיבודים|אופליין|offline|processing) /, "Audio > Make Direct Offline Processing Permanent", "edit", true],
+  [/ (דיירקט אופליין|direct offline|עיבוד אופליין) /, "Audio > Direct Offline Processing", "view"],
+  [/ (תקבע|קבע|freeze) .*(מודיפיירס|modifiers) /, "MIDI > Freeze MIDI Modifiers", "edit"],
+  [/ (תקבע|קבע|freeze) .*(קוונטייז|quantize) /, "Edit > Advanced Quantize > Freeze MIDI Quantize", "edit"],
   [/ (הקלטה רטרואקטיבית|retrospective|מה שניגנתי) /, "Transport > MIDI Retrospective Recording > Insert from All MIDI Inputs", "edit"],
   [/ (סינק חיצוני|external sync) /, "Transport > Activate External Sync", "toggle"],
   // Studio
   [/ (חיבורי אודיו|audio connections|אאודיו קונקשנס|vst connections) /, "Studio > Audio Connections...", "dialog"],
   [/ (קונטרול רום|control room) /, "Studio > Control Room", "view"],
-  [/ (מנהל פלאגינים|plug-?in manager|פלאגין מנג'ר) /, "Studio > VST Plug-in Manager", "view"],
+  [/ (מנהל פלאגינים|plug-?in manager|פלאגין מנג'?ר) /, "Studio > VST Plug-in Manager", "view"],
   [/ (רק אינסטרומנטים|vst instruments|ראק אינסטרומנטים|instrument rack) /, "Studio > VST Instruments", "view"],
   [/ (ביצועי אודיו|audio performance|עומס מעבד|cpu|ביצועים) /, "Studio > Audio Performance...", "view"],
   [/ (מקלדת על המסך|on-?screen keyboard|מקלדת וירטואלית) /, "Studio > On-Screen Keyboard...", "view"],
@@ -3004,8 +3059,8 @@ const KEY_HE = [
   [/ (דראמסטיק|drumstick) /, "Tool", "Drumstick Tool", "view", "כלי ה-Drumstick"],
   [/ (סנאפ|סנפ|\bsnap\b|הצמדה לגריד|ההצמדה) /, "Edit", "Snap On/Off", "toggle", "Snap (הצמדה לגריד)", "snap"],
   [/ (אוטו ?סקרול|autoscroll|גלילה אוטומטית) /, "Edit", "Autoscroll", "toggle", "Autoscroll"],
-  [/ (תזיז|הזז|nudge) .*(קצת|נאדג'|נאדג׳|nudge) .*(שמאלה|left) | (נאדג'|nudge) (שמאלה|left) /, "Nudge", "Left", "edit", "Nudge שמאלה"],
-  [/ (תזיז|הזז|nudge) .*(קצת|נאדג'|נאדג׳|nudge) .*(ימינה|right) | (נאדג'|nudge) (ימינה|right) /, "Nudge", "Right", "edit", "Nudge ימינה"],
+  [/ (תזיז|הזז|nudge) .*(קצת|נאדג'?|נאדג׳?|nudge) .*(שמאלה|left) | (נאדג'?|nudge) (שמאלה|left) /, "Nudge", "Left", "edit", "Nudge שמאלה"],
+  [/ (תזיז|הזז|nudge) .*(קצת|נאדג'?|נאדג׳?|nudge) .*(ימינה|right) | (נאדג'?|nudge) (ימינה|right) /, "Nudge", "Right", "edit", "Nudge ימינה"],
   [/ (אינספקטור|inspector|האזור השמאלי|left zone) /, "Window Zones", "Show/Hide Left Zone", "view", "האזור השמאלי (Inspector)"],
   [/ (האזור הימני|right zone|מדיה בצד ימין) /, "Window Zones", "Show/Hide Right Zone", "view", "האזור הימני"],
   [/ (האזור התחתון|lower zone) /, "Window Zones", "Show/Hide Lower Zone", "view", "האזור התחתון"],
@@ -3124,7 +3179,7 @@ const ON_RE = / [וה]?(תדליק|הדלק|תפעיל|הפעל|תשים|on) /, 
 function transportRequest(t) {
   const want = OFF_RE.test(t) ? false : ON_RE.test(t) ? true : null;
   if (/(לופ|סייקל|\bcycle\b)/.test(t) && !/\d/.test(t) && !/(תמלא|fill|בראוזר|browser)/.test(t)) return { name: "cycle", want, label: "ה-Cycle (לופ)" };
-  if (/(פאנץ'?|פאנץ׳|\bpunch\b) ?(אין|in)/.test(t)) return { name: "punch", want, label: "ה-Punch In" };
+  if (/(פאנץ'?|פאנץ׳?|\bpunch\b) ?(אין|in)/.test(t)) return { name: "punch", want, label: "ה-Punch In" };
   // "תשים מרקר 2" too: Cubase's Set Marker N key did nothing live (runs 42–43), so it is Add Marker; Cubase numbers it
   if (/(תוסיף|הוסף|תשים|שים|\badd\b|תיצור) .*(מרקר|marker)/.test(t) && !/(ערוץ|טרק|טראק|track|חלון)/.test(t)) return { name: "markerAdd", once: true, label: "מרקר", undo: true };
   if (/(תבטל|בטל|תכבה|כבה) (את )?כל ה?(סולו|סולואים|solo)/.test(t)) return { name: "soloDefeat", once: true, label: "ביטלתי את כל הסולואים" };
@@ -3472,6 +3527,11 @@ async function runCommand(text) {
     const presetWord = / [והבל]?(פריסט|פריסטים|preset|סאונד|צליל) /.test(t);
     const preset = presetWord || (!cat0 && !effectNamed(text)) ? presetRequest(t, text) : null;   // 'תטען בדיליי את הפריסט "Ping Pong"' (live run 30)
     if (preset) return loadPresetCmd(t, text, preset);
+    // "תכבה את הקומפרסור בבס" / "תעקוף את הדיליי": that insert off (on: "תדליק את …"), not removed
+    const onOffWord = / [וה]?(תעקוף|עקוף|bypass|תכבה|כבה|תשבית|השבת|תדליק|הדלק|תפעיל|הפעל) /.test(t) && !/(סנד|send|מוניטור|מטרונום|קליק|לופ|סייקל|אוטומציה|סנאפ|פאנץ)/.test(t);
+    const allFx = /כל ה(אפקטים|אינסרטים|פלאגינים|פלגינים)|(all|the) (inserts|plug-?ins|effects)/.test(t);
+    if (onOffWord && drv.insertOn && allFx) return removeEffect(t, text, null, / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t), true);
+    if (onOffWord && drv.insertOn && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0, / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t));
     const removing = REMOVE_RE.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t);
     // "תעיף את ערוץ הריוורב": the FX channel whose effect is a reverb, deleted (live run 32 asked which channel)
     // Not "תעיף את הדיליי מערוץ הרוורב" (an effect besides the channel's), and "תוריד" on a channel is its volume.

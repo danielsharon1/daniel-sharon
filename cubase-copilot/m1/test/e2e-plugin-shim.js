@@ -747,7 +747,6 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.folderSel = false; });
   });
   await check("Cubase's menu (probe P41): Hebrew requests run the right items; channel-scoped ones select first; undo; danger asks", async () => {
-    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
     const ran = async (text, path, re) => { const k = (await runs()).length; await sayWait(text, re || /בוצע|פתחתי|כבר פתוח|החלפתי מצב|הוספתי/); const r = (await runs()).slice(k); if (!r.includes(path)) throw new Error(`${text}: ran ${JSON.stringify(r)}, not ${path}`); };
     await ran("תייצא את השיר", "File > Export > Audio Mixdown...");
     await ran("תפתח את הגדרות הפרויקט", "Project > Project Setup...");
@@ -853,8 +852,23 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("בטל", /ביטלתי/); if (!(await sd())[0].on) throw new Error("undo off");
     await sayWait("תעשה את הסנד של הבס פרי פיידר", /Post → Pre/, 60000); if (!(await sd())[0].pre) throw new Error("pre");
   });
+  await check("an insert switched off and on (PLUG-INS V-Pot 2), read back; already; undo", async () => {
+    const off = () => page.evaluate(() => { const t = window.__mcu.S.tracks[1]; return !!(t.off && t.off[0]); });
+    await sayWait("תשים קומפרסור על ערוץ 2", /Insert 1/, 60000);
+    await sayWait("תכבה את הקומפרסור בבס", /כבוי \(Insert 1\)/, 60000); if (!(await off())) throw new Error("not off");
+    await sayWait("תכבה את הקומפרסור בבס", /כבר כבוי/, 60000);
+    await sayWait("בטל", /ביטלתי/); if (await off()) throw new Error("undo");
+    await sayWait("תעקוף את הקומפרסור בבס", /כבוי/, 60000); await sayWait("תדליק את הקומפרסור בבס", /דלוק/, 60000); if (await off()) throw new Error("on");
+    await sayWait("תעקוף את כל האפקטים בבס", /כל האפקטים ב-.*כבויים/, 60000); if (!(await off())) throw new Error("all off");
+    await sayWait("בטל", /ביטלתי/); if (await off()) throw new Error("all undo");
+  });
+  await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
+    for (const [say, path] of [["שכל הקלטה תחליף את הקודמת", "Audio Record Mode > Replace"], ["תקליט מידי במצב מרג'", "MIDI Record Mode > Merge"],
+      ["תתחיל להקליט מהסמן", "Start Recording at Project Cursor"], ["תסגור רווחים בין אירועים", "Close Gaps (Crossfade)"], ["תפתח את הלוג'יקל", "Logical Editor"]]) {
+      await sayWait(say, new RegExp(path.replace(/[()]/g, ".").split(" > ").pop()), 30000);
+    }
+  });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
-    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
     let k = (await runs()).length;
     await page.evaluate(() => { window.__mcu.S.prefPage = "Transport"; window.__mcu.S.pref[136] = true; }); await sayWait("שלא ישאל אותי כשמוחקים טרק", /Display Warning before Deleting Non-Empty Tracks/);
     if (!(await runs()).slice(k).includes("Edit > Preferences...")) throw new Error("Preferences not opened");
