@@ -62,7 +62,8 @@
   var PN = window.__MCU_PORT_NAMES || { in: "Copilot MCU From Cubase", out: "Copilot MCU To Cubase" };
   var appIn = { name: PN.in, onmidimessage: null };
   var appOut = { name: PN.out, send: function (bytes) { var a = Array.prototype.slice.call(bytes); setTimeout(function () { host(a); }, 1); } };
-  function emit(bytes) { setTimeout(function () { if (appIn.onmidimessage) appIn.onmidimessage({ data: new Uint8Array(bytes) }); }, 1); }
+  function emit(bytes) { if (S.dead) return;   // S.dead: loopMIDI gone, nothing reaches Copilot (live run 44)
+ setTimeout(function () { if (appIn.onmidimessage) appIn.onmidimessage({ data: new Uint8Array(bytes) }); }, 1); }
   function maxOff() { return Math.max(0, S.tracks.length - 8); }
   function strip(i) { return S.view === "io" ? S.io[i] : S.tracks[S.offset + i]; }
   function selected() { return S.tracks.concat(S.io).filter(function (x) { return x.sel; })[0]; }

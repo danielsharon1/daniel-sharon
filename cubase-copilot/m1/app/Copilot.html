@@ -624,7 +624,8 @@ function makeMackieDriver(inp, out) {
     async connect() { return run(async () => { await resync(); return M.gotLcd; }); },
     // Cubase sends nothing while nothing changes, so the check toggles NAME/VALUE twice (the PAN header becomes values
     // and back), which only touches the Mackie display. Switching modes would pull the MixConsole to the front (live run 12).
-    async ping() { if (now() - M.lastRx < 20000) return true; return run(async () => { await press(MCU.nameValue); await settle(400); await press(MCU.nameValue); await settle(400); return now() - M.lastRx < 3000; }); },
+    // within: how recent Cubase's last message may be to count as alive (before a command: 10 s, live run 44)
+    async ping(within = 20000) { if (now() - M.lastRx < within) return true; return run(async () => { await press(MCU.nameValue); await settle(400); await press(MCU.nameValue); await settle(400); return now() - M.lastRx < 3000; }); },
     channels() { return run(async () => { await ensurePan(); return enumerate(); }); },
     getVolume(ch) {
       return run(async () => {
@@ -986,14 +987,14 @@ async function boot() {
       // Cubase goes silent on the Mackie link while one of its dialogs is open, so don't check then, and only give
       // up after three silent checks in a row.
       else if (!holdPing) {
-        fails = (await drv.ping()) ? 0 : fails + 1;
+        fails = (await drv.ping()) ? 0 : fails + 1; if (!fails) lastLinkOk = now();
         if (fails >= 3) { fails = 0; drv = null; setStatus("החיבור ל-Cubase נותק", "bad"); }
       }
     } catch (e) { logLine("!", e.stack || String(e)); }
     await sleep(drv ? 15000 : 3000);
   }
 }
-let holdPing = 0;   // > 0 while Copilot waits for the user in a Cubase dialog
+let holdPing = 0, lastLinkOk = 0;   // > 0 while Copilot waits for the user in a Cubase dialog
 let refreshedAt = 0;
 async function refreshChannels() { if (!drv) return false; const list = await drv.channels(); if (list) { P.channels = list; refreshedAt = now(); followTitles(); saveKnown(); } return !!list; }
 // Cubase puts a new track after the selected one, so positions move (live run 32): what Copilot knows by position
@@ -3172,9 +3173,17 @@ async function runCommand(text) {
   const t = fixVerbs(norm(text));
   // Without Mackie Control (loopMIDI's ports missing after a restart, live run 42) Cubase's menu, key commands,
   // metronome, tempo and settings still work; the rest needs it.
+  // The link is checked every 15 s and given up after three silent checks; a command in between asks Cubase now
+  // (live run 44: with loopMIDI gone, "תשתיק את הקיק" asked about channels from the old list).
+  if (drv && drv.ping && !holdPing && now() - lastLinkOk > 4000) {
+    if (await drv.ping(10000)) lastLinkOk = now();
+    else { drv = null; setStatus("החיבור ל-Cubase נותק", "bad"); logLine("#", "no answer from Cubase before a command: link lost"); }
+  }
   const linked = drv && /^מחובר/.test(($("#status") || {}).textContent || "");
+  // what needs Mackie (mute, solo, volume, pan, sends, inserts…) never falls to a menu item that sounds alike
+  const MCU_ONLY = /(תשתיק|השתק|מיוט|\bmute\b|סולו|solo|תגביר|תנמיך|ווליום|volume|פאן|\bpan\b|תזיז את|סנד|send|תשלח|תשים .* על|תטען|תעיף|תמחק|תכין להקלטה|\barm\b)/;
   if (!linked) {
-    const ok = native.available() && !/^\s*(בטל|תבטל|undo)\s*$/.test(t) && (/(מטרונום|metronome|קליק|טמפו|tempo|bpm)/.test(t) || settingByEnglish(t) || keyRequest(t) || menuHit(t) || (await menuRequest(t, text)) || catalogHit(t));
+    const ok = native.available() && !/^\s*(בטל|תבטל|undo)\s*$/.test(t) && !(MCU_ONLY.test(t) && !menuHit(t) && !keyRequest(t)) && (/(מטרונום|metronome|קליק|טמפו|tempo|bpm)/.test(t) || settingByEnglish(t) || keyRequest(t) || menuHit(t) || (await menuRequest(t, text)) || catalogHit(t));
     if (!ok) return botErr("אין חיבור ל-Cubase דרך Mackie Control. אם loopMIDI פועל בלי פורטים (קורה אחרי הפעלה מחדש של המחשב), צריך לסגור ולפתוח אותו, ואז להפעיל מחדש את Cubase.");
     if (/(מטרונום|metronome|קליק)/.test(t) && !menuHit(t)) return metronomeCmd(t, text);
     if (/(טמפו|tempo|bpm)/.test(t) && !menuHit(t)) return tempoCmd(t, text);

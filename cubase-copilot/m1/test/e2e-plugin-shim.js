@@ -841,6 +841,13 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== 1) throw new Error("the unseen delete wasn't undone");
     await page.evaluate(() => { const S = window.__mcu.S; S.removeDelayMs = 0; S.silentWhenEmpty = false; S.staleDelete = false; S.tracks = window.__keep.concat(S.tracks); window.__mcu.feedback(); });
   });
+  await check("live run 44: with loopMIDI gone, a Mackie request says to restart loopMIDI (no channel question); the menu still works", async () => {
+    await page.evaluate(() => { window.__mcu.S.dead = true; });
+    await page.waitForTimeout(10500);
+    await sayWait("תשתיק את הקיק", /אין חיבור ל-Cubase דרך Mackie Control/, 20000);
+    await sayWait("תפתח את הגדרות הפרויקט", /Project Setup/, 20000);
+    await page.evaluate(() => { window.__mcu.S.dead = false; window.__mcu.S.openWindows = []; });
+  });
   results.push([errors.length ? "FAIL" : "PASS", "no page errors", errors.join(" | ")]);
   await browser.close();
   for (const r of results) console.log(r.join("  "));
