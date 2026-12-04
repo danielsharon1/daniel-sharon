@@ -20,8 +20,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 
 | | Operations | Settings | Total |
 |---|---|---|---|
-| ✅ | 98 | 14 | 112 |
-| 🟢 | 174 | 36 | 210 |
+| ✅ | 88 | 12 | 100 |
+| 🟢 | 184 | 38 | 222 |
 | 🟡 | 2 | 159 | 161 |
 | ❓ | 33 | 1 | 34 |
 | 🔑 | 27 | 0 | 27 |
@@ -67,13 +67,13 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🖱 | TRK-09 | Move selected tracks into a new folder | "תכניס את הטרקים המסומנים לתיקייה" | Right-click track list > Move Selected Tracks to New Folder |
 | ❓ | TRK-10 | Add VCA fader track (Pro) | "תוסיף VCA" | Project > Add Track > VCA Fader · Copilot שואל: לא מצאתי אפקט בשם "vca" בפלאגינים שמותקנים אצלך. התכוונת לאח |
 | ✅ | TRK-11 | Add marker track | "תוסיף טרק מרקרים" | תפריט: Project > Add Track > Marker · נבדק ב-Cubase האמיתי |
-| ✅ | TRK-12 | Add arranger track | "תוסיף טרק ארנג'ר" | תפריט: Project > Add Track > Arranger · נבדק ב-Cubase האמיתי |
-| ✅ | TRK-13 | Add chord track | "תוסיף טרק אקורדים" | תפריט: Project > Add Track > Chord · נבדק ב-Cubase האמיתי |
-| ✅ | TRK-14 | Add signature track | "תוסיף טרק משקל" | תפריט: Project > Add Track > Signature · נבדק ב-Cubase האמיתי |
-| ✅ | TRK-15 | Add tempo track (global) | "תוסיף טרק טמפו" | תפריט: Project > Add Track > Tempo · נבדק ב-Cubase האמיתי |
-| ✅ | TRK-16 | Add transpose track | "תוסיף טרק טרנספוז" | תפריט: Project > Add Track > Transpose · נבדק ב-Cubase האמיתי |
-| ✅ | TRK-17 | Add ruler track | "תוסיף סרגל זמן נוסף" | תפריט: Project > Add Track > Ruler · נבדק ב-Cubase האמיתי |
-| ✅ | TRK-18 | Add video track | "תוסיף טרק וידאו" | תפריט: Project > Add Track > Video · נבדק ב-Cubase האמיתי |
+| 🟢 | TRK-12 | Add arranger track | "תוסיף טרק ארנג'ר" | תפריט: Project > Add Track > Arranger |
+| 🟢 | TRK-13 | Add chord track | "תוסיף טרק אקורדים" | תפריט: Project > Add Track > Chord |
+| 🟢 | TRK-14 | Add signature track | "תוסיף טרק משקל" | תפריט: Project > Add Track > Signature |
+| 🟢 | TRK-15 | Add tempo track (global) | "תוסיף טרק טמפו" | תפריט: Project > Add Track > Tempo |
+| 🟢 | TRK-16 | Add transpose track | "תוסיף טרק טרנספוז" | תפריט: Project > Add Track > Transpose |
+| 🟢 | TRK-17 | Add ruler track | "תוסיף סרגל זמן נוסף" | תפריט: Project > Add Track > Ruler |
+| 🟢 | TRK-18 | Add video track | "תוסיף טרק וידאו" | תפריט: Project > Add Track > Video |
 | ⬜ | TRK-19 | Add track from a track preset | "תוסיף טרק מפריסט" | Project > Add Track > Browse (or the Add Track dialog > Browse) |
 | ✅ | TRK-20 | Rename track | "תשנה את שם הטרק ל-Kick" | Channel Settings |
 | 🟢 | TRK-21 | Color track | "תצבע את הטרק באדום" | תפריט: Project > Colorize |
@@ -202,7 +202,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🔑 | TRN-12 | Rewind / forward / fast | "תריץ אחורה" | קיצור מקלדת: Num - / Num +; Shift+Num -/+ (fast) |
 | 🟢 | TRN-13 | Nudge cursor | "תזיז את הסמן קצת" | Copilot: Hats: Pan 0 → 0 Pan · נקרא בחזרה |
 | 🔑 | TRN-14 | Locate next/previous event | "לאירוע הבא" | קיצור מקלדת: N / B |
-| ✅ | TRN-15 | Locate next/previous marker | "למרקר הבא" | Mackie: עברתי למרקר הבא. Mackie Control · נבדק ב-Cubase האמיתי |
+| 🟢 | TRN-15 | Locate next/previous marker | "למרקר הבא" | Mackie: עברתי למרקר הבא. Mackie Control |
 | 🔑 | TRN-16 | Locate next/previous hitpoint | "להיטפוינט הבא" | קיצור מקלדת: Alt+N / Alt+B |
 | 🔑 | TRN-17 | Locate selection start/end | "תקפוץ לתחילת הבחירה" | קיצור מקלדת: Transport > Locate Selection Start, L |
 | ⬜ | TRN-18 | Exchange time formats | "תחליף בין תיבות לזמן" | Transport > Exchange Time Formats, . |
@@ -491,7 +491,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🖱 | CHD-05 | Chord track to MIDI (drag) | "תוציא מהאקורדים מידי לטרק" | Drag chord track events onto MIDI track · Copilot שואל: למחוק את Hats? אפשר לבטל עם "בטל". מחיקה ביטול |
 | ⬜ | CHD-06 | Follow chord track mode | "שהבס יעקוב אחרי האקורדים" | Inspector > Chord Track > Follow Chord Track |
 | ⬜ | CHD-07 | Set voicings | "וויסינג של פסנתר" | Chord track Inspector > Voicings |
-| ✅ | CHD-08 | Scale events (auto scales) | "תוסיף סולם לטרק האקורדים" | תפריט: Project > Add Track > Chord · נבדק ב-Cubase האמיתי |
+| 🟢 | CHD-08 | Scale events (auto scales) | "תוסיף סולם לטרק האקורדים" | תפריט: Project > Add Track > Chord |
 | ⬜ | CHD-09 | Chord track acoustic feedback (monitor) | "תשמיע את האקורדים" | Chord track Acoustic Feedback button |
 | 🔑 | CHD-10 | Open Chord Pads | "תפתח צ'ורד פאדס" | קיצור מקלדת: Lower zone > Chord Pads tab; Ctrl+Shift+C † |
 | 🖱 | CHD-11 | Assign chord to pad | "תשים פה סול שביעית" | Pad editor (click pad) |
@@ -527,7 +527,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | MRK-02 | Add cycle marker | "תוסיף מרקר מחזור לפזמון" | Mackie: הוספתי מרקר במקום הסמן. Mackie Control · נבדק ב-Cubase האמיתי |
 | 🖱 | MRK-03 | Rename marker | "תקרא למרקר 'דרופ'" | Markers window Description; double-click on marker track |
 | 🟢 | MRK-04 | Open Markers window | "תפתח את רשימת המרקרים" | תפריט: Project > Markers |
-| ✅ | MRK-05 | Go to marker N | "תקפוץ למרקר 3" | Copilot: שלחתי ל-Cubase: עברתי למרקר 3 (Pad3). קיצור מקלדת של Cubase · Cubase ל · נבדק ב-Cubase האמיתי |
+| 🟢 | MRK-05 | Go to marker N | "תקפוץ למרקר 3" | Copilot: שלחתי ל-Cubase: עברתי למרקר 3 (Pad3). קיצור מקלדת של Cubase · Cubase ל |
 | ✅ | MRK-06 | Set marker N at cursor | "תשים מרקר 1 כאן" | Mackie: הוספתי מרקר במקום הסמן. Mackie Control · נבדק ב-Cubase האמיתי |
 | ✅ | MRK-07 | Cycle marker to locators | "תעשה לופ על הפזמון" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | 🖱 | MRK-08 | Delete marker | "תמחק את המרקר" | Markers window > Remove; Erase tool · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
@@ -742,7 +742,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟡 | PRF-70 | (setting) Meter peak hold time / fallback | "שהפיק יחזיק 2 שניות" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-71 | (setting) Meter colors per scale | — | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-72 | (setting) Deactivate punch in on stop | "שפאנץ' יתכבה בעצירה" | פותח את Edit > Preferences ומראה איפה · הניסוח לא זוהה בבדיקה |
-| ✅ | PRF-73 | (setting) Stop after automatic punch out | "שיעצור אחרי פאנץ' אאוט" | תפריט: Transport > Punch Points > Activate Punch Out · נבדק ב-Cubase האמיתי |
+| 🟢 | PRF-73 | (setting) Stop after automatic punch out | "שיעצור אחרי פאנץ' אאוט" | תפריט: Transport > Punch Points > Activate Punch Out |
 | 🟡 | PRF-74 | (setting) Audio pre-record seconds | "שיקליט 5 שניות לפני" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-75 | (setting) Wave files >4 GB: split / RF64 | — | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-76 | (setting) Create audio images during record | "שיציג גל בזמן הקלטה" | פותח את Edit > Preferences ומראה איפה |
@@ -883,7 +883,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ⬜ | TRS-01 | (setting) Pre-roll amount | "פרי-רול של תיבה" | Transport Panel > Pre-roll field |
 | ⬜ | TRS-02 | (setting) Post-roll amount | "פוסט-רול של 2 שניות" | Transport Panel > Post-roll field |
 | ⬜ | TRS-03 | (setting) Punch-in / punch-out positions | "פאנץ' מתיבה 9 עד 13" | Transport Panel > Punch In/Out position fields; Transport > Punch Points |
-| ✅ | TRS-04 | (setting) Lock punch points to locators | "שהפאנץ' לא יהיה צמוד ללוקטורים" | תפריט: Transport > Punch Points > Lock Punch Points to Locators · נבדק ב-Cubase האמיתי |
+| 🟢 | TRS-04 | (setting) Lock punch points to locators | "שהפאנץ' לא יהיה צמוד ללוקטורים" | תפריט: Transport > Punch Points > Lock Punch Points to Locators |
 | ✅ | TRS-05 | (setting) Start mode (from cursor / cycle start / selection) | "שינגן תמיד מתחילת הלופ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | ⬜ | TRS-06 | (setting) Return to start position on stop | — | Transport > Return to Start Position on Stop |
 | ⬜ | TRS-07 | (setting) Audio record mode | "תשמור את כל הטייקים" | Transport > Audio Record Mode |

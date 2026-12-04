@@ -39,7 +39,7 @@ for (const r of rows) {
   }
   // verified on the real Cubase in live runs 42–45 (the same menu item, key or Mackie button)
   const LIVE_MENU = ["Edit > Zoom > Zoom Out", "Edit > Zoom > Zoom In", "Media > MediaBay", "Project > Pool", "Transport > Transport Commands > Go to Project Start", "Project > Tempo Track", "File > Export > Audio Mixdown...", "Edit > Preferences...", "Studio > Studio Setup...", "Project > Project Setup...", "Transport > Metronome Setup...", "Edit > Quantize", "Project > Duplicate Tracks", "Project > Add Track > Folder", "Project > Add Track > Marker", "Transport > Pre-roll & Post-roll > Use Pre-roll", "Project > Beat Calculator..."];
-  if (status === "🟢" && cv && ((cv.menu || []).some((m) => LIVE_MENU.includes(m)) || /Tool\/(Draw|Select) Tool|Edit\/Snap/.test(cv.keys || "") || /(Cycle|Punch|מרקר|לוקייטור|Write|Read)/.test(cv.answer || ""))) { status = "✅"; how += " · נבדק ב-Cubase האמיתי"; }
+  if (status === "🟢" && cv && ((cv.menu || []).some((m) => LIVE_MENU.includes(m)) || /Tool\/(Draw|Select) Tool|Edit\/Snap/.test(cv.keys || "") || /(Cycle \(לופ\)|Punch In|הוספתי מרקר|הלוקייטור ה|Write \(כתיבת|Read \(קריאת)/.test(cv.answer || ""))) { status = "✅"; how += " · נבדק ב-Cubase האמיתי"; }
   if (status === "🟡" && cv && /Display Warning before Deleting|Automation Follows Events/.test(cv.answer || "")) { status = "✅"; how = "Preferences ← Editing (תיבת סימון, נבדק ב-Cubase האמיתי)"; }
   if (cv && /(קצב הדגימה|עומק הביטים|סוג קובץ ההקלטה)/.test(cv.answer || "")) { status = "✅"; how = "Project Setup (נבדק ב-Cubase האמיתי)"; }
   // settings with an English name only: Copilot opens their window when the name is typed (catalog by English name)
