@@ -21,8 +21,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | Operations | Settings | Total |
 |---|---|---|---|
 | ✅ | 29 | 0 | 29 |
-| 🟢 | 244 | 43 | 287 |
-| 🟡 | 1 | 166 | 167 |
+| 🟢 | 243 | 50 | 293 |
+| 🟡 | 2 | 159 | 161 |
 | ❓ | 33 | 1 | 34 |
 | 🔑 | 27 | 0 | 27 |
 | 🖱 | 73 | 0 | 73 |
@@ -49,7 +49,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | PRJ-14 | Open project notepad | "תפתח פנקס הערות לפרויקט" | תפריט: Project > Notepad |
 | ✅ | PRJ-15 | Undo / redo | "בטל" / "תחזיר" | Mackie UNDO / Copilot's own undo |
 | 🟢 | PRJ-16 | Open Edit History (dialog) | "תראה לי את היסטוריית העריכות" | תפריט: Edit > History... |
-| 🟢 | PRJ-17 | Undo / redo a MixConsole step | "בטל את השינוי האחרון במיקסר" | Copilot: Undo במיקסר. קיצור מקלדת של Cubase (Alt+Z) |
+| 🟢 | PRJ-17 | Undo / redo a MixConsole step | "בטל את השינוי האחרון במיקסר" | Copilot: שלחתי ל-Cubase: Undo במיקסר (Alt+Z). קיצור מקלדת של Cubase · Cubase לא |
 | 🟢 | PRJ-18 | Quit Cubase | "תסגור את קיובייס" | תפריט: File > Quit |
 
 ## 2. Tracks (creation and track management)
@@ -121,14 +121,14 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 |---|---|---|---|---|
 | 🖱 | EDT-01 | Select Object Selection tool | "תעבור לכלי הבחירה" | Toolbar; 1 |
 | 🖱 | EDT-02 | Select Range Selection tool | "תעבור לכלי טווח" | Toolbar; 2 |
-| 🟢 | EDT-03 | Select Split tool | "תן לי את המספריים" | Copilot: כלי החיתוך (Split). קיצור מקלדת של Cubase (3) |
+| 🟢 | EDT-03 | Select Split tool | "תן לי את המספריים" | Copilot: שלחתי ל-Cubase: כלי החיתוך (Split) (3). קיצור מקלדת של Cubase · Cubase |
 | 🖱 | EDT-04 | Select Glue tool | "כלי הדבקה" | Toolbar; 4 |
-| 🟢 | EDT-05 | Select Erase tool | "מחק" | Copilot: כלי המחיקה. קיצור מקלדת של Cubase (5) |
-| 🟢 | EDT-06 | Select Zoom tool | "כלי זום" | Copilot: כלי הזום. קיצור מקלדת של Cubase (6) |
+| 🟢 | EDT-05 | Select Erase tool | "מחק" | Copilot: שלחתי ל-Cubase: כלי המחיקה (5). קיצור מקלדת של Cubase · Cubase לא מחזי |
+| 🟢 | EDT-06 | Select Zoom tool | "כלי זום" | Copilot: שלחתי ל-Cubase: כלי הזום (6). קיצור מקלדת של Cubase · Cubase לא מחזיר  |
 | 🖱 | EDT-07 | Select Mute tool | "כלי מיוט" | Toolbar; 7 · Copilot שואל: על איזה ערוץ להשתיק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
-| 🟢 | EDT-08 | Select Draw tool | "תן לי עיפרון" | Copilot: כלי העיפרון (Draw). קיצור מקלדת של Cubase (8) |
+| 🟢 | EDT-08 | Select Draw tool | "תן לי עיפרון" | Copilot: שלחתי ל-Cubase: כלי העיפרון (Draw) (8). קיצור מקלדת של Cubase · Cubase |
 | 🖱 | EDT-09 | Select Play / Scrub tool | "כלי השמעה" | Toolbar; 9 |
-| 🟢 | EDT-10 | Toggle Combined Selection Tools | "תשלב את כלי הבחירה והטווח" | Copilot: כלי הבחירה. קיצור מקלדת של Cubase (1) |
+| 🟢 | EDT-10 | Toggle Combined Selection Tools | "תשלב את כלי הבחירה והטווח" | Copilot: שלחתי ל-Cubase: כלי הבחירה (1). קיצור מקלדת של Cubase · Cubase לא מחזי |
 | 🟢 | EDT-11 | Select all / select none | "תסמן הכל" | תפריט: Edit > Select > All |
 | 🟢 | EDT-12 | Select all events on selected tracks | "תסמן את כל האירועים בטרק" | Copilot: בוצע: Edit ← Select ← All on Selected Tracks. פקודה מהתפריט של Cubase |
 | 🟢 | EDT-13 | Select events inside cycle | "תסמן מה שבתוך הלופ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie |
@@ -157,8 +157,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🔑 | EDT-36 | Group / ungroup events | "תקבץ את האירועים" | קיצור מקלדת: Edit > Group Ctrl+G / Ungroup Ctrl+U |
 | 🖱 | EDT-37 | Rename event | "תשנה את שם הפארט" | Info line Name field; double-click name · Copilot שואל: מה השם החדש? למשל: תשנה את השם של הבס ל-Sub Bass |
 | 🟢 | EDT-38 | Color event/part | "תצבע את הפארט בירוק" | תפריט: Project > Colorize |
-| 🟢 | EDT-39 | Turn Snap on/off | "תכבה את הסנאפ" | Copilot: Snap (הצמדה לגריד): שלחתי (J). קיצור מקלדת של Cubase (J) · מחליף מצב,  |
-| 🟢 | EDT-40 | Choose snap type (Grid, Events, Shuffle, Magnetic Cursor…) | "סנאפ לאירועים" | Copilot: Snap (הצמדה לגריד): שלחתי (J). קיצור מקלדת של Cubase (J) · מחליף מצב,  |
+| 🟢 | EDT-39 | Turn Snap on/off | "תכבה את הסנאפ" | Copilot: Snap (הצמדה לגריד): כבוי. אומת בכפתור בחלון הפרויקט |
+| 🟢 | EDT-40 | Choose snap type (Grid, Events, Shuffle, Magnetic Cursor…) | "סנאפ לאירועים" | Copilot: החלפתי מצב: Snap (הצמדה לגריד) (שלחתי J). קיצור מקלדת של Cubase · Cuba |
 | 🟢 | EDT-41 | Choose grid type (Bar, Beat, Use Quantize, Adapt to Zoom) | "גריד לפי קוונטייז" | תפריט: Edit > Quantize |
 | 🖱 | EDT-42 | Set quantize/grid value (e.g. 1/16) | "תשים גריד של שש-עשריות" | Toolbar Quantize Presets menu |
 | 🟢 | EDT-43 | Snap to zero crossing | "תחתוך במעברי אפס" | תפריט: Edit > Functions > Split at Cursor |
@@ -174,7 +174,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | EDT-53 | Bounce selection to new audio file | "תעשה באונס לקליפ" | תפריט: Audio > Bounce Selection |
 | 🟢 | EDT-54 | Events to part (audio) | "תהפוך את האירועים לפארט" | תפריט: Audio > Processes > Reverse |
 | ⬜ | EDT-55 | Dissolve part | "תפרק את הפארט" | Audio > Dissolve Part / MIDI > Dissolve Part (dialog for MIDI) |
-| 🟢 | EDT-56 | Set snap point to cursor | "תשים סנאפ פוינט בסמן" | Copilot: Snap (הצמדה לגריד): שלחתי (J). קיצור מקלדת של Cubase (J) · מחליף מצב,  |
+| 🟢 | EDT-56 | Set snap point to cursor | "תשים סנאפ פוינט בסמן" | Copilot: Snap (הצמדה לגריד) כבר דלוק. נקרא מהכפתור בחלון הפרויקט |
 | 🟢 | EDT-57 | Find selected event in Pool | "תראה לי את הקובץ בפול" | תפריט: Audio > Find Selected in Pool |
 | 🖱 | EDT-58 | Toggle Auto-Scroll | "שהמסך ילך עם הסמן" | Toolbar Auto-Scroll; F |
 | 🟢 | EDT-59 | Render in Place (Pro) | "תעשה רנדר במקום לטרק" | תפריט: Edit > Render in Place > Render (with Current Settings) |
@@ -214,7 +214,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | TRN-24 | Toggle tempo track vs fixed tempo | "תעבור לטמפו קבוע" | Copilot: הטמפו עכשיו 120 BPM. נקרא משדה הטמפו ב-Cubase |
 | 🔑 | TRN-25 | Toggle external sync | "תסנכרן לשעון חיצוני" | קיצור מקלדת: Transport Sync button; Alt+Shift+T † |
 | 🟢 | TRN-26 | Show/hide Transport Panel | "תציג את פאנל הטרנספורט" | תפריט: Transport > Transport Panel |
-| 🟢 | TRN-27 | Show/hide Transport Bar in project window | "תציג את פס הטרנספורט למטה" | Copilot: פס הטרנספורט. קיצור מקלדת של Cubase (Ctrl+Alt+T) |
+| 🟢 | TRN-27 | Show/hide Transport Bar in project window | "תציג את פס הטרנספורט למטה" | Copilot: שלחתי ל-Cubase: פס הטרנספורט (Ctrl+Alt+T). קיצור מקלדת של Cubase · Cub |
 | 🟢 | TRN-28 | Show/hide Transport sections | "תוסיף את המרקרים לפאנל" | Mackie: הוספתי מרקר במקום הסמן. Mackie Control |
 | ⬜ | TRN-29 | Return to start position on stop | "שהסמן יחזור למקום כשעוצרים" | Transport > Return to Start Position on Stop |
 | 🔑 | TRN-30 | Stationary cursor | "שהסמן יישאר באמצע המסך" | קיצור מקלדת: Toolbar Auto-Scroll menu > Stationary Cursor; Alt+C † |
@@ -387,7 +387,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | SMP-04 | Free warp (AudioWarp) | "תזיז את המכה הזאת קצת" | Copilot: Hats: Pan 0 → 0 Pan · נקרא בחזרה |
 | ⬜ | SMP-05 | Show/edit hitpoints | "תראה היטפוינטים" | Sample Editor > Hitpoints tab > Edit Hitpoints |
 | ⬜ | SMP-06 | Create region | "תעשה ריג'ן" | Sample Editor > Regions > Add |
-| 🟢 | SMP-07 | Open VariAudio | "תפתח VariAudio על הווקאל" | Copilot: נוצר ערוץ Vocal (14 ערוצים). אומת ברשימת הערוצים |
+| 🟡 | SMP-07 | Open VariAudio | "תפתח VariAudio על הווקאל" | Sample Editor > Inspector > VariAudio > Edit VariAudio |
 | ⬜ | SMP-08 | Re-analyze pitch / segments | "תנתח את הווקאל מחדש" | VariAudio section > Reanalyze / Smart Controls |
 | ⬜ | SMP-09 | Quantize pitch (slider) | "תיישר את הזיופים ב-80 אחוז" | VariAudio > Quantize Pitch |
 | ⬜ | SMP-10 | Straighten pitch curve | "תיישר את הוויברטו" | VariAudio > Straighten Pitch |
@@ -527,8 +527,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | MRK-02 | Add cycle marker | "תוסיף מרקר מחזור לפזמון" | Mackie: הוספתי מרקר במקום הסמן. Mackie Control |
 | 🖱 | MRK-03 | Rename marker | "תקרא למרקר 'דרופ'" | Markers window Description; double-click on marker track |
 | 🟢 | MRK-04 | Open Markers window | "תפתח את רשימת המרקרים" | תפריט: Project > Markers |
-| 🟢 | MRK-05 | Go to marker N | "תקפוץ למרקר 3" | Copilot: עברתי למרקר 3. קיצור מקלדת של Cubase (Pad3) |
-| 🟢 | MRK-06 | Set marker N at cursor | "תשים מרקר 1 כאן" | Copilot: מרקר 1 במקום הסמן. קיצור מקלדת של Cubase (Ctrl+1) |
+| 🟢 | MRK-05 | Go to marker N | "תקפוץ למרקר 3" | Copilot: שלחתי ל-Cubase: עברתי למרקר 3 (Pad3). קיצור מקלדת של Cubase · Cubase ל |
+| 🟢 | MRK-06 | Set marker N at cursor | "תשים מרקר 1 כאן" | Mackie: הוספתי מרקר במקום הסמן. Mackie Control |
 | 🟢 | MRK-07 | Cycle marker to locators | "תעשה לופ על הפזמון" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie |
 | 🖱 | MRK-08 | Delete marker | "תמחק את המרקר" | Markers window > Remove; Erase tool · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
 | 🖱 | MRK-09 | Move marker | "תזיז את המרקר לתיבה 49" | Drag on marker track; edit position in Markers window · Copilot שואל: יש כמה ערוצים מתאימים. על איזה להזיז? Hats TB-301 על כולם |
@@ -646,8 +646,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 
 | | ID | What | Hebrew | How |
 |---|---|---|---|---|
-| 🟢 | WIN-01 | Show/hide left zone (Inspector) | "תסתיר את האינספקטור" | Copilot: האזור השמאלי (Inspector). קיצור מקלדת של Cubase (Ctrl+Alt+L) |
-| 🟢 | WIN-02 | Show/hide right zone | "תציג את המדיה בצד ימין" | Copilot: האזור הימני. קיצור מקלדת של Cubase (Ctrl+Alt+R) |
+| 🟢 | WIN-01 | Show/hide left zone (Inspector) | "תסתיר את האינספקטור" | Copilot: שלחתי ל-Cubase: האזור השמאלי (Inspector) (Ctrl+Alt+L). קיצור מקלדת של  |
+| 🟢 | WIN-02 | Show/hide right zone | "תציג את המדיה בצד ימין" | Copilot: שלחתי ל-Cubase: האזור הימני (Ctrl+Alt+R). קיצור מקלדת של Cubase · Cuba |
 | 🔑 | WIN-03 | Show/hide lower zone | "תסגור את התחתית" | קיצור מקלדת: Ctrl+Alt+E † |
 | 🔑 | WIN-04 | Show/hide info line | "תציג את שורת המידע" | קיצור מקלדת: Ctrl+I † |
 | 🔑 | WIN-05 | Show/hide overview line | "תציג סקירה" | קיצור מקלדת: Alt+O † |
@@ -671,17 +671,17 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | ID | What | Hebrew | How |
 |---|---|---|---|---|
 | 🟢 | PRF-01 | (setting) Save / load a preferences preset | "תשמור את ההעדפות שלי כפריסט" | תפריט: Edit > Preferences... |
-| 🟡 | PRF-02 | (setting) Show warning before deleting non-empty tracks | "שלא ישאל אותי כשמוחקים טרק" | פותח את Edit > Preferences ומראה איפה |
+| 🟢 | PRF-02 | (setting) Show warning before deleting non-empty tracks | "שלא ישאל אותי כשמוחקים טרק" | Copilot: Display Warning before Deleting Non-Empty Tracks: לא מסומן. Preference |
 | 🟡 | PRF-03 | (setting) Default track time type (Musical / Time Linear / Follow Transport Main Display) | "טרקים חדשים בבסיס זמן מוזיקלי" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-04 | (setting) Select track on background click | "שלחיצה ברקע תבחר טרק" | פותח את Edit > Preferences ומראה איפה · Copilot שואל: מאיזה ערוץ לאיזה ערוץ? למשל: תשלח מהסינת לרוורב |
-| 🟡 | PRF-05 | (setting) Auto select events under cursor | "שיסמן אוטומטית מה שמתחת לסמן" | פותח את Edit > Preferences ומראה איפה |
+| 🟢 | PRF-05 | (setting) Auto select events under cursor | "שיסמן אוטומטית מה שמתחת לסמן" | Copilot: Auto Select Events under Cursor: מסומן. Preferences ← Editing · אומת ב |
 | 🟢 | PRF-06 | (setting) Cycle follows range selection | "שהלופ יתעדכן לפי הבחירה" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie |
-| 🟡 | PRF-07 | (setting) Delete overlaps when moving events | "שימחק חפיפות כשמזיזים קליפ" | פותח את Edit > Preferences ומראה איפה |
-| 🟡 | PRF-08 | (setting) Parts get track names | "שפארטים יקבלו את שם הטרק" | פותח את Edit > Preferences ומראה איפה |
+| 🟢 | PRF-07 | (setting) Delete overlaps when moving events | "שימחק חפיפות כשמזיזים קליפ" | תפריט: Edit > Preferences... |
+| 🟢 | PRF-08 | (setting) Parts get track names | "שפארטים יקבלו את שם הטרק" | תפריט: Edit > Preferences... |
 | 🟢 | PRF-09 | (setting) Lock event attributes (Position / Length / Other) | "שנעילה תנעל רק מיקום" | תפריט: Edit > Lock... |
-| 🟡 | PRF-10 | (setting) Use Up/Down only for track selection | "שהחיצים יבחרו רק טרקים" | פותח את Edit > Preferences ומראה איפה |
+| 🟢 | PRF-10 | (setting) Use Up/Down only for track selection | "שהחיצים יבחרו רק טרקים" | תפריט: Edit > Preferences... |
 | 🟢 | PRF-11 | (setting) Track selection follows event selection | "שבחירת קליפ תבחר גם את הטרק" | Copilot: Clap: select = On select · אומת מול Cubase |
-| 🟡 | PRF-12 | (setting) Automation follows events | "שהאוטומציה תזוז עם הקליפים" | פותח את Edit > Preferences ומראה איפה · הניסוח לא זוהה בבדיקה |
+| 🟢 | PRF-12 | (setting) Automation follows events | "שהאוטומציה תזוז עם הקליפים" | תפריט: Edit > Preferences... |
 | 🟡 | PRF-13 | (setting) Drag delay (ms) | "תגדיל את השהיית הגרירה" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-14 | (setting) Range tool splits partly selected events | "שכלי הטווח יחתוך אירועים חלקיים" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-15 | (setting) Treat muted audio events like deleted | "שאירוע מושתק יתנהג כמחוק" | פותח את Edit > Preferences ומראה איפה |
@@ -798,8 +798,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | STU-10 | (setting) Buffer size (ASIO control panel) | "תוריד את הבאפר ל-128" | תפריט: Studio > Studio Setup... |
 | 🟡 | STU-11 | (setting) Clock source / externally clocked | — | פותח את Studio > Studio Setup ומראה איפה |
 | 🟡 | STU-12 | (setting) Direct monitoring | "תדליק דיירקט מוניטורינג" | פותח את Studio > Studio Setup ומראה איפה |
-| 🟡 | STU-13 | (setting) Rename / hide audio ports | "תקרא לכניסה 1 'מיקרופון'" | פותח את Studio > Studio Setup ומראה איפה · הניסוח לא זוהה בבדיקה |
-| 🟡 | STU-14 | (setting) MIDI ports: rename / visible / In 'All MIDI Inputs' | "שהבקר לא ייכנס ל-All MIDI Inputs" | פותח את Studio > Studio Setup ומראה איפה · הניסוח לא זוהה בבדיקה |
+| 🟡 | STU-13 | (setting) Rename / hide audio ports | "תקרא לכניסה 1 'מיקרופון'" | פותח את Studio > Studio Setup ומראה איפה |
+| 🟡 | STU-14 | (setting) MIDI ports: rename / visible / In 'All MIDI Inputs' | "שהבקר לא ייכנס ל-All MIDI Inputs" | פותח את Studio > Studio Setup ומראה איפה · Copilot שואל: לא מצאתי אפקט בשם "שהבקר לא ייכנס ל-all midi inputs" בפלאגינ |
 | 🟡 | STU-15 | (setting) Windows MIDI / DirectMusic system timestamp; use DirectMusic | — | פותח את Studio > Studio Setup ומראה איפה |
 | 🟡 | STU-16 | (setting) Add / remove remote device (Mackie Control, Generic Remote, HUI…) | "תוסיף בקר מאקי" | פותח את Studio > Studio Setup ומראה איפה |
 | 🟡 | STU-17 | (setting) Remote device MIDI input/output | — | פותח את Studio > Studio Setup ומראה איפה |
@@ -819,7 +819,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟡 | PSU-03 | (setting) Record file type (Wave, Wave64, Broadcast Wave, AIFF, FLAC) | "תקליט ל-WAV" | פותח את Project > Project Setup ומראה איפה |
 | 🟡 | PSU-04 | (setting) Project start time | — | פותח את Project > Project Setup ומראה איפה |
 | 🟡 | PSU-05 | (setting) Project length | "תאריך את הפרויקט ל-10 דקות" | פותח את Project > Project Setup ומראה איפה |
-| 🟡 | PSU-06 | (setting) Frame rate / get from video | "פריים רייט 25" | פותח את Project > Project Setup ומראה איפה |
+| 🟢 | PSU-06 | (setting) Frame rate / get from video | "פריים רייט 25" | Copilot: לא נפתחה הרשימה של ה-Frame Rate. |
 | 🟡 | PSU-07 | (setting) Display format | "תציג בתיבות" | פותח את Project > Project Setup ומראה איפה |
 | 🟡 | PSU-08 | (setting) Display offset / bar offset | "שהשיר יתחיל מתיבה 0" | פותח את Project > Project Setup ומראה איפה |
 | 🟡 | PSU-09 | (setting) Stereo pan law | "פאן לו של מינוס 3" | פותח את Project > Project Setup ומראה איפה · Copilot שואל: על איזה ערוץ להזיז? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
@@ -832,8 +832,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 
 | | ID | What | Hebrew | How |
 |---|---|---|---|---|
-| 🟡 | CON-01 | (setting) Add input bus (mono/stereo/surround) (dialog) | "תוסיף כניסה מונו" | פותח את Studio > Audio Connections ומראה איפה · הניסוח לא זוהה בבדיקה |
-| 🟡 | CON-02 | (setting) Assign device ports to input bus | "תחבר את הכניסה לאינפוט 3" | פותח את Studio > Audio Connections ומראה איפה · הניסוח לא זוהה בבדיקה |
+| 🟡 | CON-01 | (setting) Add input bus (mono/stereo/surround) (dialog) | "תוסיף כניסה מונו" | פותח את Studio > Audio Connections ומראה איפה |
+| 🟡 | CON-02 | (setting) Assign device ports to input bus | "תחבר את הכניסה לאינפוט 3" | פותח את Studio > Audio Connections ומראה איפה |
 | 🟡 | CON-03 | (setting) Add output bus | "תוסיף יציאה לאוזניות" | פותח את Studio > Audio Connections ומראה איפה · Copilot שואל: לא מצאתי אפקט בשם "יציאה לאוזניות" בפלאגינים שמותקנים אצלך.  |
 | 🟡 | CON-04 | (setting) Assign device ports to output bus | "תוציא את הסטריאו לאאוט 3-4" | פותח את Studio > Audio Connections ומראה איפה · Copilot שואל: למחוק את Hats? אפשר לבטל עם "בטל". מחיקה ביטול |
 | 🟡 | CON-05 | (setting) Set Main Mix (default output) | — | פותח את Studio > Audio Connections ומראה איפה |
