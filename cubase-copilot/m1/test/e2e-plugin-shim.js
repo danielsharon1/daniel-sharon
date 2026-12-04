@@ -69,7 +69,15 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   await page.addInitScript({ content: mockSrc + "\n" + fakeBackend + "\n" + shim });
   await page.goto("file://" + path.join(ROOT, "app/Copilot.html"));
   const until = (expr, ms = 15000) => page.waitForFunction(`(() => { const S = window.__mcu.S; const T = window.__mcu.byName; return ${expr}; })()`, null, { timeout: ms });
-  const say = async (t) => { await page.fill("#input", t); await page.press("#input", "Enter"); };
+  // "בטל" through Cubase's own Undo asks first (live runs 42–43); these checks answer yes unless they test the question
+  let autoYes = true;
+  const say = async (t) => {
+    const k = await page.locator("button.btn.danger", { hasText: "לבטל ב-Cubase" }).count();
+    await page.fill("#input", t); await page.press("#input", "Enter");
+    if (autoYes && /^\s*בטל\s*$/.test(t)) {
+      try { await page.waitForFunction((n) => document.querySelectorAll("button.btn.danger").length && [...document.querySelectorAll("button.btn.danger")].filter((b) => b.textContent.includes("לבטל ב-Cubase")).length > n, k, { timeout: 2500 }); await page.locator("button.btn.danger", { hasText: "לבטל ב-Cubase" }).last().click(); } catch (e) {}
+    }
+  };
   // ONLY skips the checks that wait for the connection: wait for it here
   if (ONLY) await page.waitForFunction(() => window.__copilot && window.__copilot.P.channels.length === 13, null, { timeout: 15000 });
 
@@ -747,7 +755,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (JSON.stringify(q) !== JSON.stringify(["Edit > Select > All on Selected Tracks", "Edit > Quantize"])) throw new Error("quantize: " + JSON.stringify(q));
     if (!(await page.evaluate(() => window.__mcu.S.tracks[1].sel))) throw new Error("channel 2 wasn't selected first");
     // Cubase's own Undo asks first: Copilot can't see whether Quantize changed anything (live run 42)
-    await sayWait("בטל", /לבטל את Quantize\?/);
+    autoYes = false; await sayWait("בטל", /לבטל את Quantize\?/); autoYes = true;
     await page.locator("button.btn.danger", { hasText: "לבטל ב-Cubase" }).last().click();
     await page.waitForFunction(() => (window.__mcu.S.menuRuns || []).slice(-1)[0] === "Edit > Undo", null, { timeout: 10000 });
     // an Add Track item opens Cubase's dialog: its Add Track button is pressed, and the folder is there
@@ -781,7 +789,6 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sent("תכבה את הסנאפ", "j", /Snap/);
     await sent("תזיז קצת שמאלה", "ctrl+left", /Nudge שמאלה/);
     await sent("תעבור למרקר 3", "pad3", /עברתי למרקר 3/);
-    await sent("תשים מרקר 2", "ctrl+2", /מרקר 2 במקום הסמן/);
     await sent("תסתיר את האינספקטור", "ctrl+alt+l", /האזור השמאלי/);
     await sent("וורקספייס 1", "alt+pad1", /Workspace 1/);
   });

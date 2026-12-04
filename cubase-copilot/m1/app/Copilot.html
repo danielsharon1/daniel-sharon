@@ -1266,6 +1266,9 @@ const journal = [];
 function rememberCubaseUndo(label) {
   journal.push({ label, confirm: `לבטל את ${b(label)}? Copilot לא יכול לראות אם הפקודה שינתה משהו, ו-Undo של Cubase מבטל את הפעולה האחרונה שלו, גם אם היא שלך.`, undo: async () => (await runMenuPath("Edit > Undo")).ok });
 }
+// The last journal entry undoes through Cubase's own Undo: it asks first, since anything the user did in Cubase
+// since then would be undone instead (live run 43: a track the user redid by hand was removed).
+function cubaseUndoAsks(label) { const j = journal[journal.length - 1]; if (j && j.label === label) j.confirm = `לבטל את ${b(label)} דרך ה-Undo של Cubase? אם עשית משהו ב-Cubase מאז, ה-Undo יבטל אותו במקום.`; }
 function remember(label, restores) { const fns = restores.filter(Boolean); if (fns.length) journal.push({ label, undo: async () => { let ok = true; for (const f of fns.reverse()) { const r = await f(); if (r === false || (r && r.ok === false)) ok = false; } return ok; } }); }
 async function undoLast() {
   const j = journal.pop();
@@ -1276,7 +1279,7 @@ async function undoLast() {
   if (j.confirm) return ask(j.confirm, [["yes", "לבטל ב-Cubase", "danger"], ["no", "לא"]], async (v) => {
     if (v !== "yes") { journal.push(j); return bot("לא ביטלתי כלום."); }
     const ok = await j.undo();
-    bot(ok ? `שלחתי ל-Cubase Undo (${esc(j.label)}).` : "Cubase לא קיבל את ה-Undo.", { err: !ok, meta: "Edit ← Undo של Cubase" });
+    bot(ok ? `ביטלתי: ${esc(j.label)}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase.`, { err: !ok, meta: "Undo של Cubase" });
   }, { danger: true });
   const ok = await j.undo();
   if (ok) for (const id of j.cards || []) { pend.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); }   // its question is moot (live run 20)
@@ -1995,6 +1998,7 @@ async function addTrack(t, raw, opts = {}) {
   } finally { holdPing--; }
   if (!added) return botErr(drv.kind === "mackie" ? "לא ראיתי ערוץ חדש. אם הדיאלוג עדיין פתוח, צריך לאשר אותו; אם לא נפתח כלום, ייתכן ש-F1–F5 לא הוגדרו ב-Cubase (ראו המדריך)." : "לא ראיתי ערוץ חדש מופיע. אם נפתח דיאלוג, צריך לאשר אותו ואז לבקש שוב.");
   remember("הוספת ערוץ", [async () => { await drv.command("undo"); await sleep(800); await refreshChannels(); return P.channels.length === before.length; }]);
+  cubaseUndoAsks("הוספת ערוץ");
   if (type === "addInstrument") P.kinds[added.title] = "instrument";
   if (type === "addFx") P.kinds[added.title] = "fx";
   saveKnown();
@@ -2314,6 +2318,7 @@ function deleteTracks(chs) {
     if (stopped && removed === 0) return;
     // one undo per Remove command, never more: a second one undid the track's Add Track (live run 38)
     if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { for (let k = 0; k < steps; k++) { await drv.command("undo"); await sleep(600); } if (drv.redraw) await drv.redraw(); await refreshChannels(); return P.channels.length === before; }]);
+    if (removed > 0) cubaseUndoAsks(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ");
     // not seen, but Cubase may still have done it: "בטל" is for this delete, never for an earlier action (live run 35)
     // its undo is confirmed by the channel being there (a stale display can't tell more; live run 36)
     else { const gone = chs.map((c) => c.title); remember("מחיקת ערוץ (לא אומתה)", [async () => { await drv.command("undo"); await sleep(800); if (drv.redraw) await drv.redraw(); await refreshChannels(); return gone.every((g) => P.channels.some((c) => c.title === g)); }]); }
@@ -2818,7 +2823,7 @@ const KEY_HE = [
   [/ (כלי (ה)?השתקה|mute tool) /, "Tool", "Mute Tool", "view", "כלי ההשתקה"],
   [/ (כלי (ה)?ניגון|play tool) /, "Tool", "Play Tool", "view", "כלי הניגון"],
   [/ (דראמסטיק|drumstick) /, "Tool", "Drumstick Tool", "view", "כלי ה-Drumstick"],
-  [/ (סנאפ|סנפ|\bsnap\b|הצמדה לגריד|ההצמדה) /, "Edit", "Snap On/Off", "toggle", "Snap (הצמדה לגריד)"],
+  [/ (סנאפ|סנפ|\bsnap\b|הצמדה לגריד|ההצמדה) /, "Edit", "Snap On/Off", "toggle", "Snap (הצמדה לגריד)", "snap"],
   [/ (אוטו ?סקרול|autoscroll|גלילה אוטומטית) /, "Edit", "Autoscroll", "toggle", "Autoscroll"],
   [/ (תזיז|הזז|nudge) .*(קצת|נאדג'|נאדג׳|nudge) .*(שמאלה|left) | (נאדג'|nudge) (שמאלה|left) /, "Nudge", "Left", "edit", "Nudge שמאלה"],
   [/ (תזיז|הזז|nudge) .*(קצת|נאדג'|נאדג׳|nudge) .*(ימינה|right) | (נאדג'|nudge) (ימינה|right) /, "Nudge", "Right", "edit", "Nudge ימינה"],
@@ -2832,12 +2837,17 @@ const KEY_HE = [
 ];
 function keyRequest(t) {
   const t2 = noArticle(t), hit = KEY_HE.find(([re]) => re.test(t) || re.test(t2));
-  if (hit) return { cat: hit[1], name: hit[2], kind: hit[3], label: hit[4] };
+  if (hit) return { cat: hit[1], name: hit[2], kind: hit[3], label: hit[4], state: hit[5] || null, want: OFF_RE.test(t) ? false : ON_RE.test(t) ? true : null };
   let m = t.match(/ (?:ל|אל ה?)מרקר (?:מספר )?([1-9]) /); if (m) return { cat: "Transport", name: `To Marker ${m[1]}`, kind: "view", label: `עברתי למרקר ${m[1]}` };
-  m = t.match(/ (?:תשים|תקבע|שים|set) (?:את )?(?:ה)?מרקר (?:מספר )?([1-9]) /); if (m) return { cat: "Transport", name: `Set Marker ${m[1]}`, kind: "edit", label: `מרקר ${m[1]} במקום הסמן` };
   m = t.match(/ (?:סייקל מרקר|cycle marker|לופ) (?:מספר )?([1-9]) /); if (m) return { cat: "Transport", name: `Recall Cycle Marker ${m[1]}`, kind: "view", label: `הלופ של Cycle Marker ${m[1]}` };
   m = t.match(/ (?:וורקספייס|workspace|סביבת עבודה) (?:מספר )?([1-9]) /); if (m) return { cat: "Workspaces", name: `Workspace ${m[1]}`, kind: "view", label: `Workspace ${m[1]}` };
   return null;
+}
+// A toolbar button's state from the project window's own rendering, where it was measured (live run 43: Snap at
+// client 1830–1910 × 40–100 of the maximized 3440-wide window; white = on, grey = off). null elsewhere.
+async function toolbarState(pw, which) {
+  if (which !== "snap" || Math.abs(pw.W - 3440 * pw.s) > 8) return null;
+  return buttonLit(pw, 1865 * pw.s, 65 * pw.s, "Snap");
 }
 async function keyCmd(req) {
   if (!native.available()) return bot("קיצורי מקלדת של Cubase עובדים רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
@@ -2853,7 +2863,14 @@ async function keyCmd(req) {
     logLine("keys", `${req.cat}/${req.name}: ${keys[0]} → ${nativeKey(keys[0])} ${JSON.stringify(r)}`);
     return !!(r && r.ok);
   };
+  const st = req.state && req.want != null ? await toolbarState(pw, req.state) : null;
+  if (st != null && st === req.want) return bot(`${req.label} כבר ${st ? "דלוק" : "כבוי"}.`, { meta: "נקרא מהכפתור בחלון הפרויקט" });
   if (!(await press())) return botErr(`לא הצלחתי לשלוח ל-Cubase את ${b(req.label)} (חלון הפרויקט לא עבר לפנים).`);
+  if (st != null) {
+    await sleep(300); const after = await toolbarState(pw, req.state);
+    bot(after === req.want ? `${req.label}: ${after ? "דלוק" : "כבוי"}.` : `שלחתי ${esc(keys[0])}, אבל ${req.label} נראה ${after ? "דלוק" : "כבוי"}.`, { err: after !== req.want, meta: "אומת בכפתור בחלון הפרויקט" });
+    return remember(req.label, [press]);
+  }
   // Cubase doesn't report what a key did, so the answer says what was sent (live run 42: a marker key did nothing).
   bot(req.kind === "toggle" ? `החלפתי מצב: ${req.label} (שלחתי ${esc(keys[0])}).` : `שלחתי ל-Cubase: ${req.label} (${esc(keys[0])}).`, { meta: `קיצור מקלדת של Cubase · Cubase לא מחזיר אם זה השפיע${req.kind === "toggle" ? "; אם התוצאה הפוכה, אפשר לבקש שוב" : ""}` });
   if (req.kind === "toggle") remember(req.label, [press]);
@@ -2868,7 +2885,8 @@ function transportRequest(t) {
   const want = OFF_RE.test(t) ? false : ON_RE.test(t) ? true : null;
   if (/(לופ|סייקל|\bcycle\b)/.test(t) && !/\d/.test(t) && !/(תמלא|fill|בראוזר|browser)/.test(t)) return { name: "cycle", want, label: "ה-Cycle (לופ)" };
   if (/(פאנץ'?|פאנץ׳|\bpunch\b) ?(אין|in)/.test(t)) return { name: "punch", want, label: "ה-Punch In" };
-  if (/(תוסיף|הוסף|תשים|שים|\badd\b|תיצור) .*(מרקר|marker)/.test(t) && !/(ערוץ|טרק|טראק|track|חלון)/.test(t) && !/(מרקר|marker) (מספר )?\d/.test(t)) return { name: "markerAdd", once: true, label: "מרקר", undo: true };
+  // "תשים מרקר 2" too: Cubase's Set Marker N key did nothing live (runs 42–43), so it is Add Marker; Cubase numbers it
+  if (/(תוסיף|הוסף|תשים|שים|\badd\b|תיצור) .*(מרקר|marker)/.test(t) && !/(ערוץ|טרק|טראק|track|חלון)/.test(t)) return { name: "markerAdd", once: true, label: "מרקר", undo: true };
   if (/(למרקר הבא|next marker)/.test(t)) return { name: "markerNext", once: true, label: "עברתי למרקר הבא" };
   if (/(למרקר הקודם|previous marker)/.test(t)) return { name: "markerPrev", once: true, label: "עברתי למרקר הקודם" };
   const side = /(שמאל|left)/.test(t) ? "left" : /(ימני|ימין|right)/.test(t) ? "right" : null;
@@ -3152,7 +3170,8 @@ async function runCommand(text) {
   const t = fixVerbs(norm(text));
   // Without Mackie Control (loopMIDI's ports missing after a restart, live run 42) Cubase's menu, key commands,
   // metronome, tempo and settings still work; the rest needs it.
-  if (!drv) {
+  const linked = drv && /^מחובר/.test(($("#status") || {}).textContent || "");
+  if (!linked) {
     const ok = native.available() && !/^\s*(בטל|תבטל|undo)\s*$/.test(t) && (/(מטרונום|metronome|קליק|טמפו|tempo|bpm)/.test(t) || settingByEnglish(t) || keyRequest(t) || menuHit(t) || (await menuRequest(t, text)) || catalogHit(t));
     if (!ok) return botErr("אין חיבור ל-Cubase דרך Mackie Control. אם loopMIDI פועל בלי פורטים (קורה אחרי הפעלה מחדש של המחשב), צריך לסגור ולפתוח אותו, ואז להפעיל מחדש את Cubase.");
     if (/(מטרונום|metronome|קליק)/.test(t) && !menuHit(t)) return metronomeCmd(t, text);
