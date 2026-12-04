@@ -3262,7 +3262,7 @@ async function afterCommand() {
 async function runCommand(text) {
   const t = fixVerbs(norm(text));
   // plug-ins come and go: Cubase's list is read again (when its files changed) at most every 30 s, before a request
-  if (native.available() && now() - installedAt > 30000) await loadInstalled(true).catch(() => {});
+  if (native.available() && P.installed && now() - installedAt > 30000) await loadInstalled(true).catch(() => {});
   // Without Mackie Control (loopMIDI's ports missing after a restart, live run 42) Cubase's menu, key commands,
   // metronome, tempo and settings still work; the rest needs it.
   // The link is checked every 15 s and given up after three silent checks; a command in between asks Cubase now
