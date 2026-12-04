@@ -118,9 +118,9 @@
         var sd = sel && sel.type !== "fx" ? sel.sends[k] : null;
         if (!sd) { c.push(""); continue; }
         // Measured (M1-probe-sends.md): labels with NAME/VALUE off, values with it on; the bus page is blank while it is on.
-        if (S.page === 1) c.push(center(S.values ? sd.level : "Level"));
+        if (S.page === 1) c.push(center(S.values ? (typeof sd.level === "number" ? sd.level.toFixed(2) : sd.level) : "Level"));
         else if (S.page === 2) c.push(S.values && !S.p2Shown ? "" : center(S.values ? (sd.on ? "On" : "Off") : "On"));   // not redrawn after a page change (M1-live-run-6.md)
-        else if (S.page === 3) c.push(center(S.values ? "Post" : "Pre"));
+        else if (S.page === 3) c.push(center(S.values ? (sd.pre ? "Pre" : "Post") : "Pre"));
         else c.push(!S.busShown ? "" : sd.bus ? busName(sd.bus) : "No Bus");   // blank after a page change; NAME/VALUE alternates it
       }
       up = c.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
@@ -293,7 +293,8 @@
         var sd = selT.sends[v];
         if (S.page === 4) { var buses = busList(), i0 = buses.indexOf(sd.bus); sd.bus = buses[Math.max(0, Math.min(buses.length - 1, i0 + dir))]; S.busShown = true; }
         if (S.page === 2) { sd.on = dir > 0; S.p2Shown = true; }
-        if (S.page === 1) sd.level = dir > 0 ? "1.00" : "-1.00";
+        if (S.page === 1) { var lv = typeof sd.level === "number" ? sd.level : parseFloat(sd.level) || 0; sd.level = Math.max(-60, Math.min(6, Math.round((lv + dir * ticks * 0.5) * 100) / 100)); }
+        if (S.page === 3) sd.pre = dir < 0;
         S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100);
       }
     }

@@ -843,6 +843,16 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוריד את הגיין של הכניסה בערוץ 2 ב-4", /Input Gain של .*: 0.0dB → -4.0dB/);
     await sayWait("בטל", /ביטלתי/); if ((await tr(1)).gain !== 0) throw new Error("gain undo " + (await tr(1)).gain);
   });
+  await check("an existing send: level by 3 dB, off, pre-fader, each read back from Mackie; undo", async () => {
+    const sd = () => page.evaluate(() => { const t = window.__mcu.S.tracks[1]; return t.sends.filter((x) => x.bus).map((x) => ({ level: x.level, on: x.on, pre: !!x.pre })); });
+    if (!(await sd()).length) await sayWait("תשלח מהבס לרוורב", /נשלח אל/, 60000);
+    const lv0 = parseFloat((await sd())[0].level) || 0;
+    await sayWait("תוריד את הסנד של הבס ב-3", /Level .* → /, 60000);
+    if (Math.abs(parseFloat((await sd())[0].level) - (lv0 - 3)) > 0.6) throw new Error("level " + JSON.stringify(await sd()));
+    await sayWait("תכבה את הסנד של הבס", /→ Off/, 60000); if ((await sd())[0].on) throw new Error("still on");
+    await sayWait("בטל", /ביטלתי/); if (!(await sd())[0].on) throw new Error("undo off");
+    await sayWait("תעשה את הסנד של הבס פרי פיידר", /Post → Pre/, 60000); if (!(await sd())[0].pre) throw new Error("pre");
+  });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
     let k = (await runs()).length;

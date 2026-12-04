@@ -818,6 +818,48 @@ function makeMackieDriver(inp, out) {
         return info && !info.empty && /instrument/i.test(raw[1]) ? { ok: true, name: info.fx, track, raw } : { ok: false, error: "NO_INSTRUMENT", raw };
       });
     },
+    // An existing send of src to dest (an FX channel or group; null: its only send): level (page 01, values with
+    // NAME/VALUE on), on/off (page 02: +1 on, -1 off), pre/post (page 03). want: { level: { abs | delta } } | { on } | { pre }.
+    sendEdit(src, dest, want) {
+      return run(async () => {
+        const s = await moveTo(src.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        await ensurePan(); await selectStrip(s); await enterMode(MCU.last);
+        const fail = async (error) => { await sendValues(false); await ensurePan(); return { ok: false, error }; };
+        if (!/send/i.test(row(1)) || !(await sendValues(false))) return fail("NO_SENDS");
+        if (!(await toPage(4)) || !(await revealBuses())) return fail("NO_BUS_DISPLAY");
+        const buses = [...Array(8).keys()].map((k) => cellOf(0, k));
+        let slot = dest ? buses.findIndex((b) => busMatch(b, dest.title)) : -1;
+        if (slot < 0 && !dest) { const used = buses.map((b, k) => (/^no\s*bus$/i.test(b) || !b ? -1 : k)).filter((k) => k >= 0); if (used.length === 1) slot = used[0]; }
+        if (slot < 0) return fail(dest ? "NO_SUCH_SEND" : "WHICH_SEND");
+        const bus = buses[slot];
+        await sendValues(true);
+        let before, after, ok = true;
+        if (want.on != null) { await toPage(2); before = cellOf(0, slot); await turn(slot, want.on ? 1 : -1); after = cellOf(0, slot); ok = /^on$/i.test(after) === want.on; }
+        else if (want.pre != null) {
+          await toPage(3); before = cellOf(0, slot);
+          const isPre = () => /pre/i.test(cellOf(0, slot));
+          if (isPre() !== want.pre) { await turn(slot, want.pre ? -1 : 1); if (isPre() !== want.pre) await turn(slot, want.pre ? 1 : -1); }
+          after = cellOf(0, slot); ok = isPre() === want.pre;
+        } else {
+          await toPage(1); before = cellOf(0, slot);
+          let cur = paramNumber(before); if (cur === -Infinity) cur = -60;
+          if (cur == null) return fail("NOT_NUMERIC");
+          const goal = want.level.abs != null ? want.level.abs : cur + want.level.delta;
+          let step = null;
+          for (let it = 0; it < 14; it++) {
+            const diff = goal - cur; if (step ? Math.abs(diff) <= step / 2 : Math.abs(diff) < 1e-9) break;
+            const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) : Math.sign(diff); if (!ticks) break;
+            await turn(slot, ticks); await settle(300, 60);
+            let nx = paramNumber(cellOf(0, slot)); if (nx === -Infinity) nx = -60; if (nx == null) break;
+            if (nx !== cur) step = Math.abs(nx - cur) / Math.abs(ticks); else if (step || it > 2) break;
+            cur = nx;
+          }
+          after = cellOf(0, slot); ok = step ? Math.abs(goal - cur) <= Math.max(step, 0.6) : cur === goal;
+        }
+        await sendValues(false); await ensurePan();
+        return { ok, slot: slot + 1, bus, before: String(before).trim(), after: String(after).trim() };
+      });
+    },
     // Route a send of `src` to the bus `dest` (an FX channel or group) and switch it on. Measured on Cubase 11: LAST
     // page 04 shows each send's bus ("No Bus", "FX 1-1", "Stereo") with NAME/VALUE off and is blank with it on; turning
     // V-Pot n steps that send through the buses (no wrap-around). Page 02 with values on shows "On"/"Off"; +1 = on, -1 = off.
@@ -3014,6 +3056,40 @@ async function keyCmd(req) {
   if (req.kind === "toggle") remember(req.label, [press]);
   if (req.kind === "edit") rememberCubaseUndo(req.label);
 }
+/* An existing send's level, on/off and pre/post ("תעלה את הסנד של הבס לריוורב ב-3", "תכבה את הסנד של הסינת",
+   "תעשה את הסנד של הווקאל פרי-פיידר"). The destination is an FX channel named or of the effect kind named ("לריוורב"),
+   or, with none, the source's only send. */
+function sendEditRequest(t, text) {
+  if (!/(סנד|\bsend\b|שליחה)/.test(t)) return null;
+  const n = amountOf(text);
+  let want = null;
+  if (/(פרי|pre)/.test(t)) want = { pre: true }; else if (/(פוסט|post)/.test(t)) want = { pre: false };
+  else if (OFF_RE.test(t) && n == null) want = { on: false }; else if (/ (תדליק|הדלק|תפעיל|הפעל) /.test(t) && n == null) want = { on: true };
+  else if (n != null) { const down = / [וה]?(תוריד|הורד|תנמיך) /.test(t), abs = / (ל-?|על )-?\d/.test(t) || /(מינוס)/.test(t) && / ל/.test(t); want = { level: abs ? { abs: n } : { delta: (down ? -1 : 1) * Math.abs(n) } }; }
+  if (!want) return null;
+  return { want };
+}
+async function sendEditCmd(req, t, text) {
+  if (drv.kind !== "mackie" || !drv.sendEdit) return bot("שינוי Sends עובד דרך Mackie Control בתוך Cubase.");
+  // the destination: words after "ל" (an FX channel by name or by its effect's kind)
+  const cat = catOf(t);
+  const fxs = P.channels.filter((c) => /^fx\s*\d/i.test(c.title) || P.kinds[c.title] === "fx");
+  let dest = cat ? bestInCat(fxs, cat) : [];
+  if (!dest.length) { const m = t.match(/ ל-?(\S+) /g) || []; for (const w of m) { const f = findChannels(" " + w.trim().replace(/^ל-?/, "") + " "); if (Array.isArray(f) && f.length === 1 && fxs.includes(f[0])) { dest = f; break; } } }
+  const destCh = dest.length === 1 ? dest[0] : null;
+  const tt = t.replace(/ ל-?\S+ /g, " ").replace(/ (ל|ב)?(ריוורב|רוורב|דיליי|reverb|delay) /g, " ");
+  return withTarget(tt, "לשנות את ה-Send", async (chs) => {
+    const src = chs.find((c) => c !== destCh) || chs[0];
+    const r = await drv.sendEdit(src, destCh, req.want);
+    logLine("mcu", `send edit ${src.title} → ${destCh ? destCh.title : "?"}: ${JSON.stringify(r)}`);
+    if (r.error) return botErr(r.error === "WHICH_SEND" ? `ל-${b(nameOf(src))} יש כמה Sends. לאיזה ערוץ? למשל: "${esc(text)} לריוורב".` : r.error === "NO_SUCH_SEND" ? `ל-${b(nameOf(src))} אין Send אל ${b(nameOf(destCh))}.` : `לא הצלחתי להגיע ל-Sends של ${b(nameOf(src))} (${esc(r.error)}).`);
+    const what = req.want.on != null ? "מצב" : req.want.pre != null ? "Pre/Post" : "Level";
+    bot(`Send ${r.slot} של ${b(nameOf(src))} (${esc(r.bus)}): ${what} ${esc(r.before)} → ${b(r.after)}.`, { err: !r.ok, meta: r.ok ? "נקרא בחזרה מ-Mackie (Sends)" : "לא הגיע בדיוק למה שביקשת" });
+    // page 02 isn't redrawn after a page change, so an unread on/off was the opposite of what was asked
+    const back = r.before || (req.want.on != null ? (req.want.on ? "Off" : "On") : r.before);
+    if (r.ok && back !== r.after) remember(`Send של ${nameOf(src)}`, [async () => (await drv.sendEdit(src, destCh, req.want.on != null ? { on: /^on$/i.test(back) } : req.want.pre != null ? { pre: /pre/i.test(back) } : { level: { abs: paramNumber(back) === -Infinity ? -60 : paramNumber(back) } })).ok]);
+  });
+}
 /* Routing of a channel over Mackie's ROUTING pages (probe P47): monitoring, input bus (or a MIDI track's MIDI input),
    input gain, output bus. Values are what Cubase shows, 6 characters ("Stereo", "No Bus", "   V49", "Left-S"). */
 function routingRequest(t, text) {
@@ -3368,6 +3444,8 @@ async function runCommand(text) {
     if (/(טמפו|tempo|\bbpm\b|ביפיאם|בי פי אם)/.test(t) && !menuHit(t)) return tempoCmd(t, text);
     const treq = transportRequest(t);
     if (treq) return transportCmd(treq, t);
+    const sereq = linkedOk() && !/(תשלח|שלח|תוסיף סנד|הוסף סנד)/.test(t) ? sendEditRequest(t, text) : null;
+    if (sereq) return sendEditCmd(sereq, t, text);
     const rreq = !menuHit(t) && !/ [וה]?(תפתח|פתח|תוסיף|הוסף|תיצור) .*(ערוץ|טרק|טראק|track).*(חדש|new)/.test(t) && !/ (חדש|new) /.test(t) && !(native.available() && (settingByEnglish(t) || catalogHit(t)) && !/(ערוץ|לערוץ|בערוץ|של ה)/.test(t)) ? routingRequest(t, text) : null;
     if (rreq && linkedOk()) return routingCmd(rreq, t);
     const kreq = keyRequest(t);
