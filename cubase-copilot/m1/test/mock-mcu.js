@@ -110,6 +110,19 @@
       var hOff = (S.mode === "master" ? S.masterHolder : sel) || {};
       up = fx ? at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [9, hOff.off && hOff.off[S.slot] ? "Off" : "On"], [17, fx]]) : at([[1, (S.mode === "master" ? "MFX " : "IFX ") + (S.slot + 1)], [20, "No Effect"]]);
       low = S.mode === "master" ? header("Master FX", "", 1, pagesNow()) : header("Inserts", sel ? sel.name : "", 1, pagesNow());
+    } else if (S.mode === "eqs") {
+      // SHIFT+EQ (probe P48): "EQ  <channel>  Page:0N/02"; page 1 EQnGain EQnFreq, page 2 " EQ n Q" "EQ n On";
+      // values on the upper row for ~1.2 s after a turn or with NAME/VALUE on
+      var eqb = sel ? eqOf(sel) : [], ec = [], showV = S.values || Date.now() < S.valuesUntil;
+      for (var e = 0; e < 4; e++) {
+        var bd = eqb[e]; if (!bd) { ec.push("", ""); continue; }
+        if (S.page === 1) ec.push(showV ? gainText(bd.g) : "EQ" + (e + 1) + "Gain", showV ? freqText(bd.f) : "EQ" + (e + 1) + "Freq");
+        else ec.push(showV ? "   " + bd.q.toFixed(1) : " EQ " + (e + 1) + " Q", showV ? (bd.on ? "   On" : "   Off") : "EQ " + (e + 1) + " On");
+      }
+      up = ec.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
+      low = header("EQ", sel ? sel.name : "", S.page, 2);
+    } else if (S.mode === "eq") {
+      up = "EQ1FreqEQ1GainEQ2FreqEQ2GainEQ3FreqEQ3GainEQ4FreqEQ4Gain"; low = header("EQFlip", sel ? sel.name : "", 1, 1);
     } else if (S.mode === "instrument") {
       up = sel && sel.instrument ? at([[2, "User"], [10, "On"], [19, sel.instrument]]) : at([[2, "User"], [19, "No VST Instrument"]]);
       low = header("Instrument", sel ? sel.name : "", 1, sel && sel.instrument ? 20 : 1);
@@ -211,7 +224,7 @@
     if (st === 0x90 && d[2] > 0) {
       var n = d[1];
       if (n === 0x30 || n === 0x31) {
-        var pages = S.mode === "pan" ? 2 : S.mode === "first" ? 5 : S.mode === "last" ? 4 : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
+        var pages = S.mode === "pan" ? 2 : S.mode === "first" ? 5 : S.mode === "last" ? 4 : S.mode === "eqs" ? 2 : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
         S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); if (S.mode === "first") S.firstPage = S.page; S.busShown = false; S.p2Shown = false; lcd(); return;
       }
       if (n === 0x34) { S.values = !S.values; if (S.mode === "last" && S.page === 4) S.busShown = !S.busShown; lcd(); return; }
@@ -236,7 +249,7 @@
       else if (n === 0x2B) { S.mode = "plugins"; S.page = 1; S.slot = 0; }
       else if (n === 0x51) { S.mode = "master"; S.page = 1; S.slot = 0; }
       else if (n === 0x50) { S.mode = S.shift ? "rack" : "instrument"; S.page = 1; }
-      else if (n === 0x2C || n === 0x2D) { S.mode = n === 0x2C ? "eq" : "dynfx"; S.page = 1; }
+      else if (n === 0x2C || n === 0x2D) { S.mode = n === 0x2C ? (S.shift ? "eqs" : "eq") : "dynfx"; S.page = 1; }
       else if (n === 0x5E) S.playing = true;
       else if (n === 0x5D) S.playing = false;
       else if (n === 0x48) S.saved = true;
@@ -300,6 +313,14 @@
         if (v === 2) { S.vpot3++; var lst = S.mode === "master" ? S.master : (selT ? selT.inserts : []); lst[S.slot] = dir > 0 ? "SuperVision" : undefined; lcd(); }
         return;
       }
+      if (S.mode === "eqs" && selT) {
+        var bb = eqOf(selT)[v >> 1];
+        if (S.page === 1 && v % 2 === 0) bb.g = Math.max(-24, Math.min(24, bb.g + dir * ticks * 0.4));   // the band stays off (P48)
+        if (S.page === 1 && v % 2 === 1) bb.f = Math.max(20, Math.min(20000, Math.round(bb.f * Math.pow(2, dir * ticks / 24) * 10) / 10));
+        if (S.page === 2 && v % 2 === 0) bb.q = Math.max(0.5, Math.min(12, Math.round((bb.q + dir * ticks * 0.1) * 10) / 10));
+        if (S.page === 2 && v % 2 === 1) bb.on = dir > 0;   // +1 On, -1 Off, not a toggle (P48)
+        S.valuesUntil = Date.now() + 1200; lcd(); setTimeout(lcd, 1300); return;
+      }
       if (S.mode === "last" && selT && selT.type !== "fx") {
         var sd = selT.sends[v];
         if (S.page === 4) { var buses = busList(), i0 = buses.indexOf(sd.bus); sd.bus = buses[Math.max(0, Math.min(buses.length - 1, i0 + dir))]; S.busShown = true; }
@@ -341,6 +362,10 @@
   // "NN - <instrument>": NN is the slot in the VST Instruments rack, in the order the instrument tracks came
   // (live run 46: track "Retrologue 01" has "02 - Retrologue" when HALion came first)
   function rackTitle(tr) { var k = S.tracks.filter(function (x) { return x.type === "instrument"; }).indexOf(tr) + 1; return (k < 10 ? "0" : "") + k + " - " + tr.instrument; }
+  // the channel EQ: 4 bands, off, flat, at Cubase's default frequencies (probe P48)
+  function eqOf(t) { if (!t.eq) t.eq = [100, 800, 2000, 12000].map(function (f) { return { f: f, g: 0, q: 1, on: false }; }); return t.eq; }
+  function gainText(g) { var r = Math.round(g * 10) / 10; return (r < 0 || Object.is(r, -0) ? "" : " ") + r.toFixed(1) + "dB"; }
+  function freqText(f) { return (f < 1000 ? f.toFixed(1) + "H" : f < 10000 ? Math.round(f) + "Hz" : Math.round(f) + "H").slice(0, 6); }
   function presetHits(plugin, q) { q = q.toLowerCase(); return (PRESETS[plugin] || []).filter(function (p) { return !q || p[0].toLowerCase().indexOf(q) >= 0 || p[1].toLowerCase() === q; }).map(function (p) { return p[0]; }).sort(); }
   function resultsSize() { return S.results && S.results.big ? { w: 1267, h: 573 } : { w: 517, h: 573 }; }
   function editorTitle(t, n, fx) { return t.name + ": Ins. " + n + " - " + fx; }

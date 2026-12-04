@@ -829,6 +829,68 @@ function makeMackieDriver(inp, out) {
         return { ok: after === on, before, after, fx: b2 && b2.fx };
       });
     },
+    /* The channel EQ over SHIFT+EQ (probe P48): "EQ  <channel>  Page:0N/02"; page 1 V-Pot 2b = band b+1 Gain (0.4 dB a
+       tick), 2b+1 = its Freq; page 2 V-Pot 2b = Q, 2b+1 = On (+1 On, -1 Off). A band doesn't switch on when its gain is
+       turned, and none of this is in Cubase's undo history, so the old values are returned for Copilot's own undo.
+       want: {} reads; { band, on, gain: { abs | delta }, freq } changes band (1–4); band null with freq: the nearest one. */
+    eq(ch, want = {}) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        await ensurePan(); await selectStrip(s); await enterMode(MCU.eq, true);
+        const valuesShown = () => !/EQ\s?\d\s?(Gain|Freq|Q|On)/i.test(row(0));
+        const showValues = async (on) => { if (valuesShown() !== on) { await press(MCU.nameValue); await settle(400); } };
+        const fail = async (error) => { await showValues(false); await ensurePan(); return { ok: false, error }; };
+        if (!/^EQ\b/.test(row(1).trim()) || !(await toPage(1))) return fail("NO_EQ");
+        await showValues(true);
+        const hz = (v) => { const m = String(v).match(/(\d+(?:\.\d+)?)\s*(k)?/i); return m ? parseFloat(m[1]) * (m[2] ? 1000 : 1) : null; };
+        const db = (v) => { const m = String(v).match(/(-?\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : null; };
+        const readAll = async () => {
+          await toPage(1); await showValues(true);
+          const bands = [0, 1, 2, 3].map((b) => ({ gain: db(cellOf(0, 2 * b)), freq: hz(cellOf(0, 2 * b + 1)) }));
+          await toPage(2); await showValues(true);
+          bands.forEach((x, b) => { x.q = parseFloat(cellOf(0, 2 * b)) || null; x.on = /^on$/i.test(cellOf(0, 2 * b + 1)); });
+          return bands;
+        };
+        // turn knob v until the value read by num() is within tol of goal (the step per tick is learnt from the display)
+        const seek = async (v, num, goal, tol) => {
+          let cur = num(cellOf(0, v)), step = null;
+          for (let it = 0; it < 24 && cur != null; it++) {
+            const diff = goal - cur; if (Math.abs(diff) <= tol) break;
+            const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) || Math.sign(diff) : Math.sign(diff);
+            await turn(v, ticks); await settle(250, 60);
+            const nx = num(cellOf(0, v)); if (nx == null) break;
+            if (nx !== cur) step = Math.abs(nx - cur) / Math.abs(ticks); else if (it > 2) break;
+            cur = nx;
+          }
+          return cur;
+        };
+        const before = await readAll();
+        if (want.band == null && want.freq == null && want.on == null && want.gain == null) { await showValues(false); await ensurePan(); return { ok: true, bands: before }; }
+        let b = want.band != null ? want.band - 1 : null;
+        if (b == null && want.freq != null) { const d = before.map((x) => (x.freq ? Math.abs(Math.log2(x.freq / want.freq)) : 99)); b = d.indexOf(Math.min(...d)); }
+        if (b == null || b < 0 || b > 3) return fail("WHICH_BAND");
+        let ok = true;
+        if (want.freq != null || want.gain != null) {
+          await toPage(1); await showValues(true);
+          // frequency in octaves, so a step learnt at 100 Hz still fits at 10 kHz
+          if (want.freq != null) { const got = await seek(2 * b + 1, (v) => { const h = hz(v); return h ? Math.log2(h) : null; }, Math.log2(want.freq), 0.06); ok = ok && got != null && Math.abs(got - Math.log2(want.freq)) <= 0.12; }
+          if (want.gain != null) {
+            const goal = want.gain.abs != null ? want.gain.abs : (before[b].gain || 0) + want.gain.delta;
+            const got = await seek(2 * b, db, Math.max(-24, Math.min(24, goal)), 0.21); ok = ok && got != null && Math.abs(got - goal) <= 0.25;
+          }
+        }
+        // a band that is changed is switched on (Cubase leaves it off: P48), unless it is asked off
+        const wantOn = want.on != null ? want.on : (want.freq != null || want.gain != null) ? true : null;
+        if (wantOn != null) {
+          await toPage(2); await showValues(true);
+          if (/^on$/i.test(cellOf(0, 2 * b + 1)) !== wantOn) await turn(2 * b + 1, wantOn ? 1 : -1);
+          ok = ok && /^on$/i.test(cellOf(0, 2 * b + 1)) === wantOn;
+        }
+        const after = await readAll();
+        await toPage1(); await showValues(false); await ensurePan();
+        return { ok, band: b + 1, before: before[b], after: after[b] };
+      });
+    },
     // An existing send of src to dest (an FX channel or group; null: its only send): level (page 01, values with
     // NAME/VALUE on), on/off (page 02: +1 on, -1 off), pre/post (page 03). want: { level: { abs | delta } } | { on } | { pre }.
     sendEdit(src, dest, want) {
@@ -3222,6 +3284,73 @@ function routingRequest(t, text) {
   if (/(יציאה|היציאה|אאוטפוט|output|תנתב|נתב)/.test(t) && target) return { page: 1, label: "Output", want: { value: target } };
   return null;
 }
+/* The channel EQ (inventory MIX-29..36) over Mackie SHIFT+EQ: "תוריד 3 דציבל ב-800 בבס", "תעלה את הבנד השני ב-2 בווקאל",
+   "בוסט של 2 דציבל ב-5 קילו בווקאל", "תדליק את הבנד הראשון באקווליזר של הבס", "תכבה את ה-EQ של הבס", "מה ה-EQ של הבס",
+   "תאפס את האקווליזר של הבס". Filter types (low cut, shelf) aren't on Mackie: Channel Settings is opened for them. */
+const EQ_WORD = /(אקווליזר|איקווליזר|אקולייזר|אקוולייזר|איקולייזר|איקיו|אי קיו|(^| |-)eq )/;
+const BAND_NO = { "ראשון": 1, "הראשון": 1, "שני": 2, "השני": 2, "שלישי": 3, "השלישי": 3, "רביעי": 4, "הרביעי": 4 };
+function eqRequest(t, text) {
+  const eqWord = EQ_WORD.test(t);
+  const dbM = String(text).match(/(?<![א-ת])(-?\d+(?:\.\d+)?)\s*-?\s*(?:דציבל|דציבלים|db|dB|דיבי)/i);
+  const hzM = String(text).match(/(\d+(?:\.\d+)?)\s*-?\s*(khz|kHz|k|קילוהרץ|קילו|הרץ|hz)(?![a-z])/i);
+  const bandM = t.match(/ ה?(בנד|band|רצועה) (ה)?(ראשון|שני|שלישי|רביעי|[1-4]) /);
+  const band = bandM ? (/^\d$/.test(bandM[3]) ? +bandM[3] : BAND_NO[bandM[3]]) : null;
+  const freq = hzM ? parseFloat(hzM[1]) * (/^(k|קילו|khz|קילוהרץ)$/i.test(hzM[2]) ? 1000 : 1) : null;
+  const filterWord = /(לואו ?קאט|לו ?קאט|low ?cut|היי ?קאט|high ?cut|high ?pass|low ?pass|היי ?פאס|לואו ?פאס)/.test(t);
+  // "תוריד 3 דציבל ב-800 הרץ בבס", "תעלה את הבנד השני ב-2", "לואו קאט ב-100": the EQ without the word
+  if (!eqWord && !band && !filterWord && !(dbM && freq)) return null;
+  if (/ [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען) /.test(t) && !dbM && !band) return null;   // "תשים EQ על הבס": an EQ plug-in
+  if (/(לואו ?קאט|לו ?קאט|low ?cut|היי ?קאט|high ?cut|שלף|shelf|היי ?פאס|high ?pass|לואו ?פאס|low ?pass|פילטר)/.test(t)) return { filter: true };
+  if (/ (מה|תראה|תציג|תקרא) /.test(t) && !dbM && !band && !freq) return { read: true };
+  if (/ [וה]?(תאפס|אפס|reset|flat|תיישר) /.test(t)) return { reset: true };
+  const up = / [וה]?(תעלה|העלה|תגביר|הגבר|בוסט|boost|תוסיף) /.test(t), down = / [וה]?(תוריד|הורד|תחתוך|חתוך|קאט|cut|תנמיך|הנמך) /.test(t);
+  if (!dbM && (band || freq) && / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t)) return { band, freq, on: true };
+  if (!dbM && / [וה]?(תכבה|כבה|תעקוף|עקוף|bypass) /.test(t)) return band || freq ? { band, freq, on: false } : { allOff: true };
+  if (!dbM) return band || freq ? { band, freq, ask: true } : null;
+  const n = Math.abs(parseFloat(dbM[1])), abs = new RegExp("ל-?\\s*" + reEsc(dbM[1])).test(String(text));
+  if (!band && !freq) return { ask: true };
+  return { band, freq, gain: abs ? { abs: parseFloat(dbM[1]) } : { delta: (down || parseFloat(dbM[1]) < 0 ? -n : up ? n : n) } };
+}
+const fmtEq = (x) => `${x.on ? "דלוק" : "כבוי"}, ${x.freq != null ? (x.freq >= 1000 ? Math.round(x.freq / 100) / 10 + " kHz" : Math.round(x.freq) + " Hz") : "?"}, ${x.gain != null ? (x.gain > 0 ? "+" : "") + x.gain.toFixed(1) + " dB" : "?"}${x.q ? `, Q ${x.q}` : ""}`;
+async function eqCmd(req, t, text) {
+  if (drv.kind !== "mackie" || !drv.eq) return bot("ה-EQ של הערוץ עובד דרך Mackie Control בתוך Cubase.");
+  const tt = t.replace(/-?\d+(?:\.\d+)?\s*-?\s*(דציבל|דציבלים|db|דיבי|k|קילו|khz|קילוהרץ|הרץ|hz)/g, " ").replace(/ ב-?\d+(?:\.\d+)? /g, " ");
+  return withTarget(tt, "לשנות EQ", async (chs) => {
+    for (const ch of chs.slice(0, 4)) {
+      const where = b(nameOf(ch));
+      if (req.filter) {
+        const opened = native.available() ? await openChannelSettings(ch) : { ok: false };
+        bot(`${opened.ok ? `פתחתי את ${b("Channel Settings")} של ${where}. ` : ""}לואו-קאט, היי-קאט וסוג הבנד (שלף, פילטר) לא נגישים דרך Mackie Control: הם ב-Channel Settings, באזור ${b("Pre")} (Low Cut / High Cut) או בתפריט הסוג של כל בנד ב-${b("Equalizer")}.`);
+        continue;
+      }
+      if (req.ask) { bot(`כמה לשנות, ובאיזה תדר או בנד? למשל: "תוריד 3 דציבל ב-800 הרץ ב${nameOf(ch)}" או "תעלה את הבנד השני ב-2 דציבל".`); return; }
+      if (req.read) {
+        const r = await drv.eq(ch, {}); logLine("mcu", `eq read ${ch.title}: ${JSON.stringify(r)}`);
+        if (!r.ok) { botErr(`לא הצלחתי לקרוא את ה-EQ של ${where} (${esc(r.error)}).`); continue; }
+        bot(`ה-EQ של ${where}:<br>` + r.bands.map((x, i) => `בנד ${i + 1}: ${esc(fmtEq(x))}`).join("<br>"), { meta: "נקרא מ-Mackie (EQ)" });
+        continue;
+      }
+      // several bands: reset (flat and off) or all off
+      if (req.reset || req.allOff) {
+        const undo = [];
+        for (let bn = 1; bn <= 4; bn++) {
+          const r = await drv.eq(ch, req.reset ? { band: bn, gain: { abs: 0 }, on: false } : { band: bn, on: false });
+          logLine("mcu", `eq ${req.reset ? "reset" : "off"} band ${bn} ${ch.title}: ${JSON.stringify(r)}`);
+          if (r.ok && r.before) undo.push({ band: bn, before: r.before });
+        }
+        bot(req.reset ? `איפסתי את ה-EQ של ${where}: כל הבנדים על 0 dB וכבויים.` : `כיביתי את כל הבנדים של ה-EQ ב-${where}.`, { meta: "Mackie (EQ) · Cubase לא שומר את זה ב-Undo שלו, אז \"בטל\" מחזיר את הערכים שהיו" });
+        if (undo.length) remember(`EQ של ${nameOf(ch)}`, undo.map((u) => async () => (await drv.eq(ch, { band: u.band, gain: { abs: u.before.gain || 0 }, on: u.before.on })).ok));
+        continue;
+      }
+      const r = await drv.eq(ch, { band: req.band, freq: req.freq, gain: req.gain, on: req.on });
+      logLine("mcu", `eq ${ch.title}: ${JSON.stringify(r)}`);
+      if (!r.ok && r.error) { botErr(`לא הצלחתי לשנות את ה-EQ של ${where} (${esc(r.error)}).`); continue; }
+      if (!r.ok) botErr(`ה-EQ של ${where}, בנד ${r.band}: ביקשתי שינוי, אבל Cubase מראה ${esc(fmtEq(r.after || {}))}.`);
+      else bot(`EQ של ${where}, בנד ${r.band}: ${esc(fmtEq(r.before))} → ${b(fmtEq(r.after))}.`, { meta: "נקרא בחזרה מ-Mackie (EQ) · Cubase לא שומר את זה ב-Undo שלו, אז \"בטל\" של Copilot מחזיר" });
+      if (r.before) remember(`EQ של ${nameOf(ch)}`, [async () => (await drv.eq(ch, { band: r.band, freq: r.before.freq, gain: { abs: r.before.gain || 0 }, on: r.before.on })).ok]);
+    }
+  });
+}
 async function routingCmd(req, t) {
   if (drv.kind !== "mackie" || !drv.routing) return bot("ניתוב עובד דרך Mackie Control בתוך Cubase.");
   const tt = req.want && req.want.value ? t.replace(new RegExp("(ל-?|אל |to )\\s*" + reEsc(String(req.want.value).toLowerCase()) + "\\s*$"), " ") : t;
@@ -3592,6 +3721,7 @@ async function runCommand(text) {
     // put on, or a track / synth ("תמחק את הזברה", with a confirmation). Whole words only: "הסר" is inside "מהסרום",
     // and a send was once taken for a delete (live run 26). "תוריד" on a channel alone is still its volume.
     // "תוריד 3 dB בלימיטר של המאסטר" changes a setting inside the effect (live: it put another limiter on, 2026-12-01).
+    const eqReq = eqRequest(t, text); if (eqReq) return eqCmd(eqReq, t, text);
     if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
     const presetWord = / [והבל]?(פריסט|פריסטים|preset|סאונד|צליל) /.test(t);
     const preset = presetWord || (!cat0 && !effectNamed(text)) ? presetRequest(t, text) : null;   // 'תטען בדיליי את הפריסט "Ping Pong"' (live run 30)

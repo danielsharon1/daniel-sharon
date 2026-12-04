@@ -858,6 +858,23 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       if (await page.evaluate(() => window.__mcu.S.tracks.length) !== n0) throw new Error("a track was added");
     } finally { await page.evaluate(() => { window.__mcu.S.copilotWindow = false; }); }
   });
+  await check("channel EQ over SHIFT+EQ (probe P48): read, cut at a frequency (band switched on), boost by band, to a value, low cut → Channel Settings, reset; undo restores", async () => {
+    const eq = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__mcu.S.tracks[1].eq || [])));
+    await page.evaluate(() => { delete window.__mcu.S.tracks[1].eq; });
+    await sayWait("מה ה-EQ של הבס", /בנד 4: כבוי, 12 kHz/, 60000);
+    await sayWait("תוריד 3 דציבל ב-800 הרץ בבס", /בנד 2: .* → דלוק, 800 Hz, -(2\.8|3\.2) dB/, 60000);
+    if (!(await eq())[1].on) throw new Error("band 2 not on");
+    await sayWait("בטל", /ביטלתי: EQ/); { const e = await eq(); if (e[1].on || Math.abs(e[1].g) > 0.01) throw new Error("undo " + JSON.stringify(e[1])); }
+    await sayWait("תעלה את הבנד השני ב-2 דציבל בבס", /\+2\.0 dB/, 60000);
+    await sayWait("תשנה את הבנד השני ל--6 דציבל בבס", /-6\.0 dB/, 60000);
+    await sayWait("בוסט של 2 דציבל ב-5 קילו בבס", /בנד 4: .* → דלוק, 5 kHz, \+2\.0 dB/, 60000);
+    await sayWait("תעשה לואו קאט ב-100 בבס", /לא נגישים דרך Mackie/, 60000);
+    await page.evaluate(() => { window.__mcu.S.chs = null; });
+    await sayWait("תאפס את האקווליזר של הבס", /איפסתי את ה-EQ/, 90000);
+    if ((await eq()).some((x) => x.on || Math.abs(x.g) > 0.01)) throw new Error("reset " + JSON.stringify(await eq()));
+    await sayWait("בטל", /ביטלתי: EQ/, 90000); { const e = await eq(); if (Math.abs(e[3].g - 2) > 0.01 || !e[3].on) throw new Error("reset undo " + JSON.stringify(e)); }
+    await page.evaluate(() => { delete window.__mcu.S.tracks[1].eq; });
+  });
   await check("routing (probe P47): monitor on/off, input bus by name (missing name: back as it was), input gain, output; undo", async () => {
     const tr = (i) => page.evaluate((k) => Object.assign({}, window.__mcu.S.tracks[k]), i);
     await sayWait("תדליק מוניטור בערוץ 2", /Monitor של .*: Off → On/); if (!(await tr(1)).monitor) throw new Error("monitor");
