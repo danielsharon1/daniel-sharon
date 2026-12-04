@@ -747,6 +747,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.folderSel = false; });
   });
   await check("Cubase's menu (probe P41): Hebrew requests run the right items; channel-scoped ones select first; undo; danger asks", async () => {
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
     const ran = async (text, path, re) => { const k = (await runs()).length; await sayWait(text, re || /בוצע|פתחתי|כבר פתוח|החלפתי מצב|הוספתי/); const r = (await runs()).slice(k); if (!r.includes(path)) throw new Error(`${text}: ran ${JSON.stringify(r)}, not ${path}`); };
     await ran("תייצא את השיר", "File > Export > Audio Mixdown...");
     await ran("תפתח את הגדרות הפרויקט", "Project > Project Setup...");
@@ -869,6 +870,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     }
   });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
     let k = (await runs()).length;
     await page.evaluate(() => { window.__mcu.S.prefPage = "Transport"; window.__mcu.S.pref[136] = true; }); await sayWait("שלא ישאל אותי כשמוחקים טרק", /Display Warning before Deleting Non-Empty Tracks/);
     if (!(await runs()).slice(k).includes("Edit > Preferences...")) throw new Error("Preferences not opened");
