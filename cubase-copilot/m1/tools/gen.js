@@ -10,6 +10,8 @@ const DONE_IDS = { "PRJ-05": "Mackie SAVE", "PRJ-15": "Mackie UNDO / Copilot's o
 const DIALOG_OF = [[/^Preferences/i, "Edit > Preferences..."], [/^Studio Setup/i, "Studio > Studio Setup..."], [/^Project Setup/i, "Project > Project Setup..."],
   [/^Audio Connections/i, "Studio > Audio Connections..."], [/^Key Commands/i, "Edit > Key Commands..."], [/^Metronome Setup/i, "Transport > Metronome Setup..."],
   [/^Quantize Panel/i, "Edit > Quantize Panel"], [/^Scores? > Settings|^Score Settings/i, "Scores > Settings..."]];
+const covFile = require("path").join(SP, "coverage.json");
+const COV = fs.existsSync(covFile) ? Object.fromEntries(JSON.parse(fs.readFileSync(covFile, "utf8")).map((c) => [c.id, c])) : {};
 const out = [], catalog = [];
 for (const r of rows) {
   const setting = /\(setting\)/.test(r.op);
@@ -19,16 +21,28 @@ for (const r of rows) {
   else if (r.menu) { status = heCovered.has(r.menu) ? "🟢" : "🟢"; how = "תפריט: " + r.menu; catalog.push({ he: (r.he || "").replace(/"/g, "").split(" / ")[0], path: r.menu }); }
   else if (setting) {
     const d = DIALOG_OF.find(([re]) => re.test(r.route));
-    if (d) { status = "🟡"; how = "פותח את " + d[1].replace(/\.\.\.$/, "") + " ומראה איפה"; catalog.push({ he: (r.he || "").replace(/"/g, "").split(" / ")[0], path: d[1], where: r.route }); }
+    if (d) { status = "🟡"; how = "פותח את " + d[1].replace(/\.\.\.$/, "") + " ומראה איפה"; catalog.push({ he: (r.he || "").replace(/"/g, "").replace(/^[—-]$/, "").split(" / ")[0], en: r.route.split(" > ").pop().replace(/\s*\(.*\)$/, "").trim(), path: d[1], where: r.route }); }
     else { status = "⬜"; how = r.route; }
   } else if (/\b(Ctrl|Shift|Alt|Num|F\d+)\b|, [A-Z]$|^[A-Z] /.test(r.route) && !/click|drag|Right-click|double-click/i.test(r.route)) { status = "🔑"; how = "קיצור מקלדת: " + r.route; }
   else if (/click|drag|draw|Right-click|double-click|tool/i.test(r.route)) { status = "🖱"; how = r.route; }
   else { status = "⬜"; how = r.route; }
+  // what Copilot actually did with the row's Hebrew phrasing against the mock (coverage.js) overrides the guess
+  const cv = COV[r.id];
+  if (cv && status !== "✅") {
+    if (cv.route === "menu" && cv.menu.length) { status = "🟢"; how = "תפריט: " + cv.menu.join(", "); }
+    else if (cv.route === "key") { status = "🟢"; how = "קיצור מקלדת: " + cv.keys; }
+    else if (cv.route === "mackie") { status = "🟢"; how = "Mackie: " + cv.answer.slice(0, 60); }
+    else if (cv.route === "setting-window") { status = "🟡"; }
+    else if (cv.route === "other" && !/עוד לא|לא מצאתי|לא הצלחתי/.test(cv.answer)) { status = "🟢"; how = "Copilot: " + cv.answer.slice(0, 70); }
+    else if (cv.route === "question") { status = status === "⬜" ? "❓" : status; how = (how || "") + " · Copilot שואל: " + cv.answer.slice(0, 60); }
+    else if (cv.route === "not-learned" && (status === "🟢" || status === "🟡") && r.he && !/^[—-]$/.test(r.he.trim())) { how = how + " · הניסוח לא זוהה בבדיקה"; }
+  }
+  // settings with an English name only: Copilot opens their window when the name is typed (catalog by English name)
   out.push({ ...r, status, how, setting });
 }
 fs.writeFileSync(SP + "/catalog.json", JSON.stringify(catalog));
 const count = (f) => out.filter(f).length;
-const sum = ["✅", "🟢", "🟡", "🔑", "🖱", "⬜"].map((s) => [s, count((r) => r.status === s)]);
+const sum = ["✅", "🟢", "🟡", "❓", "🔑", "🖱", "⬜"].map((s) => [s, count((r) => r.status === s)]);
 console.log(JSON.stringify(sum), "catalog", catalog.length);
 // the document
 const L = [];
@@ -42,7 +56,7 @@ L.push("# Cubase Copilot: what it can do in Cubase 11 (capability map)", "",
   "| Key commands (SendInput to the project window) | commands with a key but no menu item (tools, nudge, some zoom/navigation); keys read from Daniel's Key Commands.xml | next layer |",
   "| Settings dialogs (Preferences, Studio Setup, Project Setup, …) | custom-drawn (SteinbergWindowClass), no Win32 controls | Copilot opens the right dialog and says where the option is; setting values inside them needs a probe per dialog |",
   "", "## Legend", "",
-  "✅ works, verified on the real Cubase · 🟢 runs from Cubase's menu (new; not yet checked live) · 🟡 opens the right settings window and points to the option · 🔑 needs a key command (next layer) · 🖱 needs the mouse in an editor or on the timeline (not planned) · ⬜ not yet", "",
+  "✅ works, verified on the real Cubase · 🟢 works against the mock Cubase (menu, key command, Mackie or Copilot's own handler; not yet checked live) · ❓ Copilot asks a question back · 🟡 opens the right settings window and points to the option · 🔑 needs a key command (next layer) · 🖱 needs the mouse in an editor or on the timeline (not planned) · ⬜ not yet", "",
   "## Summary", "", "| | Operations | Settings | Total |", "|---|---|---|---|");
 for (const [s] of sum) L.push(`| ${s} | ${count((r) => r.status === s && !r.setting)} | ${count((r) => r.status === s && r.setting)} | ${count((r) => r.status === s)} |`);
 L.push("");
