@@ -28,7 +28,7 @@
     // S.projW/projH: the project window's client size (Cubase hides the tempo section below ~1500 px: a click there hits
     // the click-settings button and opens Metronome Setup); S.coverBar: the Copilot window covers the bar; S.panel: the
     // floating Transport Panel (F2) is open.
-    metronome: true, tempo: 120, tempoTrack: true, tempoEdit: null, fg: null, projW: 3440, projH: 1389, coverBar: false, panel: false, metronomeSetup: false };
+    snap: true, metronome: true, tempo: 120, tempoTrack: true, tempoEdit: null, fg: null, projW: 3440, projH: 1389, coverBar: false, panel: false, metronomeSetup: false };
   // Project Setup's dropdowns (probe P43)
   var PS_ITEMS = { sampleRate: ["44.100 kHz", "48.000 kHz", "88.200 kHz", "96.000 kHz", "-", "11.025 kHz", "22.050 kHz", "32.000 kHz", "64.000 kHz", "176.400 kHz", "192.000 kHz"],
     bitDepth: ["16 Bit", "24 Bit", "32 Bit", "32 Bit Float", "64 Bit Float"], fileType: ["Wave File", "Wave 64 File", "Broadcast Wave File", "AIFF File", "FLAC File", "MPEG 1 Layer 3 File"] };
@@ -36,6 +36,7 @@
   var PROJ = "Cubase Pro Project - Untitled1", PANEL = "Transport Panel", PW = { get w() { return S.projW; }, get h() { return S.projH; } };
   // what PrintWindow of the project window shows at (x, y): the Click and Tempo Track backgrounds, else the bar's grey
   function projPixel(x, y) {
+    if (x >= 1830 && x <= 1910 && y >= 40 && y <= 100) return S.snap ? 0xE6E6E6 : 0x5A5A5A;   // Snap in the toolbar (live run 43)
     if (y >= PW.h - 20 && x >= PW.w - 262 && x <= PW.w - 236) return S.metronome ? (S.clickOn || 0x979798) : 0x4E4E4E;   // ON ≈ 151, OFF ≈ 78 (live run 33)
     if (y >= PW.h - 22 && x >= PW.w / 2 + 425 && x <= PW.w / 2 + 452) return S.tempoTrack ? 0xCECECF : 0x585A5C;
     return 0x2A2C2E;
@@ -479,6 +480,7 @@
       }
       if (S.modal && S.fg === S.modal.title) { if (k === "enter") { var t = S.modal.track, idx = S.tracks.indexOf(t); S.modal = null; S.fg = null; if (idx >= 0) { S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: t, idx: idx }); lcd(); } } return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "c") { if (!S.clickKeyDeaf) S.metronome = !S.metronome; return { ok: true, result: "sent" }; }
+      if (S.fg === PROJ && k === "j") S.snap = !S.snap;
       if (S.fg === PROJ && !S.dialog && !S.selector && k !== "c" && k !== "f2" && k !== "enter" && k !== "escape") { (S.keys = S.keys || []).push(k); return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "f2") { S.panel = !S.panel; S.panelOpens = (S.panelOpens || 0) + (S.panel ? 1 : 0); return { ok: true, result: "sent" }; }
       if (k === "enter" && S.selector && S.selector.behind) return { ok: true, result: "sent" };   // the key went to another window

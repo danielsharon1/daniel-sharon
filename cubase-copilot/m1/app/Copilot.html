@@ -1279,6 +1279,8 @@ async function undoLast() {
   if (j.confirm) return ask(j.confirm, [["yes", "לבטל ב-Cubase", "danger"], ["no", "לא"]], async (v) => {
     if (v !== "yes") { journal.push(j); return bot("לא ביטלתי כלום."); }
     const ok = await j.undo();
+    if (ok) for (const id of j.cards || []) { pend.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); }
+    if (!ok) journal.push(j);
     bot(ok ? `ביטלתי: ${esc(j.label)}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase.`, { err: !ok, meta: "Undo של Cubase" });
   }, { danger: true });
   const ok = await j.undo();
