@@ -808,10 +808,21 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תשנה את סוג הקובץ ל-aiff", /AIFF File/); if ((await ps()).fileType !== "AIFF File") throw new Error("type");
     await sayWait("תשנה את קצב הדגימה ל-50", /אין 50 kHz/);
   });
+  await check("Preferences > Editing checkboxes: the page is clicked and recognised by its boxes, the box read, clicked, read again, OK; already; undo", async () => {
+    const pref = (t) => page.evaluate((x) => window.__mcu.S.pref[x], t);
+    await page.evaluate(() => { window.__mcu.S.prefPage = "Transport"; window.__mcu.S.openWindows = []; });
+    await sayWait("שלא ישאל אותי כשמוחקים טרק", /Display Warning before Deleting Non-Empty Tracks: לא מסומן/);
+    if ((await pref(136)) !== false) throw new Error("not unchecked");
+    if ((await page.evaluate(() => window.__mcu.S.openWindows)).includes("Preferences")) throw new Error("left open");
+    await sayWait("שלא ישאל אותי כשמוחקים טרק", /כבר לא מסומן/);
+    await sayWait("בטל", /ביטלתי/); if ((await pref(136)) !== true) throw new Error("undo");
+    await sayWait("שיסמן אוטומטית מה שמתחת לסמן", /Auto Select Events under Cursor: מסומן/); if ((await pref(200)) !== true) throw new Error("auto select");
+    await page.evaluate(() => { window.__mcu.S.openWindows = []; });
+  });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
     let k = (await runs()).length;
-    await sayWait("שלא ישאל אותי כשמוחקים טרק", /Preferences.*Display Warning before Deleting Non-Empty Tracks/);
+    await page.evaluate(() => { window.__mcu.S.prefPage = "Transport"; window.__mcu.S.pref[136] = true; }); await sayWait("שלא ישאל אותי כשמוחקים טרק", /Display Warning before Deleting Non-Empty Tracks/);
     if (!(await runs()).slice(k).includes("Edit > Preferences...")) throw new Error("Preferences not opened");
     k = (await runs()).length;
     await sayWait("תפתח את הגדרות המטרונום", /Metronome Setup/);

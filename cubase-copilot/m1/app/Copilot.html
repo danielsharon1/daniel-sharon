@@ -2671,6 +2671,8 @@ async function runMenuPath(path) {
 const pathHe = (p) => p.split(" > ").map((x) => x.replace(/\.\.\.$/, "")).join(" ← ");
 async function menuCmd(req, text) {
   if (!native.available()) return bot("פקודות מהתפריט של Cubase עובדות רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
+  const pk = req.where && /^Preferences > Editing > /i.test(req.where) ? prefKey(req.where) : null;
+  if (pk) return prefCheckbox(pk, wantOf(fixVerbs(norm(text || ""))), pk);
   if (req.choose) return ask("יש כמה פקודות בשם הזה. איזו?", req.choose.map((p) => [p, esc(pathHe(p))]).concat([["-", "ביטול"]]), (v) => (v === "-" ? bot("לא הרצתי כלום.") : menuCmd({ path: v, kind: menuKind(v), danger: MENU_DANGER.test(v) }, text)));
   const go = async () => {
     let scope = "";
@@ -2797,6 +2799,47 @@ async function projectSetupCmd(req, undoTo) {
   bot(`${f.he}: ${esc(r.before)} → ${b(r.after)}.${asked ? ` Cubase שואל משהו בחלון ${b(asked)}: התשובה שם היא שלך.` : ""}`, { meta: "נקרא בחזרה מהרשימה ב-Project Setup" });
   if (!undoTo) remember(`${f.he} ${r.after}`, [async () => { const back = r.before; await projectSetupCmd({ field: req.field, want: (x) => x === back, label: back }, true); return true; }]);
 }
+/* Preferences > Editing checkboxes (probe P43): Preferences is 872×818 at 125 %, its page tree has "Editing" at
+   (80, 36) when scrolled to the top, and the page's checkboxes are at x 343–358 with these tops. A box reads ≈ 0,0,0
+   unchecked and ≈ 97,104,108 checked (10×10 average); every box having one of those two looks is how Copilot knows
+   the Editing page is the one showing before it clicks anything. OK and Cancel are Win32 buttons. */
+const PREF_EDITING = { "Edit Solo/Record in MIDI Editors Follow Focus": 71, "Display Warning before Deleting Non-Empty Tracks": 136,
+  "Select Track on Background Click": 168, "Auto Select Events under Cursor": 200, "Cycle Follows Range Selection": 233, "Delete Overlaps": 265,
+  "Parts Get Track Names": 298, "Quick Zoom": 363, "Use Up/Down Navigation Commands for Selecting Tracks only": 395,
+  "Track Selection Follows Event Selection": 428, "Automation Follows Events": 461 };
+const prefKey = (where) => { const opt = String(where || "").replace(/^Preferences > Editing > /i, ""); return Object.keys(PREF_EDITING).find((k) => k.toLowerCase().startsWith(opt.toLowerCase().slice(0, 18))) || null; };
+async function boxState(title, s, top) {
+  const px = await native.pixels(title, 346 * s, (top + 3) * s, 10 * s, 10 * s);
+  if (!px || !px.ok || !px.rgb || !px.rgb.length) return null;
+  let r = 0, g = 0, bl = 0; for (const v of px.rgb) { r += (v >> 16) & 255; g += (v >> 8) & 255; bl += v & 255; } const n = px.rgb.length; r /= n; g /= n; bl /= n;
+  if (r < 30 && g < 30 && bl < 30) return false;
+  if (r > 70 && r < 140 && g > 75 && g < 145 && bl > 80 && bl < 150) return true;
+  return null;   // not a checkbox: another page is showing
+}
+async function prefCheckbox(key, want, label, undo) {
+  const T = "Preferences";
+  const wasOpen = ((await native.windows()) || []).includes(T);
+  if (!wasOpen) { const r = await runMenuPath("Edit > Preferences..."); if (!r.ok || !(await waitWindow(T))) return botErr("לא הצלחתי לפתוח את Preferences."); }
+  const info = await native.windowInfo(T), s = ((info && info.dpi) || 120) / 120;
+  const cancel = async () => { await native.button(T, "Cancel"); };
+  if (!(info && info.ok && Math.abs(info.width - 872 * s) < 30 * s && Math.abs(info.height - 818 * s) < 30 * s)) { P.leaveFocus = true; return bot(`פתחתי את Preferences, אבל הגודל שלו שונה ממה ש-Copilot מכיר, אז לא נגעתי בו. ההגדרה: Editing ← ${esc(label)}.`, { err: true }); }
+  const c = await native.click(T, 80 * s, 36 * s, true, false);
+  if (c && c.result === "covered") { await native.moveOutFromUnder(T); await native.click(T, 80 * s, 36 * s, true, false); }
+  await sleep(500);
+  const states = []; for (const top of Object.values(PREF_EDITING)) states.push(await boxState(T, s, top));
+  logLine("settings", `Preferences Editing boxes: ${JSON.stringify(states)}`);
+  if (states.some((x) => x == null)) { P.leaveFocus = true; return bot(`פתחתי את Preferences, אבל לא הצלחתי לוודא שהדף Editing מוצג (ייתכן שרשימת הדפים גלולה). אפשר ללחוץ על Editing ולסמן בעצמך: ${esc(label)}.`, { err: true }); }
+  const cur = await boxState(T, s, PREF_EDITING[key]);
+  if (want == null) { P.leaveFocus = true; return bot(`פתחתי את Preferences בדף Editing. ${esc(label)}: ${cur ? "מסומן" : "לא מסומן"}.`, { meta: "נקרא מתיבת הסימון" }); }
+  if (cur === want) { await cancel(); return bot(`${esc(label)} כבר ${want ? "מסומן" : "לא מסומן"}.`, { meta: "נקרא מתיבת הסימון ב-Preferences" }); }
+  await native.click(T, 350 * s, (PREF_EDITING[key] + 7) * s, true, false); await sleep(300);
+  const after = await boxState(T, s, PREF_EDITING[key]);
+  if (after !== want) { await cancel(); return botErr(`ניסיתי לשנות את ${esc(label)}, ותיבת הסימון לא השתנתה. ביטלתי (Cancel).`); }
+  await native.button(T, "OK");
+  bot(`${esc(label)}: ${want ? "מסומן" : "לא מסומן"}.`, { meta: "Preferences ← Editing · אומת בתיבת הסימון" });
+  if (!undo) remember(label, [async () => { await prefCheckbox(key, !want, label, true); return true; }]);
+}
+const wantOf = (t) => (/(^| )(שלא|אל|בלי|תכבה|תבטל|תוריד את הסימון|off) /.test(t) ? false : /( תדליק| תפעיל| תסמן| שכן| on |^ ש\S+)/.test(t) ? true : null);
 /* Key commands (layer 2; docs/research/cubase11-key-commands.md). Commands with a key but no menu item (tools, snap,
    autoscroll, nudge, numbered markers, window zones, workspaces) are sent as keys to the project window, only while
    it is in front. The keys are this computer's, read from Cubase's own "Key Commands.xml" (probe P41), so a changed

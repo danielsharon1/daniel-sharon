@@ -33,6 +33,9 @@
   var PS_ITEMS = { sampleRate: ["44.100 kHz", "48.000 kHz", "88.200 kHz", "96.000 kHz", "-", "11.025 kHz", "22.050 kHz", "32.000 kHz", "64.000 kHz", "176.400 kHz", "192.000 kHz"],
     bitDepth: ["16 Bit", "24 Bit", "32 Bit", "32 Bit Float", "64 Bit Float"], fileType: ["Wave File", "Wave 64 File", "Broadcast Wave File", "AIFF File", "FLAC File", "MPEG 1 Layer 3 File"] };
   S.ps = { sampleRate: "44.100 kHz", bitDepth: "24 Bit", fileType: "Wave File" };
+  // Preferences (probe P43): opens on the last-used page; Editing's checkboxes at x 343–358 with these tops
+  var PREF_TOPS = [71, 136, 168, 200, 233, 265, 298, 363, 395, 428, 461];
+  S.pref = { 71: true, 136: true, 461: true }; S.prefPage = "Transport";
   var PROJ = "Cubase Pro Project - Untitled1", PANEL = "Transport Panel", PW = { get w() { return S.projW; }, get h() { return S.projH; } };
   // what PrintWindow of the project window shows at (x, y): the Click and Tempo Track backgrounds, else the bar's grey
   function projPixel(x, y) {
@@ -317,6 +320,7 @@
     windowInfo: function (title) {
       if (title === PROJ) return { ok: true, width: PW.w, height: PW.h, dpi: 120, foreground: S.fg === PROJ };
       if (S.modal && title === S.modal.title) return { ok: true, width: 500, height: 193, dpi: 120, foreground: S.fg === title };
+      if (title === "Preferences" && (S.openWindows || []).indexOf(title) >= 0) return { ok: true, width: 872, height: 818, dpi: 120, foreground: true };
       if (title === "Project Setup" && (S.openWindows || []).indexOf(title) >= 0) return { ok: true, width: 881, height: 742, dpi: 120, foreground: true };
       if (title === PANEL && S.panel) return { ok: true, width: 1543, height: 65, dpi: 120, foreground: S.fg === PANEL };
       if (title === "Results" && S.results) { var rs = resultsSize(); return { ok: true, width: rs.w, height: rs.h, dpi: 120, foreground: true }; }
@@ -332,6 +336,11 @@
         if (S.coverBar && y > PW.h - 40) return { ok: false, result: "covered" };
         if (Math.abs(x - (PW.w - 246)) < 12 && Math.abs(y - (PW.h - 26)) < 10 && !dbl) S.metronome = !S.metronome;
         else if (dbl && Math.abs(x - (PW.w / 2 + 503)) < 25 && Math.abs(y - (PW.h - 26)) < 10) { if (PW.w >= 1500) S.tempoEdit = { text: S.tempo.toFixed(3) }; else S.metronomeSetup = true; }
+        return { ok: true, result: "sent" };
+      }
+      if (title === "Preferences" && real) {
+        if (Math.abs(x - 80) < 30 && Math.abs(y - 36) < 8) S.prefPage = "Editing";
+        else if (S.prefPage === "Editing" && x >= 343 && x <= 358) PREF_TOPS.forEach(function (t) { if (y >= t && y <= t + 15) (S.prefPending = S.prefPending || Object.assign({}, S.pref))[t] = !(S.prefPending || S.pref)[t]; });
         return { ok: true, result: "sent" };
       }
       if (title === "Project Setup" && real) {
@@ -377,6 +386,10 @@
     },
     // BM_CLICK on the dialog's real buttons. S.loseFirstPress: the first press after start is lost (live run 9).
     button: function (title, label) {
+      if (title === "Preferences" && (S.openWindows || []).indexOf("Preferences") >= 0) {
+        if (label === "OK" && S.prefPending) S.pref = S.prefPending;
+        S.prefPending = null; S.openWindows.splice(S.openWindows.indexOf("Preferences"), 1); return { ok: true, result: "sent" };
+      }
       if (title === "Project Setup" && (S.openWindows || []).indexOf("Project Setup") >= 0) {
         if (label === "OK") { Object.assign(S.ps, S.psPending || {}); if (S.askOnRate && S.psPending && S.psPending.sampleRate) S.openWindows.push("Cubase Pro"); }
         S.psPending = null; S.openWindows.splice(S.openWindows.indexOf("Project Setup"), 1); return { ok: true, result: "sent" };
@@ -425,6 +438,11 @@
     },
     pixels: function (title, x, y, w, h) {
       if (w * h > 20000) return { ok: false };
+      if (title === "Preferences") {
+        var cur = S.prefPending || S.pref, col = 0x3C3C3C;
+        if (S.prefPage === "Editing" && x >= 343 && x <= 358) PREF_TOPS.forEach(function (t) { if (y >= t && y <= t + 15) col = cur[t] ? 0x61686C : 0x000000; });
+        var a = []; for (var i = 0; i < w * h; i++) a.push(col); return { ok: true, x: x, y: y, width: w, height: h, rgb: a };
+      }
       if (S.editors.indexOf(title) >= 0) {   // a plug-in window: the preset field shows the loaded preset's name as light pixels
         var name = (S.loaded || {})[title] || "", px = [];
         for (var r2 = 0; r2 < h; r2++) for (var c2 = 0; c2 < w; c2++) {
