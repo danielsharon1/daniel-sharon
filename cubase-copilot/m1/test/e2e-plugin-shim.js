@@ -875,6 +875,17 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("בטל", /ביטלתי: EQ/, 90000); { const e = await eq(); if (Math.abs(e[3].g - 2) > 0.01 || !e[3].on) throw new Error("reset undo " + JSON.stringify(e)); }
     await page.evaluate(() => { delete window.__mcu.S.tracks[1].eq; });
   });
+  await check("a synth's parameters through its Quick Controls (probe P48): cutoff down (never the volume), resonance by 4, DCF attack read, undo; an audio channel has none", async () => {
+    const tb = () => page.evaluate(() => { const t = window.__mcu.S.tracks.find((x) => /^TB-30/.test(x.name)); return { qc: JSON.parse(JSON.stringify(t.qc || [])), fader: t.fader }; });
+    const f0 = (await tb()).fader;
+    await sayWait("תוריד את הקאטאוף בטיבי", /FilterC ב-.*: 22000 → /, 60000);
+    const a = await tb(); if (!(a.qc[0].v < 22000)) throw new Error("cutoff " + JSON.stringify(a.qc[0])); if (a.fader !== f0) throw new Error("the volume moved");
+    await sayWait("בטל", /ביטלתי: FilterC/); if ((await tb()).qc[0].v !== 22000) throw new Error("undo");
+    await sayWait("תעלה את הרזוננס בטיבי ב-4", /FilterR ב-.*: 0 → 4/, 60000);
+    await sayWait("בטל", /ביטלתי: FilterR/);
+    await sayWait("מה האטאק של הפילטר בטיבי", /DCFAtta ב-/, 60000);
+    await sayWait("תוריד את הקאטאוף בבס", /אין Quick Controls/, 60000);
+  });
   await check("routing (probe P47): monitor on/off, input bus by name (missing name: back as it was), input gain, output; undo", async () => {
     const tr = (i) => page.evaluate((k) => Object.assign({}, window.__mcu.S.tracks[k]), i);
     await sayWait("תדליק מוניטור בערוץ 2", /Monitor של .*: Off → On/); if (!(await tr(1)).monitor) throw new Error("monitor");

@@ -121,6 +121,11 @@
       }
       up = ec.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
       low = header("EQ", sel ? sel.name : "", S.page, 2);
+    } else if (S.mode === "qc") {
+      // "VST QC  Retrologue 01- Instr  Page:01/01", the 8 QC names cut to 7 characters, values after a turn (P48)
+      var qs = sel && sel.instrument ? qcOf(sel) : [], showQ = S.values || Date.now() < S.valuesUntil;
+      up = [0, 1, 2, 3, 4, 5, 6, 7].map(function (k) { var x = qs[k]; return ((x ? (showQ ? "  " + x.v : x.n) : "") + "       ").slice(0, 7); }).join("");
+      low = header("VST QC", sel ? sel.name + (sel.instrument ? "- Instr" : "") : "", 1, 1);
     } else if (S.mode === "eq") {
       up = "EQ1FreqEQ1GainEQ2FreqEQ2GainEQ3FreqEQ3GainEQ4FreqEQ4Gain"; low = header("EQFlip", sel ? sel.name : "", 1, 1);
     } else if (S.mode === "instrument") {
@@ -247,6 +252,7 @@
       else if (n === 0x28) { S.mode = "first"; S.page = S.firstPage || 1; }   // ROUTING re-enters on the last page used (P47)
       else if (n === 0x29) { S.mode = "last"; S.page = 1; }
       else if (n === 0x2B) { S.mode = "plugins"; S.page = 1; S.slot = 0; }
+      else if (n === 0x51 && S.shift) { S.mode = "qc"; S.page = 1; }   // SHIFT+MASTER: the VST Quick Controls (probe P48)
       else if (n === 0x51) { S.mode = "master"; S.page = 1; S.slot = 0; }
       else if (n === 0x50) { S.mode = S.shift ? "rack" : "instrument"; S.page = 1; }
       else if (n === 0x2C || n === 0x2D) { S.mode = n === 0x2C ? (S.shift ? "eqs" : "eq") : "dynfx"; S.page = 1; }
@@ -313,6 +319,11 @@
         if (v === 2) { S.vpot3++; var lst = S.mode === "master" ? S.master : (selT ? selT.inserts : []); lst[S.slot] = dir > 0 ? "SuperVision" : undefined; lcd(); }
         return;
       }
+      if (S.mode === "qc" && selT && selT.instrument) {
+        var qx = qcOf(selT)[v]; if (!qx) return;
+        qx.v = Math.max(0, Math.min(qx.n === "FilterC" ? 22000 : 100, Math.round((qx.v + dir * ticks * qx.step) * 10) / 10));
+        S.valuesUntil = Date.now() + 1200; lcd(); setTimeout(lcd, 1300); return;
+      }
       if (S.mode === "eqs" && selT) {
         var bb = eqOf(selT)[v >> 1];
         if (S.page === 1 && v % 2 === 0) bb.g = Math.max(-24, Math.min(24, bb.g + dir * ticks * 0.4));   // the band stays off (P48)
@@ -366,6 +377,8 @@
   function eqOf(t) { if (!t.eq) t.eq = [100, 800, 2000, 12000].map(function (f) { return { f: f, g: 0, q: 1, on: false }; }); return t.eq; }
   function gainText(g) { var r = Math.round(g * 10) / 10; return (r < 0 || Object.is(r, -0) ? "" : " ") + r.toFixed(1) + "dB"; }
   function freqText(f) { return (f < 1000 ? f.toFixed(1) + "H" : f < 10000 ? Math.round(f) + "Hz" : Math.round(f) + "H").slice(0, 6); }
+  // an instrument's 8 VST Quick Controls (Retrologue's, measured in P48)
+  function qcOf(t) { if (!t.qc) t.qc = [["FilterC", 22000, 220], ["FilterR", 0, 0.8], ["FilterD", 0, 0.8], ["FilterE", 0, 0.8], ["DCFAtta", 0, 1], ["DCFDeca", 30, 1], ["DCAAtta", 0, 1], ["DCADeca", 30, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }); return t.qc; }
   function presetHits(plugin, q) { q = q.toLowerCase(); return (PRESETS[plugin] || []).filter(function (p) { return !q || p[0].toLowerCase().indexOf(q) >= 0 || p[1].toLowerCase() === q; }).map(function (p) { return p[0]; }).sort(); }
   function resultsSize() { return S.results && S.results.big ? { w: 1267, h: 573 } : { w: 517, h: 573 }; }
   function editorTitle(t, n, fx) { return t.name + ": Ins. " + n + " - " + fx; }

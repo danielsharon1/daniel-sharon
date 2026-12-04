@@ -829,6 +829,44 @@ function makeMackieDriver(inp, out) {
         return { ok: after === on, before, after, fx: b2 && b2.fx };
       });
     },
+    /* An instrument's VST Quick Controls over SHIFT+MASTER (probe P48): "VST QC  <track>- Instr", the 8 QC names (7
+       characters, "FilterC"), values after a turn. One turn changes the synth's parameter; Cubase keeps no undo for it.
+       pick(labels) → the knob; want: {} reads, { ticks }, { delta } or { abs } in the display's units. */
+    quickControl(ch, pick, want = {}) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        await ensurePan(); await selectStrip(s); await enterMode(MCU.master, true);
+        if (!/VST\s*QC|Quick/i.test(row(1))) { await ensurePan(); return { ok: false, error: "NO_QC" }; }
+        const looksValues = () => { const c = [...Array(8).keys()].map((k) => cellOf(0, k)).filter(Boolean); return c.length > 0 && c.every((x) => /^-?[\d.]/.test(x)); };
+        // values stay ~1.2 s after a turn (an undo right after the change): wait for the names, and only if they don't
+        // come back is NAME/VALUE on
+        for (let w = 0; w < 8 && looksValues(); w++) await sleep(250);
+        if (looksValues()) { await press(MCU.nameValue); await settle(400); }
+        const labels = [...Array(8).keys()].map((k) => cellOf(0, k));
+        if (!labels.some(Boolean)) { await ensurePan(); return { ok: false, error: "NO_QC" }; }   // none assigned (an audio track)
+        const k = pick(labels);
+        if (k == null || k < 0) { await ensurePan(); return { ok: false, error: "NO_PARAM", labels }; }
+        await press(MCU.nameValue); await settle(400);
+        const num = (v) => { const m = String(v).match(/-?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+        const before = cellOf(0, k);
+        if (want.ticks) { await turn(k, want.ticks); await settle(250, 60); }
+        else if (want.delta != null || want.abs != null) {
+          const goal = want.abs != null ? want.abs : num(before) + want.delta;
+          let cur = num(before), step = null;
+          for (let it = 0; it < 24 && cur != null; it++) {
+            const diff = goal - cur; if (step ? Math.abs(diff) <= step / 2 : Math.abs(diff) < 1e-9) break;
+            const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) || Math.sign(diff) : Math.sign(diff);
+            await turn(k, ticks); await settle(250, 60);
+            const nx = num(cellOf(0, k)); if (nx == null) break;
+            if (nx !== cur) step = Math.abs(nx - cur) / Math.abs(ticks); else if (it > 2) break;
+            cur = nx;
+          }
+        }
+        const after = cellOf(0, k);
+        await press(MCU.nameValue); await settle(300); await ensurePan();
+        return { ok: true, label: labels[k], knob: k + 1, before, after, changed: before !== after };
+      });
+    },
     /* The channel EQ over SHIFT+EQ (probe P48): "EQ  <channel>  Page:0N/02"; page 1 V-Pot 2b = band b+1 Gain (0.4 dB a
        tick), 2b+1 = its Freq; page 2 V-Pot 2b = Q, 2b+1 = On (+1 On, -1 Off). A band doesn't switch on when its gain is
        turned, and none of this is in Cubase's undo history, so the old values are returned for Copilot's own undo.
@@ -3284,6 +3322,60 @@ function routingRequest(t, text) {
   if (/(יציאה|היציאה|אאוטפוט|output|תנתב|נתב)/.test(t) && target) return { page: 1, label: "Output", want: { value: target } };
   return null;
 }
+/* A synth's sound parameters (inventory AUT-10, MIX parameters of instruments) through its VST Quick Controls:
+   "תוריד את הקאטאוף בטיבי", "תעלה את הרזוננס ברטרולוג ב-5", "מה הקאטאוף של הסינת". A parameter word is never a
+   channel's volume (it was: "תוריד את הקאטאוף" lowered the fader). */
+const QC_PARAMS = [
+  [/(רזוננס|רזונאנס|resonance|רזו )/, /^(filterr|reso|res|q\b)/i, "Resonance"],
+  [/(דרייב|drive|דיסטורשן)/, /^(filterd|drive|drv)/i, "Drive"],
+  [/(אנבלופ|envelope|אנוולופ)/, /^(filtere|env)/i, "Envelope"],
+  [/(אטאק|אטק|attack)/, /att/i, "Attack"],
+  [/(דיקיי|דקיי|decay)/, /dec/i, "Decay"],
+  [/(סוסטיין|sustain)/, /sus/i, "Sustain"],
+  [/(ריליס|release)/, /rel/i, "Release"],
+  [/(קאטאוף|קטאוף|קאט אוף|cut ?off|תדר הפילטר|הפילטר|פילטר)/, /^(filterc|cutoff|cut|freq|filt.*c)/i, "Cutoff"],
+];   // the cutoff last: "פילטר" alone means it, but "האטאק של הפילטר" is an attack
+function qcRequest(t, text) {
+  const hit = QC_PARAMS.find(([re]) => re.test(t)); if (!hit) return null;
+  const filterSide = /(פילטר|filter|dcf)/.test(t) && !/^(Cutoff|Resonance|Drive|Envelope)$/.test(hit[2]);
+  const pick = (labels) => {
+    const c = labels.map((l, k) => (hit[1].test(l.replace(/\s+/g, "")) ? k : -1)).filter((k) => k >= 0);
+    if (!c.length) return -1;
+    // attack/decay: the filter's (DCF) when the filter is named, else the amp's (DCA)
+    const pref = c.find((k) => (filterSide ? /^(dcf|filt|f)/i : /^(dca|amp|a)/i).test(labels[k]));
+    return pref != null ? pref : c[0];
+  };
+  const n = amountOf(text), up = / [וה]?(תעלה|העלה|תגביר|הגבר|תפתח|פתח|יותר) /.test(t), down = / [וה]?(תוריד|הורד|תנמיך|הנמך|תסגור|סגור|פחות) /.test(t);
+  const abs = n != null && /ל-?\s*-?\d/.test(String(text));
+  const want = n != null ? (abs ? { abs: n } : { delta: down ? -Math.abs(n) : Math.abs(n) }) : up ? { ticks: 8 } : down ? { ticks: -8 } : {};
+  return { pick, name: hit[2], want };
+}
+async function qcCmd(req, t, text) {
+  if (drv.kind !== "mackie" || !drv.quickControl) return bot("פרמטרים של סינת עובדים דרך Mackie Control בתוך Cubase.");
+  const inText = instrumentInText(t);
+  const go = async (chs) => {
+    for (const ch of chs.slice(0, 2)) {
+      const where = b(nameOf(ch));
+      const r = await drv.quickControl(ch, req.pick, req.want);
+      logLine("mcu", `quick control ${req.name} ${ch.title}: ${JSON.stringify(r)}`);
+      if (r.error === "NO_QC") { bot(`ל-${where} אין Quick Controls. פרמטרים של צליל אני משנה בערוץ של סינת (למשל: "תוריד את הקאטאוף ברטרולוג"), או באפקט שעל הערוץ (למשל: "תעלה את המיקס של הרוורב בבס").`, { err: true }); continue; }
+      if (r.error === "NO_PARAM") { bot(`ב-${where} אין ${b(req.name)} בין ה-Quick Controls. יש: ${esc(r.labels.filter(Boolean).join(", "))}. אפשר לבקש אחד מהם, או לשנות את השיוך ב-Cubase (Quick Controls בחלון של הסינת).`, { err: true }); continue; }
+      if (!r.ok) { botErr(`לא הצלחתי להגיע ל-Quick Controls של ${where} (${esc(r.error)}).`); continue; }
+      if (!req.want.ticks && req.want.delta == null && req.want.abs == null) { bot(`${b(r.label)} ב-${where}: ${b(r.before)}.`, { meta: "נקרא מ-Mackie (Quick Controls)" }); continue; }
+      if (!r.changed) { bot(`${b(r.label)} ב-${where} נשאר ${b(r.after)} (כנראה בקצה הטווח).`); continue; }
+      bot(`${b(r.label)} ב-${where}: ${esc(r.before)} → ${b(r.after)}.`, { meta: "נקרא בחזרה מ-Mackie (Quick Controls) · Cubase לא שומר את זה ב-Undo שלו, אז \"בטל\" של Copilot מחזיר" });
+      const back = parseFloat(r.before);
+      if (!isNaN(back)) remember(`${r.label} ב-${nameOf(ch)}`, [async () => { const u = await drv.quickControl(ch, (labels) => labels.indexOf(r.label), { abs: back }); logLine("mcu", `quick control undo ${r.label} ${ch.title}: ${JSON.stringify(u)}`); return u.ok && parseFloat(u.after) === back; }]);
+    }
+  };
+  if (inText) {
+    const key = inText.inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
+    const chs = P.channels.filter((c) => nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key) || c.title.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key));
+    if (chs.length === 1) return go(chs);
+  }
+  const tt = QC_PARAMS.reduce((x, [re]) => x.replace(new RegExp(re.source, "g"), " "), t);
+  return withTarget(tt, `לשנות ${req.name}`, go);
+}
 /* The channel EQ (inventory MIX-29..36) over Mackie SHIFT+EQ: "תוריד 3 דציבל ב-800 בבס", "תעלה את הבנד השני ב-2 בווקאל",
    "בוסט של 2 דציבל ב-5 קילו בווקאל", "תדליק את הבנד הראשון באקווליזר של הבס", "תכבה את ה-EQ של הבס", "מה ה-EQ של הבס",
    "תאפס את האקווליזר של הבס". Filter types (low cut, shelf) aren't on Mackie: Channel Settings is opened for them. */
@@ -3722,6 +3814,7 @@ async function runCommand(text) {
     // and a send was once taken for a delete (live run 26). "תוריד" on a channel alone is still its volume.
     // "תוריד 3 dB בלימיטר של המאסטר" changes a setting inside the effect (live: it put another limiter on, 2026-12-01).
     const eqReq = eqRequest(t, text); if (eqReq) return eqCmd(eqReq, t, text);
+    const qcReq = !cat0 && !effectNamed(text) && !placedHit(text) ? qcRequest(t, text) : null; if (qcReq) return qcCmd(qcReq, t, text);
     if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
     const presetWord = / [והבל]?(פריסט|פריסטים|preset|סאונד|צליל) /.test(t);
     const preset = presetWord || (!cat0 && !effectNamed(text)) ? presetRequest(t, text) : null;   // 'תטען בדיליי את הפריסט "Ping Pong"' (live run 30)
