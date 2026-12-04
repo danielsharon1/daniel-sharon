@@ -3470,7 +3470,9 @@ async function runCommand(text) {
   // metronome, tempo and settings still work; the rest needs it.
   // The link is checked every 15 s and given up after three silent checks; a command in between asks Cubase now
   // (live run 44: with loopMIDI gone, "תשתיק את הקיק" asked about channels from the old list).
-  if (drv && drv.ping && !holdPing && now() - lastLinkOk > 4000) {
+  // ping(10000) answers at once when Cubase was heard within 10 s; the 15 s background check can't stand in for it
+  // (it accepts 20 s of silence, so a command right after it would skip the check: the full shim run, live run 44).
+  if (drv && drv.ping && !holdPing) {
     if (await drv.ping(10000)) lastLinkOk = now();
     else { drv = null; setStatus("החיבור ל-Cubase נותק", "bad"); logLine("#", "no answer from Cubase before a command: link lost"); }
   }
