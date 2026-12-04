@@ -171,6 +171,7 @@
   }
   var DIALOG_TYPES = { 0x36: "audio", 0x37: "instrument", 0x38: "midi", 0x39: "group", 0x3A: "fx" };
   function confirm(choice) {
+    if (S.addTrackMenu) { (S.special = S.special || []).push(S.addTrackMenu); S.undo.push({ type: "special" }); S.addTrackMenu = null; return; }   // Add Track opened by a menu item (live run 42)
     if (!S.dialog) return false;
     var d = S.dialog; S.dialog = null; addTrack(d.type, choice, d.name); feedback();
     var q = S.queue; S.queue = []; q.forEach(host);
@@ -436,6 +437,8 @@
       if (!it) return { ok: false, result: "notFound" };
       (S.menuRuns = S.menuRuns || []).push(it.path);
       if (it.path === "Transport > Activate Metronome") S.metronome = !S.metronome;
+      if (/^Project > Add Track > (Folder|Marker|Arranger|Chord|Signature|Tempo|Transpose|Video|Ruler)$/.test(it.path)) S.addTrackMenu = it.path;   // opens the Add Track dialog
+      if (it.path === "Edit > Undo") { S.menuUndos = (S.menuUndos || 0) + 1; var u = S.undo.pop(); if (u && u.type === "special") S.special.pop(); }
       if (/\.\.\.$/.test(it.path) || /^Audio > Processes > /.test(it.path) || /^(Media > MediaBay|Project > Pool|Studio > VST Instruments)$/.test(it.path)) (S.openWindows = S.openWindows || []).push(it.path.split(" > ").pop().replace(/\.\.\.$/, ""));
       return { ok: true, result: "sent" };
     },
@@ -469,6 +472,6 @@
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
-    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); (S.openWindows || []).forEach(function (x) { w.push(x); }); if (S.modal) w.push(S.modal.title); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.addTrackMenu) w.push("Add Track"); (S.openWindows || []).forEach(function (x) { w.push(x); }); if (S.modal) w.push(S.modal.title); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

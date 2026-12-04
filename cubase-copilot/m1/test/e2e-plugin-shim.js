@@ -732,7 +732,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("Cubase's menu (probe P41): Hebrew requests run the right items; channel-scoped ones select first; undo; danger asks", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
-    const ran = async (text, path, re) => { const k = (await runs()).length; await sayWait(text, re || /בוצע|פתחתי|כבר פתוח/); const r = (await runs()).slice(k); if (!r.includes(path)) throw new Error(`${text}: ran ${JSON.stringify(r)}, not ${path}`); };
+    const ran = async (text, path, re) => { const k = (await runs()).length; await sayWait(text, re || /בוצע|פתחתי|כבר פתוח|החלפתי מצב|הוספתי/); const r = (await runs()).slice(k); if (!r.includes(path)) throw new Error(`${text}: ran ${JSON.stringify(r)}, not ${path}`); };
     await ran("תייצא את השיר", "File > Export > Audio Mixdown...");
     await ran("תפתח את הגדרות הפרויקט", "Project > Project Setup...");
     await ran("תפתח את המדיה ביי", "Media > MediaBay");
@@ -745,7 +745,14 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const q = (await runs()).slice(k);
     if (JSON.stringify(q) !== JSON.stringify(["Edit > Select > All on Selected Tracks", "Edit > Quantize"])) throw new Error("quantize: " + JSON.stringify(q));
     if (!(await page.evaluate(() => window.__mcu.S.tracks[1].sel))) throw new Error("channel 2 wasn't selected first");
-    await ran("בטל", "Edit > Undo", /ביטלתי: Quantize/);
+    // Cubase's own Undo asks first: Copilot can't see whether Quantize changed anything (live run 42)
+    await sayWait("בטל", /לבטל את Quantize\?/);
+    await page.locator("button.btn.danger", { hasText: "לבטל ב-Cubase" }).last().click();
+    await page.waitForFunction(() => (window.__mcu.S.menuRuns || []).slice(-1)[0] === "Edit > Undo", null, { timeout: 10000 });
+    // an Add Track item opens Cubase's dialog: its Add Track button is pressed, and the folder is there
+    const sp = ((await page.evaluate(() => window.__mcu.S.special)) || []).length;
+    await sayWait("תפתח תיקייה", /הוספתי: Project ← Add Track ← Folder/);
+    if (((await page.evaluate(() => window.__mcu.S.special)) || []).length !== sp + 1) throw new Error("folder not added");
     const k2 = (await runs()).length;
     await sayWait("פרויקט חדש", /להריץ ב-Cubase את File ← New Project/);
     if ((await runs()).length !== k2) throw new Error("ran before asking");

@@ -1262,10 +1262,22 @@ function renderTeach() {
 
 /* ---- Undo journal: inverse actions recorded per assistant action ---- */
 const journal = [];
+// confirm: the question to ask before undoing (an action whose effect Copilot couldn't verify).
+function rememberCubaseUndo(label) {
+  journal.push({ label, confirm: `לבטל את ${b(label)}? Copilot לא יכול לראות אם הפקודה שינתה משהו, ו-Undo של Cubase מבטל את הפעולה האחרונה שלו, גם אם היא שלך.`, undo: async () => (await runMenuPath("Edit > Undo")).ok });
+}
 function remember(label, restores) { const fns = restores.filter(Boolean); if (fns.length) journal.push({ label, undo: async () => { let ok = true; for (const f of fns.reverse()) { const r = await f(); if (r === false || (r && r.ok === false)) ok = false; } return ok; } }); }
 async function undoLast() {
   const j = journal.pop();
   if (!j) return bot("אין פעולה של Copilot לבטל.");
+  // Cubase's own Undo undoes whatever Cubase did last. When Copilot couldn't see its command take effect, that may be
+  // the user's own earlier action (live run 42: an Add Track item only opened its dialog, and two "בטל" undid a rename
+  // and a MIDI import). So it asks first, saying so.
+  if (j.confirm) return ask(j.confirm, [["yes", "לבטל ב-Cubase", "danger"], ["no", "לא"]], async (v) => {
+    if (v !== "yes") { journal.push(j); return bot("לא ביטלתי כלום."); }
+    const ok = await j.undo();
+    bot(ok ? `שלחתי ל-Cubase Undo (${esc(j.label)}).` : "Cubase לא קיבל את ה-Undo.", { err: !ok, meta: "Edit ← Undo של Cubase" });
+  }, { danger: true });
   const ok = await j.undo();
   if (ok) for (const id of j.cards || []) { pend.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); }   // its question is moot (live run 20)
   if (!ok) journal.push(j);   // still the last action: the next "בטל" tries it again, never an earlier one (live run 17)
@@ -2654,13 +2666,14 @@ async function menuCmd(req, text) {
   const go = async () => {
     let scope = "";
     const named = TRACK_SCOPED.test(req.path) || EVENT_SCOPED.test(req.path) ? findChannels(text ? fixVerbs(norm(text)) : "") : [];
-    if (Array.isArray(named) && named.length && drv.select) {
+    if (Array.isArray(named) && named.length && drv && drv.select) {
       const ch = named[0];
       const only = await selectOnly(P.channels[ch.idx] || ch);
       if (!only.ok) return botErr(`לא הצלחתי לסמן רק את ${b(nameOf(ch))} ב-Cubase, אז לא הרצתי את ${b(pathHe(req.path))}.`);
       if (EVENT_SCOPED.test(req.path)) { const a = await runMenuPath("Edit > Select > All on Selected Tracks"); if (!a.ok) return botErr("לא הצלחתי לסמן את הקטעים בערוץ."); await sleep(200); }
       scope = ` ב-${b(nameOf(ch))}`;
     } else if (EVENT_SCOPED.test(req.path)) scope = " על מה שמסומן ב-Cubase";
+    const n0 = P.channels.length;
     const r = await runMenuPath(req.path);
     if (!r.ok) return botErr(r.error === "NOT_IN_MENU" ? `לא מצאתי בתפריט של Cubase את ${b(pathHe(req.path))}.` : `Cubase לא קיבל את הפקודה ${b(pathHe(req.path))} (${esc(r.error)}).`);
     const label = b(pathHe(r.item.path));
@@ -2673,9 +2686,31 @@ async function menuCmd(req, text) {
       const where = req.where ? ` ההגדרה נמצאת ב: ${b(req.where.replace(/ > /g, " ← "))}. את הערך בוחרים שם (את החלונות האלה Copilot עוד לא יודע למלא לבד).` : " ההגדרות בחלון הזה נבחרות בו.";
       return bot(opened ? `פתחתי את ${label}.${where}` : `שלחתי ל-Cubase: ${label}. לא ראיתי חלון חדש נפתח; ייתכן שהוא כבר פתוח או שהפקודה לא זמינה עכשיו.${req.where ? where : ""}`, { meta: "פקודה מהתפריט של Cubase" });
     }
-    bot(`בוצע: ${label}${scope}.`, { meta: req.kind === "toggle" ? "פקודה מהתפריט של Cubase · היא מחליפה מצב, ו-Cubase לא מחזיר אם עכשיו דלוק או כבוי" : "פקודה מהתפריט של Cubase" });
-    if (req.kind === "edit") remember(leafOf(r.item.path), [async () => { const u = await runMenuPath("Edit > Undo"); return u.ok; }]);
-    if (req.kind === "toggle") remember(leafOf(r.item.path), [async () => (await runMenuPath(r.item.path)).ok]);
+    // Project > Add Track > Folder/Marker/…: these open Cubase's Add Track dialog (live run 42); the user asked for the
+    // track, so its Add Track button is pressed, as for audio tracks.
+    if (/^Project > Add Track > /.test(r.item.path) && !/\.\.\.$/.test(r.item.path)) {
+      let dlg = false;
+      for (const end = now() + 2500; now() < end && !dlg; ) { await sleep(200); dlg = ((await native.windows()) || []).includes("Add Track"); }
+      if (dlg) {
+        const c = await native.confirm("Add Track", 4000);
+        if (!(c && c.ok)) return botErr(`נפתח חלון Add Track של ${label}, אבל לא הצלחתי ללחוץ בו Add Track. אפשר ללחוץ בעצמך.`);
+        await sleep(600); await refreshChannels();
+        bot(`הוספתי: ${label}.`, { meta: "Add Track של Cubase · ערוצי תיקייה, מרקרים וכדומה לא מופיעים ב-Mackie, אז Copilot לא יכול לראות אותם" });
+        return rememberCubaseUndo(leafOf(r.item.path));
+      }
+    }
+    if (req.kind === "toggle") {
+      bot(`החלפתי מצב: ${label}.`, { meta: "פקודה מהתפריט של Cubase · Cubase לא מחזיר אם עכשיו דלוק או כבוי; אם התוצאה הפוכה, אפשר לבקש שוב" });
+      return remember(leafOf(r.item.path), [async () => (await runMenuPath(r.item.path)).ok]);
+    }
+    if (req.kind === "edit" && /^Project > Duplicate Tracks/.test(r.item.path)) {
+      for (const end = now() + 3000; now() < end && P.channels.length <= n0; ) { await sleep(400); await refreshChannels(); }
+      if (P.channels.length <= n0) return bot(`שלחתי ל-Cubase: ${label}${scope}, אבל לא ראיתי ערוץ חדש. לא רשמתי פעולה לביטול.`, { err: true });
+      bot(`בוצע: ${label}${scope}.`, { meta: "נקרא בחזרה מרשימת הערוצים" });
+      return remember(leafOf(r.item.path), [async () => { const u = await runMenuPath("Edit > Undo"); await sleep(600); await refreshChannels(); return u.ok && P.channels.length === n0; }]);
+    }
+    bot(`בוצע: ${label}${scope}.`, { meta: "פקודה מהתפריט של Cubase" });
+    if (req.kind === "edit") rememberCubaseUndo(leafOf(r.item.path));
   };
   if (req.danger) return ask(`להריץ ב-Cubase את ${b(pathHe(req.path))}? זו פעולה שמוחקת, סוגרת או מחליפה משהו.`, [["yes", "להריץ", "danger"], ["no", "ביטול"]], (v) => (v === "yes" ? go() : bot("לא הרצתי כלום.")), { danger: true });
   return go();
@@ -2749,9 +2784,10 @@ async function keyCmd(req) {
     return !!(r && r.ok);
   };
   if (!(await press())) return botErr(`לא הצלחתי לשלוח ל-Cubase את ${b(req.label)} (חלון הפרויקט לא עבר לפנים).`);
-  bot(req.kind === "toggle" ? `${req.label}: שלחתי (${esc(keys[0])}).` : `${req.label}.`, { meta: `קיצור מקלדת של Cubase (${esc(keys[0])})${req.kind === "toggle" ? " · מחליף מצב, ו-Cubase לא מחזיר אם עכשיו דלוק או כבוי" : ""}` });
+  // Cubase doesn't report what a key did, so the answer says what was sent (live run 42: a marker key did nothing).
+  bot(req.kind === "toggle" ? `החלפתי מצב: ${req.label} (שלחתי ${esc(keys[0])}).` : `שלחתי ל-Cubase: ${req.label} (${esc(keys[0])}).`, { meta: `קיצור מקלדת של Cubase · Cubase לא מחזיר אם זה השפיע${req.kind === "toggle" ? "; אם התוצאה הפוכה, אפשר לבקש שוב" : ""}` });
   if (req.kind === "toggle") remember(req.label, [press]);
-  if (req.kind === "edit") remember(req.label, [async () => (await runMenuPath("Edit > Undo")).ok]);
+  if (req.kind === "edit") rememberCubaseUndo(req.label);
 }
 /* Master-section buttons of Mackie Control in Cubase mode (docs/research/cubase11-mackie-control.md): Cycle (0x56) and
    Punch In (0x57) with their LEDs, Add Marker (0x59), previous / next marker (0x58 / 0x5A), the left / right locator
@@ -2783,11 +2819,13 @@ async function transportCmd(req, t) {
     });
   }
   where = req.where || (req.all ? " בכל הערוצים" : "");
-  const r = await drv.button(req.name, { shift: !!(req.shift || req.all), want: req.once ? null : req.want });
+  // with SHIFT (all channels) the LED shows only the selected channel (live run 42): pressed once, never skipped
+  const r = await drv.button(req.name, { shift: !!(req.shift || req.all), want: req.once || req.all ? null : req.want });
+  if (req.all) { bot(`החלפתי את ${req.label} בכל הערוצים. בערוץ הנבחר עכשיו: ${r.led == null ? "לא ידוע" : r.led ? "דלוק" : "כבוי"}.`, { meta: "Mackie Control · SHIFT" }); return remember(`${req.label} בכל הערוצים`, [async () => (await drv.button(req.name, { shift: true })).ok]); }
   logLine("mcu", `${req.name} ${JSON.stringify(r)}`);
   if (req.once) {
     bot(req.name === "markerAdd" ? `הוספתי ${req.label} במקום הסמן.` : `${req.label}.`, { meta: "Mackie Control" });
-    if (req.undo) remember("הוספת מרקר", [async () => (await drv.command("undo")).ok !== false]);
+    if (req.undo) rememberCubaseUndo("הוספת מרקר");
     return;
   }
   if (!r.ok && r.led == null) return bot(`לחצתי על ${req.label}${where}, אבל Cubase לא החזיר את מצב הנורית.`, { meta: "Mackie Control" });
@@ -3041,8 +3079,19 @@ async function afterCommand() {
   }
 }
 async function runCommand(text) {
-  if (!drv) return botErr("אין חיבור ל-Cubase. צריך ש-loopMIDI פועל, ושב-Cubase (Studio Setup) מוגדר Mackie Control על הפורטים של Copilot.");
   const t = fixVerbs(norm(text));
+  // Without Mackie Control (loopMIDI's ports missing after a restart, live run 42) Cubase's menu, key commands,
+  // metronome, tempo and settings still work; the rest needs it.
+  if (!drv) {
+    const ok = native.available() && !/^\s*(בטל|תבטל|undo)\s*$/.test(t) && (/(מטרונום|metronome|קליק|טמפו|tempo|bpm)/.test(t) || settingByEnglish(t) || keyRequest(t) || menuHit(t) || (await menuRequest(t, text)) || catalogHit(t));
+    if (!ok) return botErr("אין חיבור ל-Cubase דרך Mackie Control. אם loopMIDI פועל בלי פורטים (קורה אחרי הפעלה מחדש של המחשב), צריך לסגור ולפתוח אותו, ואז להפעיל מחדש את Cubase.");
+    if (/(מטרונום|metronome|קליק)/.test(t) && !menuHit(t)) return metronomeCmd(t, text);
+    if (/(טמפו|tempo|bpm)/.test(t) && !menuHit(t)) return tempoCmd(t, text);
+    const k = keyRequest(t); if (k) return keyCmd(k);
+    const sr = settingByEnglish(t); if (sr) return menuCmd(sr, text);
+    const m = await menuRequest(t, text); if (m) return menuCmd(m, text);
+    return menuCmd(catalogHit(t), text);
+  }
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
     const later = !menuHit(t) && !transportRequest(t) && NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
