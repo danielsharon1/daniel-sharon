@@ -25,7 +25,19 @@ const check = async (name, fn) => {
   await page.goto("file://" + path.join(ROOT, "app/Copilot.html"));
   const M = (expr) => page.evaluate(`(() => { const S = window.__mcu.S; const T = window.__mcu.byName; return ${expr}; })()`);
   const until = (expr, ms = 8000) => page.waitForFunction(`(() => { const S = window.__mcu.S; const T = window.__mcu.byName; return ${expr}; })()`, null, { timeout: ms });
-  const say = async (text) => { await page.fill("#input", text); await page.press("#input", "Enter"); };
+  // "בטל" through Cubase's own Undo asks first (live run 43); these checks answer yes
+  const say = async (text) => {
+    const k = await page.locator("button.btn.danger", { hasText: "לבטל ב-Cubase" }).count();
+    const m0 = await page.locator(".msg.bot").count();
+    await page.fill("#input", text); await page.press("#input", "Enter");
+    if (/^\s*בטל\s*$/.test(text)) {
+      // until the question shows (then yes) or the undo answered without one
+      try {
+        const asked = await page.waitForFunction(([n, m]) => { const q = [...document.querySelectorAll("button.btn.danger")].filter((b) => b.textContent.includes("לבטל ב-Cubase")).length > n; const done = [...document.querySelectorAll(".msg.bot")].slice(m).some((x) => /ביטלתי|אין פעולה|ניסיתי לבטל/.test(x.textContent)); return q ? "q" : done ? "done" : false; }, [k, m0], { timeout: 20000 });
+        if ((await asked.jsonValue()) === "q") await page.locator("button.btn.danger", { hasText: "לבטל ב-Cubase" }).last().click();
+      } catch (e) {}
+    }
+  };
   const botHas = (text, ms = 8000) => page.locator(".msg.bot", { hasText: text }).last().waitFor({ timeout: ms });
   // Wait for one more bot message containing `text` than there were before (`n` from countBot).
   const countBot = (text) => page.locator(".msg.bot", { hasText: text }).count();

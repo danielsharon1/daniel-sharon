@@ -73,9 +73,14 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   let autoYes = true;
   const say = async (t) => {
     const k = await page.locator("button.btn.danger", { hasText: "לבטל ב-Cubase" }).count();
+    const m0 = await page.locator(".msg.bot").count();
     await page.fill("#input", t); await page.press("#input", "Enter");
     if (autoYes && /^\s*בטל\s*$/.test(t)) {
-      try { await page.waitForFunction((n) => document.querySelectorAll("button.btn.danger").length && [...document.querySelectorAll("button.btn.danger")].filter((b) => b.textContent.includes("לבטל ב-Cubase")).length > n, k, { timeout: 2500 }); await page.locator("button.btn.danger", { hasText: "לבטל ב-Cubase" }).last().click(); } catch (e) {}
+      // until the question shows (then yes) or the undo answered without one
+      try {
+        const asked = await page.waitForFunction(([n, m]) => { const q = [...document.querySelectorAll("button.btn.danger")].filter((b) => b.textContent.includes("לבטל ב-Cubase")).length > n; const done = [...document.querySelectorAll(".msg.bot")].slice(m).some((x) => /ביטלתי|אין פעולה|ניסיתי לבטל/.test(x.textContent)); return q ? "q" : done ? "done" : false; }, [k, m0], { timeout: 20000 });
+        if ((await asked.jsonValue()) === "q") await page.locator("button.btn.danger", { hasText: "לבטל ב-Cubase" }).last().click();
+      } catch (e) {}
     }
   };
   // ONLY skips the checks that wait for the connection: wait for it here
