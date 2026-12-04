@@ -83,7 +83,7 @@
   function routeValue(t, page) {
     if (page === 1) return t.out || "Stereo";
     if (page === 2) return t.monitor ? "On" : "Off";
-    if (page === 3) return t.input != null ? t.input : (t.type === "midi" ? "AllMID" : "Stereo");
+    if (page === 3) return t.browse != null ? t.browse : t.input != null ? t.input : (t.type === "midi" ? "AllMID" : "Stereo");
     if (page === 4) return t.type === "midi" ? "" : ((t.gain || 0) === 0 ? "0.0dB" : (t.gain > 0 ? " " : "") + t.gain.toFixed(1) + "dB");
     return "Normal";
   }
@@ -272,10 +272,18 @@
       if (S.mode === "first") {
         var tr = strip(v); if (!tr) return;
         if (S.page === 2) tr.monitor = dir > 0;
-        if (S.page === 3) { var lst = tr.type === "midi" ? ["NotCon", "AllMID", "ChordP", "   V49", "MIDIIN", "Focusr"] : ["No Bus", "Stereo"]; var cur = lst.indexOf(routeValue(tr, 3)); tr.input = lst[Math.max(0, Math.min(lst.length - 1, (cur < 0 ? 1 : cur) + dir * ticks))]; }
-        if (S.page === 4 && tr.type !== "midi") tr.gain = Math.max(-24, Math.min(24, Math.round(((tr.gain || 0) + dir * ticks * 0.8) * 10) / 10));
+        // live run 46: a MIDI input is only browsed while the values show; Cubase takes it when the header comes back,
+        // and leaving ROUTING before that drops it (the LCD showed V49, the Inspector stayed on All MIDI Inputs)
+        if (S.page === 3) { var lst = tr.type === "midi" ? ["NotCon", "AllMID", "ChordP", "   V49", "MIDIIN", "Focusr"] : ["No Bus", "Stereo"]; var cur = lst.indexOf(routeValue(tr, 3)); tr[tr.type === "midi" ? "browse" : "input"] = lst[Math.max(0, Math.min(lst.length - 1, (cur < 0 ? 1 : cur) + dir * ticks))]; }
+        if (S.page === 4 && tr.type !== "midi") tr.gain = Math.max(-24, Math.min(24, Math.round(((tr.gain || 0) + dir * ticks * 0.75) * 100) / 100));   // ~0.75 dB a tick (live run 46)
         if (S.page === 1) { var ol = ["Stereo", "Left-S", "Group1"]; var oc = ol.indexOf(tr.out || "Stereo"); tr.out = ol[Math.max(0, Math.min(ol.length - 1, oc + dir * ticks))]; }
-        S.valuesUntil = Date.now() + 1200; lcd(); setTimeout(lcd, 1300); return;
+        S.valuesUntil = Date.now() + 1200; lcd();
+        setTimeout(function () {
+          if (Date.now() < S.valuesUntil) return;
+          S.tracks.forEach(function (x) { if (x.browse != null) { if (S.mode === "first" && S.page === 3) x.input = x.browse; x.browse = null; } });
+          lcd();
+        }, 1300);
+        return;
       }
       if (S.mode === "pan") { var tp = strip(v); if (!tp) return; tp.pan = Math.max(-100, Math.min(100, tp.pan + dir * ticks * 2)); S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100); return; }
       if ((S.mode === "plugins" || S.mode === "master") && S.page > 1) {
@@ -330,6 +338,9 @@
     "HALion Sonic SE": [["[GM 001] Acoustic Grand Piano", "Piano"], ["Drum Kit Rock", "Drum"], ["Electric Guitar Clean", "Guitar"], ["Soft Pad", "Pad"]], StereoDelay: [["Ping Pong", "Delay"], ["Slapback", "Delay"]] };
   var FIELD = { x: 329, y: 17 };
   function pluginOfEditor(title) { return title.replace(/^.*? - /, ""); }
+  // "NN - <instrument>": NN is the slot in the VST Instruments rack, in the order the instrument tracks came
+  // (live run 46: track "Retrologue 01" has "02 - Retrologue" when HALion came first)
+  function rackTitle(tr) { var k = S.tracks.filter(function (x) { return x.type === "instrument"; }).indexOf(tr) + 1; return (k < 10 ? "0" : "") + k + " - " + tr.instrument; }
   function presetHits(plugin, q) { q = q.toLowerCase(); return (PRESETS[plugin] || []).filter(function (p) { return !q || p[0].toLowerCase().indexOf(q) >= 0 || p[1].toLowerCase() === q; }).map(function (p) { return p[0]; }).sort(); }
   function resultsSize() { return S.results && S.results.big ? { w: 1267, h: 573 } : { w: 517, h: 573 }; }
   function editorTitle(t, n, fx) { return t.name + ": Ins. " + n + " - " + fx; }
@@ -397,7 +408,7 @@
         if (S.selector) { S.selector = null; return { ok: true, result: "sent" }; }   // a click elsewhere closes the selector
         if (dbl && near(x, y, CHS.w, CHS.h, CHS.name)) S.chs.editing = true;
         // the piano icon toggles the instrument's window "NN - <instrument>" (probe P46)
-        if (!dbl && Math.abs(x - (CHS.w / 2 + 146)) < 10 && Math.abs(y - 24) < 8 && S.chs.track.instrument) toggleEditor("01 - " + S.chs.track.instrument);
+        if (!dbl && Math.abs(x - (CHS.w / 2 + 146)) < 10 && Math.abs(y - 24) < 8 && S.chs.track.instrument) toggleEditor(rackTitle(S.chs.track));
         var hit = !dbl && chsSlot(x, y), tr = S.chs.track;
         if (hit && (hit.part === "arrow" || !tr.inserts[hit.n - 1])) { S.selector = { query: "", cs: { track: tr, n: hit.n, remove: hit.part === "arrow" }, behind: !!S.selectorBehindOnce }; S.selectorBehindOnce = false; }
         else if (hit) toggleEditor(editorTitle(tr, hit.n, tr.inserts[hit.n - 1]));
@@ -546,6 +557,6 @@
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { addInstrument: function (n) { if (LISTS.instrument.indexOf(n) < 0) LISTS.instrument.push(n); }, S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
-    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.addTrackMenu) w.push("Add Track"); (S.openWindows || []).forEach(function (x) { w.push(x); }); if (S.modal) w.push(S.modal.title); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.addTrackMenu) w.push("Add Track"); (S.openWindows || []).forEach(function (x) { w.push(x); }); if (S.modal) w.push(S.modal.title); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors).concat(S.copilotWindow ? ["Stereo Out: Ins. 1 - Copilot"] : []); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

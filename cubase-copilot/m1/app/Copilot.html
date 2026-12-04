@@ -946,8 +946,18 @@ function makeMackieDriver(inp, out) {
         const before = await show();
         let after = before; const seen = [before];
         const same = (a, b) => { const x = String(a).toLowerCase().replace(/[^a-z0-9.+-]/g, ""), y = String(b).toLowerCase().replace(/[^a-z0-9.+-]/g, ""); return !!x && !!y && (x.startsWith(y.slice(0, 6)) || y.startsWith(x)); };
+        const dbOf = (v) => { const m = String(v).match(/(-?\d+(?:\.\d+)?)\s*dB/i); return m ? parseFloat(m[1]) : null; };
         if (want.on != null) { await turn(s, want.on ? 1 : -1); after = cell(); }
-        else if (want.delta != null) { await turn(s, Math.round(want.delta / 0.8) || (want.delta > 0 ? 1 : -1)); after = cell(); }
+        else if (want.delta != null) { await turn(s, Math.round(want.delta / 0.75) || (want.delta > 0 ? 1 : -1)); after = cell(); }
+        else if (want.db != null) {
+          // "ל-0": to that value, ~0.75 dB a tick (live run 46: 6 ticks from -4.5 dB gave 0.0 dB), read between tries
+          for (let k = 0; k < 3; k++) {
+            const cur = dbOf(k ? cell() : before); if (cur == null) break;
+            const n = Math.round((want.db - cur) / 0.75); if (!n) break;
+            await turn(s, n); await settle(300);
+          }
+          after = cell();
+        }
         else if (want.value != null && !same(before, want.value)) {
           const seek = async (goal) => {
             for (const dir of [1, -1]) {
@@ -962,9 +972,17 @@ function makeMackieDriver(inp, out) {
           after = (await seek(want.value)) || cell();
           if (!same(after, want.value) && !same(after, before)) after = (await seek(before.trim())) || cell();   // not there: back as it was
         }
+        // Cubase takes a MIDI input only when the header comes back after the turns (live run 46: leaving ROUTING at once
+        // kept "All MIDI Inputs" while the LCD had shown V49), so wait for it, then read what Cubase really has
+        if (after !== before) { await header(); after = await show(); }
+        // the next ROUTING press opens on the last page used: leave it on page 1 (live run 46)
+        for (let k = 1; k < page; k++) { await press(MCU.pageL); await settle(200); }
         await ensurePan();
-        const ok = want.on != null ? /^\s*(on|off)\s*$/i.test(after) && /on/i.test(after) === want.on : want.value != null ? same(after, want.value) : true;
-        return { ok, before: before.trim(), after: after.trim(), values: [...new Set(seen.map((x) => x.trim()).filter(Boolean))] };
+        const ok = want.on != null ? /^\s*(on|off)\s*$/i.test(after) && /on/i.test(after) === want.on : want.value != null ? same(after, want.value)
+          : want.db != null ? dbOf(after) != null && Math.abs(dbOf(after) - want.db) < 0.5 : true;
+        // a cell read while the header came back holds "Routing" or "Page": not a value (live run 46)
+        const values = [...new Set(seen.map((x) => x.trim()).filter((x) => x && !/^(routing|page)/i.test(x) && !/page:/i.test(x)))];
+        return { ok, before: before.trim(), after: after.trim(), values };
       });
     },
     // A master-section button (docs/research/cubase11-mackie-control.md): pressed once, or, with want, only when its LED
@@ -2472,6 +2490,11 @@ function presetRequest(t, text) {
   const kind = PRESET_WORDS.find(([re]) => re.test(t));
   // "תטען פד" / "תטען בס": a sound kind right after the verb, in a short request, is a preset for the synth just opened
   const shortKind = kind && t.trim().split(/\s+/).length <= 4 && /^ [וה]?(תטען|טען|תבחר|תן לי|תביא) /.test(t);
+  // "תטען ברטרולוג את Tiger Blood" (live run 46): an instrument glued to ב, then a name in Latin letters
+  const inText = instrumentInText(t);
+  const inSynth = inText && new RegExp(" [ו]?" + (inText.word.startsWith("ב") ? "" : "ב") + reEsc(inText.word) + " ").test(t);   // the word may keep its ב
+  const latinAfter = inSynth ? (String(text).match(/(?:את|the)\s+([A-Za-z0-9][A-Za-z0-9 \-\[\]\.]*[A-Za-z0-9\]])\s*$/i) || [])[1] : null;
+  if (latinAfter && !(instrumentRequest(" " + latinAfter.toLowerCase() + " ") || {}).name) return { query: latinAfter.trim(), exact: true };
   if (!(quoted || word || (kind && REF_RE.test(t)) || shortKind)) return null;
   // the preset's name: quoted, or the Latin words after "פריסט", or a sound word in English
   const latin = (String(text).match(/(?:פריסט|preset)\s+([A-Za-z0-9][A-Za-z0-9 \-\[\]\.]*[A-Za-z0-9\]])/i) || [])[1];
@@ -2481,8 +2504,9 @@ function presetRequest(t, text) {
   return query ? { query: query.trim(), exact: !!(quoted || latin) } : { query: null, heName: heName ? heName.trim() : null };
 }
 // The plug-in window a preset is for: one Copilot just opened ("בו", "עליו"), or an open window of the named plug-in.
+const pluginWindows = async () => ((await native.windows()) || []).filter((w) => / - /.test(w) && !/^(Cubase|MixConsole|Channel Settings|Add Track|Results)/.test(w) && !/ - Copilot$/i.test(w));   // live run 46: Copilot's own window counted, so a lone synth window wasn't taken
 async function presetTarget(t, text) {
-  const wins = ((await native.windows()) || []).filter((w) => / - /.test(w) && !/^(Cubase|MixConsole|Channel Settings|Add Track|Results)/.test(w));
+  const wins = await pluginWindows();
   const pluginOf = (w) => w.replace(/^.*? - /, "");
   const cat = catOf(t);
   const inText = instrumentInText(t);
@@ -2512,6 +2536,10 @@ async function openInstrumentEditor(t) {
   const key = inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
   const chs = P.channels.filter((c) => nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key) || (P.kinds[c.title] === "instrument" && c.title.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key)));
   logLine("native", `instrument for the preset: ${inst} (${word || "last opened"}) → ${chs.map((c) => c.title).join(", ") || "no channel"}`);
+  // "02 - Retrologue" of track "Retrologue 01": NN is the rack slot, not the track. A window of that instrument that is
+  // already open is used as it is: the piano icon is a toggle and closed it (live run 46).
+  const openOne = ((await native.windows()) || []).filter((w) => /^\d+ - /.test(w) && w.replace(/^\d+ - /, "").toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key));
+  if (openOne.length) { logLine("native", `instrument window already open: ${openOne[openOne.length - 1]}`); P.lastEditor = openOne[openOne.length - 1]; return P.lastEditor; }
   if (!chs.length) return null;
   const ch = chs[chs.length - 1];
   const before = (await native.windows()) || [];
@@ -2521,6 +2549,8 @@ async function openInstrumentEditor(t) {
   await native.click(opened.title, info.width / 2 + 146 * s, 24 * s, false);
   let ed = null;
   for (const end = now() + 3000; now() < end && !ed; ) { await sleep(200); ed = ((await native.windows()) || []).find((w) => !before.includes(w) && /^\d+ - /.test(w)) || null; }
+  // an editor window that was open and is gone now was closed by the toggle: open it again
+  if (!ed) { const now2 = (await native.windows()) || []; if (before.some((w) => /^\d+ - /.test(w) && !now2.includes(w))) { await native.click(opened.title, info.width / 2 + 146 * s, 24 * s, false); await sleep(800); } }
   await closeChannelSettings(opened);
   if (ed) { P.lastEditor = ed; await native.moveOutFromUnder(ed); }
   return ed;
@@ -2577,11 +2607,20 @@ async function loadPresetCmd(t, text, req) {
   if (!native.available()) return bot("טעינת פריסטים עובדת לבד בתוך Cubase (בפלאגין Copilot).");
   if (!req.query && req.heName) return bot(`את שם הפריסט צריך לכתוב באותיות לועזיות, כמו שהוא מופיע ב-Cubase (למשל: תטען את הפריסט Tiger Blood). "${esc(req.heName)}" כתוב בעברית, ואין לי דרך לדעת איך הוא נכתב באנגלית. אפשר גם לבקש סוג צליל: בס, פד, ליד, תופים…`);
   if (!req.query) return bot("איזה פריסט לטעון? אפשר לכתוב שם (למשל: תטען את הפריסט \"Tiger Blood\") או סוג צליל (בס, פד, תופים, פסנתר…).");
-  const editor = (await presetTarget(t, text)) || (drv && drv.select ? await openInstrumentEditor(t) : null);
+  let editor = (await presetTarget(t, text)) || (drv && drv.select ? await openInstrumentEditor(t) : null);
   if (!editor) return bot("לא מצאתי חלון פתוח של הסינת או האפקט. אפשר לפתוח אותו (או לבקש \"תפתח סינת …\") ולבקש שוב.", { err: true });
-  const plugin = editor.replace(/^.*? - /, "");
-  const r = await loadPresetInto(editor, req.query);
+  let plugin = editor.replace(/^.*? - /, "");
+  let r = await loadPresetInto(editor, req.query);
   logLine("native", `preset ${JSON.stringify(req.query)} → ${editor}: ${JSON.stringify(r)}`);
+  // no synth named and not in this one: the other open plug-in windows (live run 46: "פריסט Tiger Blood" went to HALion
+  // while Retrologue was open too)
+  if (r.error === "NOT_LOADED" && !instrumentInText(t) && !effectWordsHit(text, plugin)) {
+    for (const w of (await pluginWindows()).filter((x) => x !== editor)) {
+      const r2 = await loadPresetInto(w, req.query);
+      logLine("native", `preset ${JSON.stringify(req.query)} → ${w}: ${JSON.stringify(r2)}`);
+      if (r2.ok) { r = r2; editor = w; plugin = w.replace(/^.*? - /, ""); break; }
+    }
+  }
   if (r.ok) {
     P.lastEditor = editor;
     return bot(req.exact ? `טענתי ב-${b(plugin)} את הפריסט ${b(req.query)}.` : `טענתי ב-${b(plugin)} את הפריסט הראשון שמתאים ל-${b(req.query)}.`,
@@ -2765,6 +2804,21 @@ const MENU_HE = [
   [/ (תקבע|קבע|freeze) .*(קוונטייז|quantize) /, "Edit > Advanced Quantize > Freeze MIDI Quantize", "edit"],
   [/ (הקלטה רטרואקטיבית|retrospective|מה שניגנתי) /, "Transport > MIDI Retrospective Recording > Insert from All MIDI Inputs", "edit"],
   [/ (סינק חיצוני|external sync) /, "Transport > Activate External Sync", "toggle"],
+  // Media (Pool) and import (inventory MED-13..17, IMP-07)
+  [/ (תייבא|ייבא|import) .*(לפול|לפרויקט|קבצים|מדיה|medium|pool) /, "Media > Import Medium...", "dialog"],
+  [/ (קבצים חסרים|missing files) /, "Media > Find Missing Files...", "dialog"],
+  [/ (תמיר|המר|convert|conform) .*(קבצים|files) /, "Media > Convert Files...", "dialog"],
+  [/ ל?(ארכיון|archive) /, "Media > Prepare Archive...", "edit", true],
+  [/ (תקצץ|קצץ|minimize) .*(קבצים|קובץ|files?) /, "Media > Minimize File", "edit", true],
+  [/ (omf|או אם אף) /, "File > Import > OMF...", "dialog"],
+  [/ (musicxml|מיוזיק אקס אם אל) /, "File > Import > MusicXML...", "dialog"],
+  [/ ש?(הווידאו|הוידאו|video) .*(יעקוב|follows?) /, "Transport > Use Video Follows Edit Mode", "toggle"],
+  // Workspaces (WSS-05)
+  [/ (תשמור|שמור|save|תוסיף|add) .*(וורקספייס|ווקספייס|workspace|סידור חלונות) /, "Workspaces > Add Workspace", "dialog"],
+  [/ (תעדכן|עדכן|update) .*(וורקספייס|ווקספייס|workspace) /, "Workspaces > Update Workspace", "view"],
+  [/ (וורקספייסים|workspaces|לסדר את הוורקספייס) /, "Workspaces > Organize...", "dialog"],
+  [/ (פלאגין מנג'?ר|מנהל הפלאגינים|plug-?in manager|תסרוק מחדש פלאגינים|תסתיר .*פלאגינים) /, "Studio > VST Plug-in Manager", "view"],
+  [/ (דראם מפ|drum map) /, "MIDI > Drum Map Setup...", "dialog"],
   // Studio
   [/ (חיבורי אודיו|audio connections|אאודיו קונקשנס|vst connections) /, "Studio > Audio Connections...", "dialog"],
   [/ (קונטרול רום|control room) /, "Studio > Control Room", "view"],
@@ -2801,6 +2855,16 @@ const menuHit = (t) => { const t2 = noArticle(t); return MENU_HE.find(([re]) => 
 async function menuRequest(t, text) {
   const hit = menuHit(t);
   if (hit) { const [, path, kind, danger] = hit; return { path, kind, danger: !!danger }; }
+  // "תריץ את המאקרו Zoom to Project" (KEY-08): the user's macros are under Edit > Macros, by their own names; a name
+  // in Hebrew letters can't be matched to them, so the list is offered
+  if (/(מאקרו|\bmacro)/.test(t)) {
+    const macros = (await menuItems()).filter((x) => /^edit > macros > /i.test(x.path) && !/organize|setup/i.test(x.path));
+    if (!macros.length) return null;
+    const latin = (String(text).match(/([A-Za-z][A-Za-z0-9 &\-\/\.']{2,})\s*$/) || [])[1];
+    const pick = latin ? macros.filter((x) => normPath(leafOf(x.path)).includes(normPath(latin))) : [];
+    if (pick.length === 1) return { path: pick[0].path, kind: "edit" };
+    return { choose: (pick.length ? pick : macros).map((x) => x.path), prompt: "איזה מאקרו להריץ? (השמות שלהם ב-Cubase באנגלית)" };
+  }
   // "תפעיל Fill Loop" / "תפתח Beat Calculator": an item by its English name
   const m = String(text).match(/^(?:תפעיל|הפעל|תריץ|הרץ|תפתח|פתח|run|open)\s+(?:את\s+)?([A-Za-z][A-Za-z0-9 &\-\/\.\(\)']{2,})$/);
   if (!m) return null;
@@ -2857,7 +2921,7 @@ async function menuCmd(req, text) {
   if (!native.available()) return bot("פקודות מהתפריט של Cubase עובדות רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
   const pk = req.where && /^Preferences > Editing > /i.test(req.where) ? prefKey(req.where) : null;
   if (pk) return prefCheckbox(pk, wantOf(fixVerbs(norm(text || ""))), pk);
-  if (req.choose) return ask("יש כמה פקודות בשם הזה. איזו?", req.choose.map((p) => [p, esc(pathHe(p))]).concat([["-", "ביטול"]]), (v) => (v === "-" ? bot("לא הרצתי כלום.") : menuCmd({ path: v, kind: menuKind(v), danger: MENU_DANGER.test(v) }, text)));
+  if (req.choose) return ask(req.prompt || "יש כמה פקודות בשם הזה. איזו?", req.choose.map((p) => [p, esc(pathHe(p))]).concat([["-", "ביטול"]]), (v) => (v === "-" ? bot("לא הרצתי כלום.") : menuCmd({ path: v, kind: menuKind(v), danger: MENU_DANGER.test(v) }, text)));
   const go = async () => {
     let scope = "";
     const named = TRACK_SCOPED.test(req.path) || EVENT_SCOPED.test(req.path) ? findChannels(text ? fixVerbs(norm(text)) : "") : [];
@@ -3150,6 +3214,8 @@ async function sendEditCmd(req, t, text) {
 function routingRequest(t, text) {
   const target = (String(text).match(/(?:ל-?|אל |to )\s*([A-Za-z0-9][A-Za-z0-9 \-]*[A-Za-z0-9])\s*$/i) || [])[1] || (/(no bus|בלי כניסה|ללא כניסה|לנתק)/.test(t) ? "No Bus" : null);
   if (/(מוניטור|מוניטורינג|monitor)/.test(t)) return { page: 2, label: "Monitor", want: { on: !OFF_RE.test(t) } };
+  const gainTo = (String(text).match(/(?:ל-?|to )\s*(-?\d+(?:\.\d+)?)\s*(?:db|דציבל|דיבי)?\s*$/i) || [])[1];
+  if (/(גיין|gain)/.test(t) && /(כניסה|אינפוט|input|גיין)/.test(t) && gainTo != null && !/ [וה]?(תוריד|הורד|תנמיך|תעלה|העלה|תגביר) .* ב-?\s*\d/.test(t)) return { page: 4, label: "Input Gain", want: { db: parseFloat(gainTo) } };
   if (/(גיין|gain)/.test(t) && /(כניסה|אינפוט|input|גיין)/.test(t) && amountOf(text) != null) { const n = amountOf(text); const down = / [וה]?(תוריד|הורד|תנמיך) /.test(t); return { page: 4, label: "Input Gain", want: { delta: (down ? -1 : 1) * Math.abs(n) } }; }
   if (/(אינפוט|input|כניסה|הכניסה)/.test(t) && !/(גיין|gain)/.test(t)) return { page: 3, label: "Input", want: target ? { value: target } : {} };
   if (/(יציאה|היציאה|אאוטפוט|output|תנתב|נתב)/.test(t) && target) return { page: 1, label: "Output", want: { value: target } };
@@ -3163,11 +3229,11 @@ async function routingCmd(req, t) {
       const r = await drv.routing(ch, req.page, req.want);
       logLine("mcu", `routing ${req.label} ${ch.title}: ${JSON.stringify(r)}`);
       if (r.error) { botErr(`לא הצלחתי להגיע לדף ${req.label} של ${b(nameOf(ch))} ב-Mackie (${esc(r.error)}).`); continue; }
-      if (!req.want || (req.want.on == null && req.want.value == null && req.want.delta == null)) { bot(`${req.label} של ${b(nameOf(ch))}: ${b(r.before || "?")}.`, { meta: "נקרא מ-Mackie (Routing)" }); continue; }
-      if (!r.ok) { botErr(`${req.label} של ${b(nameOf(ch))}: לא מצאתי ${b(req.want.value || "")}. האפשרויות שראיתי: ${esc(r.values.join(", "))}.`); continue; }
+      if (!req.want || (req.want.on == null && req.want.value == null && req.want.delta == null && req.want.db == null)) { bot(`${req.label} של ${b(nameOf(ch))}: ${b(r.before || "?")}.`, { meta: "נקרא מ-Mackie (Routing)" }); continue; }
+      if (!r.ok) { botErr(req.want.value == null ? `${req.label} של ${b(nameOf(ch))}: ביקשתי שינוי, אבל Cubase מראה ${b(r.after || "?")}.` : `${req.label} של ${b(nameOf(ch))}: לא מצאתי ${b(req.want.value || "")}. האפשרויות שראיתי: ${esc(r.values.join(", "))}.`); continue; }
       bot(`${req.label} של ${b(nameOf(ch))}: ${esc(r.before || "?")} → ${b(r.after)}.`, { meta: "נקרא בחזרה מ-Mackie (Routing)" });
       const back = r.before;
-      if (back && back !== r.after) remember(`${req.label} של ${nameOf(ch)}`, [async () => { const u = await drv.routing(ch, req.page, req.want.on != null ? { on: /^\s*on\s*$/i.test(back) } : req.want.delta != null ? { delta: -req.want.delta } : { value: back }); logLine("mcu", `routing undo ${req.label} ${ch.title}: ${JSON.stringify(u)}`); return u.ok; }]);
+      if (back && back !== r.after) remember(`${req.label} של ${nameOf(ch)}`, [async () => { const u = await drv.routing(ch, req.page, req.want.on != null ? { on: /^\s*on\s*$/i.test(back) } : req.want.delta != null ? { delta: -req.want.delta } : req.want.db != null ? { db: parseFloat(back) || 0 } : { value: back }); logLine("mcu", `routing undo ${req.label} ${ch.title}: ${JSON.stringify(u)}`); return u.ok; }]);
     }
   });
 }

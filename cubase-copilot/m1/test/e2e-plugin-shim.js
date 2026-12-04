@@ -833,6 +833,31 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תטען בלהיון גיטרה חשמלית", /טענתי ב-HALion Sonic SE את הפריסט הראשון שמתאים ל-Guitar/, 60000);
     if (!(await page.evaluate(() => Object.entries(window.__mcu.S.loaded || {}).some(([k, v]) => /HALion/.test(k) && /Guitar/.test(v))))) throw new Error("not loaded");
   });
+  await check("live run 46 presets: a lone synth window is used (Copilot's own window doesn't count, NN is the rack slot), not toggled closed; another open synth is tried; 'תטען ברטרולוג את Tiger Blood' loads, adds no track", async () => {
+    await page.evaluate(() => { window.__mcu.S.copilotWindow = true; });
+    try {
+      if (!(await page.evaluate(() => window.__mcu.S.tracks.some((t) => t.instrument === "HALion Sonic SE")))) { await say("תפתח סינת הליון"); await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.instrument === "HALion Sonic SE"), null, { timeout: 30000 }); await page.waitForTimeout(3000); }
+      if (!(await page.evaluate(() => window.__mcu.S.tracks.some((t) => t.instrument === "Retrologue")))) { await say("תפתח סינת רטרולוג"); await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.instrument === "Retrologue"), null, { timeout: 30000 }); await page.waitForTimeout(3000); }
+      const eds = () => page.evaluate(() => window.__mcu.S.editors.slice());
+      const retro = async () => (await eds()).find((e) => /^\d+ - Retrologue$/.test(e));
+      const loadedIn = (re) => page.evaluate((src) => Object.entries(window.__mcu.S.loaded || {}).filter(([k]) => new RegExp(src).test(k)).map(([, v]) => v).join("|"), re);
+      // only the Retrologue window open (HALion's closed)
+      await page.evaluate(() => { const S = window.__mcu.S; S.editors = S.editors.filter((e) => !/HALion/.test(e)); if (!S.editors.some((e) => /Retrologue$/.test(e))) S.editors.push(S.tracks.filter((t) => t.type === "instrument").findIndex((t) => t.instrument === "Retrologue") + 1 > 9 ? "10 - Retrologue" : "0" + (S.tracks.filter((t) => t.type === "instrument").findIndex((t) => t.instrument === "Retrologue") + 1) + " - Retrologue"); S.loaded = {}; });
+      const w0 = await retro(); if (!w0) throw new Error("no Retrologue window: " + JSON.stringify(await eds()));
+      await sayWait("פריסט Tiger Blood", /טענתי ב-Retrologue את הפריסט Tiger Blood/, 60000);
+      if (!(await retro())) throw new Error("the Retrologue window was closed");
+      // both open, the HALion one used last: not there → Retrologue
+      await sayWait("תטען בלהיון גיטרה חשמלית", /טענתי ב-HALion/, 60000);
+      await page.evaluate(() => { window.__mcu.S.loaded = {}; });
+      await sayWait("פריסט Tiger Blood", /טענתי ב-Retrologue את הפריסט Tiger Blood/, 60000);
+      if (!/Tiger Blood/.test(await loadedIn("Retrologue"))) throw new Error("not in Retrologue");
+      // the synth glued to ב and a Latin name: a preset, not a new track
+      const n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+      await page.evaluate(() => { window.__mcu.S.loaded = {}; });
+      await sayWait("תטען ברטרולוג את Tiger Blood", /טענתי ב-Retrologue את הפריסט Tiger Blood/, 60000);
+      if (await page.evaluate(() => window.__mcu.S.tracks.length) !== n0) throw new Error("a track was added");
+    } finally { await page.evaluate(() => { window.__mcu.S.copilotWindow = false; }); }
+  });
   await check("routing (probe P47): monitor on/off, input bus by name (missing name: back as it was), input gain, output; undo", async () => {
     const tr = (i) => page.evaluate((k) => Object.assign({}, window.__mcu.S.tracks[k]), i);
     await sayWait("תדליק מוניטור בערוץ 2", /Monitor של .*: Off → On/); if (!(await tr(1)).monitor) throw new Error("monitor");
@@ -840,8 +865,19 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תשנה את הכניסה של ערוץ 1 ל-No Bus", /Input של .*: Stereo → No Bus/); if ((await tr(0)).input !== "No Bus") throw new Error("input");
     await sayWait("תשנה את הכניסה של ערוץ 1 ל-Mic 7", /לא מצאתי Mic 7/); if ((await tr(0)).input !== "No Bus") throw new Error("not restored: " + (await tr(0)).input);
     await sayWait("תשנה את הכניסה של ערוץ 1 ל-Stereo", /No Bus → Stereo/);
-    await sayWait("תוריד את הגיין של הכניסה בערוץ 2 ב-4", /Input Gain של .*: 0.0dB → -4.0dB/);
+    await sayWait("תוריד את הגיין של הכניסה בערוץ 2 ב-4", /Input Gain של .*: 0.0dB → -3.8dB/);
     await sayWait("בטל", /ביטלתי/); if ((await tr(1)).gain !== 0) throw new Error("gain undo " + (await tr(1)).gain);
+    // live run 46: "ל-0" is a value, not a change of 0
+    await sayWait("תוריד את הגיין של הכניסה בערוץ 2 ב-4", /-3.8dB/);
+    await sayWait("תשנה את הגיין של הכניסה בערוץ 2 ל-0", /→ 0.0dB/); if ((await tr(1)).gain !== 0) throw new Error("gain to 0: " + (await tr(1)).gain);
+    // live run 46: a MIDI input is taken only once the header is back; the answer is what Cubase took, not what it showed
+    const t3 = await page.evaluate(() => { const t = window.__mcu.S.tracks[2], was = t.type; t.type = "midi"; return was; });
+    try {
+      await sayWait("תשנה את הכניסה של ערוץ 3 ל-V49", /AllMID → .*V49/, 60000);
+      const t = await tr(2); if (String(t.input).trim() !== "V49" || t.browse != null) throw new Error("MIDI input not taken: " + JSON.stringify([t.input, t.browse]));
+      if (await page.evaluate(() => window.__mcu.S.page) !== 1) throw new Error("routing page left at " + (await page.evaluate(() => window.__mcu.S.page)));
+      await sayWait("בטל", /ביטלתי/); if (String((await tr(2)).input).trim() !== "AllMID") throw new Error("MIDI input undo " + (await tr(2)).input);
+    } finally { await page.evaluate((was) => { const t = window.__mcu.S.tracks[2]; t.type = was; delete t.input; delete t.browse; }, t3); }
   });
   await check("an existing send: level by 3 dB, off, pre-fader, each read back from Mackie; undo", async () => {
     const sd = () => page.evaluate(() => { const t = window.__mcu.S.tracks[1]; return t.sends.filter((x) => x.bus).map((x) => ({ level: x.level, on: x.on, pre: !!x.pre })); });
@@ -865,9 +901,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
     for (const [say, path] of [["שכל הקלטה תחליף את הקודמת", "Audio Record Mode > Replace"], ["תקליט מידי במצב מרג'", "MIDI Record Mode > Merge"],
-      ["תתחיל להקליט מהסמן", "Start Recording at Project Cursor"], ["תסגור רווחים בין אירועים", "Close Gaps (Crossfade)"], ["תפתח את הלוג'יקל", "Logical Editor"]]) {
+      ["תתחיל להקליט מהסמן", "Start Recording at Project Cursor"], ["תסגור רווחים בין אירועים", "Close Gaps (Crossfade)"], ["תפתח את הלוג'יקל", "Logical Editor"], ["תמצא קבצים חסרים", "Find Missing Files"], ["שהווידאו יעקוב אחרי העריכה", "Use Video Follows Edit Mode"],
+      ["תריץ את המאקרו Zoom to Project", "Zoom to Project"]]) {
       await sayWait(say, new RegExp(path.replace(/[()]/g, ".").split(" > ").pop()), 30000);
     }
+    await sayWait("תריץ את המאקרו זום לפרויקט", /איזה מאקרו להריץ/, 30000); await sayWait("ביטול", /לא הרצתי/, 30000);
+    await sayWait("תכין לארכיון", /Prepare Archive\?/, 30000); await sayWait("ביטול", /לא הרצתי/, 30000);
   });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
