@@ -222,13 +222,20 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
     }
     else if (message["type"].toString() == "plugins")
     {
-        // The plug-ins Cubase knows, from its own caches (read once; the VST2 file is a few MB).
-        static const juce::var cached = []
+        // The plug-ins Cubase knows, from its own caches. Read once (the VST2 file is a few MB), and again when asked
+        // ("refresh") and the files changed: plug-ins come and go, and Cubase rewrites its caches when it rescans.
+        static juce::var cached;
+        static juce::Time readAt;
+        const auto steinberg = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Steinberg");
+        const auto folder = copilot::cubaseSettingsFolder (steinberg, juce::String (copilot::hostVersion().c_str()));
+        juce::Time newest;
+        for (const auto& f : folder.findChildFiles (juce::File::findFiles, true, "*.xml"))
+            if (f.getLastModificationTime() > newest) newest = f.getLastModificationTime();
+        if (cached.isVoid() || ((bool) message["refresh"] && newest > readAt))
         {
-            const auto steinberg = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Steinberg");
-            const auto folder = copilot::cubaseSettingsFolder (steinberg, juce::String (copilot::hostVersion().c_str()));
-            return copilot::pluginCachesToVar (copilot::readPluginCaches (folder));
-        }();
+            cached = copilot::pluginCachesToVar (copilot::readPluginCaches (folder));
+            readAt = juce::Time::getCurrentTime();
+        }
         if (auto* obj = cached.getDynamicObject())
             for (const auto& prop : obj->getProperties())
                 result->setProperty (prop.name, prop.value);

@@ -819,6 +819,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("שיסמן אוטומטית מה שמתחת לסמן", /Auto Select Events under Cursor: מסומן/); if ((await pref(200)) !== true) throw new Error("auto select");
     await page.evaluate(() => { window.__mcu.S.openWindows = []; });
   });
+  await check("a plug-in installed after Copilot opened (Diva) is found: Cubase's list is read again before a request", async () => {
+    await page.evaluate(() => { const S = window.__mcu.S; S.newInstruments = ["Diva"]; window.__mcu.addInstrument && window.__mcu.addInstrument("Diva"); installedAt = 0; });
+    await sayWait("תפתח סינת דיווה", /פתחתי Diva|Diva/, 40000);
+    await page.evaluate(() => { window.__mcu.S.newInstruments = []; });
+  });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
     let k = (await runs()).length;

@@ -432,7 +432,7 @@
     // The plug-ins the plugin reads from Cubase's caches (instruments as in LISTS, the VST3 names).
     plugins: function () {
       if (S.noPluginList) return { ok: false, sources: [] };
-      var inst = ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"];
+      var inst = (S.newInstruments || []).concat(["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"]);
       return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
         effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: /Delay|Timeless/.test(n) ? "Fx|Delay" : /Verb|Room/i.test(n) ? "Fx|Reverb" : "Fx" }; }) };
     },
@@ -519,7 +519,7 @@
     },
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
-  window.__mcu = { S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
+  window.__mcu = { addInstrument: function (n) { if (LISTS.instrument.indexOf(n) < 0) LISTS.instrument.push(n); }, S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
     windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.addTrackMenu) w.push("Add Track"); (S.openWindows || []).forEach(function (x) { w.push(x); }); if (S.modal) w.push(S.modal.title); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

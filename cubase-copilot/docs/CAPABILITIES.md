@@ -21,12 +21,12 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | Operations | Settings | Total |
 |---|---|---|---|
 | ✅ | 88 | 12 | 100 |
-| 🟢 | 184 | 38 | 222 |
+| 🟢 | 202 | 38 | 240 |
 | 🟡 | 2 | 159 | 161 |
-| ❓ | 33 | 1 | 34 |
-| 🔑 | 27 | 0 | 27 |
+| ❓ | 30 | 1 | 31 |
+| 🔑 | 23 | 0 | 23 |
 | 🖱 | 73 | 0 | 73 |
-| ⬜ | 124 | 24 | 148 |
+| ⬜ | 113 | 24 | 137 |
 
 
 ## 1. Project and file handling
@@ -65,7 +65,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | TRK-07 | Add FX channel track with an effect (dialog) | "תוסיף ערוץ אפקט עם ריוורב" | Add Track with the effect |
 | ✅ | TRK-08 | Add folder track | "תוסיף תיקייה" | תפריט: Project > Add Track > Folder · נבדק ב-Cubase האמיתי |
 | 🖱 | TRK-09 | Move selected tracks into a new folder | "תכניס את הטרקים המסומנים לתיקייה" | Right-click track list > Move Selected Tracks to New Folder |
-| ❓ | TRK-10 | Add VCA fader track (Pro) | "תוסיף VCA" | Project > Add Track > VCA Fader · Copilot שואל: לא מצאתי אפקט בשם "vca" בפלאגינים שמותקנים אצלך. התכוונת לאח |
+| 🟢 | TRK-10 | Add VCA fader track (Pro) | "תוסיף VCA" | תפריט: Project > Add Track > VCA · Copilot שואל: לא מצאתי אפקט בשם "vca" בפלאגינים שמותקנים אצלך. התכוונת לאח |
 | ✅ | TRK-11 | Add marker track | "תוסיף טרק מרקרים" | תפריט: Project > Add Track > Marker · נבדק ב-Cubase האמיתי |
 | 🟢 | TRK-12 | Add arranger track | "תוסיף טרק ארנג'ר" | תפריט: Project > Add Track > Arranger |
 | 🟢 | TRK-13 | Add chord track | "תוסיף טרק אקורדים" | תפריט: Project > Add Track > Chord |
@@ -132,7 +132,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | EDT-11 | Select all / select none | "תסמן הכל" | תפריט: Edit > Select > All |
 | 🟢 | EDT-12 | Select all events on selected tracks | "תסמן את כל האירועים בטרק" | Copilot: בוצע: Edit ← Select ← All on Selected Tracks. פקודה מהתפריט של Cubase |
 | ✅ | EDT-13 | Select events inside cycle | "תסמן מה שבתוך הלופ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
-| ⬜ | EDT-14 | Select from start to cursor / cursor to end | "תסמן מהסמן עד הסוף" | Edit > Select > From Start to Cursor / From Cursor to End |
+| 🟢 | EDT-14 | Select from start to cursor / cursor to end | "תסמן מהסמן עד הסוף" | תפריט: Edit > Select > From Start to Cursor · הניסוח לא זוהה בבדיקה |
 | 🟢 | EDT-15 | Invert selection | "תהפוך את הבחירה" | תפריט: Audio > Processes > Reverse |
 | 🟢 | EDT-16 | Cut / copy / paste | "תעתיק את הקליפ" | Copilot: Clap: mute = On mute · אומת מול Cubase |
 | 🔑 | EDT-17 | Paste at origin | "תדביק באותו מקום" | קיצור מקלדת: Edit > Paste at Origin, Alt+V |
@@ -145,7 +145,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | EDT-24 | Repeat event N times (dialog) | "תחזור על זה 8 פעמים" | תפריט: Edit > Functions > Repeat... |
 | 🟢 | EDT-25 | Fill loop with repeats | "תמלא את הלופ בחזרות" | תפריט: Edit > Functions > Fill Loop |
 | 🔑 | EDT-26 | Move event to cursor | "תזיז את הקליפ לסמן" | קיצור מקלדת: Edit > Move > Start to Cursor, Ctrl+L · Copilot שואל: יש כמה ערוצים מתאימים. על איזה להזיז? Hats Clap על כולם |
-| ⬜ | EDT-27 | Move event to front / back (overlaps) | "תביא את האירוע לחזית" | Edit > Move > To Front (U) / To Back |
+| 🟢 | EDT-27 | Move event to front / back (overlaps) | "תביא את האירוע לחזית" | תפריט: Edit > Move to > Front · הניסוח לא זוהה בבדיקה |
 | 🟢 | EDT-28 | Nudge event left / right by grid | "תזיז קצת שמאלה" | קיצור מקלדת: Nudge/Left |
 | 🖱 | EDT-29 | Trim event start/end (nudge) | "תקצר את ההתחלה" | Alt+Left/Right (start), Alt+Shift+Left / Alt+Right (end) †; or drag event handles |
 | ✅ | EDT-30 | Resize event with time stretch | "תמתח את הלופ לשני תיבות" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
@@ -154,7 +154,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | EDT-33 | Convert shared copy to real copy | "תהפוך את ההעתק לעצמאי" | תפריט: Edit > Copy |
 | 🟢 | EDT-34 | Mute / unmute events | "תשתיק את הקליפ הזה" | Copilot: Clap: mute = On mute · אומת מול Cubase |
 | 🟢 | EDT-35 | Lock / unlock events | "תנעל את האירוע" | תפריט: Edit > Lock... |
-| 🔑 | EDT-36 | Group / ungroup events | "תקבץ את האירועים" | קיצור מקלדת: Edit > Group Ctrl+G / Ungroup Ctrl+U |
+| 🟢 | EDT-36 | Group / ungroup events | "תקבץ את האירועים" | תפריט: Edit > Group · הניסוח לא זוהה בבדיקה |
 | 🖱 | EDT-37 | Rename event | "תשנה את שם הפארט" | Info line Name field; double-click name · Copilot שואל: מה השם החדש? למשל: תשנה את השם של הבס ל-Sub Bass |
 | 🟢 | EDT-38 | Color event/part | "תצבע את הפארט בירוק" | תפריט: Project > Colorize |
 | 🟢 | EDT-39 | Turn Snap on/off | "תכבה את הסנאפ" | Copilot: Snap (הצמדה לגריד): כבוי. אומת בכפתור בחלון הפרויקט |
@@ -173,7 +173,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🔑 | EDT-52 | Open the editor for the selected part | "תפתח את העורך" | קיצור מקלדת: Edit > Open, Ctrl+E; Return † (Open/Close Editor) · Copilot שואל: לא בטוח למה התכוונת ב"העורך". אחד מאלה? Pro-Q 3 (אפקט) ביטול |
 | 🟢 | EDT-53 | Bounce selection to new audio file | "תעשה באונס לקליפ" | תפריט: Audio > Bounce Selection |
 | 🟢 | EDT-54 | Events to part (audio) | "תהפוך את האירועים לפארט" | תפריט: Audio > Processes > Reverse |
-| ⬜ | EDT-55 | Dissolve part | "תפרק את הפארט" | Audio > Dissolve Part / MIDI > Dissolve Part (dialog for MIDI) |
+| 🟢 | EDT-55 | Dissolve part | "תפרק את הפארט" | תפריט: Audio > Dissolve Part · הניסוח לא זוהה בבדיקה |
 | 🟢 | EDT-56 | Set snap point to cursor | "תשים סנאפ פוינט בסמן" | Copilot: Snap (הצמדה לגריד) כבר דלוק. נקרא מהכפתור בחלון הפרויקט |
 | 🟢 | EDT-57 | Find selected event in Pool | "תראה לי את הקובץ בפול" | תפריט: Audio > Find Selected in Pool |
 | 🖱 | EDT-58 | Toggle Auto-Scroll | "שהמסך ילך עם הסמן" | Toolbar Auto-Scroll; F |
@@ -194,7 +194,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🖱 | TRN-04 | Set cycle from bar X to bar Y | "תעשה לופ מתיבה 5 עד 9" | Type in left/right locator fields on Transport; drag in upper ruler |
 | ✅ | TRN-05 | Set locators to selection | "תעשה לופ על מה שמסומן" | Mackie: ה-Cycle (לופ): כבוי. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | ✅ | TRN-06 | Loop selection (play looped) | "תנגן את הבחירה בלופ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
-| 🔑 | TRN-07 | Play selection | "תנגן רק את הבחירה" | קיצור מקלדת: Transport > Play Selection, Alt+Space † |
+| 🟢 | TRN-07 | Play selection | "תנגן רק את הבחירה" | תפריט: Transport > Play Project Range > Play Selection Range · הניסוח לא זוהה בבדיקה |
 | ✅ | TRN-08 | Set left/right locator to cursor | "תשים את תחילת הלופ פה" | Mackie: ה-Cycle (לופ) כבר דלוק. נקרא מהנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | ✅ | TRN-09 | Go to left / right locator | "תקפוץ לתחילת הלופ" | Mackie: ה-Cycle (לופ): כבוי. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | ✅ | TRN-10 | Go to project start / end | "תחזור להתחלה" | תפריט: Transport > Transport Commands > Go to Project Start · נבדק ב-Cubase האמיתי |
@@ -204,11 +204,11 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🔑 | TRN-14 | Locate next/previous event | "לאירוע הבא" | קיצור מקלדת: N / B |
 | 🟢 | TRN-15 | Locate next/previous marker | "למרקר הבא" | Mackie: עברתי למרקר הבא. Mackie Control |
 | 🔑 | TRN-16 | Locate next/previous hitpoint | "להיטפוינט הבא" | קיצור מקלדת: Alt+N / Alt+B |
-| 🔑 | TRN-17 | Locate selection start/end | "תקפוץ לתחילת הבחירה" | קיצור מקלדת: Transport > Locate Selection Start, L |
-| ⬜ | TRN-18 | Exchange time formats | "תחליף בין תיבות לזמן" | Transport > Exchange Time Formats, . |
+| 🟢 | TRN-17 | Locate selection start/end | "תקפוץ לתחילת הבחירה" | תפריט: Transport > Set Project Cursor Position > Locate Selection Start · הניסוח לא זוהה בבדיקה |
+| 🟢 | TRN-18 | Exchange time formats | "תחליף בין תיבות לזמן" | תפריט: Transport > Transport Commands > Exchange Time Formats · הניסוח לא זוהה בבדיקה |
 | ⬜ | TRN-19 | Change primary time format (bars, seconds, timecode, samples) | "תציג זמן בשניות" | Transport time display format menu; Project Setup Display Format |
 | ✅ | TRN-20 | Activate punch in / punch out | "תדליק פאנץ' אין" | Mackie: ה-Punch In: דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
-| ⬜ | TRN-21 | Use pre-roll / post-roll | "תפעיל פרי-רול" | Transport > Use Pre-roll / Use Post-roll |
+| 🟢 | TRN-21 | Use pre-roll / post-roll | "תפעיל פרי-רול" | תפריט: Transport > Pre-roll & Post-roll > Use Pre-roll · הניסוח לא זוהה בבדיקה |
 | ✅ | TRN-22 | Toggle metronome | "תדליק מטרונום" | Transport Bar Click (key C or click), read by colour |
 | 🖱 | TRN-23 | Toggle precount (count-in) | "תן לי ספירה לפני" | Transport Precount button / Metronome Setup > Click during Count-In |
 | 🟢 | TRN-24 | Toggle tempo track vs fixed tempo | "תעבור לטמפו קבוע" | Copilot: הטמפו עכשיו 120 BPM. נקרא משדה הטמפו ב-Cubase |
@@ -339,16 +339,16 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | AUD-01 | Normalize (dialog) | "תנרמל ל-מינוס 1" | תפריט: Audio > Processes > Normalize |
 | 🟢 | AUD-02 | Gain change (dialog) | "תעלה את הקליפ ב-3 דציבל" | Copilot: Clap: -3.2 → ≈-0.2 dB Volume · לפי עקומת הפיידר של Cubase 11 (Cubase ל |
 | 🟢 | AUD-03 | Reverse | "תהפוך את הסאמפל" | תפריט: Audio > Processes > Reverse |
-| 🔑 | AUD-04 | Pitch shift (dialog) | "תוריד את הסאמפל 2 חצאי טונים" | קיצור מקלדת: Audio > Process > Pitch Shift · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| 🟢 | AUD-04 | Pitch shift (dialog) | "תוריד את הסאמפל 2 חצאי טונים" | תפריט: Audio > Processes > Pitch Shift · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | 🟢 | AUD-05 | Time stretch (dialog) | "תמתח את הקליפ ל-128 BPM" | Copilot: הטמפו: 120 → 128 BPM. אומת בשדה הטמפו של Cubase · ה-Tempo Track פעיל,  |
 | 🟢 | AUD-06 | Fade in/out process (dialog) | "תעשה פייד אין מעובד" | תפריט: Audio > Processes > Fade In |
 | ✅ | AUD-07 | Envelope (dialog) | "תעשה אנבלופ לקליפ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | ⬜ | AUD-08 | Noise gate (dialog) | "תעשה גייט לטרק" | Audio > Process > Noise Gate |
-| ❓ | AUD-09 | Remove DC offset | "תוריד DC אופסט" | Audio > Process > Remove DC Offset · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| 🟢 | AUD-09 | Remove DC offset | "תוריד DC אופסט" | תפריט: Audio > Processes > Remove DC Offset · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | 🟢 | AUD-10 | Phase reverse (offline) | "תהפוך פאזה לקליפ" | תפריט: Audio > Processes > Reverse |
 | 🟢 | AUD-11 | Silence a range | "תשתיק את החלק המסומן" | Copilot: Clap: mute = On mute · אומת מול Cubase |
-| ⬜ | AUD-12 | Stereo flip (dialog) | "תחליף ערוצים שמאל-ימין" | Audio > Process > Stereo Flip |
-| ⬜ | AUD-13 | Resample (dialog) | "תעשה ריסמפל" | Audio > Process > Resample |
+| 🟢 | AUD-12 | Stereo flip (dialog) | "תחליף ערוצים שמאל-ימין" | תפריט: Audio > Processes > Stereo Flip · הניסוח לא זוהה בבדיקה |
+| 🟢 | AUD-13 | Resample (dialog) | "תעשה ריסמפל" | תפריט: Audio > Processes > Resample · הניסוח לא זוהה בבדיקה |
 | ⬜ | AUD-14 | Merge clipboard (dialog) | "תמזג עם הקליפבורד" | Audio > Process > Merge Clipboard |
 | 🟢 | AUD-15 | Apply plug-in offline (Direct Offline Processing) | "תחיל ריוורב על הקליפ עצמו" | תפריט: Audio > Direct Offline Processing |
 | ⬜ | AUD-16 | Offline process history (undo processing) | "תבטל את הנירמול מאתמול" | Audio > Offline Process History |
@@ -371,10 +371,10 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | AUD-33 | Quantize audio (AudioWarp, slices) | "תעשה קוונטייז לתופים האקוסטיים" | תפריט: Edit > Quantize · נבדק ב-Cubase האמיתי |
 | 🟢 | AUD-34 | Musical mode (follow tempo) | "שהלופ יעקוב אחרי הטמפו" | Copilot: הטמפו עכשיו 120 BPM. נקרא משדה הטמפו ב-Cubase |
 | 🟢 | AUD-35 | Set audio event tempo / definition | "הלופ הזה הוא 124 BPM" | Copilot: הטמפו: 120 → 124 BPM. אומת בשדה הטמפו של Cubase · ה-Tempo Track פעיל,  |
-| ⬜ | AUD-36 | Unstretch audio | "תבטל את המתיחה" | Audio > Realtime Processing > Unstretch Audio Files |
-| ⬜ | AUD-37 | Flatten realtime processing (dialog) | "תקבע את הוורפ" | Audio > Realtime Processing > Flatten |
+| 🟢 | AUD-36 | Unstretch audio | "תבטל את המתיחה" | תפריט: Audio > Realtime Processing > Unstretch Audio · הניסוח לא זוהה בבדיקה |
+| 🟢 | AUD-37 | Flatten realtime processing (dialog) | "תקבע את הוורפ" | תפריט: Audio > Realtime Processing > Flatten Realtime Processing · הניסוח לא זוהה בבדיקה |
 | 🟢 | AUD-38 | Create warp markers from hitpoints | "תעשה וורפ מרקרים" | תפריט: Audio > Realtime Processing > Create Warp Markers from Hitpoints |
-| ⬜ | AUD-39 | Event or range as region | "תעשה ריג'ן מהבחירה" | Audio > Advanced > Event or Range as Region |
+| 🟢 | AUD-39 | Event or range as region | "תעשה ריג'ן מהבחירה" | תפריט: Audio > Advanced > Event or Range as Region · הניסוח לא זוהה בבדיקה |
 | 🟢 | AUD-40 | Tempo detection (dialog panel) | "תזהה את הטמפו של השיר" | Copilot: הטמפו עכשיו 124 BPM. נקרא משדה הטמפו ב-Cubase |
 
 ## 9. Sample Editor and VariAudio
@@ -427,7 +427,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | MID-17 | Legato | "תאריך את התווים עד הבא" | תפריט: MIDI > Functions > Legato |
 | 🟢 | MID-18 | Fixed lengths | "כל התווים באורך הגריד" | תפריט: MIDI > Functions > Fixed Lengths |
 | 🟢 | MID-19 | Delete doubles | "תמחק תווים כפולים" | תפריט: MIDI > Functions > Delete Doubles |
-| ❓ | MID-20 | Delete controllers / continuous controllers | "תמחק את כל ה-CC" | MIDI > Functions > Delete Controllers / Delete Continuous Controllers · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
+| 🟢 | MID-20 | Delete controllers / continuous controllers | "תמחק את כל ה-CC" | תפריט: MIDI > Functions > Delete Controllers · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
 | 🟢 | MID-21 | Delete notes by length/velocity (dialog) | "תמחק תווים קצרים מדי" | תפריט: MIDI > Functions > Delete Notes... · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
 | 🟢 | MID-22 | Restrict polyphony (dialog) | "תגביל פוליפוניה ל-1" | תפריט: MIDI > Functions > Restrict Polyphony... · Copilot שואל: על איזה ערוץ להגביר? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | 🟢 | MID-23 | Delete overlaps mono/poly | "תמחק חפיפות בתווים" | תפריט: MIDI > Functions > Delete Overlaps (mono) |
@@ -662,7 +662,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🔑 | WIN-14 | Switch workspace N | "תעבור לוורקספייס 2" | קיצור מקלדת: Alt+Num 1…9 |
 | 🟢 | WIN-15 | Organize workspaces (dialog) | "תנהל וורקספייסים" | תפריט: Workspaces > Organize... |
 | 🟢 | WIN-16 | Lock workspace | "תנעל את הוורקספייס" | תפריט: Edit > Lock... |
-| ⬜ | WIN-17 | Windows dialog (close/activate windows) | "תסגור את כל החלונות הצפים" | Window > Windows / Close All |
+| 🟢 | WIN-17 | Windows dialog (close/activate windows) | "תסגור את כל החלונות הצפים" | תפריט: Window > Windows... · הניסוח לא זוהה בבדיקה |
 | 🟢 | WIN-18 | Profile manager (dialog) | "תשמור פרופיל משתמש" | תפריט: Edit > Profile Manager... |
 | 🟢 | WIN-19 | Project colors / color palette (dialog) | "תשנה את פלטת הצבעים" | תפריט: Project > Project Colors Setup... |
 

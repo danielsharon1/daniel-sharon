@@ -14,12 +14,25 @@ for (const l of inv) {
   rows.push(setting ? { id: m[1], section, op: m[2], route: m[3], type: m[4], he: m[5] || "" } : { id: m[1], section, op: m[2], he: m[3], route: m[4] });
 }
 const menuNorm = menu.map((x) => ({ ...x, n: norm(x.path) }));
+const leafN = (p) => norm(String(p).split(" > ").pop()).replace(/^(to|the) /, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+// the same item when the inventory's path differs a little from Cubase 11's ("Edit > Move > To Front" is
+// "Edit > Move to > Front"; "Audio > Process > Stereo Flip" is "Audio > Processes > Stereo Flip"): same top menu,
+// same last words
+function looseMenu(c) {
+  const parts = c.split(">").map((x) => x.trim()).filter(Boolean); if (parts.length < 2) return null;
+  const top = norm(parts[0]), leaf = leafN(c);
+  if (leaf.length < 4) return null;
+  const hits = menuNorm.filter((x) => x.n.startsWith(top + " ") && !/^audio > plug-ins/.test(x.n) && (leafN(x.path) === leaf || leafN(x.path).startsWith(leaf + " ") || leaf.startsWith(leafN(x.path) + " ")));
+  return hits.length === 1 ? hits[0].path : null;
+}
 function findMenu(route) {
   const cands = String(route).split(/[,;(]|\bor\b/).map((s) => s.trim()).filter((s) => / > /.test(s));
   for (const c of cands) {
     const n = norm(c.replace(/\s*>\s*/g, " > "));
     const hit = menuNorm.find((x) => x.n === n) || menuNorm.find((x) => x.n.endsWith(n.split(" > ").slice(-2).join(" > ")) && n.split(" > ").length >= 2);
     if (hit) return hit.path;
+    const loose = looseMenu(c.replace(/\s*>\s*/g, " > ").replace(/ \/ .*$/, ""));
+    if (loose) return loose;
   }
   return null;
 }
