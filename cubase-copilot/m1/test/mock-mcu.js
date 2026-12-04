@@ -29,6 +29,10 @@
     // the click-settings button and opens Metronome Setup); S.coverBar: the Copilot window covers the bar; S.panel: the
     // floating Transport Panel (F2) is open.
     metronome: true, tempo: 120, tempoTrack: true, tempoEdit: null, fg: null, projW: 3440, projH: 1389, coverBar: false, panel: false, metronomeSetup: false };
+  // Project Setup's dropdowns (probe P43)
+  var PS_ITEMS = { sampleRate: ["44.100 kHz", "48.000 kHz", "88.200 kHz", "96.000 kHz", "-", "11.025 kHz", "22.050 kHz", "32.000 kHz", "64.000 kHz", "176.400 kHz", "192.000 kHz"],
+    bitDepth: ["16 Bit", "24 Bit", "32 Bit", "32 Bit Float", "64 Bit Float"], fileType: ["Wave File", "Wave 64 File", "Broadcast Wave File", "AIFF File", "FLAC File", "MPEG 1 Layer 3 File"] };
+  S.ps = { sampleRate: "44.100 kHz", bitDepth: "24 Bit", fileType: "Wave File" };
   var PROJ = "Cubase Pro Project - Untitled1", PANEL = "Transport Panel", PW = { get w() { return S.projW; }, get h() { return S.projH; } };
   // what PrintWindow of the project window shows at (x, y): the Click and Tempo Track backgrounds, else the bar's grey
   function projPixel(x, y) {
@@ -311,6 +315,7 @@
     windowInfo: function (title) {
       if (title === PROJ) return { ok: true, width: PW.w, height: PW.h, dpi: 120, foreground: S.fg === PROJ };
       if (S.modal && title === S.modal.title) return { ok: true, width: 500, height: 193, dpi: 120, foreground: S.fg === title };
+      if (title === "Project Setup" && (S.openWindows || []).indexOf(title) >= 0) return { ok: true, width: 881, height: 742, dpi: 120, foreground: true };
       if (title === PANEL && S.panel) return { ok: true, width: 1543, height: 65, dpi: 120, foreground: S.fg === PANEL };
       if (title === "Results" && S.results) { var rs = resultsSize(); return { ok: true, width: rs.w, height: rs.h, dpi: 120, foreground: true }; }
       if (S.dialog && title === S.dialog.title) return { ok: true, width: dlg().w, height: dlg().h, dpi: 120, foreground: !S.selector };
@@ -325,6 +330,11 @@
         if (S.coverBar && y > PW.h - 40) return { ok: false, result: "covered" };
         if (Math.abs(x - (PW.w - 246)) < 12 && Math.abs(y - (PW.h - 26)) < 10 && !dbl) S.metronome = !S.metronome;
         else if (dbl && Math.abs(x - (PW.w / 2 + 503)) < 25 && Math.abs(y - (PW.h - 26)) < 10) { if (PW.w >= 1500) S.tempoEdit = { text: S.tempo.toFixed(3) }; else S.metronomeSetup = true; }
+        return { ok: true, result: "sent" };
+      }
+      if (title === "Project Setup" && real) {
+        var F = { sampleRate: [289, 408, 560, 590], bitDepth: [289, 408, 597, 627], fileType: [289, 408, 635, 665] };
+        Object.keys(F).forEach(function (k) { var r = F[k]; if (x >= r[0] && x <= r[1] && y >= r[2] && y <= r[3]) S.popup = { field: k, hi: -1 }; });
         return { ok: true, result: "sent" };
       }
       if (title === PANEL && S.panel) {
@@ -365,6 +375,10 @@
     },
     // BM_CLICK on the dialog's real buttons. S.loseFirstPress: the first press after start is lost (live run 9).
     button: function (title, label) {
+      if (title === "Project Setup" && (S.openWindows || []).indexOf("Project Setup") >= 0) {
+        if (label === "OK") { Object.assign(S.ps, S.psPending || {}); if (S.askOnRate && S.psPending && S.psPending.sampleRate) S.openWindows.push("Cubase Pro"); }
+        S.psPending = null; S.openWindows.splice(S.openWindows.indexOf("Project Setup"), 1); return { ok: true, result: "sent" };
+      }
       if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
       if (S.loseFirstPress) { S.loseFirstPress = false; return { ok: true, result: "sent" }; }
       if (label === "Add Track") { S.selector = null; confirm(S.dialog.choice); return { ok: true, result: "sent" }; }
@@ -431,6 +445,11 @@
     raise: function () { S.fg = null; S.tempoEdit = null; return { ok: true }; },
     // Cubase's menu (probe P41): window.__cubaseMenu is the probed tree (fixtures/cubase-menu.json), set by the test.
     keyCommands: function () { var k = window.__keyCommands || []; return { ok: k.length > 0, commands: k }; },
+    popupMenu: function () {
+      if (!S.popup) return { ok: false, items: [] };
+      var f = S.popup.field, cur = (S.psPending && S.psPending[f]) || S.ps[f];
+      return { ok: true, items: PS_ITEMS[f].map(function (x, i) { return x === "-" ? { text: "", id: 0, separator: true } : { text: x, id: 1284 + i, current: x === cur, separator: false, disabled: false }; }) };
+    },
     menu: function () { var m = window.__cubaseMenu || []; return { ok: m.length > 0, items: m }; },
     menuCommand: function (id) {
       var it = (window.__cubaseMenu || []).filter(function (x) { return x.id === id; })[0];
@@ -450,6 +469,14 @@
     },
     activate: function (title) { if (S.modal && title === S.modal.title) { S.fg = title; return { ok: true }; } if (title === PROJ) { S.fg = PROJ; S.tempoEdit = null; return { ok: true }; } var i = S.editors.indexOf(title); if (i < 0) return { ok: false }; S.editors.splice(i, 1); S.editors.push(title); S.activated = title; return { ok: true }; },
     key: function (k) {
+      if (S.popup) {
+        var its = PS_ITEMS[S.popup.field].filter(function (x) { return x !== "-"; });
+        if (k === "down") S.popup.hi = Math.min(its.length - 1, S.popup.hi + 1);
+        if (k === "up") S.popup.hi = Math.max(0, S.popup.hi - 1);
+        if (k === "enter") { if (S.popup.hi >= 0) (S.psPending = S.psPending || {})[S.popup.field] = its[S.popup.hi]; S.popup = null; }
+        if (k === "escape") S.popup = null;
+        return { ok: true, result: "sent" };
+      }
       if (S.modal && S.fg === S.modal.title) { if (k === "enter") { var t = S.modal.track, idx = S.tracks.indexOf(t); S.modal = null; S.fg = null; if (idx >= 0) { S.tracks.splice(idx, 1); S.undo.push({ type: "del", t: t, idx: idx }); lcd(); } } return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k === "c") { if (!S.clickKeyDeaf) S.metronome = !S.metronome; return { ok: true, result: "sent" }; }
       if (S.fg === PROJ && !S.dialog && !S.selector && k !== "c" && k !== "f2" && k !== "enter" && k !== "escape") { (S.keys = S.keys || []).push(k); return { ok: true, result: "sent" }; }

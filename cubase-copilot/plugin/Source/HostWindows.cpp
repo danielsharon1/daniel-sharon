@@ -507,6 +507,48 @@ namespace
     }
 }
 
+PopupMenu openPopupMenu()
+{
+    PopupMenu out;
+    HWND popup = nullptr;
+    EnumWindows ([] (HWND w, LPARAM p) -> BOOL
+    {
+        DWORD pid = 0;
+        GetWindowThreadProcessId (w, &pid);
+        wchar_t cls[16] {};
+        if (pid == GetCurrentProcessId() && IsWindowVisible (w) && GetClassNameW (w, cls, 16) > 0 && wcscmp (cls, L"#32768") == 0)
+        {
+            *reinterpret_cast<HWND*> (p) = w;
+            return FALSE;
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM> (&popup));
+    if (popup == nullptr)
+        return out;
+    auto menu = reinterpret_cast<HMENU> (SendMessageW (popup, 0x01E1 /* MN_GETHMENU */, 0, 0));
+    if (menu == nullptr)
+        return out;
+    out.found = true;
+    const int count = GetMenuItemCount (menu);
+    for (int i = 0; i < count; ++i)
+    {
+        wchar_t buf[256] {};
+        MENUITEMINFOW mi {};
+        mi.cbSize = sizeof (mi);
+        mi.fMask = MIIM_ID | MIIM_STATE | MIIM_FTYPE;
+        GetMenuItemInfoW (menu, (UINT) i, TRUE, &mi);
+        GetMenuStringW (menu, (UINT) i, buf, 255, MF_BYPOSITION);
+        PopupItem it;
+        it.text = menuText (buf);
+        it.id = (int) mi.wID;
+        it.current = (mi.fState & MFS_DEFAULT) != 0;
+        it.separator = (mi.fType & MFT_SEPARATOR) != 0;
+        it.disabled = (mi.fState & MFS_DISABLED) != 0;
+        out.items.push_back (it);
+    }
+    return out;
+}
+
 std::vector<MenuEntry> cubaseMenu()
 {
     std::vector<MenuEntry> out;
@@ -724,6 +766,7 @@ std::vector<ChildInfo> ownWindowChildren (const std::wstring&) { return {}; }
 FocusedEdit focusedEdit (const std::wstring&, const std::wstring&, const std::wstring&) { return {}; }
 bool raiseWindowOf (void*) { return false; }
 std::vector<MenuEntry> cubaseMenu() { return {}; }
+PopupMenu openPopupMenu() { return {}; }
 InputResult runMenuCommand (int) { return InputResult::unsupported; }
 InputResult pressButton (const std::wstring&, const std::wstring&) { return InputResult::unsupported; }
 InputResult typeText (const std::wstring&) { return InputResult::unsupported; }

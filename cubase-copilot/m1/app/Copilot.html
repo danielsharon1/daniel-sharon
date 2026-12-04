@@ -1645,6 +1645,7 @@ const native = {
   presetField: (title) => (native.available() ? window.__copilotNative("presetField", { title }) : Promise.resolve({ ok: false })),
   // A box of a Cubase window's client area as it renders itself: { ok, x, y, width, height, clientWidth, clientHeight,
   // rgb: [0xRRGGBB, ...] } (at most 20000 pixels). The metronome's Click button state is its colour (probe P32).
+  button: (title, label) => window.__copilotNative("button", { title, label }),
   pixels: (title, x, y, w, h) => (native.available() ? window.__copilotNative("pixels", { title, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }) : Promise.resolve({ ok: false })),
   // The Win32 Edit with the keyboard focus in Cubase's window thread (the tempo field's inline editor): action "read",
   // "set" (text + Enter) or "cancel" (Escape). { ok, text }: ok = such an Edit has the focus.
@@ -2719,6 +2720,75 @@ async function menuCmd(req, text) {
 // Asked for by Daniel (2026-12-01) and not possible yet: answered by name, kept for teaching.
 // Track words that name a new audio track ("תפתח ערוץ ווקאל" → an audio track named Vocal).
 const AUDIO_NAMES = [[/ [והבלמש]{0,2}(ווקאל|ווקאלים|שירה|vocal|vocals) /, "Vocal"], [/ [והבלמש]{0,2}(גיטרה|guitar) /, "Guitar"], [/ [והבלמש]{0,2}(הקלטה|recording) /, "Recording"]];
+/* Settings inside Cubase's dialogs (layer 3; probe P43, docs/qa/M1-probe-settings-dialogs.md). The dialogs are
+   custom-drawn, but their dropdowns are native popup menus ("#32768"): a real click on the field opens one, its items
+   and the current value (MF_DEFAULT) are read, Down × n + Enter picks, and the field is read again to confirm. Project
+   Setup (881×742 at 125 %) closes with its Win32 OK button. Positions scale with the dialog's DPI and are used only
+   when the dialog has the measured size. */
+const PROJECT_SETUP = { menu: "Project > Project Setup...", title: "Project Setup", w: 881, h: 742, fields: {
+  sampleRate: { rect: [289, 408, 560, 590], he: "קצב הדגימה" },
+  bitDepth: { rect: [289, 408, 597, 627], he: "עומק הביטים" },
+  fileType: { rect: [289, 408, 635, 665], he: "סוג קובץ ההקלטה" },
+  frameRate: { rect: [319, 408, 223, 253], he: "ה-Frame Rate" },
+  panLaw: { rect: [713, 847, 223, 253], he: "ה-Pan Law" },
+} };
+function projectSetupRequest(t, text) {
+  const n = (String(text).match(/\d+(?:[.,]\d+)?/) || [])[0];
+  if (/(קצב (ה)?דגימה|סמפל ?רייט|sample ?rate)/.test(t) && n) { const v = parseFloat(n.replace(",", ".")); const k = v > 1000 ? v / 1000 : v; return { field: "sampleRate", want: (x) => Math.abs(parseFloat(x) - k) < 0.06, label: `${k} kHz` }; }
+  if (/(עומק (ה)?ביט|ביט דפ'?ת|bit ?depth|bit resolution|רזולוציה)/.test(t) && n) { const fl = /(float|פלואט)/.test(t); return { field: "bitDepth", want: (x) => new RegExp("^" + n + "\\s*bit" + (fl ? ".*float" : "(?!.*float)"), "i").test(x), label: `${n} Bit${fl ? " Float" : ""}` }; }
+  if (/(סוג (ה)?קובץ|פורמט (ה)?הקלטה|file type)/.test(t)) { const f = (t.match(/\b(wav|wave|aiff|flac|broadcast|bwf|wave ?64|mp3)\b/) || [])[1]; if (f) return { field: "fileType", want: (x) => x.toLowerCase().replace(/\s+/g, "").includes(f.replace(/^wav$/, "wave").replace(/\s+/g, "")), label: f.toUpperCase() }; }
+  if (/(פריים רייט|frame ?rate)/.test(t) && n) return { field: "frameRate", want: (x) => x.startsWith(n), label: `${n} fps` };
+  if (/(פאן לו|pan ?law)/.test(t)) { const m = (String(text).match(/-?\d+(?:\.\d+)?\s*d[bB]|equal power|0 ?db/i) || [])[0]; if (m) return { field: "panLaw", want: (x) => x.toLowerCase().replace(/\s+/g, "").includes(m.toLowerCase().replace(/\s+/g, "")), label: m }; }
+  return null;
+}
+async function waitWindow(title, ms = 3000) { for (const end = now() + ms; now() < end; ) { if (((await native.windows()) || []).includes(title)) return true; await sleep(150); } return false; }
+async function openPopup(title, x, y) {
+  let c = await native.click(title, x, y, true, false);
+  if (c && c.result === "covered") { await native.moveOutFromUnder(title); c = await native.click(title, x, y, true, false); }
+  if (c && c.result === "covered") return { error: "COVERED" };
+  for (const end = now() + 1500; now() < end; ) { const p = await window.__copilotNative("popupMenu", {}).catch(() => null); if (p && p.ok) return p; await sleep(120); }
+  return { error: "NO_POPUP" };
+}
+// Opens the dropdown, picks the item want() matches (unless it is already current), reads it again. { before, after }.
+async function pickInDropdown(title, x, y, want) {
+  const p = await openPopup(title, x, y);
+  if (p.error) return p;
+  const items = p.items.filter((i) => !i.separator), cur = items.find((i) => i.current), target = items.find((i) => !i.disabled && want(i.text));
+  logLine("settings", `${title} popup: ${items.map((i) => (i.current ? "*" : "") + i.text).join(" | ")}`);
+  if (!target) { await native.key("escape"); return { error: "NO_ITEM", items: items.map((i) => i.text), before: cur && cur.text }; }
+  if (cur && cur.id === target.id) { await native.key("escape"); return { before: cur.text, after: cur.text, already: true }; }
+  const steps = items.filter((i) => !i.disabled).indexOf(target) + 1;
+  for (let k = 0; k < steps; k++) await native.key("down");
+  await native.key("enter"); await sleep(300);
+  const q = await openPopup(title, x, y);
+  const now2 = q.items ? q.items.find((i) => i.current) : null; await native.key("escape");
+  return { before: cur && cur.text, after: now2 && now2.text, ok: !!(now2 && now2.id === target.id) };
+}
+async function projectSetupCmd(req, undoTo) {
+  if (!native.available()) return bot("שינוי הגדרות בתוך Cubase עובד רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
+  const D = PROJECT_SETUP, f = D.fields[req.field];
+  const wasOpen = ((await native.windows()) || []).includes(D.title);
+  if (!wasOpen) { const r = await runMenuPath(D.menu); if (!r.ok || !(await waitWindow(D.title))) return botErr("לא הצלחתי לפתוח את Project Setup."); }
+  const info = await native.windowInfo(D.title), s = ((info && info.dpi) || 120) / 120;
+  if (!(info && info.ok && Math.abs(info.width - D.w * s) < D.w * s * 0.03 && Math.abs(info.height - D.h * s) < D.h * s * 0.03)) {
+    P.leaveFocus = true; return bot(`פתחתי את Project Setup, אבל הגודל שלו (${info && info.width}×${info && info.height}) שונה ממה ש-Copilot מכיר, אז לא נגעתי בו. אפשר לשנות את ${f.he} בעצמך.`, { err: true });
+  }
+  const before = ((await native.windows()) || []).slice();
+  const r = await pickInDropdown(D.title, (f.rect[0] + f.rect[1]) / 2 * s, (f.rect[2] + f.rect[3]) / 2 * s, req.want);
+  logLine("settings", `Project Setup ${req.field}: ${JSON.stringify(r)}`);
+  if (r.error) {
+    if (!wasOpen) await native.button(D.title, "Cancel");
+    return botErr(r.error === "NO_ITEM" ? `ב-${f.he} אין ${b(req.label)}. האפשרויות: ${esc((r.items || []).join(", "))}.` : r.error === "COVERED" ? `השדה ${f.he} מוסתר מאחורי חלון אחר.` : `לא נפתחה הרשימה של ${f.he}.`);
+  }
+  if (r.already) { if (!wasOpen) await native.button(D.title, "Cancel"); return bot(`${f.he} כבר ${b(r.after)}.`, { meta: "נקרא מ-Project Setup" }); }
+  if (!r.ok) { await native.button(D.title, "Cancel"); return botErr(`ניסיתי לשנות את ${f.he} ל-${b(req.label)}, אבל הרשימה מראה ${esc(r.after || "?")}. ביטלתי (Cancel).`); }
+  await native.button(D.title, "OK"); await sleep(600);
+  // Cubase may ask something after OK (a sample rate change): the user answers it
+  const asked = ((await native.windows()) || []).find((w) => !before.includes(w) && w !== D.title);
+  if (asked) { await native.activate(asked); P.leaveFocus = true; }
+  bot(`${f.he}: ${esc(r.before)} → ${b(r.after)}.${asked ? ` Cubase שואל משהו בחלון ${b(asked)}: התשובה שם היא שלך.` : ""}`, { meta: "נקרא בחזרה מהרשימה ב-Project Setup" });
+  if (!undoTo) remember(`${f.he} ${r.after}`, [async () => { const back = r.before; await projectSetupCmd({ field: req.field, want: (x) => x === back, label: back }, true); return true; }]);
+}
 /* Key commands (layer 2; docs/research/cubase11-key-commands.md). Commands with a key but no menu item (tools, snap,
    autoscroll, nudge, numbered markers, window zones, workspaces) are sent as keys to the project window, only while
    it is in front. The keys are this computer's, read from Cubase's own "Key Commands.xml" (probe P41), so a changed
@@ -3106,6 +3176,8 @@ async function runCommand(text) {
     const kreq = keyRequest(t);
     if (kreq) return keyCmd(kreq);
     // Cubase's own menu (probe P41): the rest of what Cubase can do, by Hebrew words or an item's English name
+    const psreq = native.available() ? projectSetupRequest(t, text) : null;
+    if (psreq) return projectSetupCmd(psreq);
     const sreq = native.available() ? settingByEnglish(t) : null;
     if (sreq) return menuCmd(sreq, text);
     const mreq = await menuRequest(t, text);

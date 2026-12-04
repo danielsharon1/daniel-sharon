@@ -27,6 +27,7 @@ const fakeBackend = `(function () {
       if (o.type === "click") fire({ type: "reply", id: o.id, result: U.click(o.title, o.x, o.y, o.real, o.double) });
       if (o.type === "setText") fire({ type: "reply", id: o.id, result: U.setText(o.title, o.text, o.enter) });
       if (o.type === "raise") { window.__raised = (window.__raised || 0) + 1; fire({ type: "reply", id: o.id, result: U.raise() }); }
+      if (o.type === "popupMenu") fire({ type: "reply", id: o.id, result: U.popupMenu() });
       if (o.type === "keyCommands") fire({ type: "reply", id: o.id, result: U.keyCommands() });
       if (o.type === "menu") fire({ type: "reply", id: o.id, result: U.menu() });
       if (o.type === "menuCommand") fire({ type: "reply", id: o.id, result: U.menuCommand(o.cmd) });
@@ -783,6 +784,17 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sent("תשים מרקר 2", "ctrl+2", /מרקר 2 במקום הסמן/);
     await sent("תסתיר את האינספקטור", "ctrl+alt+l", /האזור השמאלי/);
     await sent("וורקספייס 1", "alt+pad1", /Workspace 1/);
+  });
+  await check("Project Setup (layer 3, probe P43): sample rate / bit depth / file type picked in the native popup, read back, OK; undo; already", async () => {
+    const ps = () => page.evaluate(() => Object.assign({}, window.__mcu.S.ps));
+    await sayWait("תשנה את קצב הדגימה ל-48", /קצב הדגימה: 44.100 kHz → 48.000 kHz/);
+    if ((await ps()).sampleRate !== "48.000 kHz") throw new Error(JSON.stringify(await ps()));
+    if ((await page.evaluate(() => window.__mcu.S.openWindows || [])).includes("Project Setup")) throw new Error("left open");
+    await sayWait("תשנה את קצב הדגימה ל-48", /כבר 48.000 kHz/);
+    await sayWait("בטל", /ביטלתי/); if ((await ps()).sampleRate !== "44.100 kHz") throw new Error("undo: " + JSON.stringify(await ps()));
+    await sayWait("תשנה את עומק הביטים ל-32 float", /32 Bit Float/); if ((await ps()).bitDepth !== "32 Bit Float") throw new Error("bit");
+    await sayWait("תשנה את סוג הקובץ ל-aiff", /AIFF File/); if ((await ps()).fileType !== "AIFF File") throw new Error("type");
+    await sayWait("תשנה את קצב הדגימה ל-50", /אין 50 kHz/);
   });
   await check("the inventory's phrasings: a setting opens its window and says where; menu items beat the tempo/metronome routes", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());

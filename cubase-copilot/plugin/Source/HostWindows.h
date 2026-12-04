@@ -74,6 +74,12 @@ namespace copilot
     std::vector<MenuEntry> cubaseMenu();
     // Runs one command of that menu (WM_COMMAND posted to the menu window), only an ID the menu has right now.
     InputResult runMenuCommand (int id);
+    // The items of the native popup menu open right now in this process (a "#32768" window, probe P43: Cubase's
+    // dropdowns in Project Setup and Studio Setup are such menus): text, ID, and whether it is the current value
+    // (MF_DEFAULT) or a separator / disabled. found = false when no popup is open.
+    struct PopupItem { std::wstring text; int id = 0; bool current = false, separator = false, disabled = false; };
+    struct PopupMenu { bool found = false; std::vector<PopupItem> items; };
+    PopupMenu openPopupMenu();
     // Bring the top-level window that contains this native window (the Copilot editor) back to the front.
     bool raiseWindowOf (void* nativeHandle);
     // Close this process's window with exactly this title (WM_CLOSE). Never matches by part of a title.

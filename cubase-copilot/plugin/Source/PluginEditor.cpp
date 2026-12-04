@@ -172,7 +172,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand" || type == "keyCommands")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand" || type == "keyCommands" || type == "popupMenu")
         emitToPage (hostReply (message));
 }
 
@@ -241,6 +241,23 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         result->setProperty ("right", f.right);
         result->setProperty ("top", f.top);
         result->setProperty ("bottom", f.bottom);
+    }
+    else if (message["type"].toString() == "popupMenu")
+    {
+        const auto pm = copilot::openPopupMenu();
+        juce::Array<juce::var> items;
+        for (const auto& it : pm.items)
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("text", juce::String (it.text.c_str()));
+            o->setProperty ("id", it.id);
+            o->setProperty ("current", it.current);
+            o->setProperty ("separator", it.separator);
+            o->setProperty ("disabled", it.disabled);
+            items.add (juce::var (o));
+        }
+        result->setProperty ("ok", pm.found);
+        result->setProperty ("items", items);
     }
     else if (message["type"].toString() == "keyCommands")
     {
