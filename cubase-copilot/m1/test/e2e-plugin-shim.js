@@ -922,12 +922,24 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { delete window.__mcu.S.tracks[1].strip; });
     await sayWait("תשים קומפרסור בסטריפ של הבס", /הוספתי Standard Compressor ל-Channel Strip/, 60000);
     await sayWait("תשנה את הקומפרסור בסטריפ של הבס לווינטג'", /Standard Compressor → VintageCompressor/, 60000);
-    await sayWait("תוריד את הת'רשהולד של הקומפרסור בסטריפ של הבס ל--30", /-20\.0 → -30\.0/, 60000);
-    await sayWait("בטל", /ביטלתי: THRES/); if ((await st()).mods.Comp.params[0].v !== -20) throw new Error("threshold undo");
+    // live run 48: Cubase shows the parameter page only right after a module was loaded; for one loaded before,
+    // Channel Settings is opened and page 1 is never read as parameters
+    await sayWait("תוריד את הת'רשהולד של הקומפרסור בסטריפ של הבס ל--30", /רק מיד אחרי שהמודול נטען/, 60000);
+    if ((await st()).mods.Comp.params[0].v !== -20) throw new Error("threshold changed");
+    await page.evaluate(() => { window.__mcu.S.chs = null; });
     await sayWait("מה הקומפרסור בסטריפ של הבס", /VintageCompressor/, 60000);
     await sayWait("תוריד את הקומפרסור מהסטריפ של הבס", /הורדתי את VintageCompressor/, 60000); if ((await st()).mods.Comp) throw new Error("not removed");
     await sayWait("בטל", /ביטלתי: Channel Strip/, 60000); if (!/Vintage/.test(((await st()).mods.Comp || {}).name)) throw new Error("removal undo");
     await page.evaluate(() => { delete window.__mcu.S.tracks[1].strip; });
+    // live run 48: "ב-Audio 01" names the channel (its number isn't taken for an amount)
+    const was = await page.evaluate(() => window.__mcu.S.tracks[0].name);
+    await page.evaluate(() => { window.__mcu.S.tracks[0].name = "Audio 01"; delete window.__mcu.S.tracks[0].strip; });
+    try {
+      await sayWait("אילו ערוצים יש?", /Audi01/, 30000);
+      await sayWait("תשים קומפרסור בסטריפ ב-Audio 01", /הוספתי Standard Compressor ל-Channel Strip של Audi01/, 60000);
+      await sayWait("מה הקומפרסור בסטריפ של אודיו 1", /Standard Compressor/, 60000);
+      await sayWait("תוריד את הקאטאוף ב-Audio 01", /לא ערוץ של סינת|אין Quick Controls/, 60000);
+    } finally { await page.evaluate((n) => { const t = window.__mcu.S.tracks[0]; t.name = n; delete t.strip; }, was); }
   });
   await check("routing (probe P47): monitor on/off, input bus by name (missing name: back as it was), input gain, output; undo", async () => {
     const tr = (i) => page.evaluate((k) => Object.assign({}, window.__mcu.S.tracks[k]), i);
