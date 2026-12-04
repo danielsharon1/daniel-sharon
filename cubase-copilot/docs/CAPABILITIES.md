@@ -21,12 +21,12 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | Operations | Settings | Total |
 |---|---|---|---|
 | ✅ | 89 | 12 | 101 |
-| 🟢 | 205 | 38 | 243 |
+| 🟢 | 215 | 39 | 254 |
 | 🟡 | 2 | 159 | 161 |
-| ❓ | 29 | 1 | 30 |
-| 🔑 | 23 | 0 | 23 |
-| 🖱 | 72 | 0 | 72 |
-| ⬜ | 111 | 24 | 135 |
+| ❓ | 37 | 1 | 38 |
+| 🔑 | 20 | 0 | 20 |
+| 🖱 | 70 | 0 | 70 |
+| ⬜ | 98 | 23 | 121 |
 
 
 ## 1. Project and file handling
@@ -44,7 +44,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | PRJ-09 | Back up project to a new folder (dialog) | "תעשה גיבוי לפרויקט לתיקייה אחרת" | תפריט: File > Back up Project... |
 | 🟢 | PRJ-10 | Revert to last saved version | "תחזור לגרסה השמורה" | תפריט: File > Revert · Copilot שואל: להריץ ב-Cubase את File ← Revert? זו פעולה שמוחקת, סוגרת או מ |
 | 🟢 | PRJ-11 | Close project | "תסגור את הפרויקט" | תפריט: File > Close · Copilot שואל: להריץ ב-Cubase את File ← Close? זו פעולה שמוחקת, סוגרת או מח |
-| ❓ | PRJ-12 | Clean up unused audio files (dialog) | "תמחק קבצי אודיו שלא בשימוש מהדיסק" | File > Cleanup · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
+| ❓ | PRJ-12 | Clean up unused audio files (dialog) | "תמחק קבצי אודיו שלא בשימוש מהדיסק" | File > Cleanup · Copilot שואל: להריץ ב-Cubase את Media ← Remove Unused Media? זו פעולה שמוח |
 | 🖱 | PRJ-13 | Activate a project (when several are open) | "תעבור לפרויקט השני" | Click Activate Project button (left of the project window toolbar) |
 | 🟢 | PRJ-14 | Open project notepad | "תפתח פנקס הערות לפרויקט" | תפריט: Project > Notepad |
 | ✅ | PRJ-15 | Undo / redo | "בטל" / "תחזיר" | Mackie UNDO / Copilot's own undo |
@@ -65,7 +65,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | TRK-07 | Add FX channel track with an effect (dialog) | "תוסיף ערוץ אפקט עם ריוורב" | Add Track with the effect |
 | ✅ | TRK-08 | Add folder track | "תוסיף תיקייה" | תפריט: Project > Add Track > Folder · נבדק ב-Cubase האמיתי |
 | 🖱 | TRK-09 | Move selected tracks into a new folder | "תכניס את הטרקים המסומנים לתיקייה" | Right-click track list > Move Selected Tracks to New Folder |
-| 🟢 | TRK-10 | Add VCA fader track (Pro) | "תוסיף VCA" | תפריט: Project > Add Track > VCA · Copilot שואל: לא מצאתי אפקט בשם "vca" בפלאגינים שמותקנים אצלך. התכוונת לאח |
+| 🟢 | TRK-10 | Add VCA fader track (Pro) | "תוסיף VCA" | תפריט: Project > Add Track > VCA |
 | ✅ | TRK-11 | Add marker track | "תוסיף טרק מרקרים" | תפריט: Project > Add Track > Marker · נבדק ב-Cubase האמיתי |
 | 🟢 | TRK-12 | Add arranger track | "תוסיף טרק ארנג'ר" | תפריט: Project > Add Track > Arranger |
 | 🟢 | TRK-13 | Add chord track | "תוסיף טרק אקורדים" | תפריט: Project > Add Track > Chord |
@@ -79,15 +79,15 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | TRK-21 | Color track | "תצבע את הטרק באדום" | תפריט: Project > Colorize |
 | 🟢 | TRK-22 | Duplicate track (with or without events) | "תשכפל את הטרק" | תפריט: Edit > Functions > Duplicate |
 | ✅ | TRK-23 | Remove selected tracks | "תמחק את הטרק" | Mackie SELECT + Remove, Cubase's question answered |
-| 🟢 | TRK-24 | Remove empty tracks | "תמחק טרקים ריקים" | תפריט: Project > Remove Empty Tracks · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
+| 🟢 | TRK-24 | Remove empty tracks | "תמחק טרקים ריקים" | תפריט: Project > Remove Empty Tracks · Copilot שואל: להריץ ב-Cubase את Project ← Remove Empty Tracks? זו פעולה שמ |
 | 🟢 | TRK-25 | Reorder tracks (move up/down) | "תעלה את הבס מעל הקיק" | Copilot: Kick: -3.2 → ≈-0.2 dB Volume · לפי עקומת הפיידר של Cubase 11 (Cubase ל |
 | ✅ | TRK-26 | Select a track / next / previous | "תבחר את טרק הבס" | Mackie SELECT |
 | 🔑 | TRK-27 | Find a track by name | "תמצא את הטרק Vox" | קיצור מקלדת: Edit > Find Track/Channel, Ctrl+F † |
 | ✅ | TRK-28 | Mute track | "תעשה מיוט לתופים" | Mackie MUTE |
 | ✅ | TRK-29 | Solo track | "סולו לבס" | Mackie SOLO |
-| 🖱 | TRK-30 | Clear all mutes / all solos | "תבטל את כל הסולואים" | Project window toolbar / MixConsole: Deactivate All Mute / Deactivate All Solo · Copilot שואל: על איזה ערוץ לעשות סולו? אפשר ללחוץ, לכתוב את השם כמו ב-Cuba |
+| 🟢 | TRK-30 | Clear all mutes / all solos | "תבטל את כל הסולואים" | Mackie: ביטלתי את כל הסולואים. Mackie Control |
 | ✅ | TRK-31 | Record-enable (arm) track | "תחמש את הטרק להקלטה" | Mackie REC |
-| ⬜ | TRK-32 | Enable input monitoring on track | "תדליק מוניטור בטרק" | Track Monitor button (speaker icon) |
+| ❓ | TRK-32 | Enable input monitoring on track | "תדליק מוניטור בטרק" | Track Monitor button (speaker icon) · Copilot שואל: על איזה ערוץ לשנות Monitor? אפשר ללחוץ, לכתוב את השם כמו ב-C |
 | 🟢 | TRK-33 | Lock track (prevent edits) | "תנעל את הטרק" | תפריט: Edit > Lock... |
 | 🖱 | TRK-34 | Disable / enable track (frees resources) | "תכבה את הטרק לגמרי" | Right-click track > Disable Track / Enable Track |
 | 🖱 | TRK-35 | Hide / show tracks (Visibility) | "תסתיר את כל טרקי ה-FX" | Left zone > Visibility tab; right-click > Hide Selected Tracks |
@@ -100,7 +100,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | TRK-42 | Load track preset onto existing track | "תטען פריסט טרק על הטרק הזה" | Copilot: את שם הפריסט צריך לכתוב באותיות לועזיות, כמו שהוא מופיע ב-Cubase (למשל |
 | ❓ | TRK-43 | Show track pictures | "תשים תמונה של גיטרה על הטרק" | Inspector > Track Pictures / MixConsole Pictures rack · Copilot שואל: לא מצאתי אפקט בשם "תמונה גיטרה" בפלאגינים שמותקנים אצלך. התכ |
 | ⬜ | TRK-44 | Add track notepad notes | "תכתוב הערה על הטרק" | Inspector > Notepad section |
-| ⬜ | TRK-45 | Set track input bus / MIDI input | "תשנה את הכניסה של הטרק ל-Input 2" | Inspector > Input Routing |
+| ❓ | TRK-45 | Set track input bus / MIDI input | "תשנה את הכניסה של הטרק ל-Input 2" | Inspector > Input Routing · Copilot שואל: על איזה ערוץ לשנות Input? אפשר ללחוץ, לכתוב את השם כמו ב-Cub |
 | ❓ | TRK-46 | Set track output bus / MIDI output | "תשלח את הטרק לגרופ התופים" | Inspector > Output Routing · Copilot שואל: לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או |
 | ⬜ | TRK-47 | Set MIDI channel of track | "תעביר את המידי לערוץ 10" | Inspector > Channel |
 | ✅ | TRK-48 | Set track volume / pan from Inspector | "תוריד את הווליום של ההיי-האט ב-3 דציבל" | Mackie fader / V-Pot |
@@ -163,14 +163,14 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🖱 | EDT-42 | Set quantize/grid value (e.g. 1/16) | "תשים גריד של שש-עשריות" | Toolbar Quantize Presets menu |
 | 🟢 | EDT-43 | Snap to zero crossing | "תחתוך במעברי אפס" | תפריט: Edit > Functions > Split at Cursor |
 | 🟢 | EDT-44 | Range: crop to selection | "תשאיר רק את הטווח המסומן" | תפריט: Edit > Range > Crop · Copilot שואל: להריץ ב-Cubase את Edit ← Range ← Crop? זו פעולה שמוחקת, סוגר |
-| 🟢 | EDT-45 | Range: cut time (closes the gap) | "תמחק את שתי התיבות האלה ותצמיד" | תפריט: Edit > Range > Cut Time · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
-| 🟢 | EDT-46 | Range: delete time | "תמחק זמן מהפרויקט" | תפריט: Edit > Range > Delete Time · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
+| 🟢 | EDT-45 | Range: cut time (closes the gap) | "תמחק את שתי התיבות האלה ותצמיד" | תפריט: Edit > Range > Cut Time · Copilot שואל: להריץ ב-Cubase את Edit ← Range ← Delete Time? זו פעולה שמוחק |
+| 🟢 | EDT-46 | Range: delete time | "תמחק זמן מהפרויקט" | תפריט: Edit > Range > Delete Time · Copilot שואל: להריץ ב-Cubase את Edit ← Range ← Delete Time? זו פעולה שמוחק |
 | 🟢 | EDT-47 | Range: insert silence (insert bars) | "תכניס 4 תיבות ריקות בתיבה 33" | תפריט: Edit > Range > Insert Silence |
 | 🟢 | EDT-48 | Range: paste time | "תדביק את הקטע ותזיז את השאר" | תפריט: Edit > Range > Paste Time · הניסוח לא זוהה בבדיקה |
 | 🟢 | EDT-49 | Range: split range | "תחתוך בגבולות הטווח" | תפריט: Edit > Functions > Split at Cursor |
 | 🟢 | EDT-50 | Range: global copy (all tracks) | "תעתיק את הפזמון בכל הטרקים" | Copilot: VocalC: mute = On mute · אומת מול Cubase |
 | 🟢 | EDT-51 | Set selection side to cursor | "תתחיל את הבחירה מהסמן" | תפריט: Edit > Select > Left Selection Side to Cursor |
-| 🔑 | EDT-52 | Open the editor for the selected part | "תפתח את העורך" | קיצור מקלדת: Edit > Open, Ctrl+E; Return † (Open/Close Editor) · Copilot שואל: לא בטוח למה התכוונת ב"העורך". אחד מאלה? Pro-Q 3 (אפקט) ביטול |
+| 🟢 | EDT-52 | Open the editor for the selected part | "תפתח את העורך" | קיצור מקלדת: Edit/Open |
 | 🟢 | EDT-53 | Bounce selection to new audio file | "תעשה באונס לקליפ" | תפריט: Audio > Bounce Selection |
 | 🟢 | EDT-54 | Events to part (audio) | "תהפוך את האירועים לפארט" | תפריט: Audio > Processes > Reverse |
 | 🟢 | EDT-55 | Dissolve part | "תפרק את הפארט" | תפריט: Audio > Dissolve Part · Copilot שואל: להריץ ב-Cubase את Audio ← Dissolve Part? זו פעולה שמוחקת, סו |
@@ -181,8 +181,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | EDT-60 | Render in Place settings (dialog) | "תרנדר עם האפקטים של הערוץ" | תפריט: Edit > Render in Place > Render (with Current Settings) |
 | 🖱 | EDT-61 | Comp takes (lane comping) | "תבחר את הטייק השלישי בפזמון" | Show Lanes, then Comp tool / select lane range > Activate · Copilot שואל: על איזה ערוץ לבחור? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
 | 🟢 | EDT-62 | Delete overlaps | "תמחק חפיפות" | תפריט: MIDI > Functions > Delete Overlaps (mono) |
-| ⬜ | EDT-63 | Close gaps | "תסגור רווחים בין אירועים" | Audio > Advanced > Close Gaps |
-| 🟢 | EDT-64 | Transpose a part (project window) | "תעלה את הפארט אוקטבה" | תפריט: MIDI > Transpose Setup... · Copilot שואל: על איזה ערוץ להגביר? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| 🟢 | EDT-63 | Close gaps | "תסגור רווחים בין אירועים" | תפריט: Audio > Advanced > Close Gaps (Crossfade) |
+| 🟢 | EDT-64 | Transpose a part (project window) | "תעלה את הפארט אוקטבה" | תפריט: MIDI > Transpose Setup... |
 
 ## 4. Transport and navigation
 
@@ -227,11 +227,11 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 |---|---|---|---|---|
 | ✅ | REC-01 | Record audio on armed track | "תקליט את הווקאל" | Mackie RECORD |
 | ⬜ | REC-02 | Record MIDI on instrument track | "תקליט מידי מהקלידים" | Arm, Record |
-| ⬜ | REC-03 | Set audio record mode (Keep History / Cycle History + Replace / Replace) | "שכל הקלטה תחליף את הקודמת" | Transport > Audio Record Mode |
-| ⬜ | REC-04 | Set MIDI record mode (New Parts / Merge / Replace) | "תקליט מידי במצב מרג'" | Transport > MIDI Record Mode |
+| 🟢 | REC-03 | Set audio record mode (Keep History / Cycle History + Replace / Replace) | "שכל הקלטה תחליף את הקודמת" | תפריט: Transport > Audio Record Mode > Replace |
+| 🟢 | REC-04 | Set MIDI record mode (New Parts / Merge / Replace) | "תקליט מידי במצב מרג'" | תפריט: Transport > MIDI Record Mode > Merge |
 | ✅ | REC-05 | Set MIDI cycle record mode (Mix / Overwrite / Keep Last / Stacked / Mix-Stacked) | "בלופ תעשה לי טייקים בשכבות" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | ✅ | REC-06 | Auto Quantize during record | "תעשה קוונטייז אוטומטי בהקלטה" | תפריט: Edit > Quantize · נבדק ב-Cubase האמיתי |
-| ⬜ | REC-07 | Start record at cursor vs left locator | "תתחיל להקליט מהסמן" | Transport > Common Record Modes |
+| 🟢 | REC-07 | Start record at cursor vs left locator | "תתחיל להקליט מהסמן" | תפריט: Transport > Common Record Modes > Start Recording at Project Cursor Position |
 | ⬜ | REC-08 | Punch-in recording between locators | "תקליט רק בין הלוקטורים" | Punch In + Punch Out, Record |
 | ✅ | REC-09 | Cycle recording (takes per lap) | "תקליט בלופ כמה טייקים" | Mackie: ה-Cycle (לופ): כבוי. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | 🟢 | REC-10 | Retrospective MIDI record (recover what was played) | "תחזיר את מה שניגנתי לפני רגע" | תפריט: Transport > MIDI Retrospective Recording > Insert from All MIDI Inputs |
@@ -240,8 +240,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | REC-13 | Record with On-Screen Keyboard | "תפתח מקלדת על המסך" | תפריט: Studio > On-Screen Keyboard... |
 | 🖱 | REC-14 | Record in MIDI editors | "תקליט ישר לתוך העורך" | Editor toolbar Record in Editor button |
 | ⬜ | REC-15 | ASIO latency compensation for MIDI track | "תפצה על לייטנסי בהקלטת מידי" | Track list ASIO Latency Compensation button |
-| ⬜ | REC-16 | Monitor through Cubase with direct monitoring | "תפעיל דיירקט מוניטורינג" | Studio Setup > ASIO driver page > Direct Monitoring (setting) |
-| ⬜ | REC-17 | Set record level/input gain on input channel | "תעלה את הגיין של הכניסה" | MixConsole input channel Pre/Gain |
+| ❓ | REC-16 | Monitor through Cubase with direct monitoring | "תפעיל דיירקט מוניטורינג" | Studio Setup > ASIO driver page > Direct Monitoring (setting) · Copilot שואל: על איזה ערוץ לשנות Monitor? אפשר ללחוץ, לכתוב את השם כמו ב-C |
+| ❓ | REC-17 | Set record level/input gain on input channel | "תעלה את הגיין של הכניסה" | MixConsole input channel Pre/Gain · Copilot שואל: על איזה ערוץ להגביר? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | ⬜ | REC-18 | Record wet (with insert effects on input bus) | "תקליט עם הקומפרסור" | Insert effect on the input bus channel in MixConsole |
 | 🟢 | REC-19 | Show remaining record time | "כמה זמן הקלטה נשאר?" | תפריט: Studio > More Options > Max. Record Time |
 | ✅ | REC-20 | Empty retrospective record buffer | "תנקה את באפר ההקלטה" | תפריט: Studio > Studio Setup... · נבדק ב-Cubase האמיתי |
@@ -257,36 +257,36 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | MIX-05 | Set pan | "תזיז את הגיטרה 30 שמאלה" | Mackie V-Pot |
 | 🖱 | MIX-06 | Change panner mode (Stereo Balance / Combined / Dual) | "פאנר דואלי לטרק" | Right-click panner > mode |
 | ✅ | MIX-07 | Add insert effect to slot | "תוסיף קומפרסור לווקאל" | Channel Settings insert slot |
-| 🖱 | MIX-08 | Bypass insert | "תעקוף את ה-EQ" | Insert slot Bypass button; Alt+click |
+| 🖱 | MIX-08 | Bypass insert | "תעקוף את ה-EQ" | Insert slot Bypass button; Alt+click · Copilot שואל: על איזה ערוץ לכבות? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
 | ⬜ | MIX-09 | Deactivate insert | "תכבה את הפלאגין" | Insert slot Activate/Deactivate button |
 | ✅ | MIX-10 | Remove insert | "תוריד את הדיליי מהאינסרטים" | Channel Settings insert slot |
 | 🖱 | MIX-11 | Move insert to post-fader | "תשים את הלימיטר אחרי הפיידר" | Drag slot below the post-fader divider · Copilot שואל: על איזה ערוץ לשים? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, או |
 | 🖱 | MIX-12 | Reorder inserts | "תחליף סדר בין הקומפרסור ל-EQ" | Drag slots |
-| ⬜ | MIX-13 | Bypass all inserts of channel | "תעקוף את כל האינסרטים" | Inserts rack header Bypass button |
+| ❓ | MIX-13 | Bypass all inserts of channel | "תעקוף את כל האינסרטים" | Inserts rack header Bypass button · Copilot שואל: באיזה ערוץ? למשל: "תכבה את כל האפקטים בבס". |
 | 🖱 | MIX-14 | Open plug-in editor | "תפתח את הפלאגין" | Click insert slot name / Edit button |
 | ✅ | MIX-15 | Load / save plug-in preset | "תטען פריסט 'Vocal Plate'" | Results (preset browser) |
 | ⬜ | MIX-16 | Plug-in A/B compare | "תעשה השוואה A/B" | Plug-in window A/B buttons |
-| ⬜ | MIX-17 | Activate side-chain on plug-in | "תפעיל סייד-צ'יין בקומפרסור" | Plug-in window Activate Side-Chain button |
+| ❓ | MIX-17 | Activate side-chain on plug-in | "תפעיל סייד-צ'יין בקומפרסור" | Plug-in window Activate Side-Chain button · Copilot שואל: על איזה ערוץ להדליק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | 🟢 | MIX-18 | Route a channel to a side-chain input | "תשלח את הקיק לסייד-צ'יין של הבס" | Copilot: ה-Send לא הוגדר (BUS_NOT_FOUND). No Bus No Bus No Bus No Bus No Bus No |
 | ✅ | MIX-19 | Add send to FX channel | "תוסיף סנד לריוורב" | Mackie Sends |
 | 🖱 | MIX-20 | Add send with new FX channel | "תוסיף סנד לריוורב חדש" | Right-click channel > Add FX Channel to Selected Channels (dialog) · Copilot שואל: לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או |
-| ❓ | MIX-21 | Set send level | "תעלה את הסנד לריוורב ל-10 מינוס" | Sends rack level · Copilot שואל: לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או |
-| ❓ | MIX-22 | Toggle send pre/post fader | "תעשה את הסנד פרי-פיידר" | Sends rack Pre/Post button · Copilot שואל: מאיזה ערוץ לאיזה ערוץ? למשל: תשלח מהסינת לרוורב |
-| ❓ | MIX-23 | Enable/disable send | "תכבה את הסנד" | Sends rack On/Off button · Copilot שואל: מאיזה ערוץ לאיזה ערוץ? למשל: תשלח מהסינת לרוורב |
+| ❓ | MIX-21 | Set send level | "תעלה את הסנד לריוורב ל-10 מינוס" | Sends rack level · Copilot שואל: על איזה ערוץ לשנות את ה-Send? אפשר ללחוץ, לכתוב את השם כמו ב |
+| 🟢 | MIX-22 | Toggle send pre/post fader | "תעשה את הסנד פרי-פיידר" | Mackie: ל-Hats יש כמה Sends. לאיזה ערוץ? למשל: "תעשה את הסנד פרי-פיי |
+| ❓ | MIX-23 | Enable/disable send | "תכבה את הסנד" | Sends rack On/Off button · Copilot שואל: על איזה ערוץ לשנות את ה-Send? אפשר ללחוץ, לכתוב את השם כמו ב |
 | ❓ | MIX-24 | Link send pan to channel pan | "שהפאן של הסנד יעקוב" | Send panner > Link Panners · Copilot שואל: מאיזה ערוץ לאיזה ערוץ? למשל: תשלח מהסינת לרוורב |
 | 🖱 | MIX-25 | Add group channel for selected channels | "תעשה גרופ לכל התופים" | Right-click > Add Group Channel to Selected Channels |
 | ⬜ | MIX-26 | Route output to group/bus | "תנתב את הגיטרות לגרופ" | Routing rack > Output Routing |
-| ⬜ | MIX-27 | Change input routing | "תשנה את הכניסה" | Routing rack > Input Routing |
+| ❓ | MIX-27 | Change input routing | "תשנה את הכניסה" | Routing rack > Input Routing · Copilot שואל: על איזה ערוץ לשנות Input? אפשר ללחוץ, לכתוב את השם כמו ב-Cub |
 | ⬜ | MIX-28 | Direct Routing (summing destinations, Pro) | "תוסיף יעד ניתוב שני" | Direct Routing rack |
 | ⬜ | MIX-29 | Enable channel EQ band | "תדליק את הבנד הראשון באקווליזר" | EQ rack / Channel Settings EQ band On |
 | ❓ | MIX-30 | Set EQ band frequency/gain/Q | "תוריד 3 דציבל ב-300 הרץ" | Channel Settings EQ curve or values · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | ⬜ | MIX-31 | Set EQ band type (shelf, cut, parametric) | "תעשה לואו-קאט ב-100" | EQ band Type menu |
 | ⬜ | MIX-32 | Pre-filter: high-cut / low-cut | "לואו-קאט בפרי" | Pre rack HC/LC filters |
-| ❓ | MIX-33 | Input gain (trim) | "תוריד את הגיין ב-4" | Pre rack Gain · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| ❓ | MIX-33 | Input gain (trim) | "תוריד את הגיין ב-4" | Pre rack Gain · Copilot שואל: על איזה ערוץ לשנות Input Gain? אפשר ללחוץ, לכתוב את השם כמו  |
 | 🟢 | MIX-34 | Phase invert | "תהפוך פאזה" | תפריט: Audio > Processes > Reverse |
 | ⬜ | MIX-35 | Spectral Comparison EQ (Pro, v11) | "תשווה את ה-EQ לבס" | Channel Settings EQ > Show Spectral Comparison |
 | ⬜ | MIX-36 | EQ presets / reset EQ | "תאפס את האקווליזר" | EQ section Preset menu / Reset |
-| ⬜ | MIX-37 | Enable Channel Strip module (Gate, Comp, Tools, Saturation, Limiter) | "תדליק את הקומפרסור בסטריפ" | Strip rack > module On |
+| ❓ | MIX-37 | Enable Channel Strip module (Gate, Comp, Tools, Saturation, Limiter) | "תדליק את הקומפרסור בסטריפ" | Strip rack > module On · Copilot שואל: על איזה ערוץ להדליק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | ⬜ | MIX-38 | Change Strip module type (Standard/Tube/Vintage comp, Magneto/Tape/Tube sat., etc.) | "תשנה את הקומפרסור לווינטג'" | Strip rack module type menu |
 | 🖱 | MIX-39 | Reorder strip modules / EQ position | "תשים את ה-EQ לפני הקומפרסור" | Channel Settings > Strip, drag modules · Copilot שואל: לא מצאתי אפקט בשם "ה-eq" בפלאגינים שמותקנים אצלך. התכוונת לא |
 | ❓ | MIX-40 | Copy/paste channel settings | "תעתיק את ההגדרות של הערוץ לטרק השני" | Channel context menu > Copy/Paste First Selected Channel's Settings · Copilot שואל: על איזה ערוץ להשתיק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
@@ -339,7 +339,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | AUD-01 | Normalize (dialog) | "תנרמל ל-מינוס 1" | תפריט: Audio > Processes > Normalize |
 | 🟢 | AUD-02 | Gain change (dialog) | "תעלה את הקליפ ב-3 דציבל" | Copilot: Clap: -3.2 → ≈-0.2 dB Volume · לפי עקומת הפיידר של Cubase 11 (Cubase ל |
 | 🟢 | AUD-03 | Reverse | "תהפוך את הסאמפל" | תפריט: Audio > Processes > Reverse |
-| 🟢 | AUD-04 | Pitch shift (dialog) | "תוריד את הסאמפל 2 חצאי טונים" | תפריט: Audio > Processes > Pitch Shift · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| 🟢 | AUD-04 | Pitch shift (dialog) | "תוריד את הסאמפל 2 חצאי טונים" | תפריט: MIDI > Transpose Setup... |
 | 🟢 | AUD-05 | Time stretch (dialog) | "תמתח את הקליפ ל-128 BPM" | Copilot: הטמפו: 120 → 128 BPM. אומת בשדה הטמפו של Cubase · ה-Tempo Track פעיל,  |
 | 🟢 | AUD-06 | Fade in/out process (dialog) | "תעשה פייד אין מעובד" | תפריט: Audio > Processes > Fade In |
 | ✅ | AUD-07 | Envelope (dialog) | "תעשה אנבלופ לקליפ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
@@ -352,7 +352,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ⬜ | AUD-14 | Merge clipboard (dialog) | "תמזג עם הקליפבורד" | Audio > Process > Merge Clipboard |
 | 🟢 | AUD-15 | Apply plug-in offline (Direct Offline Processing) | "תחיל ריוורב על הקליפ עצמו" | תפריט: Audio > Direct Offline Processing |
 | ⬜ | AUD-16 | Offline process history (undo processing) | "תבטל את הנירמול מאתמול" | Audio > Offline Process History |
-| ⬜ | AUD-17 | Freeze edits (make processing permanent) | "תקבע את העיבודים בקובץ" | Audio > Freeze Edits |
+| ❓ | AUD-17 | Freeze edits (make processing permanent) | "תקבע את העיבודים בקובץ" | Audio > Freeze Edits · Copilot שואל: להריץ ב-Cubase את Audio ← Make Direct Offline Processing Per |
 | 🟢 | AUD-18 | Detect silence / strip silence (dialog) | "תחתוך את השקט מהווקאל" | תפריט: Edit > Functions > Split at Cursor |
 | 🟢 | AUD-19 | Spectrum analyzer (dialog) | "תראה לי ספקטרום של הקליפ" | תפריט: Audio > Spectrum Analyzer |
 | 🟢 | AUD-20 | Statistics (dialog) | "מה הפיק והאר-אם-אס של הקליפ?" | תפריט: Audio > Statistics |
@@ -391,7 +391,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ⬜ | SMP-08 | Re-analyze pitch / segments | "תנתח את הווקאל מחדש" | VariAudio section > Reanalyze / Smart Controls |
 | ⬜ | SMP-09 | Quantize pitch (slider) | "תיישר את הזיופים ב-80 אחוז" | VariAudio > Quantize Pitch |
 | ⬜ | SMP-10 | Straighten pitch curve | "תיישר את הוויברטו" | VariAudio > Straighten Pitch |
-| 🖱 | SMP-11 | Move segment pitch (transpose notes) | "תוריד את המילה הזאת חצי טון" | Pitch & Warp tool drag; Up/Down arrows · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| 🟢 | SMP-11 | Move segment pitch (transpose notes) | "תוריד את המילה הזאת חצי טון" | תפריט: MIDI > Transpose Setup... |
 | ⬜ | SMP-12 | Snap pitch to scale (Scale Assistant, v11) | "תתאים את הווקאל לסולם לה מינור" | VariAudio > Scale Assistant > Snap Pitch Editing |
 | ⬜ | SMP-13 | Follow chord track (VariAudio) | "שהווקאל יעקוב אחרי האקורדים" | Inspector > Chord Track > Follow Chord Track (audio with VariAudio data) |
 | 🟢 | SMP-14 | Formant shift | "תזיז פורמנטים למטה" | Copilot: Hats: Pan 0 → 0 Pan · נקרא בחזרה |
@@ -415,7 +415,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | MID-05 | Open Score Editor | "תפתח תווים" | תפריט: MIDI > Open Score Editor · Copilot שואל: לא בטוח למה התכוונת ב"תווים". אחד מאלה? TB-303 (סינת) ביטול |
 | 🖱 | MID-06 | Draw notes | "תצייר תווים" | Draw tool (8) in Key Editor |
 | 🔑 | MID-07 | Set insert length | "תצייר תווים בשמיניות" | קיצור מקלדת: Key Editor toolbar Insert Length; Alt+1…8 † |
-| 🔑 | MID-08 | Transpose selected notes ± semitone/octave | "תעלה את הבחירה אוקטבה" | קיצור מקלדת: Up/Down Arrow (semitone); Shift+Up/Down (octave) · Copilot שואל: על איזה ערוץ להגביר? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| 🟢 | MID-08 | Transpose selected notes ± semitone/octave | "תעלה את הבחירה אוקטבה" | תפריט: MIDI > Transpose Setup... |
 | 🟢 | MID-09 | Transpose via Transpose Setup (dialog) | "תעביר את זה לסולם אחר" | תפריט: MIDI > Transpose Setup... |
 | ✅ | MID-10 | Quantize selected notes | "תעשה קוונטייז לשש-עשריות" | תפריט: Edit > Quantize · נבדק ב-Cubase האמיתי |
 | ✅ | MID-11 | Quantize note lengths / ends | "תעשה קוונטייז לאורכים" | תפריט: Edit > Quantize · נבדק ב-Cubase האמיתי |
@@ -493,7 +493,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ⬜ | CHD-07 | Set voicings | "וויסינג של פסנתר" | Chord track Inspector > Voicings |
 | 🟢 | CHD-08 | Scale events (auto scales) | "תוסיף סולם לטרק האקורדים" | תפריט: Project > Add Track > Chord |
 | ⬜ | CHD-09 | Chord track acoustic feedback (monitor) | "תשמיע את האקורדים" | Chord track Acoustic Feedback button |
-| 🔑 | CHD-10 | Open Chord Pads | "תפתח צ'ורד פאדס" | קיצור מקלדת: Lower zone > Chord Pads tab; Ctrl+Shift+C † |
+| 🟢 | CHD-10 | Open Chord Pads | "תפתח צ'ורד פאדס" | תפריט: Project > Chord Pads > Show/Hide Chord Pads |
 | 🖱 | CHD-11 | Assign chord to pad | "תשים פה סול שביעית" | Pad editor (click pad) |
 | ⬜ | CHD-12 | Chord pad player (Simple/Pattern/Voicing) | "תפעיל פטרן על הפאדים" | Chord Pads > Players |
 | 🖱 | CHD-13 | Chord pads to chord track / MIDI | "תכתוב את הפאדים לטרק" | Drag pads to chord track/MIDI track |
@@ -512,7 +512,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ⬜ | TMP-05 | Change time signature (e.g. 7/8) | "תשנה את המשקל ל-7/8" | Transport signature field; Signature track |
 | 🖱 | TMP-06 | Add signature change at bar | "מתיבה 17 שלוש רבעים" | Signature track Draw tool |
 | 🟢 | TMP-07 | Process tempo (dialog) | "תמתח את הטמפו שיתאים לאורך" | Copilot: הטמפו עכשיו 33 BPM. נקרא משדה הטמפו ב-Cubase |
-| ❓ | TMP-08 | Process bars (insert/delete bars, change signature) (dialog) | "תמחק שתי תיבות" | Tempo Track Editor > Process Bars · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
+| ❓ | TMP-08 | Process bars (insert/delete bars, change signature) (dialog) | "תמחק שתי תיבות" | Tempo Track Editor > Process Bars · Copilot שואל: להריץ ב-Cubase את Edit ← Range ← Delete Time? זו פעולה שמוחק |
 | 🟢 | TMP-09 | Beat calculator / tap tempo (dialog) | "אני אקיש ותמצא את הטמפו" | Copilot: הטמפו עכשיו 33 BPM. נקרא משדה הטמפו ב-Cubase |
 | 🟢 | TMP-10 | Tempo detection | "תזהה את הטמפו" | Copilot: הטמפו עכשיו 33 BPM. נקרא משדה הטמפו ב-Cubase |
 | 🖱 | TMP-11 | Time Warp tool | "תיישר את הגריד לאודיו" | Toolbar Time Warp tool |
@@ -596,7 +596,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | MED-09 | Load VST preset for instrument | "תטען פריסט בס" | Results (preset browser) |
 | ⬜ | MED-10 | Save VST preset | "תשמור את הסאונד" | Plug-in window > Save Preset |
 | ✅ | MED-11 | Open Pool | "תפתח את הפול" | תפריט: Project > Pool · נבדק ב-Cubase האמיתי |
-| ❓ | MED-12 | Remove unused media | "תוריד קבצים לא בשימוש" | Pool > Remove Unused Media · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| ❓ | MED-12 | Remove unused media | "תוריד קבצים לא בשימוש" | Pool > Remove Unused Media · Copilot שואל: להריץ ב-Cubase את Media ← Remove Unused Media? זו פעולה שמוח |
 | ⬜ | MED-13 | Import into Pool (dialog) | "תייבא קבצים לפול" | Pool > Import Medium |
 | ⬜ | MED-14 | Convert files / conform (dialog) | "תמיר את כל הקבצים ל-48" | Pool > Convert Files / Conform Files |
 | ⬜ | MED-15 | Find missing files (dialog) | "תמצא קבצים חסרים" | Pool > Find Missing Files |
@@ -767,7 +767,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟡 | PRF-95 | (setting) Link panners for new tracks | — | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-96 | (setting) Default stereo panner mode | "פאנר ברירת מחדל דואלי" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-97 | (setting) Connect sends automatically for new channels | "שכל ערוץ חדש יקבל סנדים לאפקטים" | פותח את Edit > Preferences ומראה איפה · Copilot שואל: לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או |
-| 🟡 | PRF-98 | (setting) Default send level | "סנד ברירת מחדל מינוס 10" | פותח את Edit > Preferences ומראה איפה · Copilot שואל: מאיזה ערוץ לאיזה ערוץ? למשל: תשלח מהסינת לרוורב |
+| 🟡 | PRF-98 | (setting) Default send level | "סנד ברירת מחדל מינוס 10" | פותח את Edit > Preferences ומראה איפה · Copilot שואל: על איזה ערוץ לשנות את ה-Send? אפשר ללחוץ, לכתוב את השם כמו ב |
 | 🟡 | PRF-99 | (setting) Mute pre-send when mute | — | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-100 | (setting) Group channels: mute sources as well | — | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-101 | (setting) Delay compensation threshold (recording) | — | פותח את Edit > Preferences ומראה איפה |
@@ -886,7 +886,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | TRS-04 | (setting) Lock punch points to locators | "שהפאנץ' לא יהיה צמוד ללוקטורים" | תפריט: Transport > Punch Points > Lock Punch Points to Locators |
 | ✅ | TRS-05 | (setting) Start mode (from cursor / cycle start / selection) | "שינגן תמיד מתחילת הלופ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | ⬜ | TRS-06 | (setting) Return to start position on stop | — | Transport > Return to Start Position on Stop |
-| ⬜ | TRS-07 | (setting) Audio record mode | "תשמור את כל הטייקים" | Transport > Audio Record Mode |
+| 🟢 | TRS-07 | (setting) Audio record mode | "תשמור את כל הטייקים" | תפריט: Transport > Audio Record Mode > Keep History |
 | ⬜ | TRS-08 | (setting) MIDI record mode | — | Transport > MIDI Record Mode |
 | ⬜ | TRS-09 | (setting) MIDI cycle record mode | — | Transport > MIDI Cycle Record Mode |
 | ⬜ | TRS-10 | (setting) Record start position (cursor/left locator) | — | Transport > Common Record Modes |
