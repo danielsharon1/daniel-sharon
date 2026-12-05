@@ -34,6 +34,7 @@
     { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Psy Trance Kit\\kicks\\PSY_Kick_Rolling_145_F.wav" },
     { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Psy Trance Kit\\bass\\PSY_145_bass_loop_Fm.wav" },
     { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Tech House\\drums\\TH_kick_punchy_C.wav" },
+    { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Tech House\\loops\\TH_drum_loop_128_full.wav" },
     { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Vocals\\VOX_hey_shout_one_shot.wav" },
     { path: "C:\\Users\\d\\Music\\My Kicks\\kick_808_long.wav" },
   ];
