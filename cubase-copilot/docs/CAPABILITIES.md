@@ -25,9 +25,9 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟡 | 2 | 159 | 161 |
 | ❓ | 43 | 3 | 46 |
 | 🔑 | 1 | 0 | 1 |
-| 🖱 | 17 | 0 | 17 |
+| 🖱 | 18 | 0 | 18 |
 | 📖 | 142 | 6 | 148 |
-| ⬜ | 2 | 0 | 2 |
+| ⬜ | 1 | 0 | 1 |
 
 
 ## 1. Project and file handling
@@ -270,11 +270,11 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | MIX-17 | Activate side-chain on plug-in | "תפעיל סייד-צ'יין בקומפרסור" | Copilot:  |
 | ⬜ | MIX-18 | Route a channel to a side-chain input | "תשלח את הקיק לסייד-צ'יין של הבס" | Plug-in window > Side-Chain routing / Sends to "Side-Chain" destination |
 | ✅ | MIX-19 | Add send to FX channel | "תוסיף סנד לריוורב" | Mackie Sends |
-| 🟢 | MIX-20 | Add send with new FX channel | "תוסיף סנד לריוורב חדש" | Mackie: Compressor ב-Bass כבר דלוק. נקרא בחזרה מ-Mackie |
-| ❓ | MIX-21 | Set send level | "תעלה את הסנד לריוורב ל-10 מינוס" | Sends rack level · Copilot שואל: ה-Send לא הוגדר (BUS_NOT_FOUND). No Bus No Bus No Bus No Bus |
-| ❓ | MIX-22 | Toggle send pre/post fader | "תעשה את הסנד פרי-פיידר" | Sends rack Pre/Post button · Copilot שואל: לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או |
+| 🖱 | MIX-20 | Add send with new FX channel | "תוסיף סנד לריוורב חדש" | Right-click channel > Add FX Channel to Selected Channels (dialog) · Copilot שואל: סייד-צ'יין עוד לא נעשה לבד. ב-Cubase: לפתוח את הפלאגין בערוץ |
+| ❓ | MIX-21 | Set send level | "תעלה את הסנד לריוורב ל-10 מינוס" | Sends rack level · Copilot שואל: לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או |
+| ❓ | MIX-22 | Toggle send pre/post fader | "תעשה את הסנד פרי-פיידר" | Sends rack Pre/Post button · Copilot שואל: על איזה ערוץ לשנות את ה-Send? אפשר ללחוץ, לכתוב את השם כמו ב |
 | ❓ | MIX-23 | Enable/disable send | "תכבה את הסנד" | Sends rack On/Off button · Copilot שואל: על איזה ערוץ לשנות את ה-Send? אפשר ללחוץ, לכתוב את השם כמו ב |
-| ❓ | MIX-24 | Link send pan to channel pan | "שהפאן של הסנד יעקוב" | Send panner > Link Panners · Copilot שואל: על איזה ערוץ לשנות את ה-Send? אפשר ללחוץ, לכתוב את השם כמו ב |
+| ❓ | MIX-24 | Link send pan to channel pan | "שהפאן של הסנד יעקוב" | Send panner > Link Panners · Copilot שואל: מאיזה ערוץ לאיזה ערוץ? למשל: תשלח מהסינת לרוורב |
 | 📖 | MIX-25 | Add group channel for selected channels | "תעשה גרופ לכל התופים" | Copilot מסביר איפה: Right-click > Add Group Channel to Selected Channels |
 | 📖 | MIX-26 | Route output to group/bus | "תנתב את הגיטרות לגרופ" | Copilot מסביר איפה: Routing rack > Output Routing |
 | ❓ | MIX-27 | Change input routing | "תשנה את הכניסה" | Routing rack > Input Routing · Copilot שואל: על איזה ערוץ לשנות Input? אפשר ללחוץ, לכתוב את השם כמו ב-Cub |
@@ -587,7 +587,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | ID | What | Hebrew | How |
 |---|---|---|---|---|
 | ✅ | MED-01 | Open MediaBay | "תפתח מדיה ביי" | תפריט: Media > MediaBay · נבדק ב-Cubase האמיתי |
-| ⬜ | MED-02 | Search MediaBay | "תחפש לופ תופים 128" | MediaBay search field |
+| 🟢 | MED-02 | Search MediaBay | "תחפש לופ תופים 128" | Copilot: מחפש בספריית הסאונדים… C:\Users\d\Documents\Splice · C:\Users\d\Music  |
 | 📖 | MED-03 | Preview file | "תשמיע לי את הסאמפל" | Copilot מסביר איפה: MediaBay Previewer (Shift+Enter) |
 | ✅ | MED-04 | Add file to project | "תוסיף את הלופ לפרויקט" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | 🟢 | MED-05 | Rate / tag files | "תסמן את זה בחמישה כוכבים" | תפריט: Edit > Select > All |
