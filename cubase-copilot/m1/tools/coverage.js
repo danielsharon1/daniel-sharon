@@ -20,6 +20,7 @@ const phrase = (he) => String(he || "").replace(/["“”]/g, "").split(/ \/ /)[
     await page.addInitScript({ content: "window.__keyCommands = " + fs.readFileSync(path.join(T, "fixtures/key-commands.json"), "utf8") + ";" });
     await page.addInitScript({ content: "window.__cubaseMenu = " + fs.readFileSync(path.join(T, "fixtures/cubase-menu.json"), "utf8") + ";" });
     await page.addInitScript({ content: mock + "\n" + fakeBackend + "\n" + shim });
+    await page.addInitScript({ content: "window.addEventListener(\"load\", () => { if (window.__mcu) window.__mcu.S.sigX = 592; });" });
     await page.goto("file://" + path.join(T, "..", "app", "Copilot.html"));
     await page.waitForFunction(() => window.__copilot && window.__copilot.P.channels.length > 0, null, { timeout: 15000 });
   };

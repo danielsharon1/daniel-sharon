@@ -20,13 +20,13 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 
 | | Operations | Settings | Total |
 |---|---|---|---|
-| ✅ | 90 | 13 | 103 |
-| 🟢 | 229 | 46 | 275 |
-| 🟡 | 1 | 156 | 157 |
+| ✅ | 89 | 12 | 101 |
+| 🟢 | 231 | 47 | 278 |
+| 🟡 | 1 | 157 | 158 |
 | ❓ | 43 | 2 | 45 |
 | 🔑 | 3 | 0 | 3 |
 | 🖱 | 20 | 0 | 20 |
-| 📖 | 140 | 4 | 144 |
+| 📖 | 139 | 3 | 142 |
 | ⬜ | 5 | 13 | 18 |
 
 
@@ -510,7 +510,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | TMP-02 | Add tempo change at position | "מתיבה 33 טמפו 140" | Copilot: הטמפו: 126 → 33 BPM. אומת בשדה הטמפו של Cubase · ה-Tempo Track פעיל, א |
 | 📖 | TMP-03 | Tempo ramp | "תעשה האצה הדרגתית" | Copilot מסביר איפה: Tempo Track editor: ramp type |
 | ✅ | TMP-04 | Open Tempo Track Editor | "תפתח את עורך הטמפו" | תפריט: Project > Tempo Track · נבדק ב-Cubase האמיתי |
-| 📖 | TMP-05 | Change time signature (e.g. 7/8) | "תשנה את המשקל ל-7/8" | Copilot מסביר איפה: Transport signature field; Signature track |
+| 🟢 | TMP-05 | Change time signature (e.g. 7/8) | "תשנה את המשקל ל-7/8" | Copilot: המשקל: 4/4 → 7/8. אומת בשדה המשקל של Cubase · משתנה מהתיבה שבה נמצא הס |
 | 📖 | TMP-06 | Add signature change at bar | "מתיבה 17 שלוש רבעים" | Copilot מסביר איפה: Signature track Draw tool |
 | 🟢 | TMP-07 | Process tempo (dialog) | "תמתח את הטמפו שיתאים לאורך" | Copilot: הטמפו עכשיו 33 BPM. נקרא משדה הטמפו ב-Cubase |
 | ❓ | TMP-08 | Process bars (insert/delete bars, change signature) (dialog) | "תמחק שתי תיבות" | Tempo Track Editor > Process Bars · Copilot שואל: להריץ ב-Cubase את Edit ← Range ← Delete Time? זו פעולה שמוחק |
@@ -587,7 +587,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | ID | What | Hebrew | How |
 |---|---|---|---|---|
 | ✅ | MED-01 | Open MediaBay | "תפתח מדיה ביי" | תפריט: Media > MediaBay · נבדק ב-Cubase האמיתי |
-| ✅ | MED-02 | Search MediaBay | "תחפש לופ תופים 128" | תפריט: Media > MediaBay · נבדק ב-Cubase האמיתי |
+| 🟢 | MED-02 | Search MediaBay | "תחפש לופ תופים 128" | Copilot: MediaBay כבר פתוח. הבאתי אותו לפנים. פקודה מהתפריט של Cubase |
 | 📖 | MED-03 | Preview file | "תשמיע לי את הסאמפל" | Copilot מסביר איפה: MediaBay Previewer (Shift+Enter) |
 | ✅ | MED-04 | Add file to project | "תוסיף את הלופ לפרויקט" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | 🟢 | MED-05 | Rate / tag files | "תסמן את זה בחמישה כוכבים" | תפריט: Edit > Select > All |
@@ -671,7 +671,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 
 | | ID | What | Hebrew | How |
 |---|---|---|---|---|
-| ✅ | PRF-01 | (setting) Save / load a preferences preset | "תשמור את ההעדפות שלי כפריסט" | תפריט: Edit > Preferences... · נבדק ב-Cubase האמיתי |
+| 🟡 | PRF-01 | (setting) Save / load a preferences preset | "תשמור את ההעדפות שלי כפריסט" | פותח את Edit > Preferences ומראה איפה |
 | 🟢 | PRF-02 | (setting) Show warning before deleting non-empty tracks | "שלא ישאל אותי כשמוחקים טרק" | Copilot: Display Warning before Deleting Non-Empty Tracks: לא מסומן. Preference |
 | 🟡 | PRF-03 | (setting) Default track time type (Musical / Time Linear / Follow Transport Main Display) | "טרקים חדשים בבסיס זמן מוזיקלי" | פותח את Edit > Preferences ומראה איפה |
 | 🟡 | PRF-04 | (setting) Select track on background click | "שלחיצה ברקע תבחר טרק" | פותח את Edit > Preferences ומראה איפה · Copilot שואל: מאיזה ערוץ לאיזה ערוץ? למשל: תשלח מהסינת לרוורב |
@@ -903,7 +903,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | TSS-01 | (setting) Fixed tempo value | "טמפו 124" | Copilot: הטמפו: 120 → 124 BPM. אומת בשדה הטמפו של Cubase · ה-Tempo Track פעיל,  |
 | ⬜ | TSS-02 | (setting) Tempo event type (jump / ramp) | — | Tempo Track Editor > Insert Curve / tempo track |
 | ⬜ | TSS-03 | (setting) Tempo range of tempo track display | — | Tempo track Inspector Tempo Range |
-| 📖 | TSS-04 | (setting) Time signature value | "משקל 6/8" | Copilot מסביר איפה: Transport signature field / Signature track / Tempo Track Editor |
+| 🟢 | TSS-04 | (setting) Time signature value | "משקל 6/8" | Copilot: המשקל: 4/4 → 6/8. אומת בשדה המשקל של Cubase · משתנה מהתיבה שבה נמצא הס |
 | ⬜ | TSS-05 | (setting) Track time base (musical/linear) per track | — | Track > Toggle Time Base |
 | ⬜ | TSS-06 | (setting) Audio loop musical mode / tempo definition | — | Sample Editor > Definition > Musical Mode, Audio Tempo, Bars/Beats, Signature |
 | ❓ | TSS-07 | (setting) Warp algorithm per event/clip | "תשים אלגוריתם לתופים" | Sample Editor > AudioWarp > Algorithm menu · Copilot שואל: לא מצאתי אפקט בשם "אלגוריתם לתופים" בפלאגינים שמותקנים אצלך. |
