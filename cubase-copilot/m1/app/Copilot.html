@@ -913,7 +913,16 @@ function makeMackieDriver(inp, out) {
             }
             after = loaded() ? modNow() : null;
           }
-          const ok = !!after && (!wantRe || wantRe.test(after));
+          let ok = !!after && (!wantRe || wantRe.test(after));
+          // Live run 52: a 13 s reload left the display behind (Cubase had Tube, Copilot read Vintage and said "not
+          // found"). Before deciding it failed, the strip is entered again and read afresh.
+          if (!ok) {
+            await ensurePan(); await enterMode(MCU.dynfx);
+            for (let k = 0; k < 8 && catNow() !== goal; k++) { const c = catNow(); await turn(0, c < 0 || c < goal ? 1 : -1); await settle(250, 60); }
+            after = catNow() === goal && loaded() ? modNow() : null;
+            ok = !!after && (!wantRe || wantRe.test(after));
+            logLine("mcu", `strip read again: ${after} (${ok ? "it is the one asked for" : "not the one asked for"})`);
+          }
           if (!ok && after !== before) { /* not found: back as it was */ for (let k = 0; k < 8 && (loaded() ? modNow() : null) !== before; k++) { await step3(before ? 1 : -1); if (!before && !loaded()) break; } }
           await ensurePan();
           return { ok, before, after: ok ? after : before };
