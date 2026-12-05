@@ -38,7 +38,8 @@ const phrase = (he) => String(he || "").replace(/["“”]/g, "").split(/ \/ /)[
     const menu = (log.match(/ menu (.+?) \(id/g) || []).map((x) => x.replace(/^ menu | \(id$/g, "")).filter((p) => p !== "Edit > Select > All on Selected Tracks");
     const keys = (log.match(/ keys (\S+?):/) || [])[1];
     let route;
-    if (/את זה עוד לא למדתי|עוד לא נתמך/.test(answer)) route = "not-learned";
+    if (/Copilot עוד לא עושה לבד/.test(answer)) route = "guide";
+    else if (/את זה עוד לא למדתי|עוד לא נתמך/.test(answer)) route = "not-learned";
     else if (/ההגדרה נמצאת ב/.test(answer)) route = "setting-window";
     else if (menu.length) route = "menu";
     else if (keys) route = "key";

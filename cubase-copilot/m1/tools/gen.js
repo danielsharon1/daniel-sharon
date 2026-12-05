@@ -43,11 +43,16 @@ for (const r of rows) {
   if (status === "🟡" && cv && /Display Warning before Deleting|Automation Follows Events/.test(cv.answer || "")) { status = "✅"; how = "Preferences ← Editing (תיבת סימון, נבדק ב-Cubase האמיתי)"; }
   if (cv && /(קצב הדגימה|עומק הביטים|סוג קובץ ההקלטה)/.test(cv.answer || "")) { status = "✅"; how = "Project Setup (נבדק ב-Cubase האמיתי)"; }
   // settings with an English name only: Copilot opens their window when the name is typed (catalog by English name)
+  // not reachable by menu, key or Mackie yet: Copilot says where it is in Cubase instead of "not learned"
+  if ((status === "⬜" || status === "🖱" || status === "🔑") && r.he && !/^[—-]$/.test(r.he.trim()) && !(cv && cv.route !== "not-learned" && cv.route !== "guide")) {
+    catalog.push({ he: (r.he || "").replace(/"/g, "").split(" / ")[0], guide: r.route });
+    if (cv && cv.route === "guide") { status = "📖"; how = "Copilot מסביר איפה: " + r.route; }
+  }
   out.push({ ...r, status, how, setting });
 }
 fs.writeFileSync(SP + "/catalog.json", JSON.stringify(catalog));
 const count = (f) => out.filter(f).length;
-const sum = ["✅", "🟢", "🟡", "❓", "🔑", "🖱", "⬜"].map((s) => [s, count((r) => r.status === s)]);
+const sum = ["✅", "🟢", "🟡", "❓", "🔑", "🖱", "📖", "⬜"].map((s) => [s, count((r) => r.status === s)]);
 console.log(JSON.stringify(sum), "catalog", catalog.length);
 // the document
 const L = [];
@@ -61,7 +66,7 @@ L.push("# Cubase Copilot: what it can do in Cubase 11 (capability map)", "",
   "| Key commands (SendInput to the project window) | commands with a key but no menu item (tools, nudge, some zoom/navigation); keys read from Daniel's Key Commands.xml | next layer |",
   "| Settings dialogs (Preferences, Studio Setup, Project Setup, …) | custom-drawn (SteinbergWindowClass), no Win32 controls | Copilot opens the right dialog and says where the option is; setting values inside them needs a probe per dialog |",
   "", "## Legend", "",
-  "✅ works, verified on the real Cubase · 🟢 works against the mock Cubase (menu, key command, Mackie or Copilot's own handler; not yet checked live) · ❓ Copilot asks a question back · 🟡 opens the right settings window and points to the option · 🔑 needs a key command (next layer) · 🖱 needs the mouse in an editor or on the timeline (not planned) · ⬜ not yet", "",
+  "✅ works, verified on the real Cubase · 🟢 works against the mock Cubase (menu, key command, Mackie or Copilot's own handler; not yet checked live) · ❓ Copilot asks a question back · 🟡 opens the right settings window and points to the option · 🔑 needs a key command (next layer) · 🖱 needs the mouse in an editor or on the timeline (not planned) · 📖 not automatic yet: Copilot answers with where it is in Cubase · ⬜ not yet", "",
   "## Summary", "", "| | Operations | Settings | Total |", "|---|---|---|---|");
 for (const [s] of sum) L.push(`| ${s} | ${count((r) => r.status === s && !r.setting)} | ${count((r) => r.status === s && r.setting)} | ${count((r) => r.status === s)} |`);
 L.push("");
