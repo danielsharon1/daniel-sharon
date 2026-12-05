@@ -2637,7 +2637,7 @@ function settingRequest(t, cat, text) {
   }
   let fxText = t; for (const p of PARAMS) fxText = fxText.replace(p.he, " ");
   if (!(cat || effectNamed(fxText) || placedHit(fxText) || (paramWord && REF_RE.test(t)))) return false;
-  const amount = /\d/.test(t) || / (דציבל|דציבלים|db|אחוז|אחוזים)/.test(t) || /%/.test(text);
+  const amount = /\d/.test(t.replace(/ [והבלמש]{0,2}(ערוץ|טרק|track|channel|insert|אינסרט|סלוט|slot) (מספר )?\d+/g, " ")) || / (דציבל|דציבלים|db|אחוז|אחוזים)/.test(t) || /%/.test(text);   // "מערוץ 5" is no amount
   const param = paramWord;
   const catPrep = cat && new RegExp(" (ב|מה|של ה|על ה)(" + CATS[cat].words.map(reEsc).join("|") + ") ").test(t);
   const master = /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t);
@@ -4330,7 +4330,7 @@ function sampleFollowUp(t, text) {
 }
 // an app named by the user: Splice, Loopcloud, or "תפתח את התוכנה X"
 function appRequest(t, text) {
-  if (!/ [וה]?(תפתח|פתח|תריץ|הרץ|open|launch) /.test(t)) return null;
+  if (!/ [וה]?(תפתח|פתח|תריץ|הרץ|תכנס|היכנס|תיכנס|כנס|תעבור|open|launch) /.test(t)) return null;
   if (/(ספלייס|splice)/.test(t)) return "Splice";
   if (/(לופקלאוד|loopcloud)/.test(t)) return "Loopcloud";
   const m = String(text).match(/(?:התוכנה|תוכנת|את האפליקציה|אפליקציית|app)\s+([A-Za-z][A-Za-z0-9 .\-]{1,40})\s*$/);
@@ -4527,7 +4527,9 @@ async function runCommand(text) {
     if (onOffWord && drv.insertOn && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0, / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t));
     // "תפתח את הקומפרסור בבס" / "תסגור את החלון של הוולהאלה": the editor of an insert already there, not a new FX channel
     const editorVerb = / [וה]?(תפתח|פתח|תראה לי|תציג|open|show) /.test(t) ? true : / [וה]?(תסגור|סגור|close|hide) /.test(t) ? false : null;
-    if (editorVerb != null && canAutoInsert() && !instrumentInText(t) && (cat0 || effectNamed(text) || placedHit(text))) {
+    // not "תפתח ערוץ אפקט עם ולהאלה" (a new FX channel) or "תפתח רוורב עם …"
+    const newChannel = / (ערוץ|ערוצי|טרק|track|channel) /.test(t) || / עם /.test(t);
+    if (editorVerb != null && !newChannel && canAutoInsert() && !instrumentInText(t) && (cat0 || effectNamed(text) || placedHit(text))) {
       const er = effectRequest(text, cat0 || null);
       const chNamed = (() => { const f = findChannels(channelPart(t, er, cat0)); return Array.isArray(f) && f.length > 0; })();
       if (chNamed || placedHit(text) || / (החלון|חלון|העורך|עורך|הממשק|ממשק|editor|window) /.test(t) || editorVerb === false || /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t))
