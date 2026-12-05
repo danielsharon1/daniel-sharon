@@ -859,6 +859,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("שלא ישאל אותי כשמוחקים טרק", /כבר לא מסומן/);
     await sayWait("בטל", /ביטלתי/); if ((await pref(136)) !== true) throw new Error("undo");
     await sayWait("שיסמן אוטומטית מה שמתחת לסמן", /Auto Select Events under Cursor: מסומן/); if ((await pref(200)) !== true) throw new Error("auto select");
+    // live run 57: "לא" inside a "ש…" phrase asks for it off
+    await page.evaluate(() => { window.__mcu.S.pref[461] = true; });
+    await sayWait("שהאוטומציה לא תזוז עם הקליפים", /Automation Follows Events: לא מסומן/);
+    if ((await pref(461)) !== false) throw new Error("automation follows: not unchecked");
+    await sayWait("שהאוטומציה תזוז עם הקליפים", /Automation Follows Events: מסומן/);
     await page.evaluate(() => { window.__mcu.S.openWindows = []; });
   });
   await check("a plug-in installed after Copilot opened (Diva) is found: Cubase's list is read again before a request", async () => {

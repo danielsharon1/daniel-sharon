@@ -3414,7 +3414,7 @@ async function prefCheckbox(key, want, label, undo) {
   bot(`${esc(label)}: ${want ? "מסומן" : "לא מסומן"}.`, { meta: "Preferences ← Editing · אומת בתיבת הסימון" });
   if (!undo) remember(label, [async () => { await prefCheckbox(key, !want, label, true); return true; }]);
 }
-const wantOf = (t) => (/(^| )(שלא|אל|בלי|תכבה|תבטל|תוריד את הסימון|off) /.test(t) ? false : /( תדליק| תפעיל| תסמן| שכן| on |^ ש\S+| תעשה ש)/.test(t) ? true : null);
+const wantOf = (t) => (/(^| )(שלא|לא|אל|בלי|תכבה|תבטל|תוריד את הסימון|off) /.test(t) ? false : /( תדליק| תפעיל| תסמן| שכן| on |^ ש\S+| תעשה ש)/.test(t) ? true : null);
 /* Key commands (layer 2; docs/research/cubase11-key-commands.md). Commands with a key but no menu item (tools, snap,
    autoscroll, nudge, numbered markers, window zones, workspaces) are sent as keys to the project window, only while
    it is in front. The keys are this computer's, read from Cubase's own "Key Commands.xml" (probe P41), so a changed
