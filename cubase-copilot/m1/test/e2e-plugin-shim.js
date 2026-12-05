@@ -589,14 +589,14 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { const s = window.__mcu.S; s.openWindows = (s.openWindows || []).filter((w) => w !== "Preferences" && w !== "MediaBay"); });
   });
   await check("probe P53: the time signature in the Transport Bar's field (read, set, already, undo); without its offset, where it is", async () => {
+    await page.evaluate(() => { window.__copilot.TRANSPORT.sigX = null; });
     await sayWait("תשנה את המשקל ל-7/8", /עוד לא משנה לבד.*7\/8/);
-    await page.evaluate(() => { window.__copilot.TRANSPORT.sigX = 585; window.__mcu.S.sigX = 585; });
+    await page.evaluate(() => { window.__copilot.TRANSPORT.sigX = 590; window.__mcu.S.sigX = 592; });
     await sayWait("תשנה את המשקל ל-7/8", /המשקל: 4\/4 → 7\/8/);
     await sayWait("תשנה את המשקל ל-7/8", /המשקל כבר 7\/8/);
     await sayWait("בטל", /ביטלתי: משקל 7\/8/);
     const st = await page.evaluate(() => { const s = window.__mcu.S; return { sig: s.sig, t: s.tempo, ms: !!s.metronomeSetup, ed: s.tempoEdit }; });
     if (st.sig !== "4/4" || st.ms || st.ed) throw new Error(JSON.stringify(st));
-    await page.evaluate(() => { window.__copilot.TRANSPORT.sigX = null; });
   });
   await check("live run 33: a narrow project window (no tempo in its bar) and a covered bar use the Transport Panel; the Click reads ON at 124", async () => {
     const S = () => page.evaluate(() => { const s = window.__mcu.S; return { m: s.metronome, t: s.tempo, p: s.panel, ms: s.metronomeSetup, opens: s.panelOpens || 0 }; });

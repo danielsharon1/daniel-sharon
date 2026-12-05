@@ -3809,9 +3809,8 @@ async function transportCmd(req, t) {
    can cover the bar; a real click refuses a covered point. Then the floating Transport Panel (F2, 1543×65: tempo at
    (1120, 32), Click at (1270, 32)) is used, moved out from under Copilot, and closed again if Copilot opened it.
    The Click button reads ≈ 124–151 ON and ≈ 78 OFF on Copilot's 6×6 box, so the line is at ≈ 105. */
-// sigX: the time signature field, right of the tempo (probe P53); null until its offset is measured, and then the
-// signature is changed by Copilot, else the user is told where
-const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, sigX: null, trackBox: [432, -17], minTempoW: 1900,
+// sigX: the time signature field, right of the tempo (probe P53; measured +592/−25 at 3440 px, its box ±30)
+const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, sigX: 590, trackBox: [432, -17], minTempoW: 1900,
   panel: { title: "Transport Panel", tempo: [1120, 32], click: [1270, 32] } };
 async function projectWindow() {
   const title = ((await native.windows()) || []).find((w) => /^Cubase .*Project - /.test(w));
