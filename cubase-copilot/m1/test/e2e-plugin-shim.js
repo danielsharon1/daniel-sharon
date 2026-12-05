@@ -782,7 +782,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("Cubase's menu (probe P41): Hebrew requests run the right items; channel-scoped ones select first; undo; danger asks", async () => {
     const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
-    const ran = async (text, path, re) => { const k = (await runs()).length; await sayWait(text, re || /בוצע|פתחתי|כבר פתוח|החלפתי מצב|הוספתי/); const r = (await runs()).slice(k); if (!r.includes(path)) throw new Error(`${text}: ran ${JSON.stringify(r)}, not ${path}`); };
+    const ran = async (text, path, re) => { const k = (await runs()).length; await sayWait(text, re || /בוצע|פתחתי|כבר פתוח|החלפתי מצב|הוספתי|עכשיו (דלוק|כבוי)|כבר היה/); const r = (await runs()).slice(k); if (!r.includes(path)) throw new Error(`${text}: ran ${JSON.stringify(r)}, not ${path}`); };
     await ran("תייצא את השיר", "File > Export > Audio Mixdown...");
     await ran("תפתח את הגדרות הפרויקט", "Project > Project Setup...");
     await ran("תפתח את המדיה ביי", "Media > MediaBay");
