@@ -322,7 +322,7 @@ Read in full. These are the same chapters in the current Steinberg help, Cubase 
 | MIX-11 | Move insert to post-fader | "תשים את הלימיטר אחרי הפיידר" | Drag slot below the post-fader divider |
 | MIX-12 | Reorder inserts | "תחליף סדר בין הקומפרסור ל-EQ" | Drag slots |
 | MIX-13 | Bypass all inserts of channel | "תעקוף את כל האינסרטים" | Inserts rack header Bypass button |
-| MIX-14 | Open plug-in editor | "תפתח את הפלאגין" | Click insert slot name / Edit button |
+| MIX-14 | Open plug-in editor | "תפתח את החלון של הקומפרסור בבס" | Click insert slot name in Channel Settings (Copilot opens or closes it) |
 | MIX-15 | Load / save plug-in preset | "תטען פריסט 'Vocal Plate'" | Plug-in window > Preset Management |
 | MIX-16 | Plug-in A/B compare | "תעשה השוואה A/B" | Plug-in window A/B buttons |
 | MIX-17 | Activate side-chain on plug-in | "תפעיל סייד-צ'יין בקומפרסור" | Plug-in window Activate Side-Chain button |
@@ -342,7 +342,7 @@ Read in full. These are the same chapters in the current Steinberg help, Cubase 
 | MIX-31 | Set EQ band type (shelf, cut, parametric) | "תעשה לואו-קאט ב-100" | EQ band Type menu |
 | MIX-32 | Pre-filter: high-cut / low-cut | "לואו-קאט בפרי" | Pre rack HC/LC filters |
 | MIX-33 | Input gain (trim) | "תוריד את הגיין ב-4" | Pre rack Gain |
-| MIX-34 | Phase invert | "תהפוך פאזה" | Pre rack Phase button |
+| MIX-34 | Phase invert | "תהפוך פאזה" | Audio > Invert Phase On/Off (selected events); channel: Pre rack Phase button |
 | MIX-35 | Spectral Comparison EQ (Pro, v11) | "תשווה את ה-EQ לבס" | Channel Settings EQ > Show Spectral Comparison |
 | MIX-36 | EQ presets / reset EQ | "תאפס את האקווליזר" | EQ section Preset menu / Reset |
 | MIX-37 | Enable Channel Strip module (Gate, Comp, Tools, Saturation, Limiter) | "תדליק את הקומפרסור בסטריפ" | Strip rack > module On |

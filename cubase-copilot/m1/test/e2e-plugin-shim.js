@@ -630,6 +630,36 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תחזיר את המיקס לפרויקט", /Import into Project/);
     await page.evaluate(() => { try { localStorage.removeItem("copilot.sampleFolders"); } catch (e) {} SAMPLE_FOLDERS = null; });
   });
+  await check("smart plug-in parameters: any effect's own names, in English or Hebrew letters, listed and learned; an amount never removes; an instrument's Quick Controls by their labels", async () => {
+    await sayWait("תשים ולהאלה דיליי על הבס", /פתחתי ValhallaDelay/);
+    await sayWait("מה אפשר לשנות בוולהאלה דיליי?", /אפשר לשנות \d+ הגדרות/);
+    if (!(await page.evaluate(() => (learnedParams().ValhallaDelay || []).includes("Damping")))) throw new Error("not learned");
+    await sayWait("תוריד את הדמפינג בוולהאלה ב-10", /Damping 40\.0 % → 29\.8 %/);
+    await sayWait("תעלה את ה-ModRate בוולהאלה ל-2", /ModRate 0\.5 Hz → 2\.0 Hz/);
+    await sayWait("תעלה את הדיפיוז'ן בוולהאלה", /Diffusi 0\.0 % → 10/);
+    await sayWait("תוריד 3 דציבל בוולהאלה", /DriveIn 0\.0 dB → -3\.0 dB/);
+    if (!(await page.evaluate(() => window.__mcu.S.tracks.some((t) => (t.inserts || []).some((x) => /Valhalla/.test(String(x))))))) throw new Error("ValhallaDelay was removed");
+    await sayWait("תוריד את הוולהאלה מהבס", /הסרתי את ValhallaDelay/);
+    await sayWait("תפתח סרום", /פתחתי Serum/);
+    await sayWait("תעלה את הגלייד בסרום", /Glide ב-Serum.*0 → 8/);
+    await sayWait("תוריד את הדיטיון בסרום ב-10", /Detune ב-Serum.*25 → 15/);
+    await page.evaluate(() => { try { localStorage.removeItem("copilot.params"); } catch (e) {} });
+  });
+  await check("capability map MIX-03/14/34: a channel's Channel Settings and an insert's editor open and close (no new track); phase invert is the event's phase switch, not Reverse", async () => {
+    const S = () => page.evaluate(() => ({ eds: window.__mcu.S.editors.slice(), n: window.__mcu.S.tracks.length }));
+    const before = (await S()).n;
+    await sayWait("תפתח את ההגדרות של הקיק", /פתחתי את Channel Settings של Kick/);
+    await sayWait("תשים ולהאלה דיליי על הבס", /פתחתי ValhallaDelay/);
+    await sayWait("תסגור את החלון של הוולהאלה", /סגרתי את החלון של ValhallaDelay ב-Bass/);
+    if ((await S()).eds.some((e) => /ValhallaDelay/.test(e))) throw new Error("editor still open");
+    await sayWait("תפתח את הוולהאלה בבס", /פתחתי את החלון של ValhallaDelay ב-Bass/);
+    await sayWait("תפתח את הוולהאלה בבס", /כבר פתוח/);
+    if (!(await S()).eds.some((e) => /Bass: Ins\. 1 - ValhallaDelay/.test(e))) throw new Error("editor not open");
+    if ((await S()).n !== before) throw new Error("a track was added");
+    await sayWait("תוריד את הוולהאלה מהבס", /הסרתי את ValhallaDelay/);
+    await sayWait("תהפוך פאזה", /Invert Phase On\/Off/);
+    await sayWait("תהפוך את הקטע", /Reverse/);
+  });
   await check("live run 33: a narrow project window (no tempo in its bar) and a covered bar use the Transport Panel; the Click reads ON at 124", async () => {
     const S = () => page.evaluate(() => { const s = window.__mcu.S; return { m: s.metronome, t: s.tempo, p: s.panel, ms: s.metronomeSetup, opens: s.panelOpens || 0 }; });
     await page.evaluate(() => { window.__mcu.S.projW = 1382; window.__mcu.S.projH = 991; window.__mcu.S.panelOpens = 0; });

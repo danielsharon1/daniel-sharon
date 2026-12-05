@@ -194,9 +194,10 @@
       ["Filter1", "b", 1], ["Filter1", "", 15, 0, 100], ["Filter1", "b", 1], ["Delay2", "ms", 550, 0, 5000], ["TempoS2", "b", 1], ["SyncNo2", "t", "1 / 1"], ["Feedba2", "%", 50], ["Mix2", "%", 50], ["Pan2", "%", 100, -100, 100]],
     "Brickwall Limiter": [["Thresho", "dB", -3, -20, 0], ["Release", "ms", 5, 3, 1000], ["AutoRel", "b", 0], ["Bypass", "b", 0], ["Link", "b", 1], ["GainRed", "", 0, 0, 0]],
     Compressor: [["Thresho", "dB", -20, -60, 0], ["Ratio", "", 2, 1, 8], ["Attack", "ms", 1, 0.1, 100], ["Release", "ms", 500, 10, 1000], ["MakeUp", "dB", 0, 0, 24], ["Mix", "%", 100], ["Bypass", "b", 0]],
+    ValhallaRoom: [["Mix", "%", 30], ["Predela", "ms", 10, 0, 500], ["Decay", "s", 2, 0.1, 20], ["HighCut", "Hz", 8000, 20, 20000], ["Damping", "%", 40], ["Diffusi", "%", 80], ["ModRate", "Hz", 0.5, 0, 10], ["ModDept", "%", 20], ["Bypass", "b", 0]],
     RoomWorks: [["PreDela", "ms", 0, 0, 500], ["Size", "%", 50], ["Decay", "s", 2, 0.1, 20], ["Mix", "%", 50], ["Bypass", "b", 0]],
     ValhallaDelay: [["Mix", "%", 50], ["DelaySt", "t", "Single"], ["DelayLS", "t", "Msec"], ["DelayLN", "t", "1/16"], ["DelayL_", "", 300, 0, 5000], ["DelayRS", "t", "Msec"], ["DelayRN", "t", "1/16"], ["DelayR_", "", 300, 0, 5000],
-      ["DelaySp", "ms", 0, 0, 100], ["DelaySp", "%", 0], ["DelayRa", "%", 61.8], ["RepeatS", "t", "Swell"], ["TapA", "b", 1], ["TapB", "b", 1], ["TapC", "b", 1], ["TapD", "b", 1], ["Feedbac", "%", 70], ["Width", "", 100, 0, 100], ["DriveIn", "dB", 0, -12, 12]],
+      ["DelaySp", "ms", 0, 0, 100], ["DelaySp", "%", 0], ["DelayRa", "%", 61.8], ["RepeatS", "t", "Swell"], ["TapA", "b", 1], ["TapB", "b", 1], ["TapC", "b", 1], ["TapD", "b", 1], ["Feedbac", "%", 70], ["Width", "", 100, 0, 100], ["DriveIn", "dB", 0, -12, 12], ["Diffusi", "%", 0], ["ModRate", "Hz", 0.5, 0, 10], ["Damping", "%", 40]],
   };
   function pnew(fx) { return (PDEF[fx] || []).map(function (d) { return { n: d[0], unit: d[1], v: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100 }; }); }
   function paramsOf(holder, slot, fx) { holder.params = holder.params || {}; var p = holder.params[slot]; if (!p || p.fx !== fx) { p = holder.params[slot] = { fx: fx, list: pnew(fx) }; } return p.list; }
@@ -409,7 +410,8 @@
   function gainText(g) { var r = Math.round(g * 10) / 10; return (r < 0 || Object.is(r, -0) ? "" : " ") + r.toFixed(1) + "dB"; }
   function freqText(f) { return (f < 1000 ? f.toFixed(1) + "H" : f < 10000 ? Math.round(f) + "Hz" : Math.round(f) + "H").slice(0, 6); }
   // an instrument's 8 VST Quick Controls (Retrologue's, measured in P48)
-  function qcOf(t) { if (!t.qc) t.qc = [["FilterC", 22000, 220], ["FilterR", 0, 0.8], ["FilterD", 0, 0.8], ["FilterE", 0, 0.8], ["DCFAtta", 0, 1], ["DCFDeca", 30, 1], ["DCAAtta", 0, 1], ["DCADeca", 30, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }); return t.qc; }
+  function qcOf(t) { if (!t.qc && t.instrument === "Serum") t.qc = [["Macro 1", 0, 1], ["Macro 2", 0, 1], ["Glide", 0, 1], ["Unison", 1, 1], ["Detune", 25, 1], ["SubOsc", 0, 1], ["Noise", 0, 1], ["Master", 70, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; });
+    if (!t.qc) t.qc = [["FilterC", 22000, 220], ["FilterR", 0, 0.8], ["FilterD", 0, 0.8], ["FilterE", 0, 0.8], ["DCFAtta", 0, 1], ["DCFDeca", 30, 1], ["DCAAtta", 0, 1], ["DCADeca", 30, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }); return t.qc; }
   var STRIP_CATS = ["Gate", "Comp", "EQ", "Tools", "Sat", "Limit"];
   var STRIP_MODS = { Gate: ["Gate"], Comp: ["Standard Compressor", "Tube Compressor", "VintageCompressor"], Tools: ["DeEsser", "EnvelopeShaper"], Sat: ["Magneto II", "Tape Saturation", "Tube Saturation"], Limit: ["Brickwall Limiter", "Maximizer", "Standard Limiter"] };
   // drawing never adds state to a track (the display snapshot checks the project is unchanged)

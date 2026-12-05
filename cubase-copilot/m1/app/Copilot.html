@@ -1398,7 +1398,10 @@ function findChannels(t) {
   // Names by sound: "מהזברה" → "Zebra2(x64) 01", "לטיימלס" → "FX 2-Timeless 3" (any run of a name's words, 3+ consonants;
   // a whole word of 2 consonants only for words of 4+ letters, as "הליון" for HALion).
   const byName = new Map();
+  // common words of a request never name a channel by sound ("תעשה" sounded like Hats)
+  const COMMON = /^(תעשה|עשה|תעשי|לעשות|תשים|שים|תני|תביא|הבא|תוסיף|הוסף|תפתח|פתח|תסגור|סגור|תשנה|שנה|תהפוך|הפוך|היפוך|עיבוד|תבדוק|בדוק|תראה|הראה|תציג|הצג|תעלה|העלה|תוריד|הורד|עכשיו|בבקשה|אותו|אותה|אותם|הזה|הזאת|שלו|שלה)$/;
   for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[והבלמש]{1,2}/, "")]) {
+    if (COMMON.test(w) || COMMON.test(v)) continue;
     const q = skel(v); if (q.length < 2 || (q.length === 2 && v.length < 4)) continue;
     for (const c of P.channels) {
       const words = nameOf(c).split(/[\s\-_]+/).filter(Boolean);
@@ -1934,6 +1937,43 @@ async function removeInsert(ch, n) {
   logLine("native", `remove slot ${n} of ${ch ? ch.title : "Stereo Out"}: selector ${open ? "open" : "not open"} · now ${JSON.stringify(row)}`);
   return !!(open && row && row.empty);
 }
+// Open (want true) or close (false) the editor of the plug-in in insert slot n: a click on an occupied slot's name in
+// Channel Settings toggles its editor ("Bass: Ins. 1 - ValhallaDelay"), so the window list decides whether to click.
+// { ok, already, title, covered } or an error.
+async function editorInCubase(ch, n, want) {
+  const opened = await openChannelSettings(ch);
+  if (!opened.ok) return opened;
+  const track = opened.title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "");
+  const find = async () => ((await native.windows()) || []).find((t) => t.startsWith(`${track}: Ins. ${n} - `)) || null;
+  let ed = await find();
+  if (!!ed === want) {
+    await closeChannelSettings(opened);
+    if (want) { await native.activate(ed); return { ok: true, already: true, title: ed, covered: await placeEditor(ed) }; }
+    return { ok: true, already: true };
+  }
+  const info = await native.windowInfo(opened.title);
+  if (!(info && info.ok && info.width > 0)) { await closeChannelSettings(opened); return { ok: false, error: "NO_WINDOW_INFO" }; }
+  const title = ed;
+  await native.click(opened.title, CS_INSERTS.x * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height);
+  for (let k = 0; k < 15 && !!(ed = await find()) !== want; k++) await sleep(150);
+  await closeChannelSettings(opened);
+  if (want && !ed) ed = await find();   // closing Channel Settings leaves the editor open (live run 15)
+  logLine("native", `editor slot ${n} of ${track} → ${want ? "open" : "closed"}: ${JSON.stringify(ed || title)}`);
+  if (!!ed !== want) return { ok: false, error: "NOT_CONFIRMED" };
+  if (!want) return { ok: true };
+  await native.activate(ed);
+  return { ok: true, title: ed, covered: await placeEditor(ed) };
+}
+// Channel Settings of a channel (or Stereo Out), left open in front.
+async function channelSettingsCmd(ch) {
+  const where = ch ? nameOf(ch) : "Stereo Out";
+  const o = await openChannelSettings(ch);
+  logLine("native", `channel settings ${where}: ${JSON.stringify(o)}`);
+  if (!o.ok) return botErr(o.error === "DIALOG_OPEN" ? "דיאלוג Add Track עדיין פתוח ב-Cubase, ובזמן הזה Cubase לא מקבל פקודות. אחרי שהוא נסגר אפשר לבקש שוב." : `לא הצלחתי לפתוח את Channel Settings של ${b(where)} (${esc(o.error || "")}).`);
+  if (o.view) await drv.allChannels();   // Stereo Out's view on the Mackie strips: back to all channels, the window stays
+  await native.activate(o.title);
+  return bot(`פתחתי את Channel Settings של ${b(where)}.`, { meta: "אומת בכותרת החלון ב-Cubase · אפשר לבקש ממני לשנות בו דברים, למשל \"תוסיף קומפרסור\"" });
+}
 // A plug-in editor Copilot opened goes beside the Copilot window. One too wide for that (Pro-Q 3 is wider than the
 // screen, live run 23) stays where it is, and Copilot is brought back on top of it afterwards. Returns whether it covers Copilot.
 async function placeEditor(title) {
@@ -2420,6 +2460,61 @@ function askOpen(t, text) {
 const REMOVE_RE = / [וה]?(תמחק|תמחוק|מחק|delete|remove|תסיר|הסר|תעיף|העף|תזרוק|זרוק|תוציא|הוצא|תוריד|הורד) /;
 // "עליו", "בו": the effect Copilot just put on.
 const REF_RE = / (עליו|עליה|בו|בה|לו|לה|שלו|שלה) /;
+/* Any plug-in's own parameters (Daniel, 2026-12-05: plug-ins come and go, so Copilot reads what each one has).
+   Cubase shows every automatable parameter of an insert on the Mackie display (7 characters: "Damping", "Feedba1"),
+   and an instrument's Quick Controls by name ("FilterCutoff"). The user names one in English, or in Hebrew letters
+   ("הדמפינג", "הברייטנס"): both are compared by their consonants. Each plug-in's list is kept once read
+   (localStorage), so a plug-in installed today is understood the first time it is used. */
+const skelEn = (w) => String(w).toLowerCase().replace(/[^a-z]/g, "").replace(/ph/g, "p").replace(/gh/g, "").replace(/ck/g, "k").replace(/c(?=[eiy])/g, "s")
+  .replace(/[cq]/g, "k").replace(/x/g, "ks").replace(/th/g, "t").replace(/sh/g, "s").replace(/[wv]/g, "b").replace(/f/g, "p").replace(/z/g, "s").replace(/j/g, "g")
+  .replace(/[aeiouyh]/g, "").replace(/(.)\1+/g, "$1");
+const HE_LAT = { "ב": "b", "ג": "g", "ד": "d", "ז": "s", "ט": "t", "כ": "k", "ך": "k", "ל": "l", "מ": "m", "ם": "m", "נ": "n", "ן": "n", "ס": "s", "פ": "p", "ף": "p", "צ": "ts", "ץ": "ts", "ק": "k", "ר": "r", "ש": "s", "ת": "t" };
+const skelHe = (w) => String(w).replace(/וו/g, "ב").split("").map((c) => HE_LAT[c] || "").join("").replace(/(.)\1+/g, "$1");
+const PARAM_FILLER = /^(תעלה|העלה|תוריד|הורד|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תקבע|קבע|תזיז|תכוון|תגדיל|תקטין|תסובב|תפתח|תסגור|יותר|פחות|את|של|על|עם|בתוך|קצת|הרבה|מעט|ערך|הערך|db|דציבל|דציבלים|אחוז|אחוזים|בבקשה|לי|מה|אילו|איזה|אפשר|לשנות|יש|פרמטרים|הגדרות|כפתורים|בערוץ|ערוץ|באפקט|אפקט|בסינת|סינת|בפלאגין|פלאגין|plugin|the|of|in|on|to|by|up|down|set|and)$/;
+// the user's words that may name a parameter: [skeletons], each word with and without a Hebrew prefix letter or two
+function paramWords(text, skip = []) {
+  const out = [];
+  for (const raw of norm(String(text)).trim().split(/\s+/)) {
+    const w = raw.replace(/^[והבלמש]{1,2}-(?=\S)/, "").replace(/^[-–]+|[-–]+$/g, "");   // "ה-ModRate"
+    if (!w || /\d/.test(w) || PARAM_FILLER.test(w) || skip.some((x) => x && (w === x || w.endsWith(x)))) continue;
+    if (/^[a-z][a-z\-]{2,}$/i.test(w)) { const k = skelEn(w); if (k.length >= 3) out.push([k]); continue; }
+    if (!/[\u05d0-\u05ea]/.test(w) || w.length < 3) continue;
+    const vs = [w, w.replace(/^[והבלמש](?=\S{3,})/, ""), w.replace(/^[והבלמש]{2}(?=\S{3,})/, "")].filter((v) => !PARAM_FILLER.test(v));
+    const ks = [...new Set(vs.map(skelHe).filter((k) => k.length >= 3))];
+    if (ks.length) out.push(ks);
+  }
+  return out;
+}
+// indices of `names` the words name, best first ([] when none): a whole skeleton, or one inside the other (3+ letters, 60 %)
+function paramsNamed(text, names, skip = []) {
+  const words = paramWords(text, skip);
+  if (!words.length) return [];
+  const scored = names.map((n, i) => {
+    const k = skelEn(String(n).replace(/\d+$/, ""));
+    let best = 0;
+    for (const alts of words) for (const w of alts) {
+      if (k.length < 3) continue;
+      if (w === k) best = Math.max(best, 3);
+      else if ((k.startsWith(w) || w.startsWith(k)) && Math.min(w.length, k.length) >= 3 && Math.min(w.length, k.length) / Math.max(w.length, k.length) >= 0.6) best = Math.max(best, 2);
+      else if (w.length >= 4 && k.includes(w)) best = Math.max(best, 1.5);   // "FilterCutoff" holds "cutoff"
+    }
+    return { i, best };
+  }).filter((x) => x.best > 0);
+  const top = Math.max(0, ...scored.map((x) => x.best));
+  return scored.filter((x) => x.best === top).map((x) => x.i);
+}
+const learnedParams = () => { try { return JSON.parse(localStorage.getItem("copilot.params") || "{}"); } catch (e) { return {}; } };
+function learnParams(plugin, names) {
+  if (!plugin || !names || !names.length) return;
+  const all = learnedParams(); all[plugin] = [...new Set(names.filter(Boolean))].slice(0, 400);
+  try { localStorage.setItem("copilot.params", JSON.stringify(all)); } catch (e) {}
+}
+// a parameter of a plug-in Copilot has read before, named in the text: { plugin, name }
+function learnedParamHit(text) {
+  const all = learnedParams();
+  for (const [plugin, names] of Object.entries(all)) { const i = paramsNamed(text, names); if (i.length) return { plugin, name: names[i[0]] }; }
+  return null;
+}
 // Parameter words → the 7-character names Cubase shows on the Mackie display ("Feedba1", "Thresho", "Mix1").
 const PARAMS = [
   { he: / ה?(פידבק|פידבאק|feedback|חזרות) /, re: /^feed/i, en: "Feedback" },
@@ -2466,18 +2561,27 @@ async function applySetting(t, text, cat) {
   const down = / [וה]?(תוריד|הורד|תנמיך|הנמך|תקטין|הקטן) /.test(t), up = / [וה]?(תעלה|העלה|תגביר|הגבר|תגדיל|הגדל) /.test(t);
   const absolute = / (ל-?|על )-?\d/.test(t) || (!down && !up && nums.length > 0);
   const param = PARAMS.find((p) => p.he.test(t));
+  const wantsList = PARAM_LIST_RE.test(t);
   const go = async (target, where) => {
     const tbl = target.master || target.slot !== undefined ? await slotTableOf(target.master ? null : P.channels[target.idx]) : null;
     const rows = tbl && tbl.ok ? tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).filter((x) => !x.empty && hits(x.fx)) : [];
     const row = rows.find((x) => x.n === target.slot) || rows.find((x) => x.n === wantSlot && target.idx === (placed && placed.idx)) || rows[0] || null;   // two StereoDelays: the one meant
     if (!row) return bot(tbl && tbl.ok ? `לא מצאתי ${b(label)} ב-${b(where)}.` : `לא הצלחתי לקרוא את ה-Inserts של ${b(where)}.`, { err: true });
     const tg = target.master ? { master: true, slot: row.n } : { idx: target.idx, slot: row.n };
-    const list = await drv.paramList(tg, param ? param.re : null);
+    const list = await drv.paramList(tg, param && !wantsList ? param.re : null);
     logLine("params", `${row.fx} on ${where}: ${JSON.stringify(list.params || list.error)}`);
     if (!list.ok || !list.params.length) return botErr(`לא הצלחתי לקרוא את ההגדרות של ${b(row.fx)} (${esc(list.error || "אין פרמטרים בתצוגה")}).`);
+    if (!param) learnParams(row.fx, list.params.map((p) => paramLabel(p.name)));
+    if (wantsList) {
+      const shown = list.params.filter((p) => !/^bypass$/i.test(p.name));
+      return bot(`ב-${b(row.fx)} של ${b(where)} אפשר לשנות ${shown.length} הגדרות:`, { card: `<div class="card"><div class="row">${shown.slice(0, 40).map((p) => `<button class="chip" data-say="${esc(`תעלה את ה-${paramLabel(p.name)} ב${row.fx}`)}">${esc(paramLabel(p.name))} · ${esc(fullUnit(p.value))}</button>`).join("")}</div></div>`,
+        meta: "נקרא מ-Cubase דרך Mackie · אפשר לבקש כל אחת בשמה, באנגלית או בעברית (למשל \"תוריד את ה-Damping ב-20\")" });
+    }
     // which parameter: by its word; with none, the first one in dB for an amount in dB ("תוריד 3 dB בלימיטר": Threshold)
     let picks = param ? list.params.filter((p) => param.re.test(p.name)) : [];
-    if (!param && (/ (db|דציבל|דציבלים) /.test(t) || nums.length)) picks = list.params.filter((p) => /\sd(b)?$/i.test(p.value)).slice(0, 1);   // an amount alone: the first value in dB
+    // a parameter the fixed words don't know: by the plug-in's own names (English, or Hebrew letters)
+    if (!picks.length) { const ix = paramsNamed(text, list.params.map((p) => paramLabel(p.name)), [norm(row.fx).trim()]); picks = ix.map((i) => list.params[i]); }
+    if (!param && !picks.length && (/ (db|דציבל|דציבלים) /.test(t) || nums.length)) picks = list.params.filter((p) => /\sd(b)?$/i.test(p.value)).slice(0, 1);   // an amount alone: the first value in dB
     if (!param && /%| אחוז/.test(text + t)) picks = picks.length ? picks : list.params.filter((p) => /^mix/i.test(p.name)).slice(0, 1);
     if (!picks.length) {
       return ask(`איזו הגדרה של ${b(row.fx)} לשנות?`, list.params.filter((p) => !/^bypass$/i.test(p.name)).slice(0, 10).map((p) => [`${p.page}:${p.k}`, `${esc(paramLabel(p.name))} (${esc(p.value)})`]).concat([["-", "ביטול"]]),
@@ -2514,18 +2618,30 @@ async function applySetting(t, text, cat) {
 const PLACE_VERB = /(תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תפתח|פתח|תכניס|הכנס|\bput\b|\badd\b|\binsert\b|\bload\b|\bopen\b)/;
 // A change inside an effect: an amount or a parameter word, with the effect named after a preposition ("בלימיטר",
 // "של הקומפרסור") or on the master. "תעלה את הרוורב ב-3" stays the reverb channel's volume.
+const CATS_WORD_RE = new RegExp(" (" + Object.values(CATS).flatMap((c) => c.words).map(reEsc).join("|") + ") ");
+const PARAM_LIST_RE = /(מה|אילו|איזה|איזו|תראה|הצג|תציג|רשימת) .*(אפשר לשנות|פרמטרים|פרמטר|הגדרות|כפתורים|נובים|parameters|knobs)/;
 function settingRequest(t, cat, text) {
-  const paramWord = PARAMS.some((p) => p.he.test(t));
+  // "מה אפשר לשנות בוולהאלה?": the effect's whole list
+  if (PARAM_LIST_RE.test(t)) { let fx = t; for (const p of PARAMS) fx = fx.replace(p.he, " "); if (cat || effectNamed(fx) || placedHit(fx)) return true; }
+  const learned = learnedParamHit(text);
+  const paramWord = PARAMS.some((p) => p.he.test(t)) || !!learned;
   const setVerb = / [וה]?(תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תזיז|תקבע|קבע|תכוון|כוון|תסובב|תגדיל|תקטין) /.test(t);
   const putVerb = / [וה]?(תטען|טען|תשים|שים|תעמיד|תכניס) /.test(t);
   if (!setVerb && !(putVerb && paramWord)) return false;
+  // "תעלה את הדמפינג בוולהאלה": the verb's object isn't the effect, the effect comes after it, so the object is one of
+  // its parameters (by the plug-in's own names, read when it runs)
+  const objM = t.match(/ (?:את )?ה-?([^\s\d]{3,}) (?:ב-?|של (?:ה)?)([^\s\d].*)$/);
+  if (setVerb && objM && !PARAMS.some((p) => p.he.test(" " + objM[1] + " "))) {
+    const rest = " " + objM[2].trim() + " ";
+    if ((effectNamed(rest) || placedHit(rest)) && !effectNamed(" " + objM[1] + " ") && !CATS_WORD_RE.test(" " + objM[1] + " ")) return true;
+  }
   let fxText = t; for (const p of PARAMS) fxText = fxText.replace(p.he, " ");
-  if (!(cat || effectNamed(fxText) || (paramWord && (REF_RE.test(t) || placedHit(fxText))))) return false;
+  if (!(cat || effectNamed(fxText) || placedHit(fxText) || (paramWord && REF_RE.test(t)))) return false;
   const amount = /\d/.test(t) || / (דציבל|דציבלים|db|אחוז|אחוזים)/.test(t) || /%/.test(text);
   const param = paramWord;
   const catPrep = cat && new RegExp(" (ב|מה|של ה|על ה)(" + CATS[cat].words.map(reEsc).join("|") + ") ").test(t);
   const master = /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t);
-  return param || ((amount) && (catPrep || master || !!effectNamed(fxText)));
+  return param || ((amount) && (catPrep || master || !!effectNamed(fxText) || !!placedHit(fxText)));
 }
 // Effects Copilot put on, so "תעיף את הקומפרסור" without a channel finds it: { idx (null = Stereo Out), title, name, slot }.
 const placedHit = (text) => livePlaced().find((p) => effectWordsHit(text, p.name)) || null;
@@ -2553,7 +2669,8 @@ function channelPart(t, r, cat) {
   });
   return " " + keep.join(" ") + " ";
 }
-async function removeEffect(t, text, cat, onOff = null, all = false) {
+async function removeEffect(t, text, cat, onOff = null, all = false, editor = null) {
+  if (!canAutoInsert() && editor != null) return bot("פתיחה של חלון פלאגין עובדת לבד בתוך Cubase (בפלאגין Copilot). כאן: בערוץ, לחיצה על שם הפלאגין בסלוט.");
   if (!canAutoInsert()) return bot("הסרה של אפקט עובדת לבד בתוך Cubase (בפלאגין Copilot). כאן: בערוץ, לחיצה על החץ של הסלוט ובחירה ב-No Effect.");
   const r = effectRequest(text, cat || null), ph = placedHit(text);
   const placed = ph && (!cat || catHit(ph.name, cat) || fxInCat(ph.name, cat) > 0) ? ph : null;   // with a category word, only one of that kind
@@ -2583,6 +2700,18 @@ async function removeEffect(t, text, cat, onOff = null, all = false) {
       return bot(changed.length ? `כל האפקטים ב-${b(where)} ${state}: ${rows.map((x) => b(x.fx)).join(", ")}.` : `כל האפקטים ב-${b(where)} כבר ${state}.`, { meta: "נקרא בחזרה מ-Mackie" });
     }
     const row = tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).find((x) => !x.empty && hits(x.fx));
+    // "תפתח את הקומפרסור בבס" with no compressor there: put one on (its editor opens with it)
+    const toPut = wantName || wantQ || (cat && CATS[cat].prefer && CATS[cat].prefer[0]) || null;
+    if (!row && editor === true && ch && toPut) { if (await autoInsert(ch, toPut, !!wantName, cat)) return; }
+    if (row && editor != null) {
+      const r2 = await editorInCubase(ch, row.n, editor);
+      logLine("native", `editor ${row.fx} slot ${row.n} on ${where} → ${editor}: ${JSON.stringify(r2)}`);
+      if (!r2.ok) return botErr(`לא הצלחתי ${editor ? "לפתוח" : "לסגור"} את החלון של ${b(row.fx)} ב-${b(where)} (${esc(r2.error || "")}).`);
+      if (!editor) return bot(r2.already ? `החלון של ${b(row.fx)} ב-${b(where)} כבר סגור.` : `סגרתי את החלון של ${b(row.fx)} ב-${b(where)}.`, { meta: "אומת ברשימת החלונות של Cubase" });
+      P.lastEditor = r2.title;
+      return bot(r2.already ? `החלון של ${b(row.fx)} ב-${b(where)} כבר פתוח. הבאתי אותו לפנים.` : `פתחתי את החלון של ${b(row.fx)} ב-${b(where)} (Insert ${row.n}).`,
+        { meta: "אומת ברשימת החלונות של Cubase" + (r2.covered ? " · החלון רחב, אז הוא מכסה את Copilot" : "") });
+    }
     if (!row) {
       const list = tbl.table.filter((x) => !x.empty && !/^copilot$/i.test(x.fx)).map((x) => x.fx);
       return bot(list.length ? `לא מצאתי ${b(label)} ב-${b(where)}. יש שם: ${list.map(b).join(", ")}.` : `אין אפקטים ב-${b(where)}.`, { err: true });
@@ -2612,7 +2741,7 @@ async function removeEffect(t, text, cat, onOff = null, all = false) {
     const mt = await drv.masterSlotTable();   // "תמחק את הלימיטר": often on Stereo Out
     if (mt.ok && mt.table.some((x) => !x.empty && hits(x.fx))) return go(null);
   }
-  return withTarget(tt, onOff == null ? "להסיר" : onOff ? "להדליק" : "לכבות", async (chs) => { for (const ch of chs) await go(ch); });
+  return withTarget(tt, editor != null ? (editor ? "לפתוח" : "לסגור") : onOff == null ? "להסיר" : onOff ? "להדליק" : "לכבות", async (chs) => { for (const ch of chs) await go(ch); });
 }
 // Delete tracks (a synth's instrument track too), after a confirmation; "בטל" is Cubase's own undo.
 // Select this channel alone: select it, then switch off any other lit Select LED; { ok } only when the LEDs show
@@ -2989,13 +3118,15 @@ const MENU_HE = [
   [/ (פיידים אוטומטיים|auto fades) /, "Project > Auto Fades Settings...", "dialog"],
   // Audio
   [/ (נורמלייז|נרמול|תנרמל|נרמל|normalize) /, "Audio > Processes > Normalize", "dialog"],
-  [/ (תהפוך|הפוך|reverse|רוורס) .*(אודיו|קטע|סאונד|audio)? /, "Audio > Processes > Reverse", "edit"],
+  // phase before Reverse: "תהפוך פאזה" ran Reverse (capability map MIX-34); the event's phase switch is non-destructive
+  [/ (פאזה|פאזות|phase) .*(עיבוד|process|קבוע|לצמיתות)|(עיבוד|process) .*(פאזה|phase) /, "Audio > Processes > Invert Phase", "edit"],
+  [/ (תהפוך|הפוך|היפוך|invert|תשנה|תחליף) (את )?(ה)?(פאזה|פאזות|phase) |(פאזה|phase) (הפוכה|הפוך|invert) /, "Audio > Invert Phase On/Off", "edit"],
+  [/ (תהפוך|הפוך|reverse|רוורס) (?!.*(פאזה|phase)).*(אודיו|קטע|סאונד|audio)? /, "Audio > Processes > Reverse", "edit"],
   [/ (פייד אין|fade in) /, "Audio > Processes > Fade In", "dialog"],
   [/ (פייד אאוט|fade out) /, "Audio > Processes > Fade Out", "dialog"],
   [/ (גיין|gain) .*(לקטע|לאירוע|event|process)/, "Audio > Processes > Gain", "dialog"],
   [/ (פיץ'? שיפט|pitch shift|תשנה פיץ'?|טרנספוז אודיו) /, "Audio > Processes > Pitch Shift", "dialog"],
   [/ (טיים סטרץ'?|time stretch|למתוח) /, "Audio > Processes > Time Stretch", "dialog"],
-  [/ (תהפוך פאזה|invert phase|היפוך פאזה) /, "Audio > Processes > Invert Phase", "edit"],
   [/ (שקט|silence) .*(לקטע|אירוע|process)? /, "Audio > Processes > Silence", "edit"],
   [/ (עורך סמפל|sample editor|עורך אודיו) /, "Audio > Open Sample Editor", "view"],
   [/ (עיבוד אופליין|direct offline processing|offline processing) /, "Audio > Direct Offline Processing", "view"],
@@ -3563,7 +3694,24 @@ const QC_PARAMS = [
   [/(קאטאוף|קטאוף|קאט אוף|cut ?off|תדר הפילטר|הפילטר|פילטר)/, /^(filterc|cutoff|cut|freq|filt.*c)/i, "Cutoff"],
 ];   // the cutoff last: "פילטר" alone means it, but "האטאק של הפילטר" is an attack
 function qcRequest(t, text) {
-  const hit = QC_PARAMS.find(([re]) => re.test(t)); if (!hit) return null;
+  let hit = QC_PARAMS.find(([re]) => re.test(t));
+  // any other Quick Control by the synth's own name for it ("תעלה את ה-Glide ברטרולוג", "תוריד את הוויברטו בסרום"):
+  // matched against the labels Cubase shows when it runs
+  if (!hit) {
+    const inst = instrumentInText(t);
+    if (!inst || !/ [וה]?(תעלה|העלה|תוריד|הורד|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תקבע|קבע|תזיז|תכוון|תגדיל|תקטין|תסובב|מה|כמה) /.test(t) || / [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען|תפתח|פתח) /.test(t)) return null;
+    const skip = [inst.word, inst.inst.toLowerCase()];
+    const words = paramWords(text, skip);
+    if (!words.length) return null;
+    const word = norm(String(text)).trim().split(/\s+/).find((w) => !/\d/.test(w) && !PARAM_FILLER.test(w) && !skip.some((x) => x && (w === x || w.endsWith(x))) && w.length >= 3) || "";
+    hit = [null, { test: () => false }, word.replace(/^[והבלמש]{1,2}-?(?=\S{3,})/, "") || "הפרמטר", (labels) => { const ix = paramsNamed(text, labels.map((l) => String(l || "")), skip); return ix.length ? ix[0] : -1; }];
+  }
+  if (!hit) return null;
+  if (hit[3]) {
+    const n0 = amountOf(text), up0 = / [וה]?(תעלה|העלה|תגביר|הגבר|תגדיל|יותר) /.test(t), down0 = / [וה]?(תוריד|הורד|תנמיך|הנמך|תקטין|פחות) /.test(t);
+    const abs0 = n0 != null && /ל-?\s*-?\d/.test(String(text));
+    return { pick: hit[3], name: hit[2], want: n0 != null ? (abs0 ? { abs: n0 } : { delta: down0 ? -Math.abs(n0) : Math.abs(n0) }) : up0 ? { ticks: 8 } : down0 ? { ticks: -8 } : {} };
+  }
   if (/ [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען) /.test(t)) return null;   // "תשים פילטר על הרטרולוג": a plug-in
   const filterSide = /(פילטר|filter|dcf)/.test(t) && !/^(Cutoff|Resonance|Drive|Envelope)$/.test(hit[2]);
   const pick = (labels) => {
@@ -3590,6 +3738,7 @@ async function qcCmd(req, t, text) {
       }
       const r = await drv.quickControl(ch, req.pick, req.want);
       logLine("mcu", `quick control ${req.name} ${ch.title}: ${JSON.stringify(r)}`);
+      if (r.labels) learnParams(nameOf(ch), r.labels.filter(Boolean));
       if (r.error === "NO_QC") { bot(`ל-${where} אין Quick Controls. פרמטרים של צליל אני משנה בערוץ של סינת (למשל: "תוריד את הקאטאוף ברטרולוג"), או באפקט שעל הערוץ (למשל: "תעלה את המיקס של הרוורב בבס").`, { err: true }); continue; }
       if (r.error === "NO_PARAM") { bot(`ב-${where} אין ${b(req.name)} בין ה-Quick Controls. יש: ${esc(r.labels.filter(Boolean).join(", "))}. אפשר לבקש אחד מהם, או לשנות את השיוך ב-Cubase (Quick Controls בחלון של הסינת).`, { err: true }); continue; }
       if (!r.ok) { botErr(`לא הצלחתי להגיע ל-Quick Controls של ${where} (${esc(r.error)}).`); continue; }
@@ -4318,6 +4467,12 @@ async function runCommand(text) {
     const sfu = native.available() ? sampleFollowUp(t, text) : null;
     if (sfu) return sfu.play ? previewSample(sfu.f) : importSample(sfu.f, sfu.target);
     const sq = sampleRequest(t, text); if (sq) return sampleCmd(sq);
+    // "תפתח את ההגדרות של הבס" / "תפתח את הערוץ של הבס": its Channel Settings window (capability map MIX-03 made a new track)
+    if (/ [וה]?(תפתח|פתח|open|show|תראה לי|תציג) (את )?(ה)?(הגדרות (ה)?ערוץ|הגדרות|ערוץ|channel settings|channel) (של|for|of) /.test(t) && canAutoInsert()) {
+      const f = findChannels(t.replace(/ (הגדרות|ערוץ|הערוץ|channel|settings) /g, " "));
+      const master = /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t);
+      if (master || (Array.isArray(f) && f.length)) return channelSettingsCmd(master ? null : f[0]);
+    }
     // the time signature: its field in the Transport Bar (probe P53); Shift+C ("Enter Time Signature") showed none (P51)
     if (/(משקל|חתימת ה?זמן|time signature|סיגנצ'?ר)/.test(t) && (/\d+ ?\/ ?\d+/.test(t) || /(משקל|חתימת ה?זמן|time signature) /.test(t)) && !/(תוסיף|הוסף|טרק|טראק|track)/.test(t) && !menuHit(t)) return sigCmd(text);
     // a setting about automation ("שהאוטומציה תזוז עם הקליפים") is a setting, not the "not yet" automation (live run 45)
@@ -4370,6 +4525,14 @@ async function runCommand(text) {
     const allFx = /כל ה(אפקטים|אינסרטים|פלאגינים|פלגינים)|(all|the) (inserts|plug-?ins|effects)/.test(t);
     if (onOffWord && drv.insertOn && allFx) return removeEffect(t, text, null, / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t), true);
     if (onOffWord && drv.insertOn && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0, / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t));
+    // "תפתח את הקומפרסור בבס" / "תסגור את החלון של הוולהאלה": the editor of an insert already there, not a new FX channel
+    const editorVerb = / [וה]?(תפתח|פתח|תראה לי|תציג|open|show) /.test(t) ? true : / [וה]?(תסגור|סגור|close|hide) /.test(t) ? false : null;
+    if (editorVerb != null && canAutoInsert() && !instrumentInText(t) && (cat0 || effectNamed(text) || placedHit(text))) {
+      const er = effectRequest(text, cat0 || null);
+      const chNamed = (() => { const f = findChannels(channelPart(t, er, cat0)); return Array.isArray(f) && f.length > 0; })();
+      if (chNamed || placedHit(text) || / (החלון|חלון|העורך|עורך|הממשק|ממשק|editor|window) /.test(t) || editorVerb === false || /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t))
+        return removeEffect(t, text, cat0, null, false, editorVerb);
+    }
     const removing = REMOVE_RE.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t);
     // "תעיף את ערוץ הריוורב": the FX channel whose effect is a reverb, deleted (live run 32 asked which channel)
     // Not "תעיף את הדיליי מערוץ הרוורב" (an effect besides the channel's), and "תוריד" on a channel is its volume.
@@ -4379,6 +4542,9 @@ async function runCommand(text) {
     const fxOfCat = cc ? bestInCat(P.channels, cc) : [];
     if (fxOfCat.length === 1) return deleteTracks(fxOfCat);
     if (fxOfCat.length > 1) return ask("איזה ערוץ למחוק?", fxOfCat.map((c) => [c.idx, chLabel(c, fxOfCat)]), (v) => deleteTracks(P.channels.filter((c) => String(c.idx) === v)));
+    // an amount is a change, never a removal ("תוריד 3 דציבל בוולהאלה" removed it)
+    const amountSaid = / (דציבל|דציבלים|db|אחוז|אחוזים) /.test(t) || /%|\d\s*db/i.test(text);
+    if (removing && amountSaid && (cat0 || effectNamed(text) || placedHit(text))) return applySetting(t, text, cat0);
     if (removing && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0);
     if (removing && !/ [וה]?(תוריד|הורד) /.test(t)) return withTarget(t, "למחוק", (chs) => deleteTracks(chs));
     if (/(תשנה|שנה|rename).*(שם)/.test(t)) {
