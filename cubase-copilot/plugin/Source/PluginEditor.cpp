@@ -2,6 +2,8 @@
 #include "BinaryData.h"
 #include "HostWindows.h"
 #include "PluginCache.h"
+#include "SampleLibrary.h"
+#include <thread>
 
 namespace
 {
@@ -50,7 +52,7 @@ namespace
       for (var k in payload) msg[k] = payload[k];
       pending[id] = resolve;
       be.emitEvent("copilotMidi", msg);
-      setTimeout(function () { if (pending[id]) { delete pending[id]; resolve({ ok: false, error: "TIMEOUT" }); } }, 3000);
+      setTimeout(function () { if (pending[id]) { delete pending[id]; resolve({ ok: false, error: "TIMEOUT" }); } }, (payload && payload.timeout) || 3000);
     });
   };
   var access = { inputs: inputs, outputs: outputs, onstatechange: null, sysexEnabled: true };
@@ -158,6 +160,58 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         reply->setProperty ("result", juce::var (result));
         emitToPage (juce::var (reply));
     }
+    else if (type == "findSamples")
+    {
+        // a large library takes seconds to index: off the message thread, answered when done
+        juce::StringArray roots, words;
+        if (auto* a = message["roots"].getArray()) for (const auto& r : *a) roots.add (r.toString());
+        if (auto* a = message["words"].getArray()) for (const auto& w : *a) words.add (w.toString());
+        const auto id = message["id"];
+        const int max = (int) message.getProperty ("max", 40);
+        if ((bool) message.getProperty ("fresh", false))
+            copilot::forgetSampleIndex();
+        juce::Component::SafePointer<CopilotEditor> safe (this);
+        std::thread ([safe, roots, words, max, id]
+        {
+            auto result = copilot::findSamples (roots, words, max);
+            juce::MessageManager::callAsync ([safe, result, id]
+            {
+                if (safe == nullptr)
+                    return;
+                auto* reply = new juce::DynamicObject();
+                reply->setProperty ("type", "reply");
+                reply->setProperty ("id", id);
+                reply->setProperty ("result", result);
+                safe->emitToPage (juce::var (reply));
+            });
+        }).detach();
+    }
+    else if (type == "dragFiles")
+    {
+        // started from a mouse-down in the chat: the drag goes on with the button still held (Windows DoDragDrop),
+        // so the user drops the sound on a track in Cubase
+        juce::StringArray files;
+        if (auto* a = message["paths"].getArray()) for (const auto& p : *a) if (juce::File (p.toString()).existsAsFile()) files.add (p.toString());
+        auto* result = new juce::DynamicObject();
+        result->setProperty ("ok", ! files.isEmpty() && juce::DragAndDropContainer::performExternalDragDropOfFiles (files, false, this));
+        auto* reply = new juce::DynamicObject();
+        reply->setProperty ("type", "reply");
+        reply->setProperty ("id", message["id"]);
+        reply->setProperty ("result", juce::var (result));
+        emitToPage (juce::var (reply));
+    }
+    else if (type == "preview")
+    {
+        auto* result = new juce::DynamicObject();
+        const auto path = message["path"].toString();
+        if (path.isEmpty()) { processor.stopPreview(); result->setProperty ("ok", true); }
+        else result->setProperty ("ok", processor.startPreview (juce::File (path)));
+        auto* reply = new juce::DynamicObject();
+        reply->setProperty ("type", "reply");
+        reply->setProperty ("id", message["id"]);
+        reply->setProperty ("result", juce::var (result));
+        emitToPage (juce::var (reply));
+    }
     else if (type == "moveOutFromUnder")
     {
         auto* reply = new juce::DynamicObject();
@@ -174,7 +228,8 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand" || type == "menuState" || type == "keyCommands" || type == "popupMenu")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand" || type == "menuState" || type == "keyCommands" || type == "popupMenu"
+             || type == "sampleFolders" || type == "findApp" || type == "openApp")
         emitToPage (hostReply (message));
 }
 
@@ -297,6 +352,30 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         const auto r = copilot::runMenuCommand ((int) message["cmd"]);
         result->setProperty ("ok", r == copilot::InputResult::sent);
         result->setProperty ("result", names[(int) r]);
+    }
+    else if (message["type"].toString() == "sampleFolders")
+    {
+        result->setProperty ("ok", true);
+        result->setProperty ("folders", copilot::knownSampleFolders());
+    }
+    else if (message["type"].toString() == "findApp" || message["type"].toString() == "openApp")
+    {
+        // an app the user named, by its Start-menu shortcut; opened only on "openApp" and only when one matches
+        const auto apps = copilot::findAppShortcuts (copilot::startMenuFolders(), message["name"].toString());
+        bool opened = false;
+        if (message["type"].toString() == "openApp")
+        {
+            // one match, or the one whose name is exactly what was asked ("Splice" beside "Splice Bridge")
+            juce::var pick;
+            const auto key = message["name"].toString().toLowerCase().removeCharacters (" -_.");
+            for (int i = 0; i < apps.size(); ++i)
+                if (apps.size() == 1 || apps[i]["name"].toString().toLowerCase().removeCharacters (" -_.") == key)
+                    pick = apps[i];
+            if (pick.isObject())
+                opened = juce::File (pick["path"].toString()).startAsProcess();
+        }
+        result->setProperty ("ok", message["type"].toString() == "openApp" ? opened : apps.size() > 0);
+        result->setProperty ("apps", apps);
     }
     else if (message["type"].toString() == "menuState")
     {

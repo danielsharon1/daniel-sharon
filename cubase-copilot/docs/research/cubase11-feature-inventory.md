@@ -624,7 +624,7 @@ Read in full. These are the same chapters in the current Steinberg help, Cubase 
 | AUT-12 | Suspend read/write by parameter | "תעצור אוטומציה לפאן" | Automation Panel > Suspend |
 | AUT-13 | Trim mode | "תוריד את כל האוטומציה ב-2 דציבל" | Automation Panel > Trim |
 | AUT-14 | Mute automation lane | "תשתיק את האוטומציה" | Lane Mute button |
-| AUT-15 | Automation follows events (setting) | "שהאוטומציה תזוז עם הקליפים" | Preferences > Editing (setting) / Project window toolbar |
+| AUT-15 | Automation follows events | "שהאוטומציה תזוז עם הקליפים" | Preferences > Editing (setting) / Project window toolbar |
 
 ## 17. Quantize
 
@@ -939,7 +939,7 @@ Every row is marked "(setting)". **Location** is written dialog > page > option.
 | MET-08 | (setting) Audio click level | Metronome Setup > Click Sounds > Audio Click Level | number | "תנמיך את הקליק" |
 | MET-09 | (setting) MIDI click port/channel/note/velocity | Metronome Setup > Click Sounds > MIDI Click Settings | menus + numbers | — |
 | MET-10 | (setting) Click pattern per time signature (accents, subdivisions) | Metronome Setup > Click Patterns (Click Pattern Editor) | grid | "קליק בשמיניות" |
-| MET-11 | (setting) Click pattern on Transport (select pattern) | Transport Panel > Click section > Click Pattern | menu | — |
+| MET-11 | (setting) Click pattern on Transport (select pattern) | Transport Panel > Click section > Click Pattern | menu | "תשנה את דפוס הקליק" |
 
 ## 28. Transport settings
 
@@ -950,12 +950,12 @@ Every row is marked "(setting)". **Location** is written dialog > page > option.
 | TRS-03 | (setting) Punch-in / punch-out positions | Transport Panel > Punch In/Out position fields; Transport > Punch Points | number | "פאנץ' מתיבה 9 עד 13" |
 | TRS-04 | (setting) Lock punch points to locators | Transport > Punch Points > Lock Punch Points to Locators | checkbox | "שהפאנץ' לא יהיה צמוד ללוקטורים" |
 | TRS-05 | (setting) Start mode (from cursor / cycle start / selection) | Transport > Start Mode (Cubase 11: Transport menu options) | radio | "שינגן תמיד מתחילת הלופ" |
-| TRS-06 | (setting) Return to start position on stop | Transport > Return to Start Position on Stop | checkbox | — |
+| TRS-06 | (setting) Return to start position on stop | Transport > Return to Start Position on Stop | checkbox | "שיחזור להתחלה כשעוצרים" |
 | TRS-07 | (setting) Audio record mode | Transport > Audio Record Mode | radio | "תשמור את כל הטייקים" |
-| TRS-08 | (setting) MIDI record mode | Transport > MIDI Record Mode | radio | — |
-| TRS-09 | (setting) MIDI cycle record mode | Transport > MIDI Cycle Record Mode | radio | — |
-| TRS-10 | (setting) Record start position (cursor/left locator) | Transport > Common Record Modes | radio | — |
-| TRS-11 | (setting) Auto quantize in record | Transport > Auto Quantize in Record | checkbox | — |
+| TRS-08 | (setting) MIDI record mode | Transport > MIDI Record Mode | radio | "תקליט מידי במצב מרג'" |
+| TRS-09 | (setting) MIDI cycle record mode | Transport > MIDI Cycle Record Mode | radio | "סייקל מידי במצב שכבות" |
+| TRS-10 | (setting) Record start position (cursor/left locator) | Transport > Common Record Modes | radio | "תתחיל להקליט מהסמן" |
+| TRS-11 | (setting) Auto quantize in record | Transport > Auto Quantize in Record | checkbox | "תפעיל קוונטייז אוטומטי" |
 | TRS-12 | (setting) Tempo track vs fixed | Transport > Use Tempo Track | checkbox | — |
 | TRS-13 | (setting) Transport Panel sections visibility | Right-click Transport Panel > sections | checkboxes | "תסתיר את המטרים בטרנספורט" |
 | TRS-14 | (setting) Project synchronization (timecode source, MIDI Clock/MTC destinations, MMC) (dialog) | Transport > Project Synchronization Setup | menus + checkboxes | "שקיובייס יהיה מאסטר של מידי קלוק" |
@@ -965,11 +965,11 @@ Every row is marked "(setting)". **Location** is written dialog > page > option.
 | ID | Setting | Location | Type | Hebrew phrasing |
 |---|---|---|---|---|
 | TSS-01 | (setting) Fixed tempo value | Transport Panel tempo field / Tempo Track Editor toolbar | number | "טמפו 124" |
-| TSS-02 | (setting) Tempo event type (jump / ramp) | Tempo Track Editor > Insert Curve / tempo track | menu | — |
-| TSS-03 | (setting) Tempo range of tempo track display | Tempo track Inspector Tempo Range | number | — |
+| TSS-02 | (setting) Tempo event type (jump / ramp) | Tempo Track Editor > Insert Curve / tempo track | menu | "שהטמפו ישתנה בהדרגה" |
+| TSS-03 | (setting) Tempo range of tempo track display | Tempo track Inspector Tempo Range | number | "תשנה את טווח התצוגה של טרק הטמפו" |
 | TSS-04 | (setting) Time signature value | Transport signature field / Signature track / Tempo Track Editor | number | "משקל 6/8" |
-| TSS-05 | (setting) Track time base (musical/linear) per track | Track > Toggle Time Base | button | — |
-| TSS-06 | (setting) Audio loop musical mode / tempo definition | Sample Editor > Definition > Musical Mode, Audio Tempo, Bars/Beats, Signature | checkbox + numbers | — |
+| TSS-05 | (setting) Track time base (musical/linear) per track | Track > Toggle Time Base | button | "תעביר את הערוץ לזמן לינארי" |
+| TSS-06 | (setting) Audio loop musical mode / tempo definition | Sample Editor > Definition > Musical Mode, Audio Tempo, Bars/Beats, Signature | checkbox + numbers | "תפעיל מיוזיקל מוד לסאמפל" |
 | TSS-07 | (setting) Warp algorithm per event/clip | Sample Editor > AudioWarp > Algorithm menu | menu | "תשים אלגוריתם לתופים" |
 
 ## 30. Quantize Panel settings (Edit > Quantize Panel)
@@ -1010,8 +1010,8 @@ Every row is marked "(setting)". **Location** is written dialog > page > option.
 |---|---|---|---|---|
 | WSS-01 | (setting) Window layout zones (left, right, lower, transport, info line, overview) | Project window toolbar > Set up Window Layout | checkboxes | "תסתיר את שורת המידע" |
 | WSS-02 | (setting) Toolbar items | Right-click toolbar > item checkboxes / Setup | checkboxes | "תוסיף לטולבר כפתור מטרונום" |
-| WSS-03 | (setting) Inspector sections shown | Right-click Inspector section header > Setup | checkboxes | — |
-| WSS-04 | (setting) Track controls per track type (dialog) | Right-click track header > Track Controls Settings | list + checkboxes | — |
+| WSS-03 | (setting) Inspector sections shown | Right-click Inspector section header > Setup | checkboxes | "תסתיר חלקים באינספקטור" |
+| WSS-04 | (setting) Track controls per track type (dialog) | Right-click track header > Track Controls Settings | list + checkboxes | "תבחר אילו כפתורים יופיעו בראש הערוץ" |
 | WSS-05 | (setting) Workspace store / update / organize | Window > Workspaces > New / Organize | dialog | "תשמור את הסידור כוורקספייס 'מיקס'" |
 | WSS-06 | (setting) Profiles (user settings sets) | Edit > Profile Manager | dialog | — |
 | WSS-07 | (setting) MixConsole configurations / channel visibility configs | MixConsole Left zone > Visibility > Configurations | menu | "תשמור תצוגת מיקסר רק לתופים" |

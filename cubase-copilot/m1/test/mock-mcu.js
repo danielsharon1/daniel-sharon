@@ -30,6 +30,13 @@
     // floating Transport Panel (F2) is open.
     snap: true, metronome: true, tempo: 120, tempoTrack: true, tempoEdit: null, fg: null, projW: 3440, projH: 1389, coverBar: false, panel: false, metronomeSetup: false };
   // Project Setup's dropdowns (probe P43)
+  var SAMPLES = [
+    { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Psy Trance Kit\\kicks\\PSY_Kick_Rolling_145_F.wav" },
+    { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Psy Trance Kit\\bass\\PSY_145_bass_loop_Fm.wav" },
+    { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Tech House\\drums\\TH_kick_punchy_C.wav" },
+    { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Vocals\\VOX_hey_shout_one_shot.wav" },
+    { path: "C:\\Users\\d\\Music\\My Kicks\\kick_808_long.wav" },
+  ];
   var PS_ITEMS = { sampleRate: ["44.100 kHz", "48.000 kHz", "88.200 kHz", "96.000 kHz", "-", "11.025 kHz", "22.050 kHz", "32.000 kHz", "64.000 kHz", "176.400 kHz", "192.000 kHz"],
     bitDepth: ["16 Bit", "24 Bit", "32 Bit", "32 Bit Float", "64 Bit Float"], fileType: ["Wave File", "Wave 64 File", "Broadcast Wave File", "AIFF File", "FLAC File", "MPEG 1 Layer 3 File"] };
   S.ps = { sampleRate: "44.100 kHz", bitDepth: "24 Bit", fileType: "Wave File" };
@@ -496,6 +503,11 @@
     },
     // BM_CLICK on the dialog's real buttons. S.loseFirstPress: the first press after start is lost (live run 9).
     button: function (title, label) {
+      if (title === "Import Options" && (S.openWindows || []).indexOf("Import Options") >= 0) {
+        S.openWindows.splice(S.openWindows.indexOf("Import Options"), 1);
+        if (label === "OK") (S.imported = S.imported || []).push({ path: S.importing, track: (selected() || {}).name || null });
+        return { ok: true, result: "sent" };
+      }
       if (title === "Preferences" && (S.openWindows || []).indexOf("Preferences") >= 0) {
         if (label === "OK" && S.prefPending) S.pref = S.prefPending;
         S.prefPending = null; S.openWindows.splice(S.openWindows.indexOf("Preferences"), 1); return { ok: true, result: "sent" };
@@ -512,6 +524,11 @@
     },
     // WM_SETTEXT into the window's Edit: the Add Track Name field, or Channel Settings' inline name field after a double-click.
     setText: function (title, text, enter) {
+      if (title === "Audio File" && (S.openWindows || []).indexOf("Audio File") >= 0) {   // File > Import > Audio File's dialog
+        S.openWindows.splice(S.openWindows.indexOf("Audio File"), 1);
+        if (enter && SAMPLES.some(function (f) { return f.path === text; })) { S.importing = text; S.openWindows.push("Import Options"); }
+        return { ok: true, result: "sent" };
+      }
       if (S.dialog && title === S.dialog.title && dlg().name) { if (Date.now() < (S.dialog.readyAt || 0)) return { ok: false, result: "notFound" }; S.dialog.name = text; return { ok: true, result: "sent" }; }
       if (S.chs && title === chsTitle() && S.chs.editing) {
         if (enter) { if (/[^\x00-\x7F]/.test(text)) S.chs.title = chsTitle(); S.chs.track.name = text; S.chs.editing = false; feedback(); }   // Hebrew: the old title stays (live run 12)
@@ -598,6 +615,17 @@
       if (/\.\.\.$/.test(it.path) || /^Audio > Processes > /.test(it.path) || /^(Media > MediaBay|Project > Pool|Studio > VST Instruments)$/.test(it.path)) (S.openWindows = S.openWindows || []).push(it.path.split(" > ").pop().replace(/\.\.\.$/, ""));
       return { ok: true, result: "sent" };
     },
+    // the sound library (Splice-like folders) and apps
+    sampleFolders: function () { return { ok: true, folders: S.noSampleFolders ? [] : [{ app: "Splice", path: "C:\\Users\\d\\Documents\\Splice" }, { app: "Music", path: "C:\\Users\\d\\Music" }] }; },
+    findSamples: function (roots, words) {
+      var files = SAMPLES.filter(function (f) { return roots.some(function (r) { return f.path.indexOf(r) === 0; }); });
+      var hits = files.filter(function (f) { var rel = f.path.toLowerCase().replace(/\\/g, "/"); return words.every(function (w) { return w.toLowerCase().split("|").some(function (a) { return rel.indexOf(a) >= 0; }); }); });
+      S.lastSampleWords = words;
+      return { ok: true, files: hits.map(function (f) { var parts = f.path.split("\\"); return { path: f.path, name: parts[parts.length - 1], folder: parts[parts.length - 2], size: 120000 }; }), matches: hits.length, scanned: files.length, truncated: false };
+    },
+    preview: function (path) { S.previewing = path || null; return { ok: !path || SAMPLES.some(function (f) { return f.path === path; }) }; },
+    dragFiles: function (paths) { S.dragged = paths; return { ok: true }; },
+    openApp: function (name) { var apps = /splice/i.test(name) ? [{ name: "Splice", path: "x" }] : []; if (apps.length) S.openedApp = apps[0].name; return { ok: apps.length === 1, apps: apps }; },
     // Probe P41 found the menu's state stale; S.menuStateStale keeps it so (checked never changes)
     menuState: function (id) {
       var it = (window.__cubaseMenu || []).filter(function (x) { return x.id === id; })[0];

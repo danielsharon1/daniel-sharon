@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
 #include "MidiBridge.h"
 
 // Audio passes through untouched; the plugin exists to host the Copilot chat inside Cubase.
@@ -10,7 +11,7 @@ public:
     CopilotProcessor();
     ~CopilotProcessor() override = default;
 
-    void prepareToPlay (double, int) override {}
+    void prepareToPlay (double sampleRate, int) override { hostRate = sampleRate > 0 ? sampleRate : 44100.0; }
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -34,8 +35,20 @@ public:
     void getStateInformation (juce::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 
+    // The sample browser's preview: a sound file (at most 30 s) decoded on the message thread and mixed into this
+    // insert's output (Stereo Out) at -6 dB, so the user hears it through Cubase. Returns false if it can't be read.
+    bool startPreview (const juce::File& file);
+    void stopPreview();
+    bool isPreviewing() const { return previewOn.load(); }
+
     MidiBridge bridge;   // lives as long as the plugin, so ports stay open while the window is closed
 
 private:
+    juce::SpinLock previewLock;
+    juce::AudioBuffer<float> previewBuf;
+    double previewRate = 44100.0, previewPos = 0.0;
+    std::atomic<double> hostRate { 44100.0 };
+    std::atomic<bool> previewOn { false };
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CopilotProcessor)
 };

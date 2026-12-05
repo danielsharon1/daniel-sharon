@@ -30,6 +30,11 @@ const fakeBackend = `(function () {
       if (o.type === "popupMenu") fire({ type: "reply", id: o.id, result: U.popupMenu() });
       if (o.type === "keyCommands") fire({ type: "reply", id: o.id, result: U.keyCommands() });
       if (o.type === "menu") fire({ type: "reply", id: o.id, result: U.menu() });
+      if (o.type === "sampleFolders") fire({ type: "reply", id: o.id, result: U.sampleFolders() });
+      if (o.type === "findSamples") fire({ type: "reply", id: o.id, result: U.findSamples(o.roots, o.words) });
+      if (o.type === "preview") fire({ type: "reply", id: o.id, result: U.preview(o.path) });
+      if (o.type === "dragFiles") fire({ type: "reply", id: o.id, result: U.dragFiles(o.paths) });
+      if (o.type === "openApp" || o.type === "findApp") fire({ type: "reply", id: o.id, result: U.openApp(o.name) });
       if (o.type === "menuState") fire({ type: "reply", id: o.id, result: U.menuState(o.cmd) });
       if (o.type === "menuCommand") fire({ type: "reply", id: o.id, result: U.menuCommand(o.cmd) });
       if (o.type === "pixels") fire({ type: "reply", id: o.id, result: U.pixels(o.title, o.x, o.y, o.w, o.h) });
@@ -578,8 +583,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("בטל", /ביטלתי/);
     if ((await S()).checks["Transport > Pre-roll & Post-roll > Use Pre-roll"]) throw new Error("undo didn't switch pre-roll back");
     const cyc = (await S()).cycle, runs0 = ((await S()).menuRuns || []).length;
+    await page.evaluate(() => { window.__mcu.S.noSampleFolders = true; SAMPLE_FOLDERS = null; });   // no sound folder: Cubase's MediaBay
     await sayWait("תחפש לופים", /MediaBay/);
     await sayWait("תחפש לופ של תופים", /MediaBay.*כבר פתוח/);
+    await page.evaluate(() => { window.__mcu.S.noSampleFolders = false; SAMPLE_FOLDERS = null; });
     if (((await S()).menuRuns || []).slice(runs0).filter((x) => x === "Media > MediaBay").length !== 1) throw new Error("MediaBay's command ran twice (it closes it)");
     await sayWait("תעשה שהלופ יעקוב אחרי בחירת הטווח", /Cycle Follows Range Selection/);
     await sayWait("תשנה את צבע הרקע של חלון הפרויקט", /Custom Color Scheme/);
@@ -597,6 +604,31 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("בטל", /ביטלתי: משקל 7\/8/);
     const st = await page.evaluate(() => { const s = window.__mcu.S; return { sig: s.sig, t: s.tempo, ms: !!s.metronomeSetup, ed: s.tempoEdit }; });
     if (st.sig !== "4/4" || st.ms || st.ed) throw new Error(JSON.stringify(st));
+  });
+  await check("sound library (Splice and the user's folders): found by Hebrew words, BPM and key; played through Cubase; imported with File > Import onto the selected track; dragged; Splice opened; a folder of the user's", async () => {
+    const S = () => page.evaluate(() => window.__mcu.S);
+    await sayWait("תביא לי קיק מספלייס", /מצאתי 2 סאונדים/);
+    if (JSON.stringify((await S()).lastSampleWords) !== JSON.stringify(["kick|kik|bd_|_bd|bassdrum"])) throw new Error("words " + JSON.stringify((await S()).lastSampleWords));
+    await sayWait("תביא לי קיק פסיי 145", /מצאתי 1 סאונדים/);
+    await sayWait("תשמיע את הראשון", /משמיע: PSY_Kick_Rolling_145_F/);
+    if (!/PSY_Kick/.test((await S()).previewing || "")) throw new Error("not previewing");
+    await sayWait("תעצור את ההשמעה", /עצרתי את ההשמעה/);
+    if ((await S()).previewing) throw new Error("preview not stopped");
+    // ייבוא (button) onto the selected track: Import Audio File's dialog gets the path, Import Options its OK
+    const k = await page.locator(".msg.bot").count();
+    await page.locator(".smp button[data-smp='import']").last().click();
+    await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /ייבאתי את PSY_Kick_Rolling_145_F/.test(m.textContent)), k, { timeout: 30000 });
+    let st = await S();
+    if (!(st.imported || []).some((x) => /PSY_Kick/.test(x.path)) || (st.openWindows || []).some((w) => /Audio File|Import Options/.test(w))) throw new Error("import: " + JSON.stringify([st.imported, st.openWindows]));
+    await sayWait("תביא לופ בס בפה מינור", /PSY_145_bass_loop_Fm/);
+    await sayWait("תמצא ווקאל וואן שוט", /VOX_hey_shout_one_shot/);
+    await page.locator(".smp [data-smp='drag']").last().dispatchEvent("mousedown", { button: 0 });
+    await page.waitForFunction(() => (window.__mcu.S.dragged || []).some((p) => /VOX_hey/.test(p)), null, { timeout: 10000 });
+    await sayWait("תביא לי סנר", /לא מצאתי סאונד שמתאים ל-snare/);
+    await sayWait("תפתח את ספלייס", /פתחתי את Splice/);
+    await sayWait("תיקיית הסאמפלים שלי היא D:\\Samples\\Drums", /הוספתי את D:\\Samples\\Drums/);
+    await sayWait("תחזיר את המיקס לפרויקט", /Import into Project/);
+    await page.evaluate(() => { try { localStorage.removeItem("copilot.sampleFolders"); } catch (e) {} SAMPLE_FOLDERS = null; });
   });
   await check("live run 33: a narrow project window (no tempo in its bar) and a covered bar use the Transport Panel; the Click reads ON at 124", async () => {
     const S = () => page.evaluate(() => { const s = window.__mcu.S; return { m: s.metronome, t: s.tempo, p: s.panel, ms: s.metronomeSetup, opens: s.panelOpens || 0 }; });

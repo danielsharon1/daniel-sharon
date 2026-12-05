@@ -20,14 +20,14 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 
 | | Operations | Settings | Total |
 |---|---|---|---|
-| ✅ | 89 | 12 | 101 |
-| 🟢 | 231 | 47 | 278 |
-| 🟡 | 1 | 157 | 158 |
-| ❓ | 43 | 2 | 45 |
+| ✅ | 89 | 14 | 103 |
+| 🟢 | 231 | 52 | 283 |
+| 🟡 | 2 | 158 | 160 |
+| ❓ | 43 | 3 | 46 |
 | 🔑 | 3 | 0 | 3 |
 | 🖱 | 20 | 0 | 20 |
-| 📖 | 139 | 3 | 142 |
-| ⬜ | 5 | 13 | 18 |
+| 📖 | 142 | 6 | 148 |
+| ⬜ | 1 | 1 | 2 |
 
 
 ## 1. Project and file handling
@@ -217,7 +217,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | TRN-26 | Show/hide Transport Panel | "תציג את פאנל הטרנספורט" | תפריט: Transport > Transport Panel |
 | 🟢 | TRN-27 | Show/hide Transport Bar in project window | "תציג את פס הטרנספורט למטה" | Copilot: שלחתי ל-Cubase: פס הטרנספורט (Ctrl+Alt+T). קיצור מקלדת של Cubase · Cub |
 | ✅ | TRN-28 | Show/hide Transport sections | "תוסיף את המרקרים לפאנל" | Mackie: הוספתי מרקר במקום הסמן. Mackie Control · נבדק ב-Cubase האמיתי |
-| 📖 | TRN-29 | Return to start position on stop | "שהסמן יחזור למקום כשעוצרים" | Copilot מסביר איפה: Transport > Return to Start Position on Stop |
+| 🟡 | TRN-29 | Return to start position on stop | "שהסמן יחזור למקום כשעוצרים" | Transport > Return to Start Position on Stop |
 | 📖 | TRN-30 | Stationary cursor | "שהסמן יישאר באמצע המסך" | Copilot מסביר איפה: Toolbar Auto-Scroll menu > Stationary Cursor; Alt+C † |
 | ✅ | TRN-31 | Enter tempo / time signature from keyboard | "תכניס טמפו 128" | Tempo field / Transport Panel |
 | 🟢 | TRN-32 | Open time display window | "תפתח שעון גדול" | תפריט: Studio > More Options > Time Display |
@@ -510,7 +510,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | TMP-02 | Add tempo change at position | "מתיבה 33 טמפו 140" | Copilot: הטמפו: 126 → 33 BPM. אומת בשדה הטמפו של Cubase · ה-Tempo Track פעיל, א |
 | 📖 | TMP-03 | Tempo ramp | "תעשה האצה הדרגתית" | Copilot מסביר איפה: Tempo Track editor: ramp type |
 | ✅ | TMP-04 | Open Tempo Track Editor | "תפתח את עורך הטמפו" | תפריט: Project > Tempo Track · נבדק ב-Cubase האמיתי |
-| 🟢 | TMP-05 | Change time signature (e.g. 7/8) | "תשנה את המשקל ל-7/8" | Copilot: המשקל: 4/4 → 7/8. אומת בשדה המשקל של Cubase · משתנה מהתיבה שבה נמצא הס |
+| 🟢 | TMP-05 | Change time signature (e.g. 7/8) | "תשנה את המשקל ל-7/8" | Copilot: המשקל: 4/4 → 7/8. אומת בשדה המשקל של Cubase · השדה משנה את המשקל האחרו |
 | 📖 | TMP-06 | Add signature change at bar | "מתיבה 17 שלוש רבעים" | Copilot מסביר איפה: Signature track Draw tool |
 | 🟢 | TMP-07 | Process tempo (dialog) | "תמתח את הטמפו שיתאים לאורך" | Copilot: הטמפו עכשיו 33 BPM. נקרא משדה הטמפו ב-Cubase |
 | ❓ | TMP-08 | Process bars (insert/delete bars, change signature) (dialog) | "תמחק שתי תיבות" | Tempo Track Editor > Process Bars · Copilot שואל: להריץ ב-Cubase את Edit ← Range ← Delete Time? זו פעולה שמוחק |
@@ -560,12 +560,12 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 📖 | AUT-06 | Set automation mode (Touch, Auto-Latch, Cross-Over) | "תעבור לאוטו-לאץ'" | Copilot מסביר איפה: Project window toolbar Global Automation Mode / Automation Panel |
 | 🟢 | AUT-07 | Open Automation Panel | "תפתח פאנל אוטומציה" | תפריט: Project > Automation Panel |
 | 🖱 | AUT-08 | Draw automation curve | "תצייר עליית פילטר" | Draw/Line tool in lane · Copilot שואל: על איזה ערוץ לשנות Cutoff? אפשר ללחוץ, לכתוב את השם כמו ב-Cu |
-| ⬜ | AUT-09 | Delete automation in range | "תמחק אוטומציה פה" | Select points/range > Delete |
-| ⬜ | AUT-10 | Automate plug-in parameter | "תעשה אוטומציה לקאטאוף" | Write on + move parameter; or add lane > More |
+| 📖 | AUT-09 | Delete automation in range | "תמחק אוטומציה פה" | Copilot מסביר איפה: Select points/range > Delete |
+| 📖 | AUT-10 | Automate plug-in parameter | "תעשה אוטומציה לקאטאוף" | Copilot מסביר איפה: Write on + move parameter; or add lane > More |
 | 📖 | AUT-11 | Fill (to punch/start/end/loop) | "תמלא את הערך עד הסוף" | Copilot מסביר איפה: Automation Panel > Fill options |
-| ⬜ | AUT-12 | Suspend read/write by parameter | "תעצור אוטומציה לפאן" | Automation Panel > Suspend |
+| 📖 | AUT-12 | Suspend read/write by parameter | "תעצור אוטומציה לפאן" | Copilot מסביר איפה: Automation Panel > Suspend |
 | ❓ | AUT-13 | Trim mode | "תוריד את כל האוטומציה ב-2 דציבל" | Automation Panel > Trim · Copilot שואל: על איזה ערוץ להפעיל Read (קריאת אוטומציה)? אפשר ללחוץ, לכתוב |
-| ⬜ | AUT-14 | Mute automation lane | "תשתיק את האוטומציה" | Lane Mute button |
+| 📖 | AUT-14 | Mute automation lane | "תשתיק את האוטומציה" | Copilot מסביר איפה: Lane Mute button |
 | ⬜ | AUT-15 | Automation follows events (setting) |  | "שהאוטומציה תזוז עם הקליפים" |
 
 ## 17. Quantize
@@ -875,7 +875,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | MET-08 | (setting) Audio click level | "תנמיך את הקליק" | Copilot: המטרונום כבוי. אומת בכפתור ה-Click ב-Cubase |
 | 🟡 | MET-09 | (setting) MIDI click port/channel/note/velocity | — | פותח את Transport > Metronome Setup ומראה איפה |
 | 🟢 | MET-10 | (setting) Click pattern per time signature (accents, subdivisions) | "קליק בשמיניות" | Copilot: המטרונום דולק. אומת בכפתור ה-Click ב-Cubase |
-| ⬜ | MET-11 | (setting) Click pattern on Transport (select pattern) | — | Transport Panel > Click section > Click Pattern |
+| 🟢 | MET-11 | (setting) Click pattern on Transport (select pattern) | "תשנה את דפוס הקליק" | Copilot: המטרונום כבוי. אומת בכפתור ה-Click ב-Cubase |
 
 ## 28. Transport settings
 
@@ -886,12 +886,12 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 📖 | TRS-03 | (setting) Punch-in / punch-out positions | "פאנץ' מתיבה 9 עד 13" | Copilot מסביר איפה: Transport Panel > Punch In/Out position fields; Transport > Punch Points |
 | 🟢 | TRS-04 | (setting) Lock punch points to locators | "שהפאנץ' לא יהיה צמוד ללוקטורים" | תפריט: Transport > Punch Points > Lock Punch Points to Locators |
 | ✅ | TRS-05 | (setting) Start mode (from cursor / cycle start / selection) | "שינגן תמיד מתחילת הלופ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
-| ⬜ | TRS-06 | (setting) Return to start position on stop | — | Transport > Return to Start Position on Stop |
+| 🟡 | TRS-06 | (setting) Return to start position on stop | "שיחזור להתחלה כשעוצרים" | Transport > Return to Start Position on Stop |
 | 🟢 | TRS-07 | (setting) Audio record mode | "תשמור את כל הטייקים" | תפריט: Transport > Audio Record Mode > Keep History |
-| ⬜ | TRS-08 | (setting) MIDI record mode | — | Transport > MIDI Record Mode |
-| ⬜ | TRS-09 | (setting) MIDI cycle record mode | — | Transport > MIDI Cycle Record Mode |
-| ⬜ | TRS-10 | (setting) Record start position (cursor/left locator) | — | Transport > Common Record Modes |
-| ⬜ | TRS-11 | (setting) Auto quantize in record | — | Transport > Auto Quantize in Record |
+| 🟢 | TRS-08 | (setting) MIDI record mode | "תקליט מידי במצב מרג'" | תפריט: Transport > MIDI Record Mode > Merge |
+| ✅ | TRS-09 | (setting) MIDI cycle record mode | "סייקל מידי במצב שכבות" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
+| 🟢 | TRS-10 | (setting) Record start position (cursor/left locator) | "תתחיל להקליט מהסמן" | תפריט: Transport > Common Record Modes > Start Recording at Project Cursor Position |
+| ✅ | TRS-11 | (setting) Auto quantize in record | "תפעיל קוונטייז אוטומטי" | תפריט: Edit > Quantize · נבדק ב-Cubase האמיתי |
 | 🟢 | TRS-12 | (setting) Tempo track vs fixed | — | תפריט: Transport > Use Tempo Track |
 | 📖 | TRS-13 | (setting) Transport Panel sections visibility | "תסתיר את המטרים בטרנספורט" | Copilot מסביר איפה: Right-click Transport Panel > sections |
 | 🟢 | TRS-14 | (setting) Project synchronization (timecode source, MIDI Clock/MTC destinations, MMC) (dialog) | "שקיובייס יהיה מאסטר של מידי קלוק" | תפריט: Transport > Project Synchronization Setup... |
@@ -901,11 +901,11 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | ID | What | Hebrew | How |
 |---|---|---|---|---|
 | 🟢 | TSS-01 | (setting) Fixed tempo value | "טמפו 124" | Copilot: הטמפו: 120 → 124 BPM. אומת בשדה הטמפו של Cubase · ה-Tempo Track פעיל,  |
-| ⬜ | TSS-02 | (setting) Tempo event type (jump / ramp) | — | Tempo Track Editor > Insert Curve / tempo track |
-| ⬜ | TSS-03 | (setting) Tempo range of tempo track display | — | Tempo track Inspector Tempo Range |
-| 🟢 | TSS-04 | (setting) Time signature value | "משקל 6/8" | Copilot: המשקל: 4/4 → 6/8. אומת בשדה המשקל של Cubase · משתנה מהתיבה שבה נמצא הס |
-| ⬜ | TSS-05 | (setting) Track time base (musical/linear) per track | — | Track > Toggle Time Base |
-| ⬜ | TSS-06 | (setting) Audio loop musical mode / tempo definition | — | Sample Editor > Definition > Musical Mode, Audio Tempo, Bars/Beats, Signature |
+| 🟢 | TSS-02 | (setting) Tempo event type (jump / ramp) | "שהטמפו ישתנה בהדרגה" | Copilot: הטמפו עכשיו 124 BPM. נקרא משדה הטמפו ב-Cubase |
+| 🟢 | TSS-03 | (setting) Tempo range of tempo track display | "תשנה את טווח התצוגה של טרק הטמפו" | Copilot: הטמפו עכשיו 124 BPM. נקרא משדה הטמפו ב-Cubase |
+| 🟢 | TSS-04 | (setting) Time signature value | "משקל 6/8" | Copilot: המשקל: 4/4 → 6/8. אומת בשדה המשקל של Cubase · השדה משנה את המשקל האחרו |
+| 📖 | TSS-05 | (setting) Track time base (musical/linear) per track | "תעביר את הערוץ לזמן לינארי" | Copilot מסביר איפה: Track > Toggle Time Base |
+| 📖 | TSS-06 | (setting) Audio loop musical mode / tempo definition | "תפעיל מיוזיקל מוד לסאמפל" | Copilot מסביר איפה: Sample Editor > Definition > Musical Mode, Audio Tempo, Bars/Beats, Signature |
 | ❓ | TSS-07 | (setting) Warp algorithm per event/clip | "תשים אלגוריתם לתופים" | Sample Editor > AudioWarp > Algorithm menu · Copilot שואל: לא מצאתי אפקט בשם "אלגוריתם לתופים" בפלאגינים שמותקנים אצלך. |
 
 ## 30. Quantize Panel settings (Edit > Quantize Panel)
@@ -946,8 +946,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 |---|---|---|---|---|
 | 📖 | WSS-01 | (setting) Window layout zones (left, right, lower, transport, info line, overview) | "תסתיר את שורת המידע" | Copilot מסביר איפה: Project window toolbar > Set up Window Layout |
 | 🟢 | WSS-02 | (setting) Toolbar items | "תוסיף לטולבר כפתור מטרונום" | Copilot: המטרונום כבוי. אומת בכפתור ה-Click ב-Cubase |
-| ⬜ | WSS-03 | (setting) Inspector sections shown | — | Right-click Inspector section header > Setup |
-| ⬜ | WSS-04 | (setting) Track controls per track type (dialog) | — | Right-click track header > Track Controls Settings |
+| 📖 | WSS-03 | (setting) Inspector sections shown | "תסתיר חלקים באינספקטור" | Copilot מסביר איפה: Right-click Inspector section header > Setup |
+| ❓ | WSS-04 | (setting) Track controls per track type (dialog) | "תבחר אילו כפתורים יופיעו בראש הערוץ" | Right-click track header > Track Controls Settings · Copilot שואל: על איזה ערוץ לבחור? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
 | 🟢 | WSS-05 | (setting) Workspace store / update / organize | "תשמור את הסידור כוורקספייס 'מיקס'" | תפריט: Workspaces > Add Workspace |
 | 🟢 | WSS-06 | (setting) Profiles (user settings sets) | — | תפריט: Edit > Profile Manager... |
 | 🟢 | WSS-07 | (setting) MixConsole configurations / channel visibility configs | "תשמור תצוגת מיקסר רק לתופים" | Copilot: פתחתי את ה-MixConsole. |
