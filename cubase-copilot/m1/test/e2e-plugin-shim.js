@@ -30,6 +30,7 @@ const fakeBackend = `(function () {
       if (o.type === "popupMenu") fire({ type: "reply", id: o.id, result: U.popupMenu() });
       if (o.type === "keyCommands") fire({ type: "reply", id: o.id, result: U.keyCommands() });
       if (o.type === "menu") fire({ type: "reply", id: o.id, result: U.menu() });
+      if (o.type === "menuState") fire({ type: "reply", id: o.id, result: U.menuState(o.cmd) });
       if (o.type === "menuCommand") fire({ type: "reply", id: o.id, result: U.menuCommand(o.cmd) });
       if (o.type === "pixels") fire({ type: "reply", id: o.id, result: U.pixels(o.title, o.x, o.y, o.w, o.h) });
       if (o.type === "focusedEdit") fire({ type: "reply", id: o.id, result: U.focusedEdit(o.title, o.action, o.text) });
@@ -570,6 +571,26 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (await page.evaluate(() => window.__mcu.S.metronome)) throw new Error("the first clause didn't turn the metronome off");
     await sayWait("תדליק את המטרונום", /המטרונום דולק/);
     if (await page.evaluate(() => window.__mcu.S.tempoEdit)) throw new Error("the tempo editor was left open");
+  });
+  await check("live run 54: menu toggles read their check mark (already on, off now); a grey item isn't run; loops search opens MediaBay; Preferences requests point into Preferences", async () => {
+    const S = () => page.evaluate(() => window.__mcu.S);
+    await sayWait("תפעיל פרי רול", /Use Pre-roll: עכשיו דלוק/);
+    await sayWait("תפעיל פרי רול", /Use Pre-roll כבר היה דלוק/);
+    if (!(await S()).checks["Transport > Pre-roll & Post-roll > Use Pre-roll"]) throw new Error("already on, but left off");
+    await sayWait("תכבה פרי רול", /Use Pre-roll: עכשיו כבוי/);
+    await sayWait("בטל", /ביטלתי/);
+    if (!(await S()).checks["Transport > Pre-roll & Post-roll > Use Pre-roll"]) throw new Error("undo didn't turn pre-roll back on");
+    await page.evaluate(() => { window.__mcu.S.menuDisabled = ["Audio > Generate Harmony Voices..."]; });
+    await sayWait("תפתח קולות הרמוניה", /לא זמין עכשיו.*אירוע אודיו/);
+    if (((await S()).menuRuns || []).some((x) => /Harmony/.test(x))) throw new Error("a grey item was run");
+    const cyc = (await S()).cycle;
+    await sayWait("תחפש לופ של תופים", /MediaBay/);
+    await sayWait("תעשה שהלופ יעקוב אחרי בחירת הטווח", /Cycle Follows Range Selection/);
+    await sayWait("תשנה את צבע הרקע של חלון הפרויקט", /Custom Colors/);
+    if ((await S()).cycle !== cyc) throw new Error("the Cycle changed");
+    if (((await S()).menuRuns || []).some((x) => /Colorize/.test(x))) throw new Error("Colorize was run");
+    await sayWait("תציג טאבים לגיטרה", /עורך תווים.*Tablature/);
+    await page.evaluate(() => { const s = window.__mcu.S; s.menuDisabled = []; s.openWindows = (s.openWindows || []).filter((w) => w !== "Preferences" && w !== "MediaBay"); });
   });
   await check("live run 33: a narrow project window (no tempo in its bar) and a covered bar use the Transport Panel; the Click reads ON at 124", async () => {
     const S = () => page.evaluate(() => { const s = window.__mcu.S; return { m: s.metronome, t: s.tempo, p: s.panel, ms: s.metronomeSetup, opens: s.panelOpens || 0 }; });

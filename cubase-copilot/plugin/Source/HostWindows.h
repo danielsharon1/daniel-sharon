@@ -74,6 +74,10 @@ namespace copilot
     std::vector<MenuEntry> cubaseMenu();
     // Runs one command of that menu (WM_COMMAND posted to the menu window), only an ID the menu has right now.
     InputResult runMenuCommand (int id);
+    // An item's state, read before and after asking Cubase to prepare its popups (WM_INITMENUPOPUP, nothing shown).
+    // before/after are MENUITEMINFO fState (MFS_CHECKED 0x8, MFS_DISABLED 0x3), -1 when unread.
+    struct MenuState { bool found = false; int before = -1, after = -1; };
+    MenuState menuItemState (int id);
     // The items of the native popup menu open right now in this process (a "#32768" window, probe P43: Cubase's
     // dropdowns in Project Setup and Studio Setup are such menus): text, ID, and whether it is the current value
     // (MF_DEFAULT) or a separator / disabled. found = false when no popup is open.

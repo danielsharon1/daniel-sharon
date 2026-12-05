@@ -5,6 +5,8 @@
 
 namespace
 {
+    // MENUITEMINFO fState bits (windows.h isn't included here).
+    constexpr int MFS_CHECKED_BIT = 0x8, MFS_DISABLED_BITS = 0x3;
     // Runs before the page's own scripts. Provides navigator.requestMIDIAccess backed by the
     // plugin: port lists, input callbacks and output send() all go through "copilotMidi" events.
     const char* webMidiShim = R"JS(
@@ -172,7 +174,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     }
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
-             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand" || type == "keyCommands" || type == "popupMenu")
+             || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand" || type == "menuState" || type == "keyCommands" || type == "popupMenu")
         emitToPage (hostReply (message));
 }
 
@@ -295,6 +297,15 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         const auto r = copilot::runMenuCommand ((int) message["cmd"]);
         result->setProperty ("ok", r == copilot::InputResult::sent);
         result->setProperty ("result", names[(int) r]);
+    }
+    else if (message["type"].toString() == "menuState")
+    {
+        const auto st = copilot::menuItemState ((int) message["cmd"]);
+        result->setProperty ("ok", st.found && st.after >= 0);
+        result->setProperty ("before", st.before);
+        result->setProperty ("after", st.after);
+        result->setProperty ("checked", st.after >= 0 && (st.after & MFS_CHECKED_BIT) != 0);
+        result->setProperty ("disabled", st.after >= 0 && (st.after & MFS_DISABLED_BITS) != 0);
     }
     else if (message["type"].toString() == "focusedEdit")
     {

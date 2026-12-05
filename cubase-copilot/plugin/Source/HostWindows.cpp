@@ -557,6 +557,65 @@ std::vector<MenuEntry> cubaseMenu()
     return out;
 }
 
+namespace
+{
+    // The chain of popups (outermost first, with each one's position in its parent) that holds the item `id`.
+    bool menuChain (HMENU menu, int id, std::vector<std::pair<HMENU, int>>& chain, int depth)
+    {
+        if (menu == nullptr || depth > 6)
+            return false;
+        const int count = GetMenuItemCount (menu);
+        for (int i = 0; i < count; ++i)
+        {
+            MENUITEMINFOW mi {};
+            mi.cbSize = sizeof (mi);
+            mi.fMask = MIIM_ID | MIIM_SUBMENU;
+            if (! GetMenuItemInfoW (menu, (UINT) i, TRUE, &mi))
+                continue;
+            if (mi.hSubMenu != nullptr)
+            {
+                chain.push_back ({ mi.hSubMenu, i });
+                if (menuChain (mi.hSubMenu, id, chain, depth + 1))
+                    return true;
+                chain.pop_back();
+            }
+            else if ((int) mi.wID == id)
+                return true;
+        }
+        return false;
+    }
+
+    int itemState (HMENU parent, int id)
+    {
+        MENUITEMINFOW mi {};
+        mi.cbSize = sizeof (mi);
+        mi.fMask = MIIM_STATE;
+        return GetMenuItemInfoW (parent, (UINT) id, FALSE, &mi) ? (int) mi.fState : -1;
+    }
+}
+
+MenuState menuItemState (int id)
+{
+    MenuState out;
+    auto w = menuWindow();
+    if (w == nullptr || id <= 0)
+        return out;
+    std::vector<std::pair<HMENU, int>> chain;
+    if (! menuChain (GetMenu (w), id, chain, 0) || chain.empty())
+        return out;
+    const auto parent = chain.back().first;
+    out.found = true;
+    out.before = itemState (parent, id);
+    // Probe P41: the HMENU's state is stale until Cubase prepares the popup. A menu that opens sends WM_INITMENUPOPUP
+    // for each level; sending the same (nothing is shown, nothing runs) asks Cubase to refresh checks and greys.
+    for (const auto& [sub, pos] : chain)
+        SendMessageW (w, WM_INITMENUPOPUP, reinterpret_cast<WPARAM> (sub), MAKELPARAM (pos, FALSE));
+    out.after = itemState (parent, id);
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it)
+        SendMessageW (w, WM_UNINITMENUPOPUP, reinterpret_cast<WPARAM> (it->first), 0);
+    return out;
+}
+
 InputResult runMenuCommand (int id)
 {
     auto w = menuWindow();
@@ -768,6 +827,7 @@ bool raiseWindowOf (void*) { return false; }
 std::vector<MenuEntry> cubaseMenu() { return {}; }
 PopupMenu openPopupMenu() { return {}; }
 InputResult runMenuCommand (int) { return InputResult::unsupported; }
+MenuState menuItemState (int) { return {}; }
 InputResult pressButton (const std::wstring&, const std::wstring&) { return InputResult::unsupported; }
 InputResult typeText (const std::wstring&) { return InputResult::unsupported; }
 InputResult pressKey (const std::wstring&) { return InputResult::unsupported; }

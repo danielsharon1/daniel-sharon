@@ -2910,7 +2910,7 @@ const MENU_HE = [
   [/ (פוסט ?-?רול|post-?roll) /, "Transport > Pre-roll & Post-roll > Use Post-roll", "toggle"],
   [/ (תציג|הצג|תראה|show) .*(אוטומציה|אוטומציות|automation) /, "Project > Track Folding > Show All Used Automation", "view"],
   [/ (תסתיר|הסתר|hide) .*(אוטומציה|אוטומציות|automation) /, "Project > Track Folding > Hide All Automation", "view"],
-  [/ (תחפש|חפש|search) .*(לופ|לופים|סאמפל|סאמפלים|loops?|samples?) /, "Media > MediaBay", "view"],
+  [/ (תחפש|חפש|תמצא|מצא|search|find) .*(לופ|לופים|סאמפל|סאמפלים|loops?|samples?) /, "Media > MediaBay", "view"],
   // File
   [/ (תייצא|ייצא|export) .*(ערוצים מסומנים|ערוצים נבחרים|selected tracks|סטמים|stems) /, "File > Export > Selected Tracks...", "dialog"],
   [/ (תייצא|ייצא|export) .*(מידי|midi) .*(קובץ|file)? /, "File > Export > MIDI File...", "dialog"],
@@ -3175,9 +3175,24 @@ function guideHit(t) {
     .sort((a, b) => b.score - a.score || b.shared - a.shared)[0];
   return best ? best.c : null;
 }
-async function runMenuPath(path) {
+async function findMenuItem(path) {
   const items = await menuItems();
-  const want = normPath(path), item = items.find((x) => x.norm === want) || items.find((x) => x.norm.endsWith(want.split(" > ").slice(-2).join(" > ")));
+  const want = normPath(path);
+  return items.find((x) => x.norm === want) || items.find((x) => x.norm.endsWith(want.split(" > ").slice(-2).join(" > "))) || null;
+}
+// An item's check mark and grey state (native "menuState": WM_INITMENUPOPUP asks Cubase to prepare the popups first).
+// Probe P41 found the HMENU's state stale when read as it was, so a toggle's state counts only once it is seen to
+// change; a grey item only stops a command, it is never reported as done.
+async function menuState(item) {
+  if (!item || !native.available()) return null;
+  const r = await window.__copilotNative("menuState", { cmd: item.id }).catch(() => null);
+  logLine("menu", `state ${item.path} → ${JSON.stringify(r)}`);
+  return r && r.ok ? { checked: !!r.checked, disabled: !!r.disabled } : null;
+}
+// What a grey item needs first, by where it is
+const menuNeeds = (p) => (/^Audio > /i.test(p) ? "לסמן קודם אירוע אודיו בחלון הפרויקט" : /^(MIDI|Scores) > /i.test(p) ? "לסמן קודם קטע מידי בחלון הפרויקט" : /^Edit > /i.test(p) ? "לסמן קודם משהו בחלון הפרויקט" : "");
+async function runMenuPath(path) {
+  const item = await findMenuItem(path);
   if (!item) return { ok: false, error: "NOT_IN_MENU" };
   const before = (await native.windows()) || [];
   const r = await window.__copilotNative("menuCommand", { cmd: item.id }).catch(() => null);
@@ -3191,6 +3206,11 @@ async function menuCmd(req, text) {
   const pk = req.where && /^Preferences > Editing > /i.test(req.where) ? prefKey(req.where) : null;
   if (pk) return prefCheckbox(pk, wantOf(fixVerbs(norm(text || ""))), pk);
   if (req.choose) return ask(req.prompt || "יש כמה פקודות בשם הזה. איזו?", req.choose.map((p) => [p, esc(pathHe(p))]).concat([["-", "ביטול"]]), (v) => (v === "-" ? bot("לא הרצתי כלום.") : menuCmd({ path: v, kind: menuKind(v), danger: MENU_DANGER.test(v) }, text)));
+  // Score Settings open only from a Score Editor (live run 54): without one, where it is
+  if (/^Scores > Settings/i.test(req.path || "") && !((await native.windows()) || []).some((w) => /score|תווים/i.test(w))) {
+    toTeach(text, "guided");
+    return bot(`צריך קודם עורך תווים פתוח: לסמן קטע מידי ואז ${b("Scores ← Open Score Editor")}. ההגדרה עצמה נמצאת ב: ${b((req.where || "Scores > Settings").replace(/ > /g, " ← "))}.`, { meta: "הנחיה · Copilot עוד לא עושה את זה לבד" });
+  }
   const go = async () => {
     let scope = "";
     const named = TRACK_SCOPED.test(req.path) || EVENT_SCOPED.test(req.path) ? findChannels(text ? fixVerbs(norm(text)) : "") : [];
@@ -3202,6 +3222,11 @@ async function menuCmd(req, text) {
       scope = ` ב-${b(nameOf(ch))}`;
     } else if (EVENT_SCOPED.test(req.path)) scope = " על מה שמסומן ב-Cubase";
     const n0 = P.channels.length;
+    const item0 = await findMenuItem(req.path), s0 = await menuState(item0);
+    if (s0 && s0.disabled && req.kind !== "view") {
+      const need = menuNeeds(item0.path);
+      return bot(`${b(pathHe(item0.path))} לא זמין עכשיו ב-Cubase (אפור בתפריט), אז לא הרצתי אותו.${need ? ` צריך ${need}, ואז לבקש שוב.` : ""}`, { meta: "מצב הפריט בתפריט של Cubase" });
+    }
     const r = await runMenuPath(req.path);
     if (!r.ok) return botErr(r.error === "NOT_IN_MENU" ? `לא מצאתי בתפריט של Cubase את ${b(pathHe(req.path))}.` : `Cubase לא קיבל את הפקודה ${b(pathHe(req.path))} (${esc(r.error)}).`);
     const label = b(pathHe(r.item.path));
@@ -3212,7 +3237,8 @@ async function menuCmd(req, text) {
       for (const end = now() + 2500; now() < end && !opened; ) { await sleep(200); opened = ((await native.windows()) || []).find((w) => !r.before.includes(w)) || null; }
       P.leaveFocus = !!opened;   // the dialog stays in front for the user
       const where = req.where ? ` ההגדרה נמצאת ב: ${b(req.where.replace(/ > /g, " ← "))}. את הערך בוחרים שם (את החלונות האלה Copilot עוד לא יודע למלא לבד).` : " ההגדרות בחלון הזה נבחרות בו.";
-      return bot(opened ? `פתחתי את ${label}.${where}` : `שלחתי ל-Cubase: ${label}. לא ראיתי חלון חדש נפתח; ייתכן שהוא כבר פתוח או שהפקודה לא זמינה עכשיו.${req.where ? where : ""}`, { meta: "פקודה מהתפריט של Cubase" });
+      const need = opened ? "" : menuNeeds(r.item.path);
+      return bot(opened ? `פתחתי את ${label}.${where}` : `שלחתי ל-Cubase: ${label}, אבל לא נפתח חלון.${need ? ` כנראה צריך ${need}.` : " ייתכן שהוא כבר פתוח או שהפקודה לא זמינה עכשיו."}${req.where ? where : ""}`, { meta: "פקודה מהתפריט של Cubase" });
     }
     // Project > Add Track > Folder/Marker/…: these open Cubase's Add Track dialog (live run 42); the user asked for the
     // track, so its Add Track button is pressed, as for audio tracks.
@@ -3228,6 +3254,16 @@ async function menuCmd(req, text) {
       }
     }
     if (req.kind === "toggle") {
+      await sleep(250);
+      const s1 = await menuState(r.item), want = wantOf(" " + fixVerbs(norm(text || "")) + " ");
+      if (s0 && s1 && s0.checked !== s1.checked) {   // the state is live: it changed with the command
+        if (want !== null && s1.checked !== want) {
+          await runMenuPath(r.item.path);
+          return bot(`${label} כבר היה ${want ? "דלוק" : "כבוי"}. לא שיניתי כלום.`, { meta: "נקרא מהסימון בתפריט של Cubase" });
+        }
+        bot(`${label}: עכשיו ${s1.checked ? "דלוק" : "כבוי"}.`, { meta: "נקרא מהסימון בתפריט של Cubase" });
+        return remember(leafOf(r.item.path), [async () => (await runMenuPath(r.item.path)).ok]);
+      }
       bot(`החלפתי מצב: ${label}.`, { meta: "פקודה מהתפריט של Cubase · Cubase לא מחזיר אם עכשיו דלוק או כבוי; אם התוצאה הפוכה, אפשר לבקש שוב" });
       return remember(leafOf(r.item.path), [async () => (await runMenuPath(r.item.path)).ok]);
     }
@@ -3708,7 +3744,7 @@ async function routingCmd(req, t) {
 const ON_RE = / [וה]?(תדליק|הדלק|תפעיל|הפעל|תשים|on) /, OFF_RE = / [וה]?(תכבה|כבה|תבטל|תוריד|off) /;
 function transportRequest(t) {
   const want = OFF_RE.test(t) ? false : ON_RE.test(t) ? true : null;
-  if (/(לופ|סייקל|\bcycle\b)/.test(t) && !/\d/.test(t) && !/(תמלא|fill|בראוזר|browser)/.test(t)) return { name: "cycle", want, label: "ה-Cycle (לופ)" };
+  if (/(לופ|סייקל|\bcycle\b)/.test(t) && !/\d/.test(t) && !/(תמלא|fill|בראוזר|browser|תחפש|חפש|תמצא|מצא|search|find|מדיה ?ביי|mediabay|העדפות|preferences|יעקוב|עוקב|follows)/.test(t)) return { name: "cycle", want, label: "ה-Cycle (לופ)" };
   if (/(פאנץ'?|פאנץ׳?|\bpunch\b) ?(אין|in)/.test(t)) return { name: "punch", want, label: "ה-Punch In" };
   // "תשים מרקר 2" too: Cubase's Set Marker N key did nothing live (runs 42–43), so it is Add Marker; Cubase numbers it
   if (/(תוסיף|הוסף|תשים|שים|\badd\b|תיצור) .*(מרקר|marker)/.test(t) && !/(ערוץ|טרק|טראק|track|חלון)/.test(t)) return { name: "markerAdd", once: true, label: "מרקר", undo: true };
@@ -4000,6 +4036,21 @@ async function afterCommand() {
     raiseLater = setTimeout(() => window.__copilotNative("raise", {}).catch(() => {}), 1800);
   }
 }
+// Preferences (live run 54): "בהעדפות"/"Preferences" is about that window, never the Cycle, solo or colours of the
+// project; known settings say where they are in it (Editing ones are ticked by prefCheckbox)
+const PREF_PLACES = [
+  [/(שמירה אוטומטית|אוטו ?סייב|auto ?-?save|גיבוי אוטומטי)/, "Preferences > General > Auto Save"],
+  [/((צעדי|שלבי|מספר|כמות) (ה)?(ביטול|ביטולים|undo|אנדו)|max(imum)? undo|undo steps)/, "Preferences > General > Maximum Undo Steps"],
+  [/(cycle follows range|(לופ|סייקל|cycle) .*(יעקוב|עוקב|ילך|follows?) .*(בחירה|בחירת|טווח|range|סלקשן))/, "Preferences > Editing > Cycle Follows Range Selection"],
+  [/(custom colou?rs?|(צבע|צבעים|colou?rs?) .*(רקע|ממשק|תצוגה|interface|background)|(רקע|ממשק) .*(צבע|צבעים))/, "Preferences > User Interface > Custom Colors"],
+];
+function prefRequest(t) {
+  const named = /(בהעדפות|העדפות|preferences|פרפרנס)/.test(t);
+  const hit = PREF_PLACES.find(([re]) => re.test(t));
+  if (!named && !hit) return null;
+  if (!hit) { const sr = settingByEnglish(t) || catalogHit(t); if (sr && sr.path && /preferences/i.test(sr.path + (sr.where || ""))) return sr; }
+  return { path: "Edit > Preferences...", kind: "dialog", danger: false, where: hit ? hit[1] : null };
+}
 async function runCommand(text) {
   const t = fixVerbs(norm(text));
   // plug-ins come and go: Cubase's list is read again (when its files changed) at most every 30 s, before a request
@@ -4018,10 +4069,11 @@ async function runCommand(text) {
   // what needs Mackie (mute, solo, volume, pan, sends, inserts…) never falls to a menu item that sounds alike
   const MCU_ONLY = /(תשתיק|השתק|מיוט|\bmute\b|סולו|solo|תגביר|תנמיך|ווליום|volume|פאן|\bpan\b|תזיז את|סנד|send|תשלח|תשים .* על|תטען|תעיף|תמחק|תכין להקלטה|\barm\b)/;
   if (!linked) {
-    const ok = native.available() && !/^\s*(בטל|תבטל|undo)\s*$/.test(t) && !(MCU_ONLY.test(t) && !menuHit(t) && !keyRequest(t)) && (/(מטרונום|metronome|קליק|טמפו|tempo|bpm)/.test(t) || settingByEnglish(t) || keyRequest(t) || menuHit(t) || (await menuRequest(t, text)) || catalogHit(t));
+    const ok = native.available() && !/^\s*(בטל|תבטל|undo)\s*$/.test(t) && !(MCU_ONLY.test(t) && !menuHit(t) && !keyRequest(t)) && (/(מטרונום|metronome|קליק|טמפו|tempo|bpm)/.test(t) || prefRequest(t) || settingByEnglish(t) || keyRequest(t) || menuHit(t) || (await menuRequest(t, text)) || catalogHit(t));
     if (!ok) return botErr("אין חיבור ל-Cubase דרך Mackie Control. אם loopMIDI פועל בלי פורטים (קורה אחרי הפעלה מחדש של המחשב), צריך לסגור ולפתוח אותו, ואז להפעיל מחדש את Cubase.");
     if (/(מטרונום|metronome|קליק)/.test(t) && !menuHit(t)) return metronomeCmd(t, text);
     if (/(טמפו|tempo|bpm)/.test(t) && !menuHit(t)) return tempoCmd(t, text);
+    const pr0 = prefRequest(t); if (pr0) return menuCmd(pr0, text);
     const k = keyRequest(t); if (k) return keyCmd(k);
     const sr = settingByEnglish(t); if (sr) return menuCmd(sr, text);
     const m = await menuRequest(t, text); if (m) return menuCmd(m, text);
@@ -4029,6 +4081,15 @@ async function runCommand(text) {
   }
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
+    const preq = native.available() ? prefRequest(t) : null;
+    if (preq) return menuCmd(preq, text);
+    // the time signature (probe P51): Cubase's "Enter Time Signature" key (Shift+C) showed no field, so the keys typed
+    // after it ran other commands; until the bar's field is found, where to change it
+    if (/(משקל|חתימת ה?זמן|time signature|סיגנצ'?ר)/.test(t) && (/\d+ ?\/ ?\d+/.test(t) || /(משקל|חתימת ה?זמן|time signature) /.test(t)) && !/(תוסיף|הוסף|טרק|טראק|track)/.test(t) && !menuHit(t)) {
+      const sig = (String(text).match(/(\d+) ?\/ ?(\d+)/) || []).slice(1).join("/");
+      toTeach(text, "guided");
+      return bot(`את המשקל Copilot עוד לא משנה לבד. ב-Cubase: לחיצה כפולה על המשקל (למשל 4/4) בסרגל הטרנספורט, להקליד ${b(sig || "את המשקל")} ו-Enter. לשינוי באמצע השיר: ${b("Project ← Add Track ← Signature")}, ואז לצייר את המשקל בתיבה הרצויה.`, { meta: "הנחיה · Copilot עוד לא עושה את זה לבד" });
+    }
     // a setting about automation ("שהאוטומציה תזוז עם הקליפים") is a setting, not the "not yet" automation (live run 45)
     const later = !menuHit(t) && !transportRequest(t) && !(native.available() && (settingByEnglish(t) || catalogHit(t))) && NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
     if (later) { toTeach(text, "feature:" + later[1]); return bot(`${later[2]} עוד לא נתמך. שמרתי את הבקשה, ונלמד אותה בהמשך.`, { meta: "רשימת \"ללמד\"" }); }

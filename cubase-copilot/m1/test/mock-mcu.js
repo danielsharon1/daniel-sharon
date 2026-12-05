@@ -589,11 +589,19 @@
       var it = (window.__cubaseMenu || []).filter(function (x) { return x.id === id; })[0];
       if (!it) return { ok: false, result: "notFound" };
       (S.menuRuns = S.menuRuns || []).push(it.path);
+      if (/^Transport > Pre-roll & Post-roll > Use (Pre|Post)-roll$/.test(it.path)) (S.checks = S.checks || {})[it.path] = !(S.checks || {})[it.path];
       if (it.path === "Transport > Activate Metronome") S.metronome = !S.metronome;
       if (/^Project > Add Track > (Folder|Marker|Arranger|Chord|Signature|Tempo|Transpose|Video|Ruler)$/.test(it.path)) S.addTrackMenu = it.path;   // opens the Add Track dialog
       if (it.path === "Edit > Undo") { S.menuUndos = (S.menuUndos || 0) + 1; var u = S.undo.pop(); if (u && u.type === "special") S.special.pop(); }
       if (/\.\.\.$/.test(it.path) || /^Audio > Processes > /.test(it.path) || /^(Media > MediaBay|Project > Pool|Studio > VST Instruments)$/.test(it.path)) (S.openWindows = S.openWindows || []).push(it.path.split(" > ").pop().replace(/\.\.\.$/, ""));
       return { ok: true, result: "sent" };
+    },
+    // Probe P41 found the menu's state stale; S.menuStateStale keeps it so (checked never changes)
+    menuState: function (id) {
+      var it = (window.__cubaseMenu || []).filter(function (x) { return x.id === id; })[0];
+      if (!it) return { ok: false };
+      var ch = !S.menuStateStale && !!(S.checks || {})[it.path], dis = (S.menuDisabled || []).indexOf(it.path) >= 0;
+      return { ok: true, checked: ch, disabled: dis, before: 0, after: (ch ? 8 : 0) | (dis ? 3 : 0) };
     },
     moveOutFromUnder: function (title) {
       if (title === PANEL) return S.panel ? { ok: true, result: "clear" } : { ok: false, result: "notFound" };
