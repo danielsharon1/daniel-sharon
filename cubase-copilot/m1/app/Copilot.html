@@ -3369,7 +3369,8 @@ async function projectSetupCmd(req, undoTo) {
   bot(`${f.he}: ${esc(r.before)} → ${b(r.after)}.${asked ? ` Cubase שואל משהו בחלון ${b(asked)}: התשובה שם היא שלך.` : ""}`, { meta: "נקרא בחזרה מהרשימה ב-Project Setup" });
   if (!undoTo) remember(`${f.he} ${r.after}`, [async () => { const back = r.before; await projectSetupCmd({ field: req.field, want: (x) => x === back, label: back }, true); return true; }]);
 }
-/* Preferences > Editing checkboxes (probe P43): Preferences is 872×818 at 125 %, its page tree has "Editing" at
+/* Preferences > Editing checkboxes (probe P43): Preferences is 872×818 at 125 % (it keeps a size the user gives it: 890×979 in live run 56; its page tree and
+   boxes stay at the top left, so only its width and a least height are checked), its page tree has "Editing" at
    (80, 36) when scrolled to the top, and the page's checkboxes are at x 343–358 with these tops. A box reads ≈ 0,0,0
    unchecked and ≈ 97,104,108 checked (10×10 average); every box having one of those two looks is how Copilot knows
    the Editing page is the one showing before it clicks anything. OK and Cancel are Win32 buttons. */
@@ -3392,7 +3393,7 @@ async function prefCheckbox(key, want, label, undo) {
   if (!wasOpen) { const r = await runMenuPath("Edit > Preferences..."); if (!r.ok || !(await waitWindow(T))) return botErr("לא הצלחתי לפתוח את Preferences."); }
   const info = await native.windowInfo(T), s = ((info && info.dpi) || 120) / 120;
   const cancel = async () => { await native.button(T, "Cancel"); };
-  if (!(info && info.ok && Math.abs(info.width - 872 * s) < 30 * s && Math.abs(info.height - 818 * s) < 30 * s)) { P.leaveFocus = true; return bot(`פתחתי את Preferences, אבל הגודל שלו שונה ממה ש-Copilot מכיר, אז לא נגעתי בו. ההגדרה: Editing ← ${esc(label)}.`, { err: true }); }
+  if (!(info && info.ok && Math.abs(info.width - 872 * s) < 40 * s && info.height > 790 * s)) { P.leaveFocus = true; return bot(`פתחתי את Preferences, אבל הגודל שלו שונה ממה ש-Copilot מכיר, אז לא נגעתי בו. ההגדרה: Editing ← ${esc(label)}.`, { err: true }); }
   const c = await native.click(T, 80 * s, 36 * s, true, false);
   if (c && c.result === "covered") { await native.moveOutFromUnder(T); await native.click(T, 80 * s, 36 * s, true, false); }
   await sleep(500);
@@ -3810,7 +3811,7 @@ async function transportCmd(req, t) {
    (1120, 32), Click at (1270, 32)) is used, moved out from under Copilot, and closed again if Copilot opened it.
    The Click button reads ≈ 124–151 ON and ≈ 78 OFF on Copilot's 6×6 box, so the line is at ≈ 105. */
 // sigX: the time signature field, right of the tempo (probe P53; measured +592/−25 at 3440 px, its box ±30)
-const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, sigX: 590, trackBox: [432, -17], minTempoW: 1900,
+const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, sigX: 590, minSigW: 1800, trackBox: [432, -17], minTempoW: 1900,
   panel: { title: "Transport Panel", tempo: [1120, 32], click: [1270, 32] } };
 async function projectWindow() {
   const title = ((await native.windows()) || []).find((w) => /^Cubase .*Project - /.test(w));
@@ -3953,7 +3954,8 @@ async function setTempo(pw, v) {
 const sigText = (x) => { const m = /^\s*(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*$/.exec(x || ""); return m && +m[1] >= 1 && /^(1|2|4|8|16|32)$/.test(m[2]) ? `${+m[1]}/${m[2]}` : null; };
 async function sigField(pw, action, text) {
   if (TRANSPORT.sigX == null) return { error: "NO_SIG" };
-  if (pw.W < TRANSPORT.minTempoW * pw.s) return { error: "NARROW" };
+  // the bar's right-hand group slides over the signature below 1780 px (live run 56)
+  if (pw.W < TRANSPORT.minSigW * pw.s) return { error: "NARROW" };
   const c = await native.click(pw.title, pw.W / 2 + TRANSPORT.sigX * pw.s, pw.H + TRANSPORT.y * pw.s, true, true);
   if (c && c.result === "covered") return { error: "COVERED" };
   for (const end = now() + 1500; now() < end; ) {
@@ -3981,7 +3983,7 @@ async function sigCmd(text) {
   const set = async (v) => { const r = await sigField(pw, "set", v); if (r.error) return null; await sleep(400); const r2 = await sigField(pw, "cancel"); return r2.value || null; };
   const after = await set(want);
   if (after !== want) return botErr(`שלחתי משקל ${want}, אבל Cubase מציג ${after || "משהו אחר"}.`);
-  bot(`המשקל: ${rd.value} → ${b(want)}.`, { meta: "אומת בשדה המשקל של Cubase · משתנה מהתיבה שבה נמצא הסמן" });
+  bot(`המשקל: ${rd.value} → ${b(want)}.${/(תיבה|בר|bar|מתיבה|מהתיבה) ?\d/.test(text) ? " את המשקל מתיבה מסוימת שמים בטרק משקל (Project ← Add Track ← Signature); השדה בסרגל משנה את המשקל שלפני הסמן." : ""}`, { meta: "אומת בשדה המשקל של Cubase · השדה משנה את המשקל האחרון שלפני הסמן; בלי טרק משקל, זה המשקל של כל הפרויקט" });
   remember(`משקל ${want}`, [async () => (await set(rd.value)) === rd.value]);
 }
 const TEMPO_ERR = {
