@@ -1333,7 +1333,12 @@ const num = (t) => { const m = t.match(/\d+(?:\.\d+)?/); return m ? parseFloat(m
 // A signed amount in dB: "מינוס 10", "על -3", "6-" (minus typed after the number in RTL), "אפס". The hyphen in "ל-6"
 // or "ב-3" belongs to the Hebrew prefix and is not a minus. The channel number ("ערוץ 2") is never the amount.
 function amountOf(raw) {
-  const t = " " + String(raw).replace(/ערוץ\s*(?:מספר\s*)?\d+/g, " ") + " ";
+  let t = " " + String(raw).replace(/ערוץ\s*(?:מספר\s*)?\d+/g, " ") + " ";
+  // a channel's own number is no amount ("תעלה את הגלייד ב-Serum 03" set Glide to 3)
+  for (const c of (typeof P !== "undefined" && P.channels) || []) {
+    const n = String(nameOf(c) || "").match(/^(.*\D)\s(\d+)$/);
+    if (n && n[1].trim().length >= 2) t = t.replace(new RegExp(reEsc(n[1].trim()) + "\\s+0*" + +n[2] + "(?!\\d)", "gi"), " ");
+  }
   if (/\sאפס\s/.test(t)) return 0;
   const m = /\d+(?:\.\d+)?/.exec(t); if (!m) return null;
   let v = parseFloat(m[0]), i = m.index - 1;

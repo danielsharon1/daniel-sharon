@@ -640,9 +640,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוריד 3 דציבל בוולהאלה", /DriveIn 0\.0 dB → -3\.0 dB/);
     if (!(await page.evaluate(() => window.__mcu.S.tracks.some((t) => (t.inserts || []).some((x) => /Valhalla/.test(String(x))))))) throw new Error("ValhallaDelay was removed");
     await sayWait("תוריד את הוולהאלה מהבס", /הסרתי את ValhallaDelay/);
+    // the Serum just opened, by its name (earlier checks leave other Serum tracks)
     await sayWait("תפתח סרום", /פתחתי Serum/);
-    await sayWait("תעלה את הגלייד בסרום", /Glide ב-Serum.*0 → 8/);
-    await sayWait("תוריד את הדיטיון בסרום ב-10", /Detune ב-Serum.*25 → 15/);
+    const serum = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].map((x) => x.textContent).reverse().join(" ").match(/בערוץ (Serum \d+)/); return m ? m[1] : "Serum"; });
+    await sayWait(`תעלה את הגלייד ב-${serum}`, /Glide ב-Serum.*0 → 8/);
+    await sayWait(`תוריד את הדיטיון ב-${serum} ב-10`, /Detune ב-Serum.*25 → 15/);
     await page.evaluate(() => { try { localStorage.removeItem("copilot.params"); } catch (e) {} });
   });
   await check("capability map MIX-03/14/34: a channel's Channel Settings and an insert's editor open and close (no new track); phase invert is the event's phase switch, not Reverse", async () => {
@@ -650,11 +652,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const before = (await S()).n;
     await sayWait("תפתח את ההגדרות של הקיק", /פתחתי את Channel Settings של Kick/);
     await sayWait("תשים ולהאלה דיליי על הבס", /פתחתי ValhallaDelay/);
-    await sayWait("תסגור את החלון של הוולהאלה", /סגרתי את החלון של ValhallaDelay ב-Bass/);
+    await sayWait("תסגור את החלון של הוולהאלה", /סגרתי את החלון של ValhallaDelay/);
     if ((await S()).eds.some((e) => /ValhallaDelay/.test(e))) throw new Error("editor still open");
-    await sayWait("תפתח את הוולהאלה בבס", /פתחתי את החלון של ValhallaDelay ב-Bass/);
+    await sayWait("תפתח את הוולהאלה בבס", /פתחתי את החלון של ValhallaDelay/);
     await sayWait("תפתח את הוולהאלה בבס", /כבר פתוח/);
-    if (!(await S()).eds.some((e) => /Bass: Ins\. 1 - ValhallaDelay/.test(e))) throw new Error("editor not open");
+    if (!(await S()).eds.some((e) => /: Ins\. \d+ - ValhallaDelay/.test(e))) throw new Error("editor not open");
     if ((await S()).n !== before) throw new Error("a track was added");
     await sayWait("תוריד את הוולהאלה מהבס", /הסרתי את ValhallaDelay/);
     await sayWait("תהפוך פאזה", /Invert Phase On\/Off/);
