@@ -3181,10 +3181,12 @@ async function findMenuItem(path) {
   return items.find((x) => x.norm === want) || items.find((x) => x.norm.endsWith(want.split(" > ").slice(-2).join(" > "))) || null;
 }
 // An item's check mark and grey state (native "menuState": WM_INITMENUPOPUP asks Cubase to prepare the popups first).
-// Probe P41 found the HMENU's state stale when read as it was, so a toggle's state counts only once it is seen to
-// change; a grey item only stops a command, it is never reported as done.
+// Live run 55 (probe P52): Cubase draws its own menus and the HMENU's state bits are frozen, even after
+// WM_INITMENUPOPUP or with the menu open (on items read off, grey ones enabled, Add Track > Signature grey).
+// So it isn't read; the code stays for another Cubase version that keeps them.
+const MENU_STATE_LIVE = false;
 async function menuState(item) {
-  if (!item || !native.available()) return null;
+  if (!MENU_STATE_LIVE || !item || !native.available()) return null;
   const r = await window.__copilotNative("menuState", { cmd: item.id }).catch(() => null);
   logLine("menu", `state ${item.path} → ${JSON.stringify(r)}`);
   return r && r.ok ? { checked: !!r.checked, disabled: !!r.disabled } : null;
@@ -3223,6 +3225,12 @@ async function menuCmd(req, text) {
     } else if (EVENT_SCOPED.test(req.path)) scope = " על מה שמסומן ב-Cubase";
     const n0 = P.channels.length;
     const item0 = await findMenuItem(req.path), s0 = await menuState(item0);
+    // MediaBay, Pool, VST Instruments…: their command opens and closes them (live run 55 closed MediaBay), so an
+    // open one is brought to the front
+    if (req.kind === "view" && item0) {
+      const title = leafOf(item0.path), open = ((await native.windows()) || []).find((w) => w === title || w.startsWith(title + " "));
+      if (open && !/(close|סגור|תסגור)/i.test(text || "")) { await native.activate(open); P.leaveFocus = true; return bot(`${b(open)} כבר פתוח. הבאתי אותו לפנים.`, { meta: "פקודה מהתפריט של Cubase" }); }
+    }
     if (s0 && s0.disabled && req.kind !== "view") {
       const need = menuNeeds(item0.path);
       return bot(`${b(pathHe(item0.path))} לא זמין עכשיו ב-Cubase (אפור בתפריט), אז לא הרצתי אותו.${need ? ` צריך ${need}, ואז לבקש שוב.` : ""}`, { meta: "מצב הפריט בתפריט של Cubase" });
@@ -3238,7 +3246,9 @@ async function menuCmd(req, text) {
       P.leaveFocus = !!opened;   // the dialog stays in front for the user
       const where = req.where ? ` ההגדרה נמצאת ב: ${b(req.where.replace(/ > /g, " ← "))}. את הערך בוחרים שם (את החלונות האלה Copilot עוד לא יודע למלא לבד).` : " ההגדרות בחלון הזה נבחרות בו.";
       const need = opened ? "" : menuNeeds(r.item.path);
-      return bot(opened ? `פתחתי את ${label}.${where}` : `שלחתי ל-Cubase: ${label}, אבל לא נפתח חלון.${need ? ` כנראה צריך ${need}.` : " ייתכן שהוא כבר פתוח או שהפקודה לא זמינה עכשיו."}${req.where ? where : ""}`, { meta: "פקודה מהתפריט של Cubase" });
+      // Preferences is modal (live run 55): while it is open Cubase takes no command, so the user is told to close it
+      const modalNote = opened && /^Preferences/i.test(opened) ? " כל עוד חלון Preferences פתוח, Cubase לא מקבל פקודות אחרות, אז כדאי לסגור אותו (OK או Cancel) לפני הבקשה הבאה." : "";
+      return bot(opened ? `פתחתי את ${label}.${where}${modalNote}` : `שלחתי ל-Cubase: ${label}, אבל לא נפתח חלון.${need ? ` כנראה צריך ${need}.` : " ייתכן שהוא כבר פתוח או שהפקודה לא זמינה עכשיו."}${req.where ? where : ""}`, { meta: "פקודה מהתפריט של Cubase" });
     }
     // Project > Add Track > Folder/Marker/…: these open Cubase's Add Track dialog (live run 42); the user asked for the
     // track, so its Add Track button is pressed, as for audio tracks.
@@ -3403,7 +3413,7 @@ async function prefCheckbox(key, want, label, undo) {
   bot(`${esc(label)}: ${want ? "מסומן" : "לא מסומן"}.`, { meta: "Preferences ← Editing · אומת בתיבת הסימון" });
   if (!undo) remember(label, [async () => { await prefCheckbox(key, !want, label, true); return true; }]);
 }
-const wantOf = (t) => (/(^| )(שלא|אל|בלי|תכבה|תבטל|תוריד את הסימון|off) /.test(t) ? false : /( תדליק| תפעיל| תסמן| שכן| on |^ ש\S+)/.test(t) ? true : null);
+const wantOf = (t) => (/(^| )(שלא|אל|בלי|תכבה|תבטל|תוריד את הסימון|off) /.test(t) ? false : /( תדליק| תפעיל| תסמן| שכן| on |^ ש\S+| תעשה ש)/.test(t) ? true : null);
 /* Key commands (layer 2; docs/research/cubase11-key-commands.md). Commands with a key but no menu item (tools, snap,
    autoscroll, nudge, numbered markers, window zones, workspaces) are sent as keys to the project window, only while
    it is in front. The keys are this computer's, read from Cubase's own "Key Commands.xml" (probe P41), so a changed
@@ -3799,7 +3809,9 @@ async function transportCmd(req, t) {
    can cover the bar; a real click refuses a covered point. Then the floating Transport Panel (F2, 1543×65: tempo at
    (1120, 32), Click at (1270, 32)) is used, moved out from under Copilot, and closed again if Copilot opened it.
    The Click button reads ≈ 124–151 ON and ≈ 78 OFF on Copilot's 6×6 box, so the line is at ≈ 105. */
-const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, trackBox: [432, -17], minTempoW: 1900,
+// sigX: the time signature field, right of the tempo (probe P53); null until its offset is measured, and then the
+// signature is changed by Copilot, else the user is told where
+const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, sigX: null, trackBox: [432, -17], minTempoW: 1900,
   panel: { title: "Transport Panel", tempo: [1120, 32], click: [1270, 32] } };
 async function projectWindow() {
   const title = ((await native.windows()) || []).find((w) => /^Cubase .*Project - /.test(w));
@@ -3936,6 +3948,43 @@ async function setTempo(pw, v) {
   const r2 = await tempoField(pw, "cancel", "", ctx);
   return { ok: r2.value != null && Math.abs(r2.value - v) < 0.01, before: r.value, after: r2.value };
 }
+// The time signature field in the Transport Bar (probe P53): a double-click opens an Edit holding "4/4"; Enter commits
+// it at the project cursor's bar. What opened is read first: anything not a signature (the tempo's "120.000") is left
+// with Escape. { value: "4/4" } or { error }.
+const sigText = (x) => { const m = /^\s*(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*$/.exec(x || ""); return m && +m[1] >= 1 && /^(1|2|4|8|16|32)$/.test(m[2]) ? `${+m[1]}/${m[2]}` : null; };
+async function sigField(pw, action, text) {
+  if (TRANSPORT.sigX == null) return { error: "NO_SIG" };
+  if (pw.W < TRANSPORT.minTempoW * pw.s) return { error: "NARROW" };
+  const c = await native.click(pw.title, pw.W / 2 + TRANSPORT.sigX * pw.s, pw.H + TRANSPORT.y * pw.s, true, true);
+  if (c && c.result === "covered") return { error: "COVERED" };
+  for (const end = now() + 1500; now() < end; ) {
+    const e = await native.focusedEdit(pw.title, "read");
+    if (e && e.ok) {
+      const v = sigText(e.text);
+      if (!v) { await native.focusedEdit(pw.title, "cancel"); logLine("native", `signature field: opened "${e.text}", not a signature`); return { error: "NO_SIG" }; }
+      await native.focusedEdit(pw.title, action, text);
+      logLine("native", `signature field: ${v} (${action}${text ? " " + text : ""})`);
+      return { value: v };
+    }
+    await sleep(150);
+  }
+  return { error: "NO_SIG" };
+}
+async function sigCmd(text) {
+  const want = sigText((String(text).match(/(\d{1,2}) ?[\/.] ?(\d{1,2})/) || [""])[0]);
+  const guide = (why) => { toTeach(text, "guided"); return bot(`${why}ב-Cubase: לחיצה כפולה על המשקל (למשל 4/4) בסרגל הטרנספורט, להקליד ${b(want || "את המשקל")} ו-Enter. לשינוי באמצע השיר: ${b("Project ← Add Track ← Signature")}, ואז לצייר את המשקל בתיבה הרצויה.`, { meta: "הנחיה" }); };
+  const pw = native.available() ? await projectWindow() : null;
+  if (!pw || TRANSPORT.sigX == null) return guide("את המשקל Copilot עוד לא משנה לבד. ");
+  const rd = await sigField(pw, "cancel");
+  if (rd.error) return guide(rd.error === "NARROW" ? "חלון הפרויקט צר מכדי להציג את המשקל בסרגל הטרנספורט. " : rd.error === "COVERED" ? "שדה המשקל מוסתר מאחורי חלון אחר. " : "לא הצלחתי לפתוח את שדה המשקל. ");
+  if (!want) return bot(`המשקל עכשיו ${b(rd.value)}.`, { meta: "נקרא משדה המשקל ב-Cubase" });
+  if (want === rd.value) return bot(`המשקל כבר ${b(want)}.`, { meta: "נקרא משדה המשקל ב-Cubase" });
+  const set = async (v) => { const r = await sigField(pw, "set", v); if (r.error) return null; await sleep(400); const r2 = await sigField(pw, "cancel"); return r2.value || null; };
+  const after = await set(want);
+  if (after !== want) return botErr(`שלחתי משקל ${want}, אבל Cubase מציג ${after || "משהו אחר"}.`);
+  bot(`המשקל: ${rd.value} → ${b(want)}.`, { meta: "אומת בשדה המשקל של Cubase · משתנה מהתיבה שבה נמצא הסמן" });
+  remember(`משקל ${want}`, [async () => (await set(rd.value)) === rd.value]);
+}
 const TEMPO_ERR = {
   NO_FIELD: "לא הצלחתי לפתוח את שדה הטמפו של Cubase.",
   COVERED: "שדה הטמפו מוסתר מאחורי חלון אחר (אולי החלון של Copilot). אפשר להזיז את החלון ולבקש שוב.",
@@ -4042,7 +4091,7 @@ const PREF_PLACES = [
   [/(שמירה אוטומטית|אוטו ?סייב|auto ?-?save|גיבוי אוטומטי)/, "Preferences > General > Auto Save"],
   [/((צעדי|שלבי|מספר|כמות) (ה)?(ביטול|ביטולים|undo|אנדו)|max(imum)? undo|undo steps)/, "Preferences > General > Maximum Undo Steps"],
   [/(cycle follows range|(לופ|סייקל|cycle) .*(יעקוב|עוקב|ילך|follows?) .*(בחירה|בחירת|טווח|range|סלקשן))/, "Preferences > Editing > Cycle Follows Range Selection"],
-  [/(custom colou?rs?|(צבע|צבעים|colou?rs?) .*(רקע|ממשק|תצוגה|interface|background)|(רקע|ממשק) .*(צבע|צבעים))/, "Preferences > User Interface > Custom Colors"],
+  [/(custom colou?rs?|(צבע|צבעים|colou?rs?) .*(רקע|ממשק|תצוגה|interface|background)|(רקע|ממשק) .*(צבע|צבעים))/, "Preferences > User Interface > Color Schemes > Custom Color Scheme > Project Area Background"],
 ];
 function prefRequest(t) {
   const named = /(בהעדפות|העדפות|preferences|פרפרנס)/.test(t);
@@ -4083,13 +4132,8 @@ async function runCommand(text) {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
     const preq = native.available() ? prefRequest(t) : null;
     if (preq) return menuCmd(preq, text);
-    // the time signature (probe P51): Cubase's "Enter Time Signature" key (Shift+C) showed no field, so the keys typed
-    // after it ran other commands; until the bar's field is found, where to change it
-    if (/(משקל|חתימת ה?זמן|time signature|סיגנצ'?ר)/.test(t) && (/\d+ ?\/ ?\d+/.test(t) || /(משקל|חתימת ה?זמן|time signature) /.test(t)) && !/(תוסיף|הוסף|טרק|טראק|track)/.test(t) && !menuHit(t)) {
-      const sig = (String(text).match(/(\d+) ?\/ ?(\d+)/) || []).slice(1).join("/");
-      toTeach(text, "guided");
-      return bot(`את המשקל Copilot עוד לא משנה לבד. ב-Cubase: לחיצה כפולה על המשקל (למשל 4/4) בסרגל הטרנספורט, להקליד ${b(sig || "את המשקל")} ו-Enter. לשינוי באמצע השיר: ${b("Project ← Add Track ← Signature")}, ואז לצייר את המשקל בתיבה הרצויה.`, { meta: "הנחיה · Copilot עוד לא עושה את זה לבד" });
-    }
+    // the time signature: its field in the Transport Bar (probe P53); Shift+C ("Enter Time Signature") showed none (P51)
+    if (/(משקל|חתימת ה?זמן|time signature|סיגנצ'?ר)/.test(t) && (/\d+ ?\/ ?\d+/.test(t) || /(משקל|חתימת ה?זמן|time signature) /.test(t)) && !/(תוסיף|הוסף|טרק|טראק|track)/.test(t) && !menuHit(t)) return sigCmd(text);
     // a setting about automation ("שהאוטומציה תזוז עם הקליפים") is a setting, not the "not yet" automation (live run 45)
     const later = !menuHit(t) && !transportRequest(t) && !(native.available() && (settingByEnglish(t) || catalogHit(t))) && NOT_YET.find(([re, key]) => re.test(t) && !(key === "input" && / (ערוץ|טראק|ווקאל|גיטרה) /.test(t)));
     if (later) { toTeach(text, "feature:" + later[1]); return bot(`${later[2]} עוד לא נתמך. שמרתי את הבקשה, ונלמד אותה בהמשך.`, { meta: "רשימת \"ללמד\"" }); }
@@ -4344,7 +4388,7 @@ $("#savePorts").onclick = async () => {
 };
 $("#resetPorts").onclick = () => { store.set("copilot.ports", null); fillPortPickers(); };
 
-window.__copilot = { get drv() { return drv; }, P, handle, posToDb, dbToPos, LOG, toggleSupport };
+window.__copilot = { get drv() { return drv; }, TRANSPORT, P, handle, posToDb, dbToPos, LOG, toggleSupport };
 boot();
 </script>
 </body>

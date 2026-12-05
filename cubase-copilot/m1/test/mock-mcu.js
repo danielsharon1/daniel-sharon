@@ -440,6 +440,7 @@
         if (!real) return { ok: true, result: "sent" };   // posted clicks do nothing in the Transport Bar (probe P32)
         if (S.coverBar && y > PW.h - 40) return { ok: false, result: "covered" };
         if (Math.abs(x - (PW.w - 246)) < 12 && Math.abs(y - (PW.h - 26)) < 10 && !dbl) S.metronome = !S.metronome;
+        else if (dbl && S.sigX != null && Math.abs(x - (PW.w / 2 + S.sigX)) < 15 && Math.abs(y - (PW.h - 26)) < 10) S.tempoEdit = { text: S.sig || "4/4", sig: true };
         else if (dbl && Math.abs(x - (PW.w / 2 + 503)) < 25 && Math.abs(y - (PW.h - 26)) < 10) { if (PW.w >= 1500) S.tempoEdit = { text: S.tempo.toFixed(3) }; else S.metronomeSetup = true; }
         return { ok: true, result: "sent" };
       }
@@ -572,6 +573,7 @@
     focusedEdit: function (title, action, text) {
       if ((title !== PROJ && title !== PANEL) || !S.tempoEdit || S.fg !== title) return { ok: false };
       var was = S.tempoEdit.text;
+      if (action === "set" && S.tempoEdit.sig) { if (/^\d{1,2}\/(1|2|4|8|16|32)$/.test(text)) S.sig = text; S.tempoEdit = null; return { ok: true, text: was }; }
       if (action === "set") { var v = parseFloat(text); if (v >= 30 && v <= 300) S.tempo = v; S.tempoEdit = null; }
       if (action === "cancel") S.tempoEdit = null;
       return { ok: true, text: was };

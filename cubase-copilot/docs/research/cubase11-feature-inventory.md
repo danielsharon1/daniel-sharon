@@ -825,7 +825,7 @@ Every row is marked "(setting)". **Location** is written dialog > page > option.
 | PRF-88 | (setting) Click locator range activates cycle; locate when clicked in empty space | Preferences > Transport | checkboxes | "שלחיצה בריק תזיז את הסמן" |
 | PRF-89 | (setting) Zoom while locating in time scale | Preferences > Transport (v11) / Editing > Zoom | checkbox | — |
 | PRF-90 | (setting) Scrub volume; high quality scrub; inserts while scrubbing | Preferences > Transport > Scrub | number + checkboxes | — |
-| PRF-91 | (setting) Custom color scheme / desktop color | Preferences > User Interface > Custom Colors (Color Schemes) | color | "תעשה ממשק כהה יותר" |
+| PRF-91 | (setting) Custom color scheme / desktop color | Preferences > User Interface > Color Schemes > Custom Color Scheme (live run 55) | color | "תעשה ממשק כהה יותר" |
 | PRF-92 | (setting) Auto track/channel color mode | Preferences > User Interface > Track & MixConsole Channel Colors > Auto Track/Channel Color Mode | menu | "שטרקים חדשים יקבלו צבע אקראי" |
 | PRF-93 | (setting) Colorize track controls / MixConsole channels; color strength | Preferences > User Interface > Track & MixConsole Channel Colors | checkboxes + slider | "שהפיידרים יהיו בצבע הטרק" |
 | PRF-94 | (setting) Track type default colors; MixConsole fader/rack colors | Preferences > User Interface | colors | — |

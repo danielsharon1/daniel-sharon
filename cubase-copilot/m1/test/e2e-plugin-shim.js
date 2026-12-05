@@ -572,25 +572,31 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תדליק את המטרונום", /המטרונום דולק/);
     if (await page.evaluate(() => window.__mcu.S.tempoEdit)) throw new Error("the tempo editor was left open");
   });
-  await check("live run 54: menu toggles read their check mark (already on, off now); a grey item isn't run; loops search opens MediaBay; Preferences requests point into Preferences", async () => {
+  await check("live runs 54–55: a menu toggle is reported as switched (Cubase's menu state is frozen) and undone; MediaBay opens once and stays open; loops search opens MediaBay; Preferences requests point into Preferences", async () => {
     const S = () => page.evaluate(() => window.__mcu.S);
-    await sayWait("תפעיל פרי רול", /Use Pre-roll: עכשיו דלוק/);
-    await sayWait("תפעיל פרי רול", /Use Pre-roll כבר היה דלוק/);
-    if (!(await S()).checks["Transport > Pre-roll & Post-roll > Use Pre-roll"]) throw new Error("already on, but left off");
-    await sayWait("תכבה פרי רול", /Use Pre-roll: עכשיו כבוי/);
+    await sayWait("תפעיל פרי רול", /החלפתי מצב: .*Use Pre-roll/);
     await sayWait("בטל", /ביטלתי/);
-    if (!(await S()).checks["Transport > Pre-roll & Post-roll > Use Pre-roll"]) throw new Error("undo didn't turn pre-roll back on");
-    await page.evaluate(() => { window.__mcu.S.menuDisabled = ["Audio > Generate Harmony Voices..."]; });
-    await sayWait("תפתח קולות הרמוניה", /לא זמין עכשיו.*אירוע אודיו/);
-    if (((await S()).menuRuns || []).some((x) => /Harmony/.test(x))) throw new Error("a grey item was run");
-    const cyc = (await S()).cycle;
-    await sayWait("תחפש לופ של תופים", /MediaBay/);
+    if ((await S()).checks["Transport > Pre-roll & Post-roll > Use Pre-roll"]) throw new Error("undo didn't switch pre-roll back");
+    const cyc = (await S()).cycle, runs0 = ((await S()).menuRuns || []).length;
+    await sayWait("תחפש לופים", /MediaBay/);
+    await sayWait("תחפש לופ של תופים", /MediaBay.*כבר פתוח/);
+    if (((await S()).menuRuns || []).slice(runs0).filter((x) => x === "Media > MediaBay").length !== 1) throw new Error("MediaBay's command ran twice (it closes it)");
     await sayWait("תעשה שהלופ יעקוב אחרי בחירת הטווח", /Cycle Follows Range Selection/);
-    await sayWait("תשנה את צבע הרקע של חלון הפרויקט", /Custom Colors/);
+    await sayWait("תשנה את צבע הרקע של חלון הפרויקט", /Custom Color Scheme/);
     if ((await S()).cycle !== cyc) throw new Error("the Cycle changed");
     if (((await S()).menuRuns || []).some((x) => /Colorize/.test(x))) throw new Error("Colorize was run");
     await sayWait("תציג טאבים לגיטרה", /עורך תווים.*Tablature/);
-    await page.evaluate(() => { const s = window.__mcu.S; s.menuDisabled = []; s.openWindows = (s.openWindows || []).filter((w) => w !== "Preferences" && w !== "MediaBay"); });
+    await page.evaluate(() => { const s = window.__mcu.S; s.openWindows = (s.openWindows || []).filter((w) => w !== "Preferences" && w !== "MediaBay"); });
+  });
+  await check("probe P53: the time signature in the Transport Bar's field (read, set, already, undo); without its offset, where it is", async () => {
+    await sayWait("תשנה את המשקל ל-7/8", /עוד לא משנה לבד.*7\/8/);
+    await page.evaluate(() => { window.__copilot.TRANSPORT.sigX = 585; window.__mcu.S.sigX = 585; });
+    await sayWait("תשנה את המשקל ל-7/8", /המשקל: 4\/4 → 7\/8/);
+    await sayWait("תשנה את המשקל ל-7/8", /המשקל כבר 7\/8/);
+    await sayWait("בטל", /ביטלתי: משקל 7\/8/);
+    const st = await page.evaluate(() => { const s = window.__mcu.S; return { sig: s.sig, t: s.tempo, ms: !!s.metronomeSetup, ed: s.tempoEdit }; });
+    if (st.sig !== "4/4" || st.ms || st.ed) throw new Error(JSON.stringify(st));
+    await page.evaluate(() => { window.__copilot.TRANSPORT.sigX = null; });
   });
   await check("live run 33: a narrow project window (no tempo in its bar) and a covered bar use the Transport Panel; the Click reads ON at 124", async () => {
     const S = () => page.evaluate(() => { const s = window.__mcu.S; return { m: s.metronome, t: s.tempo, p: s.panel, ms: s.metronomeSetup, opens: s.panelOpens || 0 }; });
