@@ -1,0 +1,73 @@
+﻿# M1 live run 60 (2026-12-06)
+
+Build: c2c6752 (CI zip 2fc9e5a) on Cubase 11.0.41, Mackie Control, Focusrite Scarlett 2i4 (Focusrite USB ASIO), Alesis V49.
+Empty project, one stereo audio track (Audio 01), Copilot on Stereo Out Ins. 1. Nothing saved; the project was thrown away afterwards.
+
+Note for every run: this Cubase does not open a plug-in's editor by itself after an insert, so Copilot's inserts show no editor window.
+Inserts were verified through Copilot's Mackie read-back and its log.
+
+## A. Plug-in engine (run 59 items)
+
+| # | Phrase | Result | What happened |
+|---|---|---|---|
+| A1a | תוריד את ה-Threshold בפרו-סי ב-5 | FAIL | Pro-C 2 was on Ins. 1. Copilot asked "איזו הגדרה של Fresh Air לשנות?" with Fresh Air's chips: פרו-סי resolved to Fresh Air. |
+| A1b | תעלה את המיקס בסאטורן ל-90 | OK (limit) | It picked Saturn 2 correctly. Its reply: Saturn 2 doesn't expose its settings to Cubase through Mackie, so the editor was opened. |
+| A1c | תעלה את ה-High Air בפרש אייר | OK | Fresh Air on Audio 01: HighAir 0 % → 10 %. |
+| A1d | תוריד את הקומפרסור באופטו | PARTIAL | The right plug-in (bx_opto), but it asked "איזו הגדרה של bx_opto לשנות?" (ScFl, Out, Peak, Speed, Bank, Mix, Sol, ScF, Power). "הקומפרסור" isn't mapped to a parameter. |
+| A2 | תשים דיקיי 3 שניות בוואלהלה | PARTIAL | ValhallaVintageVerb Decay: 4.00 s → 2.93 s (run 59: 2.79). Still not exactly 3. |
+| A3 | ל-100, then a plain raise of High Air in Fresh Air | OK | First 10 % → 100 %. Then "100 % → 100 %" with "כבר במקסימום, אז לא השתנה". No drop. |
+| A4a | תעלה את ה-Output Level בפרו-קיו ב-2 | BUG | Pro-Q 3 got two changes: GainSca 100.0 % → 101.6 % *and* OutputL 0.00 → +2.27 dB. Two issues: Gain Scale was touched, and +2.27 is not +2. |
+| A4b | תוריד את פרו-קיו מערוץ 1 | FAIL | It was read as "lower a parameter": it asked which Pro-Q setting (OutputI, OutputP, HostByp, Receive, AutoGain, Band1…). "תוריד את <plugin> מערוץ N" should mean remove. |
+| A4c | תסיר את פרו-קיו מערוץ 1 (after the edit) | OK | "הסרתי את Pro-Q 3 מ-Insert 6 של Audio 01". Copilot handled the Discard/Keep dialog itself; no dialog was left open. |
+| A5 | Timeless 3 added, then תעלה את ה-Mix בטיימלס | OK | It says Timeless 3 doesn't expose its settings through Mackie and opened its editor ("Audio 01: Ins. 6 - Timeless 3" window). |
+| A6a | תוסיף מיני קורג | FAIL | "את זה עוד לא למדתי. שמרתי את הבקשה…" The instrument add by nickname is not understood. |
+| A6b | תעלה רזוננס במיני קורג | FAIL (follows A6a) | With no miniKORG present it asked "על איזה ערוץ לשנות Resonance?" with an Audio 01 chip. It should say miniKORG isn't in the project, or offer to add it. |
+| A7 | תוסיף Amplifikation Vermilion לערוץ 1 | OK | "פתחתי AmplifikationVermili ב-Insert 7 של Audio 01". Inserted, no new track. |
+| A8 | תוריד את הקומפרסור באופטו → (question) → לא → בטל | OK | "הבקשה האחרונה ("לא") לא שינתה משהו… לבטל את הפעולה שלפניה: AmplifikationVermili ב-Audio 01?" After לבטל אותה: "ביטלתי: AmplifikationVermili ב-Audio 01". |
+
+## B. Hardware engine (new)
+
+| # | Phrase | Result |
+|---|---|---|
+| B1 | איזה כרטיס קול מחובר? | OK |
+| B2 | מה מחובר למחשב? | OK |
+| B3 | המקלדת לא עובדת | OK |
+| B4 | V49 unplug and replug | NOT RUN: it needs a physical USB unplug. Daniel wasn't at the PC. |
+| B5 | תראה לי את קיצורי המקלדת | OK: it opened Cubase's Key Commands window, not the hardware answer. |
+
+Exact replies:
+
+- **B1:** "כרטיס קול: Focusrite, עם הדרייבר Focusrite USB ASIO. Cubase כבר עובד עם Focusrite USB ASIO." Chips: [לפתוח את Studio Setup] [לא צריך].
+- **B2:** "כרטיס קול: Focusrite, עם הדרייבר Focusrite USB ASIO. Cubase כבר עובד עם Focusrite USB ASIO. V49 (Alesis): הנגינה עובדת מיד דרך All MIDI Inputs. לכפתורים ולפדים אין ל-Cubase 11 תמיכה מובנית: ב-Studio Setup ← Track Quick Controls בוחרים MIDI Input = V49 ומלמדים כל כפתור (Learn), או מגדירים Generic Remote." Same chips.
+  - Correctly left out: Bome, loopMIDI, the MIDI 2.0 loopbacks, iPhone Bluetooth, Copilot's MCU ports.
+  - Focusrite USB MIDI (the 2i4's own MIDI port) is in the detected list but not mentioned. That's fine.
+  - V49 is ticked in All MIDI Inputs, so no warning was expected and none was given.
+- **B3:** the B2 V49 text plus "אם היא מחוברת ולא מנגנת: בערוץ הסינת Input = All MIDI Inputs והמוניטור או ה-Record דלוקים; וב-Studio Setup ← MIDI Port Setup הסימון "In 'All MIDI Inputs'" ליד V49. אם חיברת אותה אחרי ש-Cubase נפתח, ייתכן שצריך לסגור ולפתוח את Cubase."
+
+Support-log line (identical for B1, B2 and B3):
+
+```
+hardware {"midi":["V49","MIDIIN2 (V49)","Focusrite USB MIDI"],"audio":["Speakers (Focusrite Usb Audio)","Analogue 1 + 2 (Focusrite Usb Audio)"],"asio":["Focusrite USB ASIO","Generic Low Latency ASIO Driver"],"driver":"Focusrite USB ASIO"}
+```
+
+This matches the PC.
+- Port Setup lists V49 and MIDIIN2 (V49) as inputs, plus the Focusrite USB MIDI port.
+- The ASIO drivers are Focusrite USB ASIO and Generic Low Latency.
+- The selected driver is Focusrite USB ASIO.
+- Not listed, and correctly not offered: Realtek, NVIDIA HDMI, MixTrack Platinum FX (old entry in Port Setup.xml, not connected).
+
+## Sweep notes (from the trial before this run)
+
+- AmpliTube 5 shows a Windows message box titled "שגיאה" on insert, with buttons אישור/ביטול. The visible text ends with "…problems, or 'Cancel' to suppress these warnings in case of cascading warnings!" It is a plug-in warning box, not a license prompt. The sweep presses ביטול.
+- The sweep was fixed on my side:
+  - it no longer waits for an editor window;
+  - Copilot's log times are UTC, so it now uses UTC.
+- 6-plug-in trial (previous build): Ampeg insert ok, 12 params. Amplifikation Creme and Vermilion created a track (fixed in this build, see A7). AmpliTube 5 ok, 0 params. Auto-Key and Auto-Tune Pro ok. All removals ok.
+
+## New bugs for the peer
+1. פרו-סי → Fresh Air (A1a).
+2. "תוריד את <plugin> מערוץ N" is taken as "lower a parameter" instead of remove (A4b).
+3. A relative raise on Pro-Q 3 Output Level also changed Gain Scale, and overshot: +2.27 instead of +2 (A4a).
+4. תוסיף מיני קורג → "לא למדתי" (A6a); then a resonance request with no miniKORG asks for a channel (A6b).
+5. "הקומפרסור" on bx_opto isn't mapped to a parameter (A1d).
+6. Valhalla Decay to 3 s → 2.93 s (A2).
