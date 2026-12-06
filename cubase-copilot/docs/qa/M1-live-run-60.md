@@ -89,3 +89,15 @@ Retest 6 detail:
 - copilot.params holds 71 names for "miniKORG": MasterP, Portame, BenderO, VCO1Mod, VCO1Sca, EffectO, VCO2Mod, VCO2Pit, VCOBala, Vibrato, … ReverbM, MasterO, Bypass.
 - It holds only 7 for "miniKORG 01".
 - No Cutoff/Peak/Reso (filter) names are among them. Either the Mackie list Copilot read is shorter than the 148 it reports, or the filter section isn't exposed under those names.
+
+## Retest of c8ba4e2 (CI zip 39a96ef)
+
+| Phrase | Result | What happened |
+|---|---|---|
+| מה אפשר לשנות ב-Baby Comeback? | OK | It listed the parameters (DelayMo, DelayTi, Flavor, Ping-Po, Feedback, Wet/Out, Dry/Out, Ducker, Backgro…). |
+| תעלה את ה-Mix ב-Baby Comeback | OK? | Dry/Out 100.00 → 113.00. It picked Dry/Out for "Mix"; Wet/Out may be the better match. |
+| תוסיף Black Box Analog Design HG-2 לערוץ 1 | FAIL | "ביקשת Black Box Analog Design HG-2, אבל ב-Cubase אין אפקט בשם הזה, והחיפוש שלו טען את הקרוב ביותר: Black Box Analog D-2. להשאיר אותו?" [להשאיר] [להסיר]. The plug-in is the right one; Cubase cuts its name to "Black Box Analog D-2". |
+| מה אפשר לשנות / Mix ב-Black Box Analog Design HG-2 | FAIL | "לא מצאתי Black Box Analog Design HG-2 ב-Audio 01." The full VST3 name isn't matched to Cubase's cut name "Black Box Analog D-2". |
+| תוריד את פרו-קיו מערוץ 1 (after an OutputL edit) | OK | "הסרתי את Pro-Q 3 מ-Insert 3 של Audio 01". |
+| תוסיף bx_rockrack V3 לערוץ 1 | OK | "פתחתי bx_rockrack V3 ב-Insert 3 של Audio 01". |
+| תעלה רזוננס במיני קורג (miniKORG 01 present) | FAIL | Still "לא מצאתי הגדרה כזו ב-miniKORG 01 (יש בו 148)". |
