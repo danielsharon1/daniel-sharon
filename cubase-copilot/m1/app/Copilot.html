@@ -799,8 +799,13 @@ function makeMackieDriver(inp, out) {
           }
           ok = val() !== before;
         } else {
-          let cur = paramNumber(before); if (cur == null || cur === -Infinity) { if (flip) { await press(MCU.nameValue); await settle(400); } return fail("NOT_NUMERIC"); }
-          const goal = want.abs != null ? want.abs : cur + want.delta;
+          // a two-sided value ("75%/25", Replika's Dry/Wet): the number that goes up with the knob is the value (sweep batch 7:
+          // a raise read 75, saw it fall and turned to the far end)
+          const sides = (x) => { const m = String(x || "").match(/^\s*([-+]?\d+(?:\.\d+)?)\s*%?\s*\/\s*([-+]?\d+(?:\.\d+)?)/); return m ? [parseFloat(m[1]), parseFloat(m[2])] : null; };
+          let side = 0;
+          const numOf = (x) => { const two = sides(x); return two ? two[side] : paramNumber(x); };
+          let cur = numOf(before); if (cur == null || cur === -Infinity) { if (flip) { await press(MCU.nameValue); await settle(400); } return fail("NOT_NUMERIC"); }
+          let goal = want.abs != null ? want.abs : cur + want.delta;
           let step = null, stuck = 0;
           for (let it = 0; it < 14; it++) {
             const diff = goal - cur;
@@ -809,7 +814,14 @@ function makeMackieDriver(inp, out) {
             const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) : Math.sign(diff) * Math.min(32, 2 ** stuck);
             if (!ticks) break;
             await turn(k, ticks); await settle(300, 60);
-            const nx = paramNumber(val()); if (nx == null) break;
+            let nx = numOf(val()); if (nx == null) break;
+            if (!step && nx !== cur && Math.sign(nx - cur) !== Math.sign(ticks)) {
+              const two = sides(before), now2 = sides(val());
+              if (two && now2 && side === 0 && Math.sign(now2[1] - two[1]) === Math.sign(ticks)) {
+                // the other side is the knob's: the goal from it
+                side = 1; const c0 = two[1]; goal = want.abs != null ? two[0] + two[1] - want.abs : c0 + want.delta;   // an exact value is the first side's nx = now2[1]; cur = c0;
+              } else { await turn(k, -ticks); await settle(300, 60); cur = numOf(val()); break; }   // a knob that goes the other way: never on to the end
+            }
             if (nx !== cur) { step = Math.abs(nx - cur) / Math.abs(ticks); stuck = 0; } else if (step || ++stuck > 5) break;   // at the end of its range
             cur = nx;
           }
@@ -818,7 +830,7 @@ function makeMackieDriver(inp, out) {
           for (let it = 0, sent = 0; it < 16 && Math.abs(goal - cur) > Math.abs(goal) * 0.01 + 1e-9; it++) {
             const dir = Math.sign(goal - cur);
             await turn(k, dir); await settle(300, 60); sent++;
-            const nx = paramNumber(val()); if (nx == null) break;
+            const nx = numOf(val()); if (nx == null) break;
             if (nx === cur) { if (sent >= 8) break; continue; }   // at the end of its range, or below what the display shows
             if (Math.abs(goal - nx) >= Math.abs(goal - cur)) { await turn(k, -dir * sent); await settle(300, 60); break; }   // past it, and farther: back
             cur = nx; sent = 0;
@@ -2900,6 +2912,11 @@ async function applySetting(t, text, cat) {
     // a nudge: 10 % or 3 dB; in any other unit (0..1, Hz, a voice count) 8 of the knob's 128 steps, never a jump to
     // the end of the range (live run 59: lateMod 0.50 → 1.00)
     else want = /%/.test(p.value) ? { delta: (down ? -10 : 10) } : /\sd/.test(p.value) ? { delta: (down ? -3 : 3) } : { ticks: down ? -8 : 8 };
+    // a nudge of a Mix stops at 100 % (Pro-MB's goes to 200 %: 100 % → 109.4 %, sweep batch 7); asked with a number, it's the number
+    if (!nums.length && !down && /^(mix|wet)/i.test(p.name) && /^\s*\d+(\.\d+)?\s*%\s*$/.test(p.value) && want.delta) {
+      if (cur >= 100) return bot(`${b(row.fx)} ב-${b(where)}: ${b(paramLabel(p.name))} כבר על ${esc(p.value.trim())}, כלומר רק האפקט נשמע. לא שיניתי.`, { meta: "אפשר לבקש ערך מדויק, למשל 120%, אם הפלאגין מאפשר" });
+      want = { delta: Math.min(want.delta, 100 - cur) };
+    }
     const res = await drv.paramSet(tg, p.page, p.k, want);
     logLine("params", `${row.fx} ${p.name} ${JSON.stringify(want)} → ${JSON.stringify(res)}`);
     if (!res.before) return botErr(`לא הצלחתי לשנות את ${b(paramLabel(p.name))} ב-${b(row.fx)} (${esc(res.error)}).`);

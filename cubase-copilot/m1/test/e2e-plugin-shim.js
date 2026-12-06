@@ -791,6 +791,18 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await S()).tracks.length !== nT7) throw new Error("a track was deleted");
     await sayWait("תוסיף פרלל אגרסור לערוץ 5", /פתחתי Parallel ?Aggressor/);
     await sayWait("תסיר את Parallel Aggressor מערוץ 5", /הסרתי את Parallel ?Aggressor/);
+    // a two-sided Dry/Wet ("75%/25"): a raise is one nudge of the wet side, and undo comes back (Replika, batch 7)
+    await sayWait("תוסיף Replika לערוץ 5", /פתחתי Replika/);
+    await sayWait("תעלה את ה-Mix ב-Replika", /75%\/25 → 65%\/35/);
+    await sayWait("בטל", /./);
+    await until(`(() => { const t = S.tracks.find((x) => x.inserts && x.inserts.includes("Replika")); const h = t && t.params && Object.values(t.params).find((p) => p.fx === "Replika"); return h && h.list[0].v === 25; })()`);
+    await sayWait("תסיר את Replika מערוץ 5", /הסרתי את Replika/);
+    // a Mix at 100 % isn't nudged past it (Pro-MB's goes to 200 %)
+    await sayWait("תוסיף Pro-MB לערוץ 5", /פתחתי Pro-MB/);
+    await sayWait("תעלה את ה-Mix ב-Pro-MB", /כבר על 100/);
+    await sayWait("תוריד את ה-Mix ב-Pro-MB", /100 % → 9\d/);
+    await sayWait("תעלה את ה-Mix ב-Pro-MB", / → 100 %/);
+    await sayWait("תסיר את Pro-MB מערוץ 5", /הסרתי את Pro-MB/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });

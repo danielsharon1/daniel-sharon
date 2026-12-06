@@ -222,10 +222,14 @@
   // M1 sweep: no Mix; Dry/Out the last of page 2, Wet/Out the first of page 3 (a filtered read stopped at page 2)
   PDEF["Baby Comeback"] = [["DelayTi", "t", "1/8"], ["DelayTm", "", 250, 1, 2000], ["DelayMo", "t", "Dotted"], ["Feedbac", "", 50, 0, 100], ["Ping-Po", "b", 0], ["Flavor", "t", "Wide"], ["Ducker", "", 0, 0, 100],
     ["Dry/Out", "", 100, 0, 200], ["Wet/Out", "", 100, 0, 200], ["Backgro", "t", "Dark"], ["Bypass", "b", 0]];
+  // M1 sweep batch 7: Replika's Mix shows "75%/25" and a raise went to "0%/100"
+  PDEF["Pro-MB"] = [["Mix", "%", 100, 0, 200], ["OutputL", "dB", 0, -36, 36], ["Bypass", "b", 0]];   // its Mix goes to 200 %
+  PDEF.Replika = [["Mix", "dw", 25, 0, 100], ["Feedbac", "%", 50], ["Bypass", "b", 0]];
   function pnew(fx) { return (PDEF[fx] || []).map(function (d) { return { n: d[0], unit: d[1], v: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100, log: d[5] === "log" }; }); }
   function paramsOf(holder, slot, fx) { holder.params = holder.params || {}; var p = holder.params[slot]; if (!p || p.fx !== fx) { p = holder.params[slot] = { fx: fx, list: pnew(fx) }; } return p.list; }
   function pval(p) {
     if (p.unit === "b") return p.v ? "On" : "Off"; if (p.unit === "t") return p.v;
+    if (p.unit === "dw") return (100 - p.v).toFixed(0) + "%/" + p.v.toFixed(0);   // Replika's Dry/Wet: the knob raises the wet side
     var x = Math.abs(p.v) >= 100 ? p.v.toFixed(0) : p.log || p.unit === "" || p.unit === "X" ? p.v.toFixed(2) : p.v.toFixed(1);
     return x + (p.unit === "%" ? " %" : p.unit === "dB" ? " dB" : p.unit === "ms" ? " ms" : p.unit === "Hz" ? " Hz" : p.unit === "s" ? " s" : p.unit === "X" ? " X" : "");
   }
@@ -430,7 +434,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76", "Baby Comeback", "Graillon 2", "Auburn Sounds Graillon 2-64", "I Wish", "VST Bass Amp", "MAGC", "Magic Dice", "Guitar Rig 6", "MCompressor", "MMetronome", "Ozone 9 Elements", "Ozone Imager 2", "Imager", "Parallel Aggressor", "ParallelAggressor"] };
+    fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76", "Baby Comeback", "Graillon 2", "Auburn Sounds Graillon 2-64", "I Wish", "VST Bass Amp", "MAGC", "Magic Dice", "Guitar Rig 6", "MCompressor", "MMetronome", "Ozone 9 Elements", "Ozone Imager 2", "Imager", "Parallel Aggressor", "ParallelAggressor", "Replika", "Pro-MB"] };
   // a repro with Daniel's real plug-in list (docs/qa/M1-plugin-inventory.md): window.__REAL_PLUGINS = { fx, inst }
   if (window.__REAL_PLUGINS) { LISTS.fx = LISTS.fx.concat(window.__REAL_PLUGINS.fx.filter(function (n) { return LISTS.fx.indexOf(n) < 0; })); LISTS.instrument = LISTS.instrument.concat(window.__REAL_PLUGINS.inst.filter(function (n) { return LISTS.instrument.indexOf(n) < 0; })); }
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
