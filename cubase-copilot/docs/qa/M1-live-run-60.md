@@ -167,3 +167,18 @@ Sweep batch 7 (91–105) is being rerun. Copilot answered more slowly on the Fab
 Seen in the chat during that batch (Copilot bugs):
 - "תוסיף Parallel Aggressor לערוץ 1" → "יש כמה אפקטים שמתאימים ל"parallel aggressor". איזה מהם?" [ParallelAggressor] [Parallel Aggressor]. Two installed formats; written with the space, the exact name should win.
 - "תסיר את Parallel Aggressor מערוץ 1" (it wasn't on the channel, because the question above was still open) → "למחוק את Audio 01? אפשר לבטל עם "בטל"." [מחיקה] [ביטול]. Removing an effect that isn't present must not offer to delete the track. Nothing was pressed.
+
+## Retest on CI zip e2d4cb7 (Parallel Aggressor), long waits (32 s per step)
+
+| Phrase | Result | What happened |
+|---|---|---|
+| תוסיף Parallel Aggressor לערוץ 1 | PASS | "פתחתי Parallel Aggressor ב-Insert 1 של Audio 01." No question. |
+| תסיר את Parallel Aggressor מערוץ 1 | PASS | "הסרתי את Parallel Aggressor מ-Insert 1 של Audio 01." |
+| תסיר את Parallel Aggressor מערוץ 1 (again, now absent) | PASS | "אין אפקטים ב-Audio 01." No delete-track prompt; the track stayed. |
+| תוסיף פרלל אגרסור לערוץ 1 | PASS | "פתחתי Parallel Aggressor ב-Insert 1 של Audio 01." |
+| תסיר את פרלל אגרסור מערוץ 1 | PASS | "הסרתי את Parallel Aggressor מ-Insert 1 של Audio 01." |
+
+Sweep batch 7 rerun (91–105, longer waits, build a9f543d): all 15 inserted and removed.
+- params (Mackie / learned): P914 FFB 28/28, Parallel Aggressor 21/21, Pro-C 2 42/26, Pro-DS 19/17, Pro-G 33/30, Pro-MB 149/90, Pro-Q 3 345/260, Pro-R 86, pureComp 9/9, pureLimit 7/7, pureVerb 7/7, Replika 20/14, Saturation Knob 3/2, Saturn 2 0. Pro-L 2: no params line.
+- Mix: Pro-MB 100.0% → 109.4% (Mix can go above 100%). Pro-R no change at 100%. pureVerb 30 → 36.
+- Mix on Replika jumped from 75%/25 to 0%/100: one "raise" moved it to the far end.
