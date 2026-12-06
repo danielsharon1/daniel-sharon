@@ -726,6 +726,23 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { const S = window.__mcu.S; S.popupOn = null; S.openWindows = (S.openWindows || []).filter((w) => w !== "שגיאה"); });
     await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); localStorage.removeItem("copilot.params"); } catch (e) {} });
   });
+  await check("live run 60: פרו-קיו is Pro-Q 3 (not Pro-C 2) and one product under two names; 'תוריד את פרו-קיו מערוץ 1' removes; 'Output Level' is OutputL alone; 'הקומפרסור באופטו' is its compression; 'תוסיף אופטו' asks bx_opto or TR5; 'תוסיף מיני קורג' adds the synth", async () => {
+    const S = () => page.evaluate(() => window.__mcu.S);
+    const nT = (await S()).tracks.length;
+    if (await page.evaluate(() => soundMatch("פרו-קיו", ["Pro-C 2", "Pro-Q 3", "FabFilter Pro-Q 3"])[0].name !== "Pro-Q 3" || soundMatch("פרו-סי", ["Fresh Air", "Pro-C 2"])[0].name !== "Pro-C 2" || productOf("FabFilter Pro-C 2 (Mono)") !== productOf("Pro-C 2"))) throw new Error("names");
+    await sayWait("תוסיף פרו-קיו לערוץ 2", /פתחתי (FabFilter )?Pro-Q 3 ב-Insert \d+ של Bass/);
+    await sayWait("תעלה את ה-Output Level בפרו-קיו ב-2", /OutputL 0\.0 dB → [12]\.\d dB/);
+    const said = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].slice(-2).map((m) => m.textContent).join(" "));
+    if (/OutputP|GainSca/.test(said)) throw new Error("another parameter changed too: " + said.slice(0, 200));
+    await sayWait("תוריד את פרו-קיו מערוץ 2", /הסרתי את (FabFilter )?Pro-Q 3/);
+    // two installed effects fit "אופטו" (when neither is on a channel yet, Copilot asks which; one already placed is the one meant)
+    if (!(await page.evaluate(() => { const r = effectRequest(" תוסיף אופטו לערוץ 2 ", null); return r.ambiguous && r.suggestions.includes("bx_opto") && r.suggestions.includes("TR5 Opto Comp"); }))) throw new Error("אופטו isn't ambiguous");
+    await sayWait("תוסיף bx_opto לערוץ 2", /פתחתי bx_opto/);
+    await sayWait("תוריד את הקומפרסור באופטו", /bx_opto ב-Bass: Compres 30\.0 % → /);
+    await sayWait("תוסיף מיני קורג", /פתחתי miniKORG/);
+    if ((await S()).tracks.length !== nT + 1) throw new Error("tracks: " + ((await S()).tracks.length - nT));
+    await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); localStorage.removeItem("copilot.params"); } catch (e) {} });
+  });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });
     await sayWait("איזה כרטיס קול מחובר?", /לא מצאתי כרטיס קול חיצוני/);
