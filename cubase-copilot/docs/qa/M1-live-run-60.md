@@ -71,3 +71,21 @@ This matches the PC.
 4. תוסיף מיני קורג → "לא למדתי" (A6a); then a resonance request with no miniKORG asks for a channel (A6b).
 5. "הקומפרסור" on bx_opto isn't mapped to a parameter (A1d).
 6. Valhalla Decay to 3 s → 2.93 s (A2).
+
+## Retest of 5805e2c (CI zip df9aedf)
+
+| # | Phrase | Result | What happened |
+|---|---|---|---|
+| 1 | תוריד את ה-Threshold בפרו-סי ב-5 (Pro-C 2 and Fresh Air on Audio 01) | OK | Pro-C 2 Threshold -18.00 → -23.20. Right plug-in; the step overshoots by 0.2. |
+| 2a | תוסיף פרו-קיו לערוץ 1 | OK | "פתחתי Pro-Q 3 ב-Insert 3 של Audio 01". No new track. |
+| 2b | תעלה את ה-Output Level בפרו-קיו ב-2 | OK | Only OutputL changed: 0.00 → +2.27 dB. No GainSca or OutputP change. The +2.27 is the plug-in's step. |
+| 2c | תוריד את פרו-קיו מערוץ 1 | FAIL | Still asks which Pro-Q setting to change (OutputI, OutputP, HostByp, Receive, AutoGain, Band1…). It doesn't remove. |
+| 3 | תוריד את הקומפרסור באופטו | OK | bx_opto Peak: 0 → 0, "כבר במינימום, אז לא השתנה". Mapped to Peak, which is at its minimum by default. |
+| 4 | תוסיף מיני קורג | OK | "נוצר ערוץ miniKORG 01 (2 ערוצים)… פתחתי miniKORG בערוץ miniKORG 01". |
+| 5 | תוסיף אופטו לערוץ 1 (no opto present) | OK | "יש כמה אפקטים שמתאימים ל"אופטו". איזה מהם?" [bx_opto] [TR5 Opto Comp] [ביטול]. Choosing bx_opto inserted it on Ins. 4. |
+| 6 | תעלה רזוננס במיני קורג (miniKORG 01 present) | FAIL | "לא מצאתי הגדרה כזו ב-miniKORG 01 (יש בו 148)…" |
+
+Retest 6 detail:
+- copilot.params holds 71 names for "miniKORG": MasterP, Portame, BenderO, VCO1Mod, VCO1Sca, EffectO, VCO2Mod, VCO2Pit, VCOBala, Vibrato, … ReverbM, MasterO, Bypass.
+- It holds only 7 for "miniKORG 01".
+- No Cutoff/Peak/Reso (filter) names are among them. Either the Mackie list Copilot read is shorter than the 148 it reports, or the filter section isn't exposed under those names.
