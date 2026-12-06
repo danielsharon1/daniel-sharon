@@ -2086,7 +2086,7 @@ async function autoInsert(ch, name, named, cat) {
   P.leaveFocus = !r.covered;   // the plugin's editor stays in front, unless it covers Copilot (then Copilot comes back on top)
   P.placed.push({ idx: ch ? ch.idx : null, title: ch ? ch.title : null, name: r.name, slot: r.slot }); saveKnown();
   remember(`${r.name} ב-${where}`, [() => removeInsert(ch, r.slot)]);
-  if (named && !matchName(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט");
+  if (named && !shownIs(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט");
   else bot(`פתחתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
   // a message of the plug-in's own (AmpliTube 5's "שגיאה" OK/Cancel, M1 sweep): said, never answered for the user
   const pop = (((await native.windows()) || []).filter((w) => w && !before.includes(w) && !w.startsWith(CHANNEL_SETTINGS.prefix) && !/: Ins\. \d+ - /.test(w) && !/^(Cubase|MixConsole)/.test(w)));
@@ -2156,6 +2156,21 @@ async function openMixer() {
 }
 const mixerStep = (m) => (m === "manual" ? ["לפתוח את ה-MixConsole (F3) אם הוא סגור"] : []);
 const matchName = (shown, name) => { const a = String(shown || "").toLowerCase().replace(/\s+/g, ""), t = String(name || "").toLowerCase().replace(/\s+/g, ""); return a.length >= 3 && t.length >= 3 && (a === t || a.startsWith(t) || t.startsWith(a) || productOf(shown) === productOf(name) || cutName(shown, name)); };
+// One product whatever the slot shows: Cubase may show the VST2's name ("Auburn Sounds Graillon 2-64", cut to
+// "Auburn Sounds Gr2-64") for the VST3 "Graillon 2" (M1 sweep). The vendor and a 64-bit suffix aren't the product.
+function prodKey(n) {
+  let x = String(n || "");
+  const e = (installedEffects() || []).concat(installedInstruments() || []).find((i) => i && i.name === n);
+  if (e && e.vendor && x.toLowerCase().startsWith(String(e.vendor).toLowerCase() + " ")) x = x.slice(String(e.vendor).length + 1);
+  x = x.replace(/^(auburn sounds|plugin alliance|baby audio|polyverse( music)?|native instruments|ik multimedia|arturia|cherry audio|soundtoys|analog ?obsession)[\s_-]+/i, "");
+  return productOf(x).replace(/[\s_\-]*(x64|64 ?bit|64)$/i, "").replace(/[^a-z0-9]/g, "");
+}
+function shownIs(fx, name) {
+  if (!fx || !name) return false;
+  if (matchName(fx, name) || productOf(fx) === productOf(name) || prodKey(fx) === prodKey(name)) return true;
+  const k = prodKey(name);
+  return (installedEffects() || []).some((e) => e.name !== name && prodKey(e.name) === k && (matchName(fx, e.name) || cutName(fx, e.name)));
+}
 // Cubase cuts a long name to its head and tail: "Black Box Analog Design HG-2" shows as "Black Box Analog D-2" (M1 sweep)
 function cutName(shown, name) {
   const s = String(shown || "").toLowerCase(), n = String(name || "").toLowerCase();
@@ -2273,7 +2288,10 @@ function soundMatch(query, names) {
   const qParts = [query, bare].map((x) => partsOf(x).map((w) => skel(w))).filter((ps) => ps.length >= 2 && ps.every((k) => k.length >= 1));
   const vendors = vendorWords(names);
   const out = [];
+  const lit = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, ""), qLit = /[a-z]/i.test(query) ? lit(query) : "";
   for (const name of names) {
+    // the name as written ("I Wish", "MAGC"): above anything that only sounds like it (M1 sweep asked between them)
+    if (qLit.length >= 3 && lit(name) === qLit) { out.push({ name, score: 3.3, aligned: true }); continue; }
     const words = String(name).split(/[\s\-_]+/).filter(Boolean);
     const sk = (ws, ch) => skel(ws.join(" "), ch);
     const variants = words.map((_, k) => sk(words.slice(0, k + 1)));
@@ -2801,7 +2819,7 @@ async function applySetting(t, text, cat) {
     (cat ? livePlaced().find(inCat) || null : null);
   const wantName = r.name && r.named ? r.name : placed ? placed.name : null, wantQ = !wantName ? r.unknown || null : null;
   const label = wantName || wantQ || (cat ? CATS[cat].he : "האפקט");
-  const hits = (fx) => !/^copilot$/i.test(fx) && ((wantName && (matchName(fx, wantName) || productOf(fx) === productOf(wantName))) ||
+  const hits = (fx) => !/^copilot$/i.test(fx) && ((wantName && shownIs(fx, wantName)) ||
     (wantQ && soundMatch(wantQ, [fx]).some((m) => m.score >= 2)) || (!wantName && !wantQ && !!cat && (catHit(fx, cat) || fxInCat(fx, cat) > 0)));
   const wantSlot = placed && placed.slot;
   // the amount: "ב-3" / "3 dB" change it by, "ל-40" / "על 40" / "40%" alone set it to; down-verbs make it negative
@@ -2935,7 +2953,9 @@ function settingRequest(t, cat, text) {
   return param || ((amount) && (catPrep || master || !!effectNamed(fxText) || !!placedHit(fxText)));
 }
 // Effects Copilot put on, so "תעיף את הקומפרסור" without a channel finds it: { idx (null = Stereo Out), title, name, slot }.
-const placedHit = (text) => livePlaced().find((p) => effectWordsHit(text, p.name)) || null;
+const placedHit = (text) => livePlaced().find((p) => effectWordsHit(text, p.name)) ||
+  // "ב-Graillon 2" when the slot shows "Auburn Sounds Gr2-64": the effect named, under the name Cubase shows (M1 sweep)
+  (() => { const f = livePlaced().length ? effectNamed(text) : null; return f ? livePlaced().find((p) => shownIs(p.name, f.name)) : null; })() || null;
 function effectWordsHit(text, fx) {
   // each word as written, and without one or two prefix letters ("הולהאלה" → "ולהאלה", whose ו is a v)
   const words = norm(text).trim().split(/\s+/).filter((w) => !FX_FILLER.test(w) && !/^[והבלמש]{0,2}(מאסטר|סטריאו|אאוט|master|stereo|out|של|את|עם|על)$/.test(w))
@@ -2972,7 +2992,7 @@ async function removeEffect(t, text, cat, onOff = null, all = false, editor = nu
   const wantName = r.name && r.named ? r.name : placed ? placed.name : null, wantQ = !wantName ? r.unknown || null : null;
   const label = wantName || wantQ || (cat ? CATS[cat].he : "האפקט");
   const hits = (fx) => !/^copilot$/i.test(fx) && (
-    (wantName && (matchName(fx, wantName) || productOf(fx) === productOf(wantName))) ||
+    (wantName && shownIs(fx, wantName)) ||
     (wantQ && soundMatch(wantQ, [fx]).some((m) => m.score >= 2)) ||
     (!wantName && !wantQ && !!cat && (catHit(fx, cat) || fxInCat(fx, cat) > 0)));
   const go = async (ch) => {
@@ -5041,7 +5061,7 @@ async function runCommand(text) {
       return addTrack(" ערוץ אפקט ", text, { effect: guessPluginName(text, cat) });
     }
     if (cat && /(תפתח|פתח|open)/.test(t) && / (על|on) /.test(t)) return insertRequest(t, text, cat);   // "תפתח קומפרסור על ערוץ 2"
-    if (/(תפתח|פתח|תוסיף|הוסף|תיצור| צור |\bnew\b|\badd\b)/.test(t) && !cat && AUDIO_NAMES.some(([re]) => re.test(t)) && !INST_KEYWORD.test(t)) return addTrack(t + " אודיו ", text);   // "תפתח ווקאל"
+    if (/(תפתח|פתח|תוסיף|הוסף|תיצור| צור |\bnew\b|\badd\b)/.test(t) && !cat && AUDIO_NAMES.some(([re]) => re.test(t)) && !INST_KEYWORD.test(t) && !(/ (על|לערוץ|בערוץ) /.test(t) && effectNamed(text))) return addTrack(t + " אודיו ", text);   // "תפתח ווקאל"
     // "תוסיף מיני קורג": an installed synth by its name alone, no "סינת" (live run 60: "לא למדתי")
     if (!cat && /(תוסיף|הוסף|\badd\b)/.test(t) && !/ (על|לערוץ|בערוץ|ערוץ|טרק|טראק|track|on|to) /.test(t) && !effectNamed(text)) {
       const r = instrumentRequest(t, { strict: true }); if (r && r.name) return openInstrument(r.name, text);

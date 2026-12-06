@@ -758,6 +758,18 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await S()).tracks.length !== nT + 1) throw new Error("tracks: " + ((await S()).tracks.length - nT));
     await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); localStorage.removeItem("copilot.params"); } catch (e) {} });
   });
+  await check("M1 sweep batch 3: Graillon 2 shows as 'Auburn Sounds Gr2-64' and is still Graillon 2 (list, remove); 'Guitar Rig 6' on a channel is an insert, not a guitar track; 'I Wish' and 'MAGC' as written don't ask", async () => {
+    const S = () => page.evaluate(() => window.__mcu.S);
+    const nT = (await S()).tracks.length;
+    await sayWait("תוסיף Graillon 2 לערוץ 5", /פתחתי Auburn Sounds Gr2-64 ב-Insert \d+ של /);
+    await sayWait("מה אפשר לשנות ב-Graillon 2?", /Auburn Sounds Gr2-64 (לא חושף|של)/);
+    await sayWait("תסיר את Graillon 2 מערוץ 5", /הסרתי את Auburn Sounds Gr2-64/);
+    await sayWait("תוסיף Guitar Rig 6 לערוץ 5", /פתחתי Guitar Rig 6 ב-Insert/);
+    await sayWait("תוסיף I Wish לערוץ 5", /פתחתי I Wish ב-Insert/);
+    await sayWait("תוסיף MAGC לערוץ 5", /פתחתי MAGC ב-Insert/);
+    if ((await S()).tracks.length !== nT) throw new Error("a track was added");
+    for (const n of ["Guitar Rig 6", "I Wish", "MAGC"]) await sayWait(`תסיר את ${n} מערוץ 5`, new RegExp("הסרתי את " + n));
+  });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });
     await sayWait("איזה כרטיס קול מחובר?", /לא מצאתי כרטיס קול חיצוני/);
