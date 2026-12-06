@@ -109,8 +109,9 @@ juce::var findSamples (const juce::StringArray& roots, const juce::StringArray& 
                 if (best < 0) { all = false; break; }
                 score += best;
             }
+            // a whole song's stem (90 MB "01 Kick.wav", live run 58) ranks below the one-shots and loops of the same name
             if (all)
-                hits.push_back ({ &e, root.getFullPathName(), score - name.length() / 1000.0 });
+                hits.push_back ({ &e, root.getFullPathName(), score - name.length() / 1000.0 - (e.size > 8 * 1024 * 1024 ? 1.5 : 0.0) });
         }
     }
     std::stable_sort (hits.begin(), hits.end(), [] (const Hit& a, const Hit& b) { return a.score > b.score; });

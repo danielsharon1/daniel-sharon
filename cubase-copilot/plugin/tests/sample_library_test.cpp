@@ -1,6 +1,7 @@
 // Linux/macOS check of SampleLibrary.cpp on a made-up Splice-like folder. Build: run-sample-library-test.sh <JUCE>
 #include "../Source/SampleLibrary.h"
 #include <iostream>
+#include <vector>
 
 static int failures = 0;
 static void check (bool ok, const juce::String& what) { std::cout << (ok ? "PASS  " : "FAIL  ") << what << "\n"; if (! ok) ++failures; }
@@ -38,6 +39,16 @@ int main()
     check (names (r).isEmpty(), "nothing for snare");
     r = copilot::findSamples ({ tmp.getChildFile ("nope").getFullPathName() }, { "kick" }, 10);
     check (r["ok"] && names (r).isEmpty(), "a missing root is skipped");
+
+    // a whole song's stem (10 MB) ranks below a one-shot of the same word (live run 58: "01 Kick.wav", 90 MB, came first)
+    {
+        const auto stems = tmp.getChildFile ("Music").getChildFile ("Song");
+        stems.createDirectory();
+        stems.getChildFile ("Kick.wav").replaceWithData (std::vector<char> (10 * 1024 * 1024).data(), 10 * 1024 * 1024);
+        stems.getChildFile ("Kicks_10.wav").replaceWithText ("x");
+        const auto r2 = copilot::findSamples ({ tmp.getChildFile ("Music").getFullPathName() }, { "kick" }, 10);
+        check (names (r2) == juce::StringArray { "Kicks_10.wav", "Kick.wav" }, "a one-shot before a 10 MB stem (" + names (r2).joinIntoString (", ") + ")");
+    }
 
     const auto sm = tmp.getChildFile ("Start Menu");
     for (const auto* p : { "Splice/Splice.lnk", "Splice/Uninstall Splice.lnk", "Loopcloud.lnk", "Cubase 11/Cubase 11.lnk" })

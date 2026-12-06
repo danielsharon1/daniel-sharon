@@ -791,18 +791,33 @@ function makeMackieDriver(inp, out) {
           const on = want.on != null ? want.on : (want.delta || want.abs || 0) > 0;
           if (/^on$/i.test(val()) !== on) { await turn(k, on ? 1 : -1); await settle(300); }
           ok = /^on$/i.test(val()) === on;
+        } else if (want.ticks) {
+          // a nudge ("תעלה את הפורטמנטו"): 8 ticks, more for a stepped value until it moves (Serum's Unison, live run 58)
+          for (let n = Math.abs(want.ticks), sum = 0; sum < 63; n = Math.min(63 - sum, n * 2)) {
+            await turn(k, Math.sign(want.ticks) * n); await settle(300, 60); sum += n;
+            if (val() !== before) break;
+          }
+          ok = val() !== before;
         } else {
           let cur = paramNumber(before); if (cur == null || cur === -Infinity) { if (flip) { await press(MCU.nameValue); await settle(400); } return fail("NOT_NUMERIC"); }
           const goal = want.abs != null ? want.abs : cur + want.delta;
-          let step = null;
+          let step = null, stuck = 0;
           for (let it = 0; it < 14; it++) {
             const diff = goal - cur;
             if (step ? Math.abs(diff) <= step / 2 : Math.abs(diff) < 1e-9) break;
-            const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) : Math.sign(diff);
+            // a stepped value (a voice count) moves only after several ticks: 1, 2, 4… until it does
+            const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) : Math.sign(diff) * Math.min(32, 2 ** stuck);
             if (!ticks) break;
             await turn(k, ticks); await settle(300, 60);
             const nx = paramNumber(val()); if (nx == null) break;
-            if (nx !== cur) step = Math.abs(nx - cur) / Math.abs(ticks); else if (step || it > 2) break;   // at the end of its range
+            if (nx !== cur) { step = Math.abs(nx - cur) / Math.abs(ticks); stuck = 0; } else if (step || ++stuck > 5) break;   // at the end of its range
+            cur = nx;
+          }
+          // a value that isn't linear (Decay in seconds) ends off the goal: the last ticks one at a time while it comes closer
+          for (let it = 0; it < 12 && Math.abs(goal - cur) > Math.abs(goal) * 0.01 + 1e-9; it++) {
+            await turn(k, Math.sign(goal - cur)); await settle(300, 60);
+            const nx = paramNumber(val()); if (nx == null) break;
+            if (Math.abs(goal - nx) >= Math.abs(goal - cur)) { if (nx !== cur) { await turn(k, Math.sign(cur - nx)); await settle(300, 60); } break; }
             cur = nx;
           }
           ok = step ? Math.abs(goal - cur) <= Math.max(step, Math.abs(goal) * 0.02) : cur === goal;
@@ -854,16 +869,22 @@ function makeMackieDriver(inp, out) {
         await press(MCU.nameValue); await settle(400);
         const num = (v) => { const m = String(v).match(/-?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
         const before = cellOf(0, k);
-        if (want.ticks) { await turn(k, want.ticks); await settle(250, 60); }
+        if (want.ticks) {
+          // a stepped control (Serum's Unison 1..16) moves only after enough ticks: more, up to 63, until it does
+          for (let n = Math.abs(want.ticks), sum = 0; sum < 63; n = Math.min(63 - sum, n * 2)) {
+            await turn(k, Math.sign(want.ticks) * n); await settle(250, 60); sum += n;
+            if (cellOf(0, k) !== before) break;
+          }
+        }
         else if (want.delta != null || want.abs != null) {
           const goal = want.abs != null ? want.abs : num(before) + want.delta;
-          let cur = num(before), step = null;
+          let cur = num(before), step = null, stuck = 0;
           for (let it = 0; it < 24 && cur != null; it++) {
             const diff = goal - cur; if (step ? Math.abs(diff) <= step / 2 : Math.abs(diff) < 1e-9) break;
-            const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) || Math.sign(diff) : Math.sign(diff);
+            const ticks = step ? Math.max(-63, Math.min(63, Math.round(diff / step))) || Math.sign(diff) : Math.sign(diff) * Math.min(32, 2 ** stuck);
             await turn(k, ticks); await settle(250, 60);
             const nx = num(cellOf(0, k)); if (nx == null) break;
-            if (nx !== cur) step = Math.abs(nx - cur) / Math.abs(ticks); else if (it > 2) break;
+            if (nx !== cur) { step = Math.abs(nx - cur) / Math.abs(ticks); stuck = 0; } else if (++stuck > 5) break;   // stepped: more ticks
             cur = nx;
           }
         }
@@ -1339,6 +1360,8 @@ function amountOf(raw) {
     const n = String(nameOf(c) || "").match(/^(.*\D)\s(\d+)$/);
     if (n && n[1].trim().length >= 2) t = t.replace(new RegExp(reEsc(n[1].trim()) + "\\s+0*" + +n[2] + "(?!\\d)", "gi"), " ");
   }
+  // digits inside a name are no amount: "Serum_x64 01" (live run 58 set AUniDet to its maximum), "TB-303", "Zebra2"
+  t = t.replace(/[A-Za-z][A-Za-z_]*[-_]?\d+[A-Za-z_\d]*(\s+\d{1,2}(?![\d.%]))?/g, (w) => (/^\d/.test(w) ? w : " "));
   if (/\sאפס\s/.test(t)) return 0;
   const m = /\d+(?:\.\d+)?/.exec(t); if (!m) return null;
   let v = parseFloat(m[0]), i = m.index - 1;
@@ -1481,7 +1504,7 @@ function categoryDefault(cat) {
 }
 // Words for kinds of track or sound, never an effect's name by themselves ("ווקאל" is not Vocal Doubler, 2026-12-01).
 const TRACK_WORDS = /^[והבלמש]{0,2}(ווקאל|ווקאלים|שירה|vocal|vocals|vox|בס|באס|bass|קיק|kick|סנר|snare|תופים|drums|פד|pad|ליד|lead|גיטרה|guitar|פסנתר|piano|קלידים|keys|מיתרים|strings|כינור|violin|אודיו|audio|מידי|midi|גרופ|group|ערוץ|track|סינת|synth)$/i;
-const FX_FILLER = /^(תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תקבע|קבע|תשנה|שנה|תזיז|תכוון|תגדיל|תקטין|תעמיד|תעיף|העף|תמחק|מחק|תסיר|הסר|תוציא|הוצא|תזרוק|db|דציבל|דציבלים|אחוז|אחוזים|ms|-?\d+%?|ל-?\d+%?|ב-?\d+%?|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|\d+)$/;
+const FX_FILLER = /^(ה?חלון|ה?חלונות|ה?עורך|ה?ממשק|editor|window|gui|תסגור|סגור|close|תראה|תציג|הצג|תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תקבע|קבע|תשנה|שנה|תזיז|תכוון|תגדיל|תקטין|תעמיד|תעיף|העף|תמחק|מחק|תסיר|הסר|תוציא|הוצא|תזרוק|db|דציבל|דציבלים|אחוז|אחוזים|ms|-?\d+%?|ל-?\d+%?|ב-?\d+%?|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|\d+)$/;
 // The effect a request names: { name, named }, { unknown, suggestions, cat } or { name: null }. The channel part
 // ("על הבס", "בשם Big Verb") is left out first; any run of the remaining words may be the name ("תשים את הסאטורן לבס").
 function effectRequest(text, cat) {
@@ -1729,6 +1752,9 @@ const fmtDb = (x) => (x == null ? "?" : x === -Infinity ? "-∞" : (Math.round(x
    Actions
    ================================================================== */
 async function changeVolume(chs, delta, absolute) {
+  // a fader goes from −∞ to +6 dB: "ל-500" or "ב-200" is something else (live check: "ה-Fil Cut … ל-500" moved the fader)
+  if ((absolute != null && (absolute > 6 || absolute < -100)) || (delta != null && Math.abs(delta) > 60))
+    return bot(`${b(Math.abs(absolute != null ? absolute : delta))} לא נראה כמו ווליום (הפיידר זז בין −∞ ל-+6 dB), אז לא שיניתי כלום. אם התכוונת להגדרה בתוך פלאגין, כדאי לכתוב את שם הפלאגין, למשל "בסרום".`, { err: true });
   const lines = [], restores = []; let approx = false;
   for (const ch of chs) {
     let target = absolute;
@@ -2482,10 +2508,10 @@ function paramWords(text, skip = []) {
   for (const raw of norm(String(text)).trim().split(/\s+/)) {
     const w = raw.replace(/^[והבלמש]{1,2}-(?=\S)/, "").replace(/^[-–]+|[-–]+$/g, "");   // "ה-ModRate"
     if (!w || /\d/.test(w) || PARAM_FILLER.test(w) || skip.some((x) => x && (w === x || w.endsWith(x)))) continue;
-    if (/^[a-z][a-z\-]{2,}$/i.test(w)) { const k = skelEn(w); if (k.length >= 3) out.push([k]); continue; }
+    if (/^[a-z][a-z\-]{2,}$/i.test(w)) { const k = skelEn(w); if (k.length >= 3 || (k.length === 2 && w.length >= 4)) out.push([k, "=" + w.toLowerCase()]); continue; }
     if (!/[\u05d0-\u05ea]/.test(w) || w.length < 3) continue;
     const vs = [w, w.replace(/^[והבלמש](?=\S{3,})/, ""), w.replace(/^[והבלמש]{2}(?=\S{3,})/, "")].filter((v) => !PARAM_FILLER.test(v));
-    const ks = [...new Set(vs.map(skelHe).filter((k) => k.length >= 3))];
+    const ks = [...new Set(vs.map(skelHe).filter((k, i) => k.length >= 3 || (k.length === 2 && vs[i].length >= 4)))];
     if (ks.length) out.push(ks);
   }
   return out;
@@ -2495,13 +2521,18 @@ function paramsNamed(text, names, skip = []) {
   const words = paramWords(text, skip);
   if (!words.length) return [];
   const scored = names.map((n, i) => {
-    const k = skelEn(String(n).replace(/\d+$/, ""));
+    const k = skelEn(String(n).replace(/\d+$/, "")), low = String(n).toLowerCase().replace(/\s+/g, "");
+    // the name's parts by capitals, spaces or digits: "AUniDet" → A, Uni, Det; "Fil Cut" → Fil, Cut (abbreviations of words)
+    const parts = String(n).replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s_\-\d]+/).filter((x) => x.length >= 3).map(skelEn).filter((x) => x.length >= 2);
     let best = 0;
     for (const alts of words) for (const w of alts) {
-      if (k.length < 3) continue;
+      if (w[0] === "=") { if (w.slice(1) === low) best = Math.max(best, 4); continue; }   // the very name, as written
+      if (k.length < 2 || (k.length === 2 && w.length !== 2)) { if (parts.some((p) => w.startsWith(p) && p.length >= 2 && p.length / w.length >= 0.6)) best = Math.max(best, 1.5); continue; }
       if (w === k) best = Math.max(best, 3);
       else if ((k.startsWith(w) || w.startsWith(k)) && Math.min(w.length, k.length) >= 3 && Math.min(w.length, k.length) / Math.max(w.length, k.length) >= 0.6) best = Math.max(best, 2);
       else if (w.length >= 4 && k.includes(w)) best = Math.max(best, 1.5);   // "FilterCutoff" holds "cutoff"
+      else if (k.length >= 3 && w.startsWith(k) && String(n).replace(/\s+/g, "").length >= 4) best = Math.max(best, 1.5);   // "Porta" ← "פורטמנטו": a name cut short
+      else if (parts.some((p) => w.startsWith(p) && p.length >= 2 && p.length / w.length >= 0.6)) best = Math.max(best, 1.5);   // "דיטיון" → "AUniDet" (Det…)
     }
     return { i, best };
   }).filter((x) => x.best > 0);
@@ -2519,6 +2550,78 @@ function learnedParamHit(text) {
   const all = learnedParams();
   for (const [plugin, names] of Object.entries(all)) { const i = paramsNamed(text, names); if (i.length) return { plugin, name: names[i[0]] }; }
   return null;
+}
+/* Every parameter of an instrument (live run 58, D3): Mackie INSTRUMENT shows page 01 the header, page 02 the 8 Quick
+   Controls, and pages 03.. all of the instrument's own parameters, 8 per page (Serum: 41 pages). The first read takes
+   ~0.5 s a page; the names and their places are kept per instrument, so later requests go straight to the page. */
+const learnedPos = () => { try { return JSON.parse(localStorage.getItem("copilot.paramPos") || "{}"); } catch (e) { return {}; } };
+const instKey = (ch) => String(nameOf(ch)).replace(/[\s_-]*\d+$/, "").trim() || nameOf(ch);
+async function readInstrumentParams(ch) {
+  const r = await drv.paramList({ idx: ch.idx, instrument: true }, null);
+  logLine("params", `instrument ${nameOf(ch)}: ${r.ok ? r.params.length + " parameters" : r.error}`);
+  if (r.ok && r.params.length) {
+    const all = learnedPos(); all[instKey(ch)] = r.params.map((p) => [p.name, p.page, p.k]);
+    try { localStorage.setItem("copilot.paramPos", JSON.stringify(all)); } catch (e) {}
+    learnParams(instKey(ch), r.params.map((p) => p.name));
+  }
+  return r;
+}
+function instrumentChannelsIn(t) {
+  const inText = instrumentInText(t);
+  if (inText) {
+    const key = inText.inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
+    const chs = P.channels.filter((c) => nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key) || c.title.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key));
+    if (chs.length) return chs;
+  }
+  const f = findChannels(t);
+  return Array.isArray(f) ? f.filter((c) => (P.kinds[c.title] || P.kinds[nameOf(c)]) === "instrument" || instrumentInText(" " + nameOf(c).toLowerCase().replace(/[_\d]+/g, " ") + " ")) : [];
+}
+async function instrumentListCmd(ch) {
+  const n = learnedPos()[instKey(ch)];
+  bot(`קורא את ההגדרות של ${b(nameOf(ch))}…`, { meta: n ? `${n.length} הגדרות` : "בפעם הראשונה זה לוקח כחצי שנייה לכל 8 הגדרות" });
+  const r = await readInstrumentParams(ch);
+  if (!r.ok || !r.params.length) return botErr(`לא הצלחתי לקרוא את ההגדרות של ${b(nameOf(ch))} (${esc(r.error || "אין פרמטרים בתצוגה")}).`);
+  const shown = r.params.filter((p) => p.name);
+  return bot(`ב-${b(nameOf(ch))} אפשר לשנות ${shown.length} הגדרות${shown.length > 60 ? " (הנה 60 הראשונות)" : ""}:`, {
+    card: `<div class="card"><div class="row">${shown.slice(0, 60).map((p) => `<button class="chip" data-say="${esc(`תעלה את ה-${p.name} ב-${nameOf(ch)}`)}">${esc(p.name)} · ${esc(p.value)}</button>`).join("")}</div></div>`,
+    meta: "נקרא מ-Cubase דרך Mackie (Instrument) · אפשר לבקש כל אחת בשמה, באנגלית או בעברית" });
+}
+// want: { ticks } | { delta } | { abs } | {} (read). The words name the parameter; `skip` are the instrument's words.
+async function instrumentParamCmd(ch, text, want, skip = []) {
+  const where = nameOf(ch);
+  let pos = learnedPos()[instKey(ch)];
+  if (!pos) {
+    bot(`קורא את כל ההגדרות של ${b(where)} כדי למצוא את מה שביקשת…`, { meta: "פעם ראשונה בלבד: כחצי שנייה לכל 8 הגדרות. אחר כך זה מיידי" });
+    const r = await readInstrumentParams(ch);
+    if (!r.ok || !r.params.length) return botErr(`לא הצלחתי לקרוא את ההגדרות של ${b(where)} (${esc(r.error || "אין פרמטרים בתצוגה")}).`);
+    pos = r.params.map((p) => [p.name, p.page, p.k]);
+  }
+  const ix = paramsNamed(text, pos.map((x) => x[0]), skip);
+  if (!ix.length) return bot(`לא מצאתי הגדרה כזו ב-${b(where)} (יש בו ${pos.length}). אפשר לשאול "מה אפשר לשנות ב-${esc(where)}?" ולבחור.`, { err: true });
+  const same = ix.filter((i) => pos[i][0] === pos[ix[0]][0]);
+  if (ix.length > 1 && same.length < ix.length) return ask(`איזו הגדרה של ${b(where)}?`, ix.slice(0, 8).map((i) => [String(i), esc(pos[i][0])]).concat([["-", "ביטול"]]),
+    (v) => (v === "-" ? bot("לא שיניתי כלום.") : setInst(+v)));
+  return setInst(ix[0]);
+  async function setInst(i) {
+    const [name, page, k] = pos[i];
+    const tg = { idx: ch.idx, instrument: true };
+    if (!want.ticks && want.delta == null && want.abs == null) {
+      const r = await drv.paramList(tg, new RegExp("^" + reEsc(name) + "$"));
+      const p = r.ok && r.params.find((x) => x.page === page && x.k === k);
+      return p ? bot(`${b(name)} ב-${b(where)}: ${b(p.value)}.`, { meta: "נקרא מ-Cubase דרך Mackie (Instrument)" }) : botErr(`לא הצלחתי לקרוא את ${b(name)}.`);
+    }
+    const r = await drv.paramSet(tg, page, k, want);
+    logLine("params", `instrument ${where} ${name} (page ${page}, ${k + 1}) ${JSON.stringify(want)} → ${JSON.stringify(r)}`);
+    if (r.error === "NO_PARAM" || r.error === "NO_PAGE") {   // the layout changed (another instrument loaded): read it again once
+      const all = learnedPos(); delete all[instKey(ch)]; try { localStorage.setItem("copilot.paramPos", JSON.stringify(all)); } catch (e) {}
+      return botErr(`ההגדרות של ${b(where)} השתנו מאז שקראתי אותן. אפשר לבקש שוב, ואקרא אותן מחדש.`);
+    }
+    if (!r.before) return botErr(`לא הצלחתי לשנות את ${b(name)} ב-${b(where)} (${esc(r.error || "")}).`);
+    if (r.before === r.after) return bot(`${b(name)} ב-${b(where)} נשאר ${b(r.after)}${want.ticks ? " (נראה שהוא בקצה הטווח)" : ""}.`, { err: !want.ticks });
+    bot(`${b(name)} ב-${b(where)}: ${esc(r.before)} → ${b(r.after)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie (Instrument) · \"בטל\" של Copilot מחזיר" });
+    const back = paramNumber(r.before);
+    if (back != null) remember(`${name} ב-${where}`, [async () => (await drv.paramSet(tg, page, k, /^(on|off)$/i.test(r.before) ? { on: /^on$/i.test(r.before) } : { abs: back })).ok]);
+  }
 }
 // Parameter words → the 7-character names Cubase shows on the Mackie display ("Feedba1", "Thresho", "Mix1").
 const PARAMS = [
@@ -2580,7 +2683,7 @@ async function applySetting(t, text, cat) {
     if (wantsList) {
       const shown = list.params.filter((p) => !/^bypass$/i.test(p.name));
       return bot(`ב-${b(row.fx)} של ${b(where)} אפשר לשנות ${shown.length} הגדרות:`, { card: `<div class="card"><div class="row">${shown.slice(0, 40).map((p) => `<button class="chip" data-say="${esc(`תעלה את ה-${paramLabel(p.name)} ב${row.fx}`)}">${esc(paramLabel(p.name))} · ${esc(fullUnit(p.value))}</button>`).join("")}</div></div>`,
-        meta: "נקרא מ-Cubase דרך Mackie · אפשר לבקש כל אחת בשמה, באנגלית או בעברית (למשל \"תוריד את ה-Damping ב-20\")" });
+        meta: `נקרא מ-Cubase דרך Mackie · אפשר לבקש כל אחת בשמה, באנגלית או בעברית (למשל "תעלה את ה-${esc(paramLabel((shown.find((p) => /^-?[\d.]+/.test(p.value)) || shown[0] || { name: "Mix" }).name))} ב${esc(row.fx)}")` });
     }
     // which parameter: by its word; with none, the first one in dB for an amount in dB ("תוריד 3 dB בלימיטר": Threshold)
     let picks = param ? list.params.filter((p) => param.re.test(p.name)) : [];
@@ -2594,6 +2697,11 @@ async function applySetting(t, text, cat) {
     }
     // a parameter that exists twice (StereoDelay's Feedback 1 and 2) is changed in both; a pair of pans on opposite
     // sides keeps its sides ("40% פנינג": Pan 1 -40, Pan 2 +40; live run 29 put both at 40)
+    if (picks.length >= 2 && picks[0].name === picks[1].name) {
+      const same = picks.filter((p) => p.name === picks[0].name);
+      return ask(`ב-${b(row.fx)} יש ${same.length} הגדרות בשם ${b(paramLabel(same[0].name))}. איזו?`, same.map((p, i) => [`${p.page}:${p.k}`, `${esc(paramLabel(p.name))} ${i + 1} (${esc(p.value)})`]).concat([["-", "ביטול"]]),
+        (v) => (v === "-" ? bot("לא שיניתי כלום.") : setOne(tg, row, where, same.find((p) => `${p.page}:${p.k}` === v))));
+    }
     const pair = picks.slice(0, 2), pans = pair.length === 2 && pair.every((p) => /^pan/i.test(p.name)) && paramNumber(pair[0].value) * paramNumber(pair[1].value) < 0;
     for (const p of pair) await setOne(tg, row, where, p, pans ? Math.sign(paramNumber(p.value)) : 1);
   };
@@ -3067,7 +3175,7 @@ const MENU_HE = [
   [/ (היסטוריה|history|היסטוריית עריכה) /, "Edit > History...", "dialog"],
   [/ (תעתיק|העתק|copy) /, "Edit > Copy", "view"],
   [/ (תדביק|הדבק|paste) /, "Edit > Paste", "edit"],
-  [/ (תגזור|גזור|\bcut\b) /, "Edit > Cut", "edit"],
+  [/ (תגזור|גזור|^ ?cut) (?!.*(בסרום|בסינת|ב-?[a-z]))/, "Edit > Cut", "edit"],
   [/ (תחתוך|חתוך|ספליט|split) .*(בסמן|במיקום|cursor)? /, "Edit > Functions > Split at Cursor", "edit"],
   [/ (תשכפל|שכפל|דופליקייט|duplicate) .*(ערוץ|ערוצים|טראק|track)/, "Project > Duplicate Tracks", "edit"],
   [/ (תשכפל|שכפל|דופליקייט|duplicate) /, "Edit > Functions > Duplicate", "edit"],
@@ -3699,13 +3807,13 @@ const QC_PARAMS = [
   [/(קאטאוף|קטאוף|קאט אוף|cut ?off|תדר הפילטר|הפילטר|פילטר)/, /^(filterc|cutoff|cut|freq|filt.*c)/i, "Cutoff"],
 ];   // the cutoff last: "פילטר" alone means it, but "האטאק של הפילטר" is an attack
 function qcRequest(t, text) {
-  let hit = QC_PARAMS.find(([re]) => re.test(t));
+  let hit = QC_PARAMS.find(([re]) => re.test(t)), skip = [];
   // any other Quick Control by the synth's own name for it ("תעלה את ה-Glide ברטרולוג", "תוריד את הוויברטו בסרום"):
   // matched against the labels Cubase shows when it runs
   if (!hit) {
     const inst = instrumentInText(t);
     if (!inst || !/ [וה]?(תעלה|העלה|תוריד|הורד|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תקבע|קבע|תזיז|תכוון|תגדיל|תקטין|תסובב|מה|כמה) /.test(t) || / [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען|תפתח|פתח) /.test(t)) return null;
-    const skip = [inst.word, inst.inst.toLowerCase()];
+    skip = [inst.word, inst.inst.toLowerCase()];
     const words = paramWords(text, skip);
     if (!words.length) return null;
     const word = norm(String(text)).trim().split(/\s+/).find((w) => !/\d/.test(w) && !PARAM_FILLER.test(w) && !skip.some((x) => x && (w === x || w.endsWith(x))) && w.length >= 3) || "";
@@ -3715,7 +3823,7 @@ function qcRequest(t, text) {
   if (hit[3]) {
     const n0 = amountOf(text), up0 = / [וה]?(תעלה|העלה|תגביר|הגבר|תגדיל|יותר) /.test(t), down0 = / [וה]?(תוריד|הורד|תנמיך|הנמך|תקטין|פחות) /.test(t);
     const abs0 = n0 != null && /ל-?\s*-?\d/.test(String(text));
-    return { pick: hit[3], name: hit[2], want: n0 != null ? (abs0 ? { abs: n0 } : { delta: down0 ? -Math.abs(n0) : Math.abs(n0) }) : up0 ? { ticks: 8 } : down0 ? { ticks: -8 } : {} };
+    return { pick: hit[3], name: hit[2], skip, want: n0 != null ? (abs0 ? { abs: n0 } : { delta: down0 ? -Math.abs(n0) : Math.abs(n0) }) : up0 ? { ticks: 8 } : down0 ? { ticks: -8 } : {} };
   }
   if (/ [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען) /.test(t)) return null;   // "תשים פילטר על הרטרולוג": a plug-in
   const filterSide = /(פילטר|filter|dcf)/.test(t) && !/^(Cutoff|Resonance|Drive|Envelope)$/.test(hit[2]);
@@ -3745,6 +3853,7 @@ async function qcCmd(req, t, text) {
       logLine("mcu", `quick control ${req.name} ${ch.title}: ${JSON.stringify(r)}`);
       if (r.labels) learnParams(nameOf(ch), r.labels.filter(Boolean));
       if (r.error === "NO_QC") { bot(`ל-${where} אין Quick Controls. פרמטרים של צליל אני משנה בערוץ של סינת (למשל: "תוריד את הקאטאוף ברטרולוג"), או באפקט שעל הערוץ (למשל: "תעלה את המיקס של הרוורב בבס").`, { err: true }); continue; }
+      if (r.error === "NO_PARAM" && drv.paramList && /^\{/.test(JSON.stringify(req.want))) { await instrumentParamCmd(ch, text, req.want, req.skip || []); continue; }
       if (r.error === "NO_PARAM") { bot(`ב-${where} אין ${b(req.name)} בין ה-Quick Controls. יש: ${esc(r.labels.filter(Boolean).join(", "))}. אפשר לבקש אחד מהם, או לשנות את השיוך ב-Cubase (Quick Controls בחלון של הסינת).`, { err: true }); continue; }
       if (!r.ok) { botErr(`לא הצלחתי להגיע ל-Quick Controls של ${where} (${esc(r.error)}).`); continue; }
       if (!req.want.ticks && req.want.delta == null && req.want.abs == null) { bot(`${b(r.label)} ב-${where}: ${b(r.before)}.`, { meta: "נקרא מ-Mackie (Quick Controls)" }); continue; }
@@ -4246,10 +4355,20 @@ async function sampleFolders() {
 // "תיקיית הסאמפלים שלי היא D:\Samples": the user's own folder, kept in this computer's Copilot
 function sampleFolderRequest(text) {
   const m = String(text).match(/([A-Za-z]:\\[^"'\n]*[^"'\s.\n])/);
+  // "תשכח את התיקייה D:\Samples" / "תשכח את תיקיות הסאמפלים שלי" (live run 58: an added folder couldn't be removed)
+  const forget = /(תשכח|שכח|תסיר|הסר|תוריד|תמחק|מחק|forget|remove)/.test(text) && /(תיקי|folder)/.test(text);
+  if (forget && (m || /(סאמפל|סמפל|sample|סאונד|שלי)/.test(text))) return { forget: m ? m[1] : "*" };
   if (!m || !/(תיקי|folder|סאמפל|סמפל|sample|ספרי)/.test(text)) return null;
   return m[1];
 }
 function addSampleFolder(p) {
+  if (p && p.forget) {
+    const mine = userSampleFolders(), gone = p.forget === "*" ? mine : mine.filter((x) => x.toLowerCase().replace(/[\\/]+$/, "") === p.forget.toLowerCase().replace(/[\\/]+$/, ""));
+    if (!gone.length) return bot(mine.length ? `${b(p.forget)} לא ברשימה שלי. התיקיות שהוספת: ${mine.map(b).join(", ")}.` : "לא הוספת תיקיות משלך. אני מחפש רק בתיקיות של Splice, Loopcloud ו-Music.");
+    try { localStorage.setItem("copilot.sampleFolders", JSON.stringify(mine.filter((x) => !gone.includes(x)))); } catch (e) {}
+    SAMPLE_FOLDERS = null;
+    return bot(`הסרתי מהחיפוש את ${gone.map(b).join(", ")}. הקבצים עצמם לא נגעו.`, { meta: "נשמר ב-Copilot במחשב הזה" });
+  }
   const list = userSampleFolders().filter((x) => x.toLowerCase() !== p.toLowerCase()).concat([p]);
   try { localStorage.setItem("copilot.sampleFolders", JSON.stringify(list)); } catch (e) {}
   return bot(`הוספתי את ${b(p)} לתיקיות שבהן אני מחפש סאונדים. מעכשיו אפשר לבקש למשל "תביא לי קיק 145".`, { meta: "נשמר ב-Copilot במחשב הזה" });
@@ -4316,7 +4435,7 @@ async function importSample(f, target) {
   await sleep(500);
   const left = ((await native.windows()) || []).filter((w) => !r.before.includes(w));
   if (left.length) return botErr(`הייבוא לא הסתיים: נשאר פתוח ${b(esc(left.join(", ")))}. אפשר לסיים בו בעצמך.`);
-  bot(`ייבאתי את ${b(esc(f.name))} ל${where === "הערוץ המסומן" ? where : `-${where}`}, במיקום הסמן.`, { meta: "File ← Import ← Audio File של Cubase · Copilot לא רואה את הקטע עצמו" });
+  bot(`ייבאתי את ${b(esc(f.name))} ${where === "הערוץ המסומן" ? "לערוץ המסומן" : `ל-${where}`}, במיקום הסמן.`, { meta: "File ← Import ← Audio File של Cubase · Copilot לא רואה את הקטע עצמו" });
   return rememberCubaseUndo(`ייבוא ${f.name}`);
 }
 const ORD = { "ראשון": 1, "שני": 2, "שלישי": 3, "רביעי": 4, "חמישי": 5, "שישי": 6, "שביעי": 7, "שמיני": 8 };
@@ -4325,7 +4444,9 @@ function sampleFollowUp(t, text) {
   if (!lastSamples.length) return null;
   const play = / [וה]?(תשמיע|השמע|תנגן|נגן|play) /.test(t), imp = / [וה]?(תייבא|ייבא|תכניס|הכנס|import|תשים|שים) /.test(t);
   if (!play && !imp) return null;
-  const m = t.match(/ (?:את |ב)?ה?(ראשון|שני|שלישי|רביעי|חמישי|שישי|שביעי|שמיני) /) || t.match(/ (?:את |מספר )?(\d) /);
+  // "תשים ולהאלה רום על ערוץ 1" imported result 1 (live run 58): a number only as "מספר 3" / "את 3", never a channel's
+  if (effectNamed(text) || instrumentInText(t)) return null;
+  const m = t.match(/ (?:את |ב)?ה?(ראשון|שני|שלישי|רביעי|חמישי|שישי|שביעי|שמיני) /) || t.match(/ (?:את |מספר |סאונד |סאמפל )(\d) /);
   const it = / (אותו|את זה|אותה) /.test(t);
   if (!m && !it) return null;
   const i = m ? (ORD[m[1]] || +m[1]) - 1 : 0, f = lastSamples[i];
@@ -4477,8 +4598,9 @@ async function runCommand(text) {
     if (/(סייד[- ]?צ'?יין|סיידצ'?יין|side-?chain|סיידצין)/.test(t) && / [וה]?(תשלח|שלח|תנתב|נתב|תחבר|חבר|תפעיל|הפעל|תדליק|הדלק|תעשה|עשה|תוסיף|הוסף|send|route) /.test(t))
       return toTeach(text, "feature:sidechain"), bot("סייד-צ'יין עוד לא נעשה לבד. ב-Cubase:", { card: guideCard(["לפתוח את הפלאגין בערוץ שמקבל (למשל: \"תפתח את הקומפרסור בבס\")", "ללחוץ בחלון שלו על כפתור ה-Side-Chain (מתחת לכותרת)", "בערוץ ששולח (הקיק): Send חדש, ובחירת היעד <b>&lt;ערוץ&gt; - &lt;פלאגין&gt; - Side-Chain</b>", "להעלות את רמת ה-Send"]), meta: "שמרתי את הבקשה, ונלמד אותה בהמשך" });
     // "תפתח את ההגדרות של הבס" / "תפתח את הערוץ של הבס": its Channel Settings window (capability map MIX-03 made a new track)
-    if (/ [וה]?(תפתח|פתח|open|show|תראה לי|תציג) (את )?(ה)?(הגדרות (ה)?ערוץ|הגדרות|ערוץ|channel settings|channel) (של|for|of) /.test(t) && canAutoInsert()) {
-      const f = findChannels(t.replace(/ (הגדרות|ערוץ|הערוץ|channel|settings) /g, " "));
+    if (/ [וה]?(תפתח|פתח|open|show|תראה לי|תציג) (את )?(ה-?)?(הגדרות (ה)?ערוץ|הגדרות|ערוץ|channel settings|channel) (של|for|of) /.test(t) && canAutoInsert()) {
+      // "של ערוץ 1" keeps its number (live run 58: the words were dropped, and Add Track made a new channel)
+      const f = findChannels(t.replace(/ (?:ה-?)?(הגדרות|הערוץ|channel|settings)(?= )/g, " ").replace(/ ערוץ (?!(מספר )?\d)/g, " "));
       const master = /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t);
       if (master || (Array.isArray(f) && f.length)) return channelSettingsCmd(master ? null : f[0]);
     }
@@ -4524,6 +4646,12 @@ async function runCommand(text) {
     const stReq = stripRequest(t, text); if (stReq) return stripCmd(stReq, t, text);
     const eqReq = eqRequest(t, text); if (eqReq) return eqCmd(eqReq, t, text);
     // a synth named wins over an effect that sounds alike ("הפילטר" is DualFilter / MorphFilter; live run 48)
+    // "מה אפשר לשנות בסרום?": every parameter of the instrument (live run 58 answered with the effect MPhaser)
+    if (PARAM_LIST_RE.test(t) && drv.paramList && drv.kind === "mackie") {
+      const ich = instrumentChannelsIn(t);
+      if (ich.length === 1) return instrumentListCmd(ich[0]);
+      if (ich.length > 1) return ask("של איזה ערוץ?", ich.map((c) => [String(c.idx), esc(nameOf(c))]), (v) => instrumentListCmd(P.channels.find((c) => String(c.idx) === v)));
+    }
     const qcReq = instrumentInText(t) || (!cat0 && !effectNamed(text) && !placedHit(text)) ? qcRequest(t, text) : null; if (qcReq) return qcCmd(qcReq, t, text);
     if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
     const presetWord = / [והבל]?(פריסט|פריסטים|preset|סאונד|צליל) /.test(t);

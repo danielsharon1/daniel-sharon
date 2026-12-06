@@ -142,9 +142,14 @@
       else if (mod) { up = mod.params.map(function (pp) { return ((S.values ? pp.v.toFixed(1) : pp.n) + "       ").slice(0, 7); }).join(""); low = header((mod.shown || mod.name).slice(0, 16), sel ? sel.name : "", 2, 2); }
     } else if (S.mode === "eq") {
       up = "EQ1FreqEQ1GainEQ2FreqEQ2GainEQ3FreqEQ3GainEQ4FreqEQ4Gain"; low = header("EQFlip", sel ? sel.name : "", 1, 1);
+    } else if (S.mode === "instrument" && S.page > 1 && sel && sel.instrument) {
+      var il = instParams(sel), ic = [];
+      for (var iq = 0; iq < 8; iq++) { var ip = il[(S.page - 2) * 8 + iq]; ic.push(ip ? (S.values ? (ip.unit === "i" ? String(ip.v) : ip.unit === "" ? String(Math.round(ip.v * 100) / 100) : pval(ip)) : ip.n) : ""); }
+      up = ic.map(function (x) { return (x + "       ").slice(0, 7); }).join("");
+      low = header("Instrument", sel.name + "- Instr", S.page, instPages());
     } else if (S.mode === "instrument") {
       up = sel && sel.instrument ? at([[2, "User"], [10, "On"], [19, sel.instrument]]) : at([[2, "User"], [19, "No VST Instrument"]]);
-      low = header("Instrument", sel ? sel.name : "", 1, sel && sel.instrument ? 20 : 1);
+      low = header("Instrument", sel ? sel.name : "", 1, sel && sel.instrument ? instPages() : 1);
     } else if (S.mode === "last") {
       var c = [];
       for (var k = 0; k < 8; k++) {
@@ -195,21 +200,41 @@
       ["Filter1", "b", 1], ["Filter1", "", 15, 0, 100], ["Filter1", "b", 1], ["Delay2", "ms", 550, 0, 5000], ["TempoS2", "b", 1], ["SyncNo2", "t", "1 / 1"], ["Feedba2", "%", 50], ["Mix2", "%", 50], ["Pan2", "%", 100, -100, 100]],
     "Brickwall Limiter": [["Thresho", "dB", -3, -20, 0], ["Release", "ms", 5, 3, 1000], ["AutoRel", "b", 0], ["Bypass", "b", 0], ["Link", "b", 1], ["GainRed", "", 0, 0, 0]],
     Compressor: [["Thresho", "dB", -20, -60, 0], ["Ratio", "", 2, 1, 8], ["Attack", "ms", 1, 0.1, 100], ["Release", "ms", 500, 10, 1000], ["MakeUp", "dB", 0, 0, 24], ["Mix", "%", 100], ["Bypass", "b", 0]],
-    ValhallaRoom: [["Mix", "%", 30], ["Predela", "ms", 10, 0, 500], ["Decay", "s", 2, 0.1, 20], ["HighCut", "Hz", 8000, 20, 20000], ["Damping", "%", 40], ["Diffusi", "%", 80], ["ModRate", "Hz", 0.5, 0, 10], ["ModDept", "%", 20], ["Bypass", "b", 0]],
+    // live run 58: Daniel's ValhallaRoom, 20 parameters as Cubase names them (two pairs share a name)
+    ValhallaRoom: [["mix", "", 100], ["predela", "", 10, 0, 500], ["decay", "s", 2, 0.1, 100, "log"], ["HighCut", "", 8000, 20, 20000], ["earlyLa", "", 50], ["lateSiz", "", 0.5, 0, 1], ["lateCro", "", 1, 0, 1], ["lateMod", "Hz", 0.5, 0, 10],
+      ["lateMod", "", 0.5, 0, 1], ["RTBassM", "X", 1, 0.25, 4], ["RTXover", "", 1000, 100, 10000], ["RTHighM", "X", 0.5, 0.25, 1], ["RTHighX", "", 8000, 1000, 20000], ["earlySi", "", 30, 0, 100], ["earlyCr", "", 0.1, 0, 1], ["earlyMo", "Hz", 0.5, 0, 10],
+      ["earlyMo", "", 0, 0, 1], ["earlySe", "", 0, 0, 100], ["diffusi", "", 1, 0, 1], ["type", "t", "LargeR"]],
     RoomWorks: [["PreDela", "ms", 0, 0, 500], ["Size", "%", 50], ["Decay", "s", 2, 0.1, 20], ["Mix", "%", 50], ["Bypass", "b", 0]],
     ValhallaDelay: [["Mix", "%", 50], ["DelaySt", "t", "Single"], ["DelayLS", "t", "Msec"], ["DelayLN", "t", "1/16"], ["DelayL_", "", 300, 0, 5000], ["DelayRS", "t", "Msec"], ["DelayRN", "t", "1/16"], ["DelayR_", "", 300, 0, 5000],
       ["DelaySp", "ms", 0, 0, 100], ["DelaySp", "%", 0], ["DelayRa", "%", 61.8], ["RepeatS", "t", "Swell"], ["TapA", "b", 1], ["TapB", "b", 1], ["TapC", "b", 1], ["TapD", "b", 1], ["Feedbac", "%", 70], ["Width", "", 100, 0, 100], ["DriveIn", "dB", 0, -12, 12], ["Diffusi", "%", 0], ["ModRate", "Hz", 0.5, 0, 10], ["Damping", "%", 40]],
   };
-  function pnew(fx) { return (PDEF[fx] || []).map(function (d) { return { n: d[0], unit: d[1], v: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100 }; }); }
+  function pnew(fx) { return (PDEF[fx] || []).map(function (d) { return { n: d[0], unit: d[1], v: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100, log: d[5] === "log" }; }); }
   function paramsOf(holder, slot, fx) { holder.params = holder.params || {}; var p = holder.params[slot]; if (!p || p.fx !== fx) { p = holder.params[slot] = { fx: fx, list: pnew(fx) }; } return p.list; }
   function pval(p) {
     if (p.unit === "b") return p.v ? "On" : "Off"; if (p.unit === "t") return p.v;
-    var x = Math.abs(p.v) >= 100 ? p.v.toFixed(0) : p.v.toFixed(1);
-    return x + (p.unit === "%" ? " %" : p.unit === "dB" ? " dB" : p.unit === "ms" ? " ms" : p.unit === "Hz" ? " Hz" : p.unit === "s" ? " s" : "");
+    var x = Math.abs(p.v) >= 100 ? p.v.toFixed(0) : p.log || p.unit === "" || p.unit === "X" ? p.v.toFixed(2) : p.v.toFixed(1);
+    return x + (p.unit === "%" ? " %" : p.unit === "dB" ? " dB" : p.unit === "ms" ? " ms" : p.unit === "Hz" ? " Hz" : p.unit === "s" ? " s" : p.unit === "X" ? " X" : "");
   }
   function slotHolder() { var sel = selected(); return S.mode === "master" ? S.masterHolder : sel; }
   function slotFx() { var h = slotHolder(); var list = S.mode === "master" ? S.master : (h ? h.inserts : []); return list[S.slot]; }
   function pagesNow() { var fx = slotFx(); return fx ? 1 + Math.ceil(paramsOf(slotHolder(), S.slot, fx).length / 8) : 1; }
+  // INSTRUMENT mode pages (live run 58, D3): page 01 the header, page 02 the 8 Quick Controls, pages 03.. every
+  // parameter of the instrument, 8 per page. "i": a stepped value (Serum's Unison 1..16) that moves only after enough ticks.
+  var IDEF = {
+    Serum: [["AUniBle", "%", 75], ["A Warp", "%", 0], ["ACoarse", "", 0, -36, 36], ["A WTPos", "", 1, 1, 256], ["ARandPh", "%", 100], ["A Phase", "%", 0], ["B Vol", "%", 75], ["B Pan", "%", 0, -100, 100],
+      ["Porta", "ms", 0, 0, 1000], ["Fil Cut", "Hz", 1000, 20, 20000], ["Fil Res", "%", 10], ["Env1 At", "ms", 1, 0, 10000], ["Env1 De", "ms", 500, 0, 10000], ["Env1 Su", "%", 100], ["Env1 Re", "ms", 15, 0, 10000], ["LFO1 Ra", "Hz", 2, 0.01, 50],
+      ["BUnison", "i", 1, 1, 16], ["BUniDet", "%", 25]],
+  };
+  function instParams(t) {
+    if (!t.iparams) {
+      var q = qcOf(t).map(function (x) { if (x.unit == null) { x.unit = ""; x.min = 0; x.max = x.n === "FilterC" ? 22000 : 100; } return x; });
+      var rest = (IDEF[t.instrument] || [["Volume", "%", 80], ["Tune", "", 0, -100, 100]]).map(function (d) { return { n: d[0], unit: d[1], v: d[2], raw: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100 }; });
+      while (q.length < 8) q.push(null);
+      t.iparams = q.concat(rest);
+    }
+    return t.iparams;
+  }
+  function instPages() { var sel = selected(); return sel && sel.instrument ? 1 + Math.ceil(instParams(sel).length / 8) : 1; }
   function removeMany(list) { var removed = list.map(function (x) { return { t: x, idx: S.tracks.indexOf(x) }; }).sort(function (a, b) { return a.idx - b.idx; }); for (var i = removed.length - 1; i >= 0; i--) S.tracks.splice(removed[i].idx, 1); S.undo.push({ type: "delmany", list: removed }); lcd(); }
   function selectOnly(t) { S.tracks.concat(S.io).forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
   function addTrack(type, choice, name) {
@@ -244,7 +269,7 @@
     if (st === 0x90 && d[2] > 0) {
       var n = d[1];
       if (n === 0x30 || n === 0x31) {
-        var pages = S.mode === "pan" ? 2 : S.mode === "first" ? 5 : S.mode === "last" ? 4 : S.mode === "eqs" ? 2 : S.mode === "dynfx" ? (stripMod() && !stripMod().noPage && !(S.stripBusyUntil && Date.now() < S.stripBusyUntil) ? 2 : 1) : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : 1;
+        var pages = S.mode === "pan" ? 2 : S.mode === "first" ? 5 : S.mode === "last" ? 4 : S.mode === "eqs" ? 2 : S.mode === "dynfx" ? (stripMod() && !stripMod().noPage && !(S.stripBusyUntil && Date.now() < S.stripBusyUntil) ? 2 : 1) : (S.mode === "plugins" || S.mode === "master") ? pagesNow() : S.mode === "instrument" ? instPages() : 1;
         S.page = Math.max(1, Math.min(pages, S.page + (n === 0x31 ? 1 : -1))); if (S.mode === "first") S.firstPage = S.page; S.busShown = false; S.p2Shown = false; lcd(); return;
       }
       if (n === 0x34) { S.values = !S.values; if (S.mode === "last" && S.page === 4) S.busShown = !S.busShown; lcd(); return; }
@@ -320,9 +345,17 @@
         return;
       }
       if (S.mode === "pan") { var tp = strip(v); if (!tp) return; tp.pan = Math.max(-100, Math.min(100, tp.pan + dir * ticks * 2)); S.valuesUntil = Date.now() + 2000; lcd(); setTimeout(lcd, 2100); return; }
+      if (S.mode === "instrument" && S.page > 1 && selT && selT.instrument) {
+        var ix = instParams(selT)[(S.page - 2) * 8 + v]; if (!ix) return;
+        if (ix.unit === "i") { ix.raw = Math.max(ix.min, Math.min(ix.max, ix.raw + dir * ticks * (ix.max - ix.min) / 128)); ix.v = Math.round(ix.raw); }
+        else if (ix.step != null && ix.unit === "") ix.v = Math.max(ix.min, Math.min(ix.max, Math.round((ix.v + dir * ticks * ix.step) * 10) / 10));
+        else ix.v = Math.max(ix.min, Math.min(ix.max, Math.round((ix.v + dir * ticks * (ix.max - ix.min) / 128) * 1000) / 1000));
+        lcd(); return;
+      }
       if ((S.mode === "plugins" || S.mode === "master") && S.page > 1) {
         var pm = slotFx() && paramsOf(slotHolder(), S.slot, slotFx())[(S.page - 2) * 8 + v];
         if (pm && pm.unit === "b") pm.v = dir > 0 ? 1 : 0;
+        else if (pm && pm.log) pm.v = Math.max(pm.min, Math.min(pm.max, Math.round(pm.v * Math.pow(pm.max / pm.min, dir * ticks / 128) * 100) / 100));   // decay in seconds: not linear (live run 58: 3 → 2.79)
         else if (pm && pm.unit !== "t") pm.v = Math.max(pm.min, Math.min(pm.max, Math.round((pm.v + dir * ticks * (pm.max - pm.min) / 128) * 1000) / 1000));
         lcd(); return;
       }
@@ -383,7 +416,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
+    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };

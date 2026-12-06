@@ -647,6 +647,36 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait(`תוריד את הדיטיון ב-${serum} ב-10`, /Detune ב-Serum.*25 → 15/);
     await page.evaluate(() => { try { localStorage.removeItem("copilot.params"); } catch (e) {} });
   });
+  await check("live run 58: a result list doesn't take 'על ערוץ 1'; 'ה-Decay' and 'הדיקיי' by name, set close to 3; twin names asked; 'החלון' is no plug-in; Channel Settings 'של ערוץ 1'; every Serum parameter (41 pages), stepped ones move; 'Serum_x64 01' is no amount; a fader 'ל-500' is refused; a sample folder forgotten", async () => {
+    const S = () => page.evaluate(() => window.__mcu.S);
+    await sayWait("תביא לי קיק מספלייס", /מצאתי \d+ סאונדים/);
+    const imp0 = ((await S()).imported || []).length;
+    await sayWait("תשים ולהאלה רום על ערוץ 1", /פתחתי ValhallaRoom ב-Insert \d+ של/);
+    if (((await S()).imported || []).length !== imp0) throw new Error("a sample was imported");
+    await sayWait("תעלה את ה-Decay בוולהאלה ל-3", /decay 2\.00 s → (2\.9\d|3\.0\d) s/);
+    await sayWait("תוריד את הדיקיי בוולהאלה", /decay \S+ s → \S+ s/);
+    await sayWait("תעלה את ה-lateMod בוולהאלה", /יש 2 הגדרות בשם lateMod/);
+    await sayWait("ביטול", /לא שיניתי כלום|ביטלתי/);
+    await sayWait("תסגור את החלון של הוולהאלה", /סגרתי את החלון של ValhallaRoom/);
+    const n0 = (await S()).tracks.length;
+    await sayWait("תפתח את ההגדרות של ערוץ 1", /פתחתי את Channel Settings של/);
+    await sayWait("תפתח את ה-Channel Settings של ערוץ 2", /פתחתי את Channel Settings של/);
+    if ((await S()).tracks.length !== n0) throw new Error("a track was added");
+    await sayWait("תוריד את הוולהאלה מערוץ 1", /הסרתי את ValhallaRoom/);
+    await sayWait("תפתח סרום", /פתחתי Serum/);
+    const serum = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].map((x) => x.textContent).reverse().join(" ").match(/בערוץ (Serum \d+)/); return m ? m[1] : "Serum"; });
+    await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); } catch (e) {} });
+    await sayWait(`מה אפשר לשנות ב-${serum}?`, /אפשר לשנות 26 הגדרות/);
+    await sayWait(`תעלה את הפורטמנטו ב-${serum}`, /Porta ב-Serum \d+: 0\.0 ms → /);
+    await sayWait("בטל", /ביטלתי: Porta/);
+    await sayWait(`תעלה את ה-BUnison ב-${serum}`, /BUnison ב-Serum \d+: 1 → 2/);
+    await sayWait(`תעלה את ה-BUniDet ב-${serum} ב-10`, /BUniDet ב-Serum \d+: 25\.0 % → 3[45]/);
+    await sayWait("תוריד את הבס ל-500", /לא נראה כמו ווליום/);
+    if ((await page.evaluate(() => amountOf("תעלה את AUniDet ב-Serum_x64 01"))) !== null) throw new Error("x64 01 read as an amount");
+    await sayWait("תיקיית הסאמפלים שלי היא D:\\Samples\\Kicks", /הוספתי את D:\\Samples\\Kicks/);
+    await sayWait("תשכח את התיקייה D:\\Samples\\Kicks", /הסרתי מהחיפוש את D:\\Samples\\Kicks/);
+    await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); localStorage.removeItem("copilot.params"); } catch (e) {} });
+  });
   await check("capability map MIX-03/14/34: a channel's Channel Settings and an insert's editor open and close (no new track); phase invert is the event's phase switch, not Reverse", async () => {
     const S = () => page.evaluate(() => ({ eds: window.__mcu.S.editors.slice(), n: window.__mcu.S.tracks.length }));
     const before = (await S()).n;
