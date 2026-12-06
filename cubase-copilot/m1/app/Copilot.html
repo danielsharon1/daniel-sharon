@@ -1526,7 +1526,7 @@ function categoryDefault(cat) {
 }
 // Words for kinds of track or sound, never an effect's name by themselves ("ווקאל" is not Vocal Doubler, 2026-12-01).
 const TRACK_WORDS = /^[והבלמש]{0,2}(ווקאל|ווקאלים|שירה|vocal|vocals|vox|בס|באס|bass|קיק|kick|סנר|snare|תופים|drums|פד|pad|ליד|lead|גיטרה|guitar|פסנתר|piano|קלידים|keys|מיתרים|strings|כינור|violin|אודיו|audio|מידי|midi|גרופ|group|ערוץ|track|סינת|synth)$/i;
-const FX_FILLER = /^(ה?חלון|ה?חלונות|ה?עורך|ה?ממשק|editor|window|gui|תסגור|סגור|close|תראה|תציג|הצג|תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תקבע|קבע|תשנה|שנה|תזיז|תכוון|תגדיל|תקטין|תעמיד|תעיף|העף|תמחק|מחק|תסיר|הסר|תוציא|הוצא|תזרוק|db|דציבל|דציבלים|אחוז|אחוזים|ms|-?\d+%?|ל-?\d+%?|ב-?\d+%?|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|[לבמ]ה?ערוץ|[לבמ]ה?טרק|\d+)$/;
+const FX_FILLER = /^(ה?חלון|ה?חלונות|ה?עורך|ה?ממשק|editor|window|gui|תסגור|סגור|close|תראה|תציג|הצג|תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תקבע|קבע|תשנה|שנה|תזיז|תכוון|תגדיל|תקטין|תעמיד|תעיף|העף|תמחק|מחק|תסיר|הסר|תוציא|הוצא|תזרוק|db|דציבל|דציבלים|אחוז|אחוזים|ms|-?\d+%?|ל-?\d+%?|ב-?\d+%?|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|[לבמ]ה?ערוץ|[לבמ]ה?טרק|\d+|מה|אפשר|איך|כמה|יש|לשנות|לכוון|ה?הגדרות|ה?פרמטרים|what|can|change)$/;   // "מה אפשר" sounded like MPhaser (M1 sweep)
 // The effect a request names: { name, named }, { unknown, suggestions, cat } or { name: null }. The channel part
 // ("על הבס", "בשם Big Verb") is left out first; any run of the remaining words may be the name ("תשים את הסאטורן לבס").
 function effectRequest(text, cat) {
@@ -2855,10 +2855,12 @@ async function applySetting(t, text, cat) {
     if (picks.length > 1) { const ix = paramsNamed(text, picks.map((p) => paramLabel(p.name)), [norm(row.fx).trim()]); if (ix.length && ix.length < picks.length) picks = ix.map((i) => picks[i]); }
     // a parameter the fixed words don't know: by the plug-in's own names (English, or Hebrew letters)
     if (!picks.length) { const ix = paramsNamed(text, list.params.map((p) => paramLabel(p.name)), [norm(row.fx).trim()]); picks = ix.map((i) => list.params[i]); }
+    // a known word ("Mix") only by a name that starts like it: MCompressor's "Maximiz" isn't its mix (M1 sweep)
+    if (param && picks.length && !picks.some((p) => param.re.test(p.name))) picks = picks.filter((p) => paramLabel(p.name).toLowerCase().startsWith(param.en.slice(0, 3).toLowerCase()));
     if (!param && !picks.length && (/ (db|דציבל|דציבלים) /.test(t) || nums.length)) picks = list.params.filter((p) => /\sd(b)?$/i.test(p.value)).slice(0, 1);   // an amount alone: the first value in dB
     if (!param && /%| אחוז/.test(text + t)) picks = picks.length ? picks : list.params.filter((p) => /^mix/i.test(p.name)).slice(0, 1);
     if (!picks.length) {
-      return ask(`איזו הגדרה של ${b(row.fx)} לשנות?`, list.params.filter((p) => !/^bypass$/i.test(p.name)).slice(0, 10).map((p) => [`${p.page}:${p.k}`, `${esc(paramLabel(p.name))} (${esc(p.value)})`]).concat([["-", "ביטול"]]),
+      return ask(`${param ? `ב-${b(row.fx)} אין ${esc(param.en)}. ` : ""}איזו הגדרה של ${b(row.fx)} לשנות?`, list.params.filter((p) => !/^bypass$/i.test(p.name)).slice(0, 10).map((p) => [`${p.page}:${p.k}`, `${esc(paramLabel(p.name))} (${esc(p.value)})`]).concat([["-", "ביטול"]]),
         (v) => (v === "-" ? bot("לא שיניתי כלום.") : setOne(tg, row, where, list.params.find((p) => `${p.page}:${p.k}` === v))));
     }
     // a parameter that exists twice (StereoDelay's Feedback 1 and 2) is changed in both; a pair of pans on opposite

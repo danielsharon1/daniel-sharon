@@ -216,6 +216,9 @@
     DC1A3: [["Input", "dB", 0, -24, 24], ["Output", "dB", 0, -24, 24], ["Mode", "t", "Normal"]],
   };
   PDEF["FabFilter Pro-Q 3"] = PDEF["Pro-Q 3"];   // one plug-in under its two names (VST3, VST2), as in Cubase
+  // M1 sweep: MCompressor has no Mix ("Mix" fuzzy-matched its "Maximiz" switch)
+  PDEF.MCompressor = [["Gain", "dB", 0, -24, 24], ["Outputg", "dB", 0, -24, 24], ["Attack", "ms", 10, 0, 500], ["Release", "ms", 100, 1, 2000], ["RMSleng", "ms", 10, 0, 100], ["Thresho", "dB", -20, -60, 0], ["Ratio", "", 4, 1, 20],
+    ["Kneemod", "t", "Soft"], ["Kneesiz", "dB", 6, 0, 24], ["Linkcha", "b", 0], ["Maximiz", "b", 0], ["Bypass", "b", 0]];
   // M1 sweep: no Mix; Dry/Out the last of page 2, Wet/Out the first of page 3 (a filtered read stopped at page 2)
   PDEF["Baby Comeback"] = [["DelayTi", "t", "1/8"], ["DelayTm", "", 250, 1, 2000], ["DelayMo", "t", "Dotted"], ["Feedbac", "", 50, 0, 100], ["Ping-Po", "b", 0], ["Flavor", "t", "Wide"], ["Ducker", "", 0, 0, 100],
     ["Dry/Out", "", 100, 0, 200], ["Wet/Out", "", 100, 0, 200], ["Backgro", "t", "Dark"], ["Bypass", "b", 0]];
@@ -427,7 +430,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76", "Baby Comeback", "Graillon 2", "Auburn Sounds Graillon 2-64", "I Wish", "VST Bass Amp", "MAGC", "Magic Dice", "Guitar Rig 6"] };
+    fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76", "Baby Comeback", "Graillon 2", "Auburn Sounds Graillon 2-64", "I Wish", "VST Bass Amp", "MAGC", "Magic Dice", "Guitar Rig 6", "MCompressor"] };
   // a repro with Daniel's real plug-in list (docs/qa/M1-plugin-inventory.md): window.__REAL_PLUGINS = { fx, inst }
   if (window.__REAL_PLUGINS) { LISTS.fx = LISTS.fx.concat(window.__REAL_PLUGINS.fx.filter(function (n) { return LISTS.fx.indexOf(n) < 0; })); LISTS.instrument = LISTS.instrument.concat(window.__REAL_PLUGINS.inst.filter(function (n) { return LISTS.instrument.indexOf(n) < 0; })); }
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },

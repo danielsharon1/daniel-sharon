@@ -769,6 +769,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוסיף MAGC לערוץ 5", /פתחתי MAGC ב-Insert/);
     if ((await S()).tracks.length !== nT) throw new Error("a track was added");
     for (const n of ["Guitar Rig 6", "I Wish", "MAGC"]) await sayWait(`תסיר את ${n} מערוץ 5`, new RegExp("הסרתי את " + n));
+    // "מה אפשר" isn't MPhaser; "Mix" in a plug-in without one says so (MCompressor's "Maximiz" isn't it)
+    if (await page.evaluate(() => (effectNamed(" מה אפשר לשנות ב-graillon 2? ") || {}).name !== "Graillon 2")) throw new Error("מה אפשר");
+    await sayWait("תוסיף MCompressor לערוץ 5", /פתחתי MCompressor/);
+    await sayWait("תעלה את ה-Mix ב-MCompressor", /ב-MCompressor אין Mix/);
+    await sayWait("ביטול", /./);
+    await sayWait("תסיר את MCompressor מערוץ 5", /הסרתי את MCompressor/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });
