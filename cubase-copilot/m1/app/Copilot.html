@@ -2567,6 +2567,9 @@ async function readInstrumentParams(ch) {
   return r;
 }
 function instrumentChannelsIn(t) {
+  // a channel named by its full name ("ב-Serum 12") before every channel of that synth
+  const named = findChannels(t);
+  if (Array.isArray(named) && named.length === 1) return named;
   const inText = instrumentInText(t);
   if (inText) {
     const key = inText.inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
