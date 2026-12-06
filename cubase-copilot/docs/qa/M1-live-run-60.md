@@ -139,3 +139,16 @@ Sweep notes:
 | תעלה את ה-Mix ב-MCompressor | PASS | "ב-MCompressor אין Mix. איזו הגדרה של MCompressor לשנות?" with chips Gain, Outputg, Threshold, Release, RMSleng, Attack, Kneesiz, Linkcha, Ratio, Kneemod, ביטול. Nothing changed. ביטול → "לא שיניתי כלום." |
 
 Sweep batch 5 (61–75): MMetronome failed. "תוסיף MMetronome לערוץ 1" → "המטרונום דלוק" (אומת בכפתור ה-Click ב-Cubase). The plug-in name was taken as the metronome command, and nothing was inserted. The other 14 inserted and removed fine.
+
+## Retest on CI zip 86fd52f
+
+| Phrase | Result | What happened |
+|---|---|---|
+| תוסיף MMetronome לערוץ 1 | PASS | "פתחתי MMetronome ב-Insert 1 של Audio 01." The Click button was not touched. |
+| תסיר את MMetronome מערוץ 1 | PASS | "הסרתי את MMetronome מ-Insert 1 של Audio 01." |
+| תדליק את המטרונום | PASS | "המטרונום כבר דולק." (read from the Click button). The metronome is ON by Daniel's default setting, so it was left on. |
+
+Sweep batch 6 (76–90):
+- FAIL: "תוסיף Ozone 9 Elements לערוץ 1" → "יש כמה אפקטים שמתאימים ל"ozone". איזה מהם?" [Ozone Imager 2] [Ozone 9 Elements]. The exact name with a digit doesn't win.
+- FAIL: "תוסיף Ozone Imager 2 לערוץ 1" → "ביקשת Imager, אבל ב-Cubase אין אפקט בשם הזה… טען … Ozone Imager 2. להשאיר אותו?" "Ozone" was dropped from the request. The list, Mix and remove requests then answered "לא מצאתי Imager ב-Audio 01" (remove: "יש שם: Ozone Imager 2"). It stayed in slot 1.
+- OK (Mackie / learned): MSaturator 24/22, MSpectralPan 43/40, MStereoExpander 13/13, MStereoScope 3/3, MTremolo 16/16, MTuner 27/24, MUtility 41/35, MVibrato 19/18, MWaveFolder 16/16, MWaveShaper 31/31, Neutron 3 Elements 99/92, P11 Abyss 64/57, P42 Climax 43/37. P42 Climax Mix changed 0% D → 10% D.
