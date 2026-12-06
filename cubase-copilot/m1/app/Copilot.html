@@ -2293,11 +2293,12 @@ function soundMatch(query, names) {
     if (qParts.length) {
       // a letter by its spoken name: C is "סי" (S), not "קי" (K), so "פרו-קיו" is Pro-Q 3, not Pro-C 2 (live run 60)
       const nw = words.map((w) => (/^c\d*$/i.test(w) ? ["S"] : [skel(w), skel(w.replace(/\d+$/, ""))]));
-      let aligned = false;
+      let aligned = false, whole = false;
       for (const ps of qParts) for (let a = 0; a + ps.length <= nw.length; a++) {
-        if (ps.every((k, j) => nw[a + j].includes(k)) && (a === 0 || vendors.has(words[0].toLowerCase()) && a === 1)) aligned = true;
+        if (ps.every((k, j) => nw[a + j].includes(k)) && (a === 0 || vendors.has(words[0].toLowerCase()) && a === 1)) { aligned = true; if (a === 0 && ps.length === nw.length) whole = true; }
       }
-      if (aligned) score = 3.2;
+      // every word of the name, not the start of a longer one ("bx_rockrack V3", not "… V3 Player": M1 sweep)
+      if (aligned) score = whole ? 3.25 : 3.2;
       if (score) out.push({ name, score, aligned });
     } else if (score) out.push({ name, score });
   }
@@ -2717,7 +2718,9 @@ async function instrumentParamCmd(ch, text, want, skip = []) {
     if (!r.ok || !r.params.length) return noParamsFallback(where, r.error, async () => ({ ok: !!(native.available() && await openInstrumentEditor(" " + where.toLowerCase() + " ")) }));
     pos = r.params.map((p) => [p.name, p.page, p.k]);
   }
-  const ix = paramsNamed(text, pos.map((x) => x[0]), skip);
+  let ix = paramsNamed(text, pos.map((x) => x[0]), skip);
+  // a synth's own word for it: resonance is "Peak" on miniKORG (Korg), "Emph" elsewhere (live run 60)
+  if (!ix.length) { const t2 = " " + norm(text).trim() + " ", q = QC_PARAMS.find(([he]) => he.test(t2)); if (q) ix = pos.map((x, i) => (q[1].test(String(x[0]).replace(/\s+/g, "")) ? i : -1)).filter((i) => i >= 0).slice(0, 1); }
   if (!ix.length) return bot(`לא מצאתי הגדרה כזו ב-${b(where)} (יש בו ${pos.length}). אפשר לשאול "מה אפשר לשנות ב-${esc(where)}?" ולבחור.`, { err: true });
   const same = ix.filter((i) => pos[i][0] === pos[ix[0]][0]);
   if (ix.length > 1 && same.length < ix.length) return ask(`איזו הגדרה של ${b(where)}?`, ix.slice(0, 8).map((i) => [String(i), esc(pos[i][0])]).concat([["-", "ביטול"]]),
@@ -3960,7 +3963,7 @@ function routingRequest(t, text) {
    "תוריד את הקאטאוף בטיבי", "תעלה את הרזוננס ברטרולוג ב-5", "מה הקאטאוף של הסינת". A parameter word is never a
    channel's volume (it was: "תוריד את הקאטאוף" lowered the fader). */
 const QC_PARAMS = [
-  [/(רזוננס|רזונאנס|resonance|רזו )/, /^(filterr|reso|res|q\b)/i, "Resonance"],
+  [/(רזוננס|רזונאנס|resonance|רזו )/, /^(filterr|reso|res|q\b|peak|emph)/i, "Resonance"],
   [/(דרייב|drive|דיסטורשן)/, /^(filterd|drive|drv)/i, "Drive"],
   [/(אנבלופ|envelope|אנוולופ)/, /^(filtere|env)/i, "Envelope"],
   [/(אטאק|אטק|attack)/, /att/i, "Attack"],
@@ -4950,6 +4953,8 @@ async function runCommand(text) {
       if (ich.length > 1) return ask("של איזה ערוץ?", ich.map((c) => [String(c.idx), esc(nameOf(c))]), (v) => instrumentListCmd(P.channels.find((c) => String(c.idx) === v)));
     }
     const qcReq = instrumentInText(t) || (!cat0 && !effectNamed(text) && !placedHit(text)) ? qcRequest(t, text) : null; if (qcReq) return qcCmd(qcReq, t, text);
+    // "תוריד את פרו-קיו מערוץ 1": removing a plug-in by its name, before any parameter its words sound like (live run 60)
+    if (REMOVE_RE.test(t) && !PARAMS.some((p) => p.he.test(t)) && pluginObject(t, text) && amountOf(text.replace(/ ?[והבלמש]{0,2}-?(ערוץ|טרק|track|channel) (מספר )?\d+/gi, " ")) == null) return removeEffect(t, text, cat0);
     if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
     const presetWord = / [והבל]?(פריסט|פריסטים|preset|סאונד|צליל) /.test(t);
     const preset = presetWord || (!cat0 && !effectNamed(text)) ? presetRequest(t, text) : null;   // 'תטען בדיליי את הפריסט "Ping Pong"' (live run 30)

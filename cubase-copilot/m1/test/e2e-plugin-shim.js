@@ -734,7 +734,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעלה את ה-Output Level בפרו-קיו ב-2", /OutputL 0\.0 dB → [12]\.\d dB/);
     const said = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].slice(-2).map((m) => m.textContent).join(" "));
     if (/OutputP|GainSca/.test(said)) throw new Error("another parameter changed too: " + said.slice(0, 200));
+    // retest: Pro-Q 3's own names learned ("ProcMod" sounds like "פרו-קיו") don't make it a parameter request
+    await page.evaluate(() => { const all = learnedParams(); all["Pro-Q 3"] = ["OutputI", "OutputP", "HostByp", "Receive", "AutoGain", "ProcMod", "PhaseMo", "GainSca", "OutputL"]; localStorage.setItem("copilot.params", JSON.stringify(all)); });
     await sayWait("תוריד את פרו-קיו מערוץ 2", /הסרתי את (FabFilter )?Pro-Q 3/);
+    // the whole name before the start of a longer one; a synth's "Peak" is its resonance
+    if (await page.evaluate(() => soundMatch("bx_rockrack V3", ["bx_rockrack V3 Player", "bx_rockrack V3", "bx_opto"])[0].name !== "bx_rockrack V3" || soundMatch("ולהאלה רום", ["ValhallaRoom_x64", "ValhallaRoom"])[0].name !== "ValhallaRoom")) throw new Error("whole names");
+    if (!(await page.evaluate(() => QC_PARAMS.find(([he]) => he.test(" תעלה רזוננס ")) [1].test("Peak")))) throw new Error("Peak isn't resonance");
     // two installed effects fit "אופטו" (when neither is on a channel yet, Copilot asks which; one already placed is the one meant)
     if (!(await page.evaluate(() => { const r = effectRequest(" תוסיף אופטו לערוץ 2 ", null); return r.ambiguous && r.suggestions.includes("bx_opto") && r.suggestions.includes("TR5 Opto Comp"); }))) throw new Error("אופטו isn't ambiguous");
     await sayWait("תוסיף bx_opto לערוץ 2", /פתחתי bx_opto/);
