@@ -101,3 +101,15 @@ Retest 6 detail:
 | תוריד את פרו-קיו מערוץ 1 (after an OutputL edit) | OK | "הסרתי את Pro-Q 3 מ-Insert 3 של Audio 01". |
 | תוסיף bx_rockrack V3 לערוץ 1 | OK | "פתחתי bx_rockrack V3 ב-Insert 3 של Audio 01". |
 | תעלה רזוננס במיני קורג (miniKORG 01 present) | FAIL | Still "לא מצאתי הגדרה כזו ב-miniKORG 01 (יש בו 148)". |
+
+## Retest of 4d4c97c (CI zip 8331a94)
+
+| Phrase | Result | What happened |
+|---|---|---|
+| תוסיף Black Box Analog Design HG-2 לערוץ 1 | OK | "פתחתי Black Box Analog D-2 ב-Insert 1 של Audio 01". No keep/remove question. |
+| מה אפשר לשנות ב-Black Box Analog Design HG-2? | OK | It listed the parameters (Air In, AltTube, SatF, Saturat, InputGa, Density, Cal., Air, Bank, MeterMo, Mix, Output…). |
+| תעלה את ה-Mix ב-Black Box Analog Design HG-2 | OK | Mix 100 → 100, "כבר במקסימום". |
+| תעלה את ה-Mix ב-Baby Comeback | FAIL | Still Dry/Out 100.00 → 113.00. Wet/Out exists, but Dry/Out was chosen. |
+| תעלה רזוננס במיני קורג | OK | "ב-miniKORG 01 אין Resonance. ההגדרות של הפילטר שלו: TravelV, Travele, BrightO. אפשר לבקש אחת מהן בשמה." |
+
+Sweep note: in batch 2, EVE-MP5 was graded "no insert" only because its log line hadn't reached disk 75 s after the batch. The chat shows "פתחתי EVE-MP5 ב-Insert 1 של Audio 01". The grading wait is now 150 s.
