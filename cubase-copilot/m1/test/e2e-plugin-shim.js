@@ -741,12 +741,17 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (await page.evaluate(() => soundMatch("bx_rockrack V3", ["bx_rockrack V3 Player", "bx_rockrack V3", "bx_opto"])[0].name !== "bx_rockrack V3" || soundMatch("ולהאלה רום", ["ValhallaRoom_x64", "ValhallaRoom"])[0].name !== "ValhallaRoom")) throw new Error("whole names");
     if (!(await page.evaluate(() => QC_PARAMS.find(([he]) => he.test(" תעלה רזוננס ")) [1].test("Peak")))) throw new Error("Peak isn't resonance");
     // an English name written whole finds the plug-in placed ("Baby Comeback"), and its words aren't a synth ("box" ≠ BBC SO)
+    if (!(await page.evaluate(() => matchName("Black Box Analog D-2", "Black Box Analog Design HG-2") && !matchName("Black Box Analog D-2", "Black Box Analog Design HG-3")))) throw new Error("Cubase's cut name");
     if (!(await page.evaluate(() => effectWordsHit(" מה אפשר לשנות ב-baby comeback ", "Baby Comeback") && effectWordsHit(" תעלה את ה-mix ב-black box analog design hg-2 ", "Black Box Analog Des")))) throw new Error("English name not found");
     // two installed effects fit "אופטו" (when neither is on a channel yet, Copilot asks which; one already placed is the one meant)
     if (!(await page.evaluate(() => { const r = effectRequest(" תוסיף אופטו לערוץ 2 ", null); return r.ambiguous && r.suggestions.includes("bx_opto") && r.suggestions.includes("TR5 Opto Comp"); }))) throw new Error("אופטו isn't ambiguous");
     await sayWait("תוסיף bx_opto לערוץ 2", /פתחתי bx_opto/);
     await sayWait("תוריד את הקומפרסור באופטו", /bx_opto ב-[^:]+: Compres 30\.0 % → /);
     await sayWait("תוסיף מיני קורג", /פתחתי miniKORG/);
+    // a synth with no resonance (miniKORG's filter is the Traveler): said, with its filter's own settings
+    const noRes = await page.evaluate(async () => { const all = learnedPos(); all["miniKORG"] = ["MasterP", "Portame", "TravelV", "Travele", "Travele", "BrightO", "MasterO", "Bypass"].map((n, i) => [n, 2 + Math.floor(i / 8), i % 8]); localStorage.setItem("copilot.paramPos", JSON.stringify(all));
+      const ch = P.channels.filter((c) => /minikorg/i.test(nameOf(c))).pop(); await instrumentParamCmd(ch, "תעלה רזוננס במיני קורג", { ticks: 8 }, ["מיני קורג", "minikorg"]); return [...document.querySelectorAll(".msg.bot")].pop().textContent; });
+    if (!/אין Resonance\. ההגדרות של הפילטר שלו: TravelV/.test(noRes)) throw new Error("no resonance: " + noRes);
     if ((await S()).tracks.length !== nT + 1) throw new Error("tracks: " + ((await S()).tracks.length - nT));
     await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); localStorage.removeItem("copilot.params"); } catch (e) {} });
   });

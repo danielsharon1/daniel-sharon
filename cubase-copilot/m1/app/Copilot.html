@@ -2155,7 +2155,14 @@ async function openMixer() {
   return "opened";
 }
 const mixerStep = (m) => (m === "manual" ? ["לפתוח את ה-MixConsole (F3) אם הוא סגור"] : []);
-const matchName = (shown, name) => { const a = String(shown || "").toLowerCase().replace(/\s+/g, ""), t = String(name || "").toLowerCase().replace(/\s+/g, ""); return a.length >= 3 && t.length >= 3 && (a === t || a.startsWith(t) || t.startsWith(a) || productOf(shown) === productOf(name)); };
+const matchName = (shown, name) => { const a = String(shown || "").toLowerCase().replace(/\s+/g, ""), t = String(name || "").toLowerCase().replace(/\s+/g, ""); return a.length >= 3 && t.length >= 3 && (a === t || a.startsWith(t) || t.startsWith(a) || productOf(shown) === productOf(name) || cutName(shown, name)); };
+// Cubase cuts a long name to its head and tail: "Black Box Analog Design HG-2" shows as "Black Box Analog D-2" (M1 sweep)
+function cutName(shown, name) {
+  const s = String(shown || "").toLowerCase(), n = String(name || "").toLowerCase();
+  if (s.length < 12 || s.length >= n.length) return false;
+  for (let i = 8; i < s.length; i++) if (n.startsWith(s.slice(0, i)) && n.endsWith(s.slice(i))) return true;
+  return false;
+}
 // Cubase 11 can't load a plugin from outside without stepping through (and loading) every plugin before it, so the
 // user picks it in the MixConsole and Copilot reads the slots back from Cubase.
 function verifyLater(question, steps, check) {
@@ -2720,7 +2727,13 @@ async function instrumentParamCmd(ch, text, want, skip = []) {
   }
   let ix = paramsNamed(text, pos.map((x) => x[0]), skip);
   // a synth's own word for it: resonance is "Peak" on miniKORG (Korg), "Emph" elsewhere (live run 60)
-  if (!ix.length) { const t2 = " " + norm(text).trim() + " ", q = QC_PARAMS.find(([he]) => he.test(t2)); if (q) ix = pos.map((x, i) => (q[1].test(String(x[0]).replace(/\s+/g, "")) ? i : -1)).filter((i) => i >= 0).slice(0, 1); }
+  const t2 = " " + norm(text).trim() + " ", qc = QC_PARAMS.find(([he]) => he.test(t2));
+  if (!ix.length && qc) ix = pos.map((x, i) => (qc[1].test(String(x[0]).replace(/\s+/g, "")) ? i : -1)).filter((i) => i >= 0).slice(0, 1);
+  // a synth without it (miniKORG has no resonance; its filter is the Traveler): say so, and offer the filter's own settings
+  if (!ix.length && qc && /^(Resonance|Cutoff|Drive)$/.test(qc[2])) {
+    const near = [...new Set(pos.map((x) => x[0]).filter((n) => /^(travel|cut|filt|freq|bright|reso|res|peak|emph|vcf|lpf|hpf)/i.test(String(n).replace(/\s+/g, ""))))].slice(0, 6);
+    return bot(`ב-${b(where)} אין ${esc(qc[2])}.${near.length ? ` ההגדרות של הפילטר שלו: ${near.map((n) => b(n)).join(", ")}. אפשר לבקש אחת מהן בשמה.` : ` אפשר לשאול "מה אפשר לשנות ב-${esc(where)}?".`}`, { err: true });
+  }
   if (!ix.length) return bot(`לא מצאתי הגדרה כזו ב-${b(where)} (יש בו ${pos.length}). אפשר לשאול "מה אפשר לשנות ב-${esc(where)}?" ולבחור.`, { err: true });
   const same = ix.filter((i) => pos[i][0] === pos[ix[0]][0]);
   if (ix.length > 1 && same.length < ix.length) return ask(`איזו הגדרה של ${b(where)}?`, ix.slice(0, 8).map((i) => [String(i), esc(pos[i][0])]).concat([["-", "ביטול"]]),
@@ -2815,6 +2828,8 @@ async function applySetting(t, text, cat) {
     }
     // which parameter: by its word; with none, the first one in dB for an amount in dB ("תוריד 3 dB בלימיטר": Threshold)
     let picks = param ? list.params.filter((p) => param.re.test(p.name)) : [];
+    // "Mix" with Mix, Wet and Dry: the mix first, then the wet (Baby Comeback's Dry/Out was raised, M1 sweep)
+    if (picks.length > 1 && param && param.en === "Mix") { for (const re of [/^mix/i, /^wet/i]) { const m = picks.filter((p) => re.test(p.name)); if (m.length) { picks = m.slice(0, 1); break; } } }
     // several by the fixed word ("Output" → OutputL, OutputP): the one the words name best ("Output Level", live run 60)
     if (picks.length > 1) { const ix = paramsNamed(text, picks.map((p) => paramLabel(p.name)), [norm(row.fx).trim()]); if (ix.length && ix.length < picks.length) picks = ix.map((i) => picks[i]); }
     // a parameter the fixed words don't know: by the plug-in's own names (English, or Hebrew letters)
@@ -3976,7 +3991,7 @@ const QC_PARAMS = [
   [/(דיקיי|דקיי|decay)/, /dec/i, "Decay"],
   [/(סוסטיין|sustain)/, /sus/i, "Sustain"],
   [/(ריליס|release)/, /rel/i, "Release"],
-  [/(קאטאוף|קטאוף|קאט אוף|cut ?off|תדר הפילטר|הפילטר|פילטר)/, /^(filterc|cutoff|cut|freq|filt.*c)/i, "Cutoff"],
+  [/(קאטאוף|קטאוף|קאט אוף|cut ?off|תדר הפילטר|הפילטר|פילטר)/, /^(filterc|cutoff|cut|freq|filt.*c|travel)/i, "Cutoff"],
 ];   // the cutoff last: "פילטר" alone means it, but "האטאק של הפילטר" is an attack
 function qcRequest(t, text) {
   let hit = QC_PARAMS.find(([re]) => re.test(t)), skip = [];
