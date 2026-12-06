@@ -747,6 +747,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (!(await page.evaluate(() => { const r = effectRequest(" תוסיף אופטו לערוץ 2 ", null); return r.ambiguous && r.suggestions.includes("bx_opto") && r.suggestions.includes("TR5 Opto Comp"); }))) throw new Error("אופטו isn't ambiguous");
     await sayWait("תוסיף bx_opto לערוץ 2", /פתחתי bx_opto/);
     await sayWait("תוריד את הקומפרסור באופטו", /bx_opto ב-[^:]+: Compres 30\.0 % → /);
+    // "Mix" without a Mix: its Wet, even on the next Mackie page (Baby Comeback's Dry/Out ends page 2, Wet/Out starts page 3)
+    await sayWait("תוסיף Baby Comeback לערוץ 3", /פתחתי Baby Comeback/);
+    await sayWait("תעלה את ה-Mix ב-Baby Comeback", /Baby Comeback ב-[^:]+: Wet\/Out 100 → 1\d\d/);
     await sayWait("תוסיף מיני קורג", /פתחתי miniKORG/);
     // a synth with no resonance (miniKORG's filter is the Traveler): said, with its filter's own settings
     const noRes = await page.evaluate(async () => { const all = learnedPos(); all["miniKORG"] = ["MasterP", "Portame", "TravelV", "Travele", "Travele", "BrightO", "MasterO", "Bypass"].map((n, i) => [n, 2 + Math.floor(i / 8), i % 8]); localStorage.setItem("copilot.paramPos", JSON.stringify(all));

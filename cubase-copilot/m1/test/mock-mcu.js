@@ -216,7 +216,9 @@
     DC1A3: [["Input", "dB", 0, -24, 24], ["Output", "dB", 0, -24, 24], ["Mode", "t", "Normal"]],
   };
   PDEF["FabFilter Pro-Q 3"] = PDEF["Pro-Q 3"];   // one plug-in under its two names (VST3, VST2), as in Cubase
-  PDEF["Baby Comeback"] = [["Dry/Out", "%", 100, 0, 200], ["Wet/Out", "%", 100, 0, 200], ["Gain", "dB", 0, -24, 24], ["Bypass", "b", 0]];   // M1 sweep: no Mix, a Dry and a Wet level
+  // M1 sweep: no Mix; Dry/Out the last of page 2, Wet/Out the first of page 3 (a filtered read stopped at page 2)
+  PDEF["Baby Comeback"] = [["DelayTi", "t", "1/8"], ["DelayTm", "", 250, 1, 2000], ["DelayMo", "t", "Dotted"], ["Feedbac", "", 50, 0, 100], ["Ping-Po", "b", 0], ["Flavor", "t", "Wide"], ["Ducker", "", 0, 0, 100],
+    ["Dry/Out", "", 100, 0, 200], ["Wet/Out", "", 100, 0, 200], ["Backgro", "t", "Dark"], ["Bypass", "b", 0]];
   function pnew(fx) { return (PDEF[fx] || []).map(function (d) { return { n: d[0], unit: d[1], v: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100, log: d[5] === "log" }; }); }
   function paramsOf(holder, slot, fx) { holder.params = holder.params || {}; var p = holder.params[slot]; if (!p || p.fx !== fx) { p = holder.params[slot] = { fx: fx, list: pnew(fx) }; } return p.list; }
   function pval(p) {
@@ -425,7 +427,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76"] };
+    fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76", "Baby Comeback"] };
   // a repro with Daniel's real plug-in list (docs/qa/M1-plugin-inventory.md): window.__REAL_PLUGINS = { fx, inst }
   if (window.__REAL_PLUGINS) { LISTS.fx = LISTS.fx.concat(window.__REAL_PLUGINS.fx.filter(function (n) { return LISTS.fx.indexOf(n) < 0; })); LISTS.instrument = LISTS.instrument.concat(window.__REAL_PLUGINS.inst.filter(function (n) { return LISTS.instrument.indexOf(n) < 0; })); }
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },

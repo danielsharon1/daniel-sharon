@@ -2817,7 +2817,10 @@ async function applySetting(t, text, cat) {
     const row = rows.find((x) => x.n === target.slot) || rows.find((x) => x.n === wantSlot && target.idx === (placed && placed.idx)) || rows[0] || null;   // two StereoDelays: the one meant
     if (!row) return bot(tbl && tbl.ok ? `לא מצאתי ${b(label)} ב-${b(where)}.` : `לא הצלחתי לקרוא את ה-Inserts של ${b(where)}.`, { err: true });
     const tg = target.master ? { master: true, slot: row.n } : { idx: target.idx, slot: row.n };
-    const list = await drv.paramList(tg, param && !wantsList ? param.re : null);
+    // a filtered read stops at the first page with a match: "Mix" looks for a Mix or Wet first, then a Dry (Baby Comeback's
+    // Dry/Out ends page 2 and its Wet/Out starts page 3: M1 sweep)
+    let list = await drv.paramList(tg, param && !wantsList ? (param.en === "Mix" ? /^(mix|wet)/i : param.re) : null);
+    if (param && !wantsList && param.en === "Mix" && list.ok && !list.params.some((p) => /^(mix|wet)/i.test(p.name))) list = await drv.paramList(tg, param.re);
     logLine("params", `${row.fx} on ${where}: ${JSON.stringify(list.params || list.error)}`);
     if (!list.ok || !list.params.length) return noParamsFallback(row.fx, list.error, async () => (canAutoInsert() ? editorInCubase(target.master ? null : P.channels[target.idx], row.n, true) : { ok: false }));
     if (!param) learnParams(row.fx, list.params.map((p) => paramLabel(p.name)));
