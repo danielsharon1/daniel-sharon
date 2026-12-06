@@ -1356,6 +1356,13 @@ const hasAny = (t, ws) => ws.some((w) => word(w).test(t));
 const num = (t) => { const m = t.match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
 // A signed amount in dB: "מינוס 10", "על -3", "6-" (minus typed after the number in RTL), "אפס". The hyphen in "ל-6"
 // or "ב-3" belongs to the Hebrew prefix and is not a minus. The channel number ("ערוץ 2") is never the amount.
+// "master" / "מאסטר" as the Stereo Out, not inside a plug-in's name ("bx_masterdesk" went to Stereo Out, live run 60)
+function saysMaster(t) {
+  let s = " " + String(t) + " ";
+  if (typeof installedEffects === "function")
+    for (const n of [...(installedEffects() || []).map((x) => x.name), ...(installedInstruments() || [])]) if (/master/i.test(n)) s = s.replace(new RegExp(reEsc(n), "gi"), " ");
+  return /(סטריאו אאוט|stereo out|מאסטר|(?<![a-z0-9_])master(?![a-z0-9_]))/i.test(s);
+}
 function amountOf(raw) {
   let t = " " + String(raw).replace(/ערוץ\s*(?:מספר\s*)?\d+/g, " ") + " ";
   // a channel's own number is no amount ("תעלה את הגלייד ב-Serum 03" set Glide to 3)
@@ -2061,6 +2068,7 @@ async function placeEditor(title) {
 // path isn't possible, so the caller falls back to guiding the user.
 async function autoInsert(ch, name, named, cat) {
   const where = ch ? nameOf(ch) : "Stereo Out";
+  const before = native.available() ? ((await native.windows()) || []) : [];
   const r = await insertInCubase(ch, name);
   logLine("native", `insert ${name} on ${where}: ${JSON.stringify(r)}`);
   if (!r.ok) {
@@ -2080,6 +2088,9 @@ async function autoInsert(ch, name, named, cat) {
   remember(`${r.name} ב-${where}`, [() => removeInsert(ch, r.slot)]);
   if (named && !matchName(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט");
   else bot(`פתחתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
+  // a message of the plug-in's own (AmpliTube 5's "שגיאה" OK/Cancel, M1 sweep): said, never answered for the user
+  const pop = (((await native.windows()) || []).filter((w) => w && !before.includes(w) && !w.startsWith(CHANNEL_SETTINGS.prefix) && !/: Ins\. \d+ - /.test(w) && !/^(Cubase|MixConsole)/.test(w)));
+  if (pop.length) bot(`${b(r.name)} פתח חלון הודעה משלו (${esc(pop.join(", "))}). לא לחצתי עליו: כדאי לקרוא מה כתוב בו. בדרך כלל זו הודעת רישיון או הפעלה של היצרן.`, { err: true });
   return true;
 }
 const canAutoInsert = () => native.available() && drv.kind === "mackie" && !!drv.slotTable;
@@ -2822,7 +2833,7 @@ async function applySetting(t, text, cat) {
     const back = paramNumber(res.before);
     if (res.after !== res.before) remember(`${paramLabel(p.name)} ב-${row.fx}`, [async () => (await drv.paramSet(tg, p.page, p.k, /^(on|off)$/i.test(res.before) ? { on: /^on$/i.test(res.before) } : { abs: back })).ok]);
   };
-  if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t)) return go({ master: true }, "Stereo Out");
+  if (saysMaster(t)) return go({ master: true }, "Stereo Out");
   const tt = channelPart(t, r, cat);
   const found = findChannels(tt);
   if (!Array.isArray(found) || !found.length) {
@@ -2876,7 +2887,7 @@ function settingRequest(t, cat, text) {
   const amount = amountOf(text.replace(/ ?[והבלמש]{0,2}-?(ערוץ|טרק|track|channel|insert|אינסרט|סלוט|slot) (מספר )?\d+/gi, " ")) != null || / (דציבל|דציבלים|db|אחוז|אחוזים)/.test(t) || /%/.test(text);   // "מערוץ 5", "Pro-Q 3" are no amount
   const param = paramWord;
   const catPrep = cat && new RegExp(" (ב|מה|של ה|על ה)(" + CATS[cat].words.map(reEsc).join("|") + ") ").test(t);
-  const master = /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t);
+  const master = saysMaster(t);
   return param || ((amount) && (catPrep || master || !!effectNamed(fxText) || !!placedHit(fxText)));
 }
 // Effects Copilot put on, so "תעיף את הקומפרסור" without a channel finds it: { idx (null = Stereo Out), title, name, slot }.
@@ -2971,7 +2982,7 @@ async function removeEffect(t, text, cat, onOff = null, all = false, editor = nu
     remember(`הסרת ${row.fx} מ-${where}`, [async () => { const back = await insertInCubase(ch, row.fx, row.n); if (back.ok) P.placed.push({ idx: ch ? ch.idx : null, title: ch ? ch.title : null, name: back.name, slot: back.slot }); return back.ok; }]);
     bot(`הסרתי את ${b(row.fx)} מ-Insert ${row.n} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase · \"בטל\" יחזיר אותו, בהגדרות ההתחלתיות שלו" });
   };
-  if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t)) return go(null);
+  if (saysMaster(t)) return go(null);
   const tt = channelPart(t, r, cat);
   const found = findChannels(tt);
   if (all && (!Array.isArray(found) || !found.length)) return bot(`באיזה ערוץ? למשל: "${onOff ? "תדליק" : "תכבה"} את כל האפקטים בבס".`);
@@ -4864,7 +4875,7 @@ async function runCommand(text) {
     if (/ [וה]?(תפתח|פתח|open|show|תראה לי|תציג) (את )?(ה-?)?(הגדרות (ה)?ערוץ|הגדרות|ערוץ|channel settings|channel) (של|for|of) /.test(t) && canAutoInsert()) {
       // "של ערוץ 1" keeps its number (live run 58: the words were dropped, and Add Track made a new channel)
       const f = findChannels(t.replace(/ (?:ה-?)?(הגדרות|הערוץ|channel|settings)(?= )/g, " ").replace(/ ערוץ (?!(מספר )?\d)/g, " "));
-      const master = /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t);
+      const master = saysMaster(t);
       if (master || (Array.isArray(f) && f.length)) return channelSettingsCmd(master ? null : f[0]);
     }
     // the time signature: its field in the Transport Bar (probe P53); Shift+C ("Enter Time Signature") showed none (P51)
@@ -4932,7 +4943,7 @@ async function runCommand(text) {
     if (editorVerb != null && !newChannel && canAutoInsert() && !instrumentInText(t) && (cat0 || effectNamed(text) || placedHit(text))) {
       const er = effectRequest(text, cat0 || null);
       const chNamed = (() => { const f = findChannels(channelPart(t, er, cat0)); return Array.isArray(f) && f.length > 0; })();
-      if (chNamed || placedHit(text) || / (החלון|חלון|העורך|עורך|הממשק|ממשק|editor|window) /.test(t) || editorVerb === false || /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t))
+      if (chNamed || placedHit(text) || / (החלון|חלון|העורך|עורך|הממשק|ממשק|editor|window) /.test(t) || editorVerb === false || saysMaster(t))
         return removeEffect(t, text, cat0, null, false, editorVerb);
     }
     const removing = REMOVE_RE.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t);
@@ -4965,7 +4976,7 @@ async function runCommand(text) {
       return openInstrument(r ? r.name : defaultInstrument(), text);
     }
     if (!cat && /(תפתח|פתח|תטען|טען|open|load)/.test(t) && !/(ערוץ|טראק|track)/.test(t)) { const r = instrumentRequest(t, { strict: true }); if (r && r.name) return openInstrument(r.name, text); }   // "תפתח זברה"
-    if (/(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && (cat || /(פלאגין|plugin)/.test(t) || effectNamed(text)) && PLACE_VERB.test(t)) {
+    if (saysMaster(t) && (cat || /(פלאגין|plugin)/.test(t) || effectNamed(text)) && PLACE_VERB.test(t)) {
       const r = effectRequest(text, cat || null);
       if (r.unknown) return askEffect(r, text, (v) => loadMaster(text, cat, v));
       return loadMaster(text, cat);
@@ -5001,7 +5012,7 @@ async function runCommand(text) {
     if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => changeVolume(chs, Math.abs(n ?? 3)));
     if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => changeVolume(chs, -Math.abs(n ?? 3)));
     // "ימינה" is spelled with a regular nun, so "ימין" alone would miss it.
-    if (/(פאן|\bpan\b|תסובב|תזיז|תצדד|צדד)/.test(t) && /(סטריאו אאוט|stereo out|מאסטר|master)/.test(t) && drv.panStereoOut) {
+    if (/(פאן|\bpan\b|תסובב|תזיז|תצדד|צדד)/.test(t) && saysMaster(t) && drv.panStereoOut) {
       const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|ימינ|right)/.test(t) ? (n ?? 50) : 0;
       const r = await drv.panStereoOut(v);
       if (!r.ok) return botErr(`לא הצלחתי להזיז את הפאן של Stereo Out (${esc(r.error)}).`);

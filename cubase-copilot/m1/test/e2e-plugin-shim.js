@@ -718,6 +718,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await S()).tracks.length !== nT) throw new Error("a track was added or deleted");
     if ((await page.evaluate(() => amountOf("תוריד את Pro-Q 3 מערוץ 1"))) !== null) throw new Error("Pro-Q 3 read as an amount");
     if (!(await page.evaluate(() => soundMatch("פרו-סי", ["Fresh Air", "FabFilter Pro-C 2"])[0].name === "FabFilter Pro-C 2"))) throw new Error("פרו-סי is Fresh Air");
+    // live run 60: "masterdesk" isn't the master; a plug-in's own message after insert is said, not answered
+    if (await page.evaluate(() => saysMaster(" תוסיף bx_masterdesk לערוץ 1 ") || !saysMaster(" תוסיף לימיטר למאסטר ") || !saysMaster(" put a limiter on the master "))) throw new Error("saysMaster");
+    await sayWait("תוסיף bx_masterdesk לערוץ 1", /פתחתי bx_masterdesk ב-Insert \d+ של Kick/);
+    await page.evaluate(() => { window.__mcu.S.popupOn = "bx_masterdesk"; });
+    await sayWait("תוסיף bx_masterdesk לערוץ 2", /bx_masterdesk פתח חלון הודעה משלו \(שגיאה\)/);
+    await page.evaluate(() => { const S = window.__mcu.S; S.popupOn = null; S.openWindows = (S.openWindows || []).filter((w) => w !== "שגיאה"); });
     await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); localStorage.removeItem("copilot.params"); } catch (e) {} });
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {

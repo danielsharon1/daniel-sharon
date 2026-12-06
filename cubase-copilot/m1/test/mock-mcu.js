@@ -423,7 +423,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "bx_opto", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
+    fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
@@ -720,6 +720,7 @@
         // live run 59: a plug-in whose parameters changed makes Cubase ask "Discard all changes to "<track> - <plug-in>"?"
         // [Discard] [Keep] (default Discard); the slot empties only once it is answered
         var dirty = old && c.track.params && c.track.params[c.n - 1] && c.track.params[c.n - 1].fx === old && c.track.params[c.n - 1].list.some(function (q, i) { return PDEF[old] && q.v !== PDEF[old][i][2]; });
+        if (S.popupOn && pick === S.popupOn) (S.openWindows = S.openWindows || []).push("שגיאה");   // AmpliTube 5's own message (M1 sweep)
         if (pick === "No Effect" && dirty && !S.noDiscardAsk) S.discard = { track: c.track, n: c.n };
         else if (pick === "No Effect") delete ins[c.n - 1];
         else if (S.slowSlotOnce) { var ms = S.slowSlotOnce; S.slowSlotOnce = 0; S.editors.push(editorTitle(c.track, c.n, pick)); setTimeout(function () { ins[c.n - 1] = pick; lcd(); }, ms); }   // a plugin that shows in its slot late
