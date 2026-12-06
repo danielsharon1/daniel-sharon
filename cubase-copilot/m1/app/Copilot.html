@@ -2829,7 +2829,7 @@ async function applySetting(t, text, cat) {
     // which parameter: by its word; with none, the first one in dB for an amount in dB ("תוריד 3 dB בלימיטר": Threshold)
     let picks = param ? list.params.filter((p) => param.re.test(p.name)) : [];
     // "Mix" with Mix, Wet and Dry: the mix first, then the wet (Baby Comeback's Dry/Out was raised, M1 sweep)
-    if (picks.length > 1 && param && param.en === "Mix") { for (const re of [/^mix/i, /^wet/i]) { const m = picks.filter((p) => re.test(p.name)); if (m.length) { picks = m.slice(0, 1); break; } } }
+    if (picks.length > 1 && param && param.en === "Mix") { for (const re of [/^mix/i, /^wet/i]) { const m = picks.filter((p) => re.test(p.name)); if (m.length) { picks = m; break; } } }   // StereoDelay: Mix 1 and Mix 2 both
     // several by the fixed word ("Output" → OutputL, OutputP): the one the words name best ("Output Level", live run 60)
     if (picks.length > 1) { const ix = paramsNamed(text, picks.map((p) => paramLabel(p.name)), [norm(row.fx).trim()]); if (ix.length && ix.length < picks.length) picks = ix.map((i) => picks[i]); }
     // a parameter the fixed words don't know: by the plug-in's own names (English, or Hebrew letters)

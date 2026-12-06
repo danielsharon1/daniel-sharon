@@ -216,6 +216,7 @@
     DC1A3: [["Input", "dB", 0, -24, 24], ["Output", "dB", 0, -24, 24], ["Mode", "t", "Normal"]],
   };
   PDEF["FabFilter Pro-Q 3"] = PDEF["Pro-Q 3"];   // one plug-in under its two names (VST3, VST2), as in Cubase
+  PDEF["Baby Comeback"] = [["Dry/Out", "%", 100, 0, 200], ["Wet/Out", "%", 100, 0, 200], ["Gain", "dB", 0, -24, 24], ["Bypass", "b", 0]];   // M1 sweep: no Mix, a Dry and a Wet level
   function pnew(fx) { return (PDEF[fx] || []).map(function (d) { return { n: d[0], unit: d[1], v: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100, log: d[5] === "log" }; }); }
   function paramsOf(holder, slot, fx) { holder.params = holder.params || {}; var p = holder.params[slot]; if (!p || p.fx !== fx) { p = holder.params[slot] = { fx: fx, list: pnew(fx) }; } return p.list; }
   function pval(p) {
