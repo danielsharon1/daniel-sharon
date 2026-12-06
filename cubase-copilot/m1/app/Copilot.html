@@ -2568,8 +2568,9 @@ async function readInstrumentParams(ch) {
 }
 function instrumentChannelsIn(t) {
   // a channel named by its full name ("ב-Serum 12") before every channel of that synth
+  const isInst = (c) => (P.kinds[c.title] || P.kinds[nameOf(c)]) === "instrument" || !!instrumentInText(" " + nameOf(c).toLowerCase().replace(/[_\d]+/g, " ") + " ");
   const named = findChannels(t);
-  if (Array.isArray(named) && named.length === 1) return named;
+  if (Array.isArray(named) && named.length === 1) return isInst(named[0]) ? named : [];   // "בוולהאלה דיליי" names an FX channel: no synth
   const inText = instrumentInText(t);
   if (inText) {
     const key = inText.inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
