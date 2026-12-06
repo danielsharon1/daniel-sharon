@@ -182,3 +182,19 @@ Sweep batch 7 rerun (91–105, longer waits, build a9f543d): all 15 inserted and
 - params (Mackie / learned): P914 FFB 28/28, Parallel Aggressor 21/21, Pro-C 2 42/26, Pro-DS 19/17, Pro-G 33/30, Pro-MB 149/90, Pro-Q 3 345/260, Pro-R 86, pureComp 9/9, pureLimit 7/7, pureVerb 7/7, Replika 20/14, Saturation Knob 3/2, Saturn 2 0. Pro-L 2: no params line.
 - Mix: Pro-MB 100.0% → 109.4% (Mix can go above 100%). Pro-R no change at 100%. pureVerb 30 → 36.
 - Mix on Replika jumped from 75%/25 to 0%/100: one "raise" moved it to the far end.
+
+## Retest on CI zip 2744bf9 (batch 7/8 fixes)
+
+| Phrase | Result | What happened |
+|---|---|---|
+| תעלה את ה-Mix ב-Replika, then בטל | PASS | Mix 25/75% → 35/65% (one nudge). בטל → "ביטלתי: Mix ב-Replika." |
+| תעלה את ה-Mix ב-Pro-MB (at 100%) | PASS | "Pro-MB ב-Audio 01: Mix כבר על 100.0%, כלומר רק האפקט נשמע. לא שיניתי." (hint: "אפשר לבקש ערך מדויק, למשל 120%, אם הפלאגין מאפשר") |
+| תוריד, then תעלה, the Mix in Pro-MB | PASS | 100.0% → 90.55%, then 90.55% → 100.0%. |
+| תעלה את ה-Mix ב-Supercharger, then בטל | PASS | "100% / → 10/90%" (one nudge, not 0/100). בטל → "ביטלתי: Mix ב-Supercharger." |
+| תוסיף SpectraLayers לערוץ 1 | PASS | "SpectraLayers לא נטען כ-Insert. ב-Cubase 11 הוא הרחבת ARA: בוחרים אירוע אודיו בחלון הפרויקט, ואז Audio ← Extensions ← SpectraLayers. לא שיניתי כלום ב-Audio 01." (tag "VST3 OnlyARA"). Nothing was loaded. |
+| Shadow Hills Mastering Compressor: insert, list, remove | PASS | Insert: "פתחתי ShadowHillsMastering ב-Insert 4". The list shows its params (DRe2, DAt2, DRa2, DTh2, Met2, Tra2, SCF2, DGa2, Bank, SCHP, Mix 100, Mode Stereo, VURe, Key In…). Remove: "הסרתי את ShadowHillsMastering מ-Insert 4". |
+
+Sweep batch 9 (121–135) is being rerun.
+- The first run never reached Copilot: after the batch restart, Copilot's window was open but behind the MixConsole, so every step was refused ("NOT typed"). Nothing was typed anywhere.
+- The sweep now brings Copilot's window to the front before each step.
+- lsread.js also crashed on a leveldb file that was copied while being written; it now keeps what it has read.
