@@ -803,6 +803,17 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוריד את ה-Mix ב-Pro-MB", /100 % → 9\d/);
     await sayWait("תעלה את ה-Mix ב-Pro-MB", / → 100 %/);
     await sayWait("תסיר את Pro-MB מערוץ 5", /הסרתי את Pro-MB/);
+    // sweep batch 8: an ARA-only plug-in isn't an insert (Cubase loaded Supercharger in its place); a name cut without
+    // spaces is still the plug-in; "100% /" (cut) is a two-sided Mix
+    const ins8 = JSON.stringify((await S()).tracks.map((t) => t.inserts));
+    await sayWait("תוסיף SpectraLayers לערוץ 5", /הרחבת ARA/);
+    if (JSON.stringify((await S()).tracks.map((t) => t.inserts)) !== ins8) throw new Error("an insert was loaded for SpectraLayers");
+    await sayWait("תוסיף Shadow Hills Mastering Compressor לערוץ 5", /פתחתי (Shadow ?Hills ?Mastering)/);
+    await sayWait("מה אפשר לשנות ב-Shadow Hills Mastering Compressor?", /Thresh/);
+    await sayWait("תסיר את Shadow Hills Mastering Compressor מערוץ 5", /הסרתי את Shadow ?Hills ?Mastering/);
+    await sayWait("תוסיף Supercharger לערוץ 5", /פתחתי Supercharger/);
+    await sayWait("תעלה את ה-Mix ב-Supercharger", /100% \/ → 90%\/10/);
+    await sayWait("תסיר את Supercharger מערוץ 5", /הסרתי את Supercharger/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });

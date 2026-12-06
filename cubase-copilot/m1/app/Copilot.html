@@ -801,7 +801,8 @@ function makeMackieDriver(inp, out) {
         } else {
           // a two-sided value ("75%/25", Replika's Dry/Wet): the number that goes up with the knob is the value (sweep batch 7:
           // a raise read 75, saw it fall and turned to the far end)
-          const sides = (x) => { const m = String(x || "").match(/^\s*([-+]?\d+(?:\.\d+)?)\s*%?\s*\/\s*([-+]?\d+(?:\.\d+)?)/); return m ? [parseFloat(m[1]), parseFloat(m[2])] : null; };
+          // "100% /" is cut by Mackie's 7 characters (Supercharger): its other side is what's left of 100
+          const sides = (x) => { const m = String(x || "").match(/^\s*([-+]?\d+(?:\.\d+)?)\s*(%?)\s*\/\s*([-+]?\d+(?:\.\d+)?)?/); if (!m || (m[3] == null && !m[2])) return null; const a = parseFloat(m[1]); return [a, m[3] != null ? parseFloat(m[3]) : 100 - a]; };
           let side = 0;
           const numOf = (x) => { const two = sides(x); return two ? two[side] : paramNumber(x); };
           let cur = numOf(before); if (cur == null || cur === -Infinity) { if (flip) { await press(MCU.nameValue); await settle(400); } return fail("NOT_NUMERIC"); }
@@ -2207,6 +2208,9 @@ function cutName(shown, name) {
   const s = String(shown || "").toLowerCase(), n = String(name || "").toLowerCase();
   if (s.length < 12 || s.length >= n.length) return false;
   for (let i = 8; i < s.length; i++) if (n.startsWith(s.slice(0, i)) && n.endsWith(s.slice(i))) return true;
+  // without spaces, cut at the end: "ShadowHillsMastering" is Shadow Hills Mastering Compressor (sweep batch 8)
+  const A = (x) => x.replace(/[^a-z0-9]/g, ""), sa = A(s), na = A(n);
+  if (sa.length >= 12 && sa.length < na.length) for (let i = 8; i <= sa.length; i++) if (na.startsWith(sa.slice(0, i)) && na.endsWith(sa.slice(i))) return true;
   return false;
 }
 // Cubase 11 can't load a plugin from outside without stepping through (and loading) every plugin before it, so the
@@ -2224,9 +2228,13 @@ function reportSlots(where, r, name, cat) {
   if (hit) return bot(`אומת: ${b(hit)} נמצא ב-Inserts של ${where}.`, { meta: "נקרא מ-Cubase דרך Mackie" });
   bot(r.list.length ? `ב-Inserts של ${where} יש: ${r.list.map(b).join(", ")}.${name ? ` את ${b(name)} לא ראיתי.` : ""}` : `ב-Inserts של ${where} אין פלאגינים.`, { err: !!name, meta: "נקרא מ-Cubase דרך Mackie" });
 }
+// An ARA-only plug-in (VST3 "OnlyARA", SpectraLayers) isn't in the insert selector: Cubase's search loaded Supercharger
+// in its place (sweep batch 8)
+const araOnly = (name) => /onlyara/i.test(((installedEffects() || []).find((x) => x.name === name) || {}).sub || "") || /^spectralayers/i.test(String(name || ""));
 async function loadPlugin(chs, text, cat, chosen) {
   for (const ch of chs) {
     const name = chosen || guessPluginName(text, cat), named = !!chosen || explicitName(name);
+    if (name && araOnly(name)) { bot(`${b(name)} לא נטען כ-Insert. ב-Cubase 11 הוא הרחבת ARA: בוחרים אירוע אודיו בחלון הפרויקט, ואז ${b("Audio ← Extensions ← " + name)}. לא שיניתי כלום ב-${b(nameOf(ch))}.`, { meta: "VST3 OnlyARA" }); return; }
     if (drv.caps.plugins === true) {
       const r = await drv.loadPlugin(ch, text, cat);
       if (r.ok) { bot(`טענתי ${b(r.plugin)} (${b(r.vendor)}) על ${b(nameOf(ch))}.`, { meta: "אומת לפי הסלוט" }); remember(`טעינת ${r.plugin}`, [r.restore]); }
@@ -2845,7 +2853,8 @@ async function applySetting(t, text, cat) {
   const r = effectRequest(fxText, cat || null);
   // With a category word ("בלימיטר") only an effect of that kind counts: after a delay, the limiter was looked for as
   // StereoDelay (live run 30). "עליו" is the very slot just placed.
-  const inCat = (p) => !cat || catHit(p.name, cat) || fxInCat(p.name, cat) > 0;
+  // the named plug-in under the name Cubase shows counts too ("ShadowHillsMastering" for "…Mastering Compressor", batch 8)
+  const inCat = (p) => !cat || catHit(p.name, cat) || fxInCat(p.name, cat) > 0 || (r.name && r.named && shownIs(p.name, r.name));
   const placed = (REF_RE.test(t) ? livePlaced()[0] || null : null) || [placedHit(fxText)].find((p) => p && inCat(p)) ||
     (cat ? livePlaced().find(inCat) || null : null);
   const wantName = r.name && r.named ? r.name : placed ? placed.name : null, wantQ = !wantName ? r.unknown || null : null;
