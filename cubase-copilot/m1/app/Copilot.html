@@ -3001,9 +3001,12 @@ async function presetTarget(t, text) {
    piano icon at (width/2 + 146, 24) that toggles the instrument's window, titled "NN - <instrument>" (NN: its rack
    slot). Found by an instrument named in the request, misspelt or glued to a preposition too ("בלהיון" = ב + הליון,
    Daniel's own request), or the instrument Copilot opened last. */
+const COMMON_WORDS = /^(לשנות|שנות|שנה|תשנה|משנה|אפשר|אילו|איזה|איזו|הגדרות|הגדרה|פרמטרים|פרמטר|כפתורים|תראה|תציג|להציג|לראות|עכשיו|כמה|למה|איך|תעשה|לעשות|קצת|הרבה|יותר|פחות)$/;
 function instrumentInText(t) {
   for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[בלמהו]/, ""), w.replace(/^[בלמהו]{2}/, "")]) {
     if (v.length < 3 || PRESET_WORDS.some(([re]) => re.test(" " + v + " "))) continue;
+    // a request's own words never name a synth ("לשנות" → "שנות" sounded like Syntronik)
+    if (COMMON_WORDS.test(w) || COMMON_WORDS.test(v) || PARAM_FILLER.test(w) || PARAM_FILLER.test(v)) continue;
     const r = instrumentRequest(" " + v + " "); if (r && r.name) return { inst: r.name, word: v };
   }
   return null;
