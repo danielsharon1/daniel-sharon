@@ -775,6 +775,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעלה את ה-Mix ב-MCompressor", /ב-MCompressor אין Mix/);
     await sayWait("ביטול", /./);
     await sayWait("תסיר את MCompressor מערוץ 5", /הסרתי את MCompressor/);
+    // "MMetronome" is a plug-in, not the Click button (sweep batch 5)
+    const met = (await S()).metronome;
+    await sayWait("תוסיף MMetronome לערוץ 5", /פתחתי MMetronome/);
+    if ((await S()).metronome !== met) throw new Error("the Click button changed");
+    await sayWait("תסיר את MMetronome מערוץ 5", /הסרתי את MMetronome/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });

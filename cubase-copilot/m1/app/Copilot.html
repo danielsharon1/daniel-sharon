@@ -1357,10 +1357,15 @@ const num = (t) => { const m = t.match(/\d+(?:\.\d+)?/); return m ? parseFloat(m
 // A signed amount in dB: "מינוס 10", "על -3", "6-" (minus typed after the number in RTL), "אפס". The hyphen in "ל-6"
 // or "ב-3" belongs to the Hebrew prefix and is not a minus. The channel number ("ערוץ 2") is never the amount.
 // "master" / "מאסטר" as the Stereo Out, not inside a plug-in's name ("bx_masterdesk" went to Stereo Out, live run 60)
-function saysMaster(t) {
+// the text without installed plug-in names that hold a word ("MMetronome" isn't the Click button, sweep batch 5)
+function withoutPluginNames(t, word) {
   let s = " " + String(t) + " ";
   if (typeof installedEffects === "function")
-    for (const n of [...(installedEffects() || []).map((x) => x.name), ...(installedInstruments() || [])]) if (/master/i.test(n)) s = s.replace(new RegExp(reEsc(n), "gi"), " ");
+    for (const n of [...(installedEffects() || []).map((x) => x.name), ...(installedInstruments() || [])]) if (word.test(n)) s = s.replace(new RegExp(reEsc(n), "gi"), " ");
+  return s;
+}
+function saysMaster(t) {
+  const s = withoutPluginNames(t, /master/i);
   return /(סטריאו אאוט|stereo out|מאסטר|(?<![a-z0-9_])master(?![a-z0-9_]))/i.test(s);
 }
 function amountOf(raw) {
@@ -4917,8 +4922,8 @@ async function runCommand(text) {
   if (!linked) {
     const ok = native.available() && !/^\s*(בטל|תבטל|undo)\s*$/.test(t) && !(MCU_ONLY.test(t) && !menuHit(t) && !keyRequest(t)) && (/(מטרונום|metronome|קליק|טמפו|tempo|bpm)/.test(t) || prefRequest(t) || sampleRequest(t, text) || appRequest(t, text) || sampleFolderRequest(text) || settingByEnglish(t) || keyRequest(t) || menuHit(t) || (await menuRequest(t, text)) || catalogHit(t));
     if (!ok) return botErr("אין חיבור ל-Cubase דרך Mackie Control. אם loopMIDI פועל בלי פורטים (קורה אחרי הפעלה מחדש של המחשב), צריך לסגור ולפתוח אותו, ואז להפעיל מחדש את Cubase.");
-    if (/(מטרונום|metronome|קליק)/.test(t) && !menuHit(t)) return metronomeCmd(t, text);
-    if (/(טמפו|tempo|bpm)/.test(t) && !menuHit(t)) return tempoCmd(t, text);
+    if (/(מטרונום|metronome|קליק)/.test(withoutPluginNames(t, /metronom|click|tempo/i)) && !menuHit(t)) return metronomeCmd(t, text);
+    if (/(טמפו|tempo|bpm)/.test(withoutPluginNames(t, /metronom|click|tempo/i)) && !menuHit(t)) return tempoCmd(t, text);
     const pr0 = prefRequest(t); if (pr0) return menuCmd(pr0, text);
     const sf0 = sampleFolderRequest(text); if (sf0) return addSampleFolder(sf0);
     const ap0 = appRequest(t, text); if (ap0) return appCmd(ap0);
@@ -4961,8 +4966,8 @@ async function runCommand(text) {
     const parts = String(text).split(CLAUSE_SPLIT);
     if (parts.length > 1) { for (const part of parts) await runCommand(part.trim()); return; }
     // "הגדרות מטרונום", "עורך הטמפו", "תוסיף טרק טמפו" are menu items, not the Click button or the tempo value
-    if (/(מטרונום|מטרונם|metronome|קליק|\bclick\b)/.test(t) && !menuHit(t)) return metronomeCmd(t, text);
-    if (/(טמפו|tempo|\bbpm\b|ביפיאם|בי פי אם)/.test(t) && !menuHit(t)) return tempoCmd(t, text);
+    if (/(מטרונום|מטרונם|metronome|קליק|\bclick\b)/.test(withoutPluginNames(t, /metronom|click|tempo/i)) && !menuHit(t)) return metronomeCmd(t, text);
+    if (/(טמפו|tempo|\bbpm\b|ביפיאם|בי פי אם)/.test(withoutPluginNames(t, /metronom|click|tempo/i)) && !menuHit(t)) return tempoCmd(t, text);
     const treq = transportRequest(t);
     if (treq) return transportCmd(treq, t);
     const sereq = linkedOk() && !/(תשלח|שלח|תוסיף סנד|הוסף סנד)/.test(t) ? sendEditRequest(t, text) : null;
