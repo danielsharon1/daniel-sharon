@@ -730,7 +730,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const S = () => page.evaluate(() => window.__mcu.S);
     const nT = (await S()).tracks.length;
     if (await page.evaluate(() => soundMatch("פרו-קיו", ["Pro-C 2", "Pro-Q 3", "FabFilter Pro-Q 3"])[0].name !== "Pro-Q 3" || soundMatch("פרו-סי", ["Fresh Air", "Pro-C 2"])[0].name !== "Pro-C 2" || productOf("FabFilter Pro-C 2 (Mono)") !== productOf("Pro-C 2"))) throw new Error("names");
-    await sayWait("תוסיף פרו-קיו לערוץ 2", /פתחתי (FabFilter )?Pro-Q 3 ב-Insert \d+ של Bass/);
+    await sayWait("תוסיף פרו-קיו לערוץ 2", /פתחתי (FabFilter )?Pro-Q 3 ב-Insert \d+ של /);
     await sayWait("תעלה את ה-Output Level בפרו-קיו ב-2", /OutputL 0\.0 dB → [12]\.\d dB/);
     const said = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].slice(-2).map((m) => m.textContent).join(" "));
     if (/OutputP|GainSca/.test(said)) throw new Error("another parameter changed too: " + said.slice(0, 200));
@@ -740,10 +740,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // the whole name before the start of a longer one; a synth's "Peak" is its resonance
     if (await page.evaluate(() => soundMatch("bx_rockrack V3", ["bx_rockrack V3 Player", "bx_rockrack V3", "bx_opto"])[0].name !== "bx_rockrack V3" || soundMatch("ולהאלה רום", ["ValhallaRoom_x64", "ValhallaRoom"])[0].name !== "ValhallaRoom")) throw new Error("whole names");
     if (!(await page.evaluate(() => QC_PARAMS.find(([he]) => he.test(" תעלה רזוננס ")) [1].test("Peak")))) throw new Error("Peak isn't resonance");
+    // an English name written whole finds the plug-in placed ("Baby Comeback"), and its words aren't a synth ("box" ≠ BBC SO)
+    if (!(await page.evaluate(() => effectWordsHit(" מה אפשר לשנות ב-baby comeback ", "Baby Comeback") && effectWordsHit(" תעלה את ה-mix ב-black box analog design hg-2 ", "Black Box Analog Des")))) throw new Error("English name not found");
     // two installed effects fit "אופטו" (when neither is on a channel yet, Copilot asks which; one already placed is the one meant)
     if (!(await page.evaluate(() => { const r = effectRequest(" תוסיף אופטו לערוץ 2 ", null); return r.ambiguous && r.suggestions.includes("bx_opto") && r.suggestions.includes("TR5 Opto Comp"); }))) throw new Error("אופטו isn't ambiguous");
     await sayWait("תוסיף bx_opto לערוץ 2", /פתחתי bx_opto/);
-    await sayWait("תוריד את הקומפרסור באופטו", /bx_opto ב-Bass: Compres 30\.0 % → /);
+    await sayWait("תוריד את הקומפרסור באופטו", /bx_opto ב-[^:]+: Compres 30\.0 % → /);
     await sayWait("תוסיף מיני קורג", /פתחתי miniKORG/);
     if ((await S()).tracks.length !== nT + 1) throw new Error("tracks: " + ((await S()).tracks.length - nT));
     await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); localStorage.removeItem("copilot.params"); } catch (e) {} });

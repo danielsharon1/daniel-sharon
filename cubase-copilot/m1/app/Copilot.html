@@ -2922,6 +2922,9 @@ function effectWordsHit(text, fx) {
   // each word as written, and without one or two prefix letters ("הולהאלה" → "ולהאלה", whose ו is a v)
   const words = norm(text).trim().split(/\s+/).filter((w) => !FX_FILLER.test(w) && !/^[והבלמש]{0,2}(מאסטר|סטריאו|אאוט|master|stereo|out|של|את|עם|על)$/.test(w))
     .flatMap((w) => [w, /^[והבלמש]\S{3,}/.test(w) ? w.slice(1) : null, /^(ו[הבלמש]|[בלמש]ה)\S{3,}/.test(w) ? w.slice(2) : null].filter(Boolean));
+  // the name as written in English, whole or as Cubase cuts it ("Baby Comeback", "Black Box Analog Des…": M1 sweep)
+  const A = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, ""), tx = A(text), fa = A(fx);
+  if (fa.length >= 4 && (tx.includes(fa) || (fa.length >= 10 && tx.includes(fa.slice(0, fa.length - 3))))) return true;
   const fxSkel = skel(String(fx).replace(/\d+/g, ""));
   return words.some((w) => {
     const q = skel(w);
@@ -3166,8 +3169,11 @@ async function presetTarget(t, text) {
    Daniel's own request), or the instrument Copilot opened last. */
 const COMMON_WORDS = /^(לשנות|שנות|שנה|תשנה|משנה|אפשר|אילו|איזה|איזו|הגדרות|הגדרה|פרמטרים|פרמטר|כפתורים|תראה|תציג|להציג|לראות|עכשיו|כמה|למה|איך|תעשה|לעשות|קצת|הרבה|יותר|פחות)$/;
 function instrumentInText(t) {
+  // a word of an effect named in full is that effect's ("box" of "Black Box Analog Design HG-2" isn't BBC SO: M1 sweep)
+  const fx = /[a-z]{3,} [a-z0-9]/i.test(t) ? effectNamed(t) : null, fxA = fx ? String(fx.name).toLowerCase().replace(/[^a-z0-9]/g, "") : "";
   for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[בלמהו]/, ""), w.replace(/^[בלמהו]{2}/, "")]) {
     if (v.length < 3 || PRESET_WORDS.some(([re]) => re.test(" " + v + " "))) continue;
+    if (fxA && /^[a-z0-9\-]+$/i.test(v) && fxA.includes(v.toLowerCase().replace(/[^a-z0-9]/g, ""))) continue;
     // a request's own words never name a synth ("לשנות" → "שנות" sounded like Syntronik)
     if (COMMON_WORDS.test(w) || COMMON_WORDS.test(v) || PARAM_FILLER.test(w) || PARAM_FILLER.test(v)) continue;
     const r = instrumentRequest(" " + v + " "); if (r && r.name) return { inst: r.name, word: v };
