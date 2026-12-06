@@ -152,3 +152,18 @@ Sweep batch 6 (76–90):
 - FAIL: "תוסיף Ozone 9 Elements לערוץ 1" → "יש כמה אפקטים שמתאימים ל"ozone". איזה מהם?" [Ozone Imager 2] [Ozone 9 Elements]. The exact name with a digit doesn't win.
 - FAIL: "תוסיף Ozone Imager 2 לערוץ 1" → "ביקשת Imager, אבל ב-Cubase אין אפקט בשם הזה… טען … Ozone Imager 2. להשאיר אותו?" "Ozone" was dropped from the request. The list, Mix and remove requests then answered "לא מצאתי Imager ב-Audio 01" (remove: "יש שם: Ozone Imager 2"). It stayed in slot 1.
 - OK (Mackie / learned): MSaturator 24/22, MSpectralPan 43/40, MStereoExpander 13/13, MStereoScope 3/3, MTremolo 16/16, MTuner 27/24, MUtility 41/35, MVibrato 19/18, MWaveFolder 16/16, MWaveShaper 31/31, Neutron 3 Elements 99/92, P11 Abyss 64/57, P42 Climax 43/37. P42 Climax Mix changed 0% D → 10% D.
+
+## Retest on CI zip a9f543d (Ozone)
+
+| Phrase | Result | What happened |
+|---|---|---|
+| תוסיף Ozone 9 Elements לערוץ 1 | PASS | "פתחתי Ozone 9 Elements ב-Insert 1 של Audio 01." No question. |
+| תוסיף Ozone Imager 2 לערוץ 1 | PASS | "פתחתי Ozone Imager 2 ב-Insert 2 של Audio 01." No "ביקשת Imager". |
+| מה אפשר לשנות ב-Ozone Imager 2? | PASS | It lists Width 0.00, GlobalB Off, EnableS Off, Stereoi 6.00. |
+| תעלה את ה-Mix ב-Ozone Imager 2 | PASS | "ב-Ozone Imager 2 אין Mix. איזו הגדרה…" with chips. Nothing changed. |
+| תסיר את Ozone Imager 2 / Ozone 9 Elements מערוץ 1 | PASS | Both removed (Insert 2, then Insert 1). |
+
+Sweep batch 7 (91–105) is being rerun. Copilot answered more slowly on the FabFilter plug-ins than the sweep's per-step wait, so its replies piled up one step behind and the grading shifted. The per-step waits are now 28/32/24/26 s.
+Seen in the chat during that batch (Copilot bugs):
+- "תוסיף Parallel Aggressor לערוץ 1" → "יש כמה אפקטים שמתאימים ל"parallel aggressor". איזה מהם?" [ParallelAggressor] [Parallel Aggressor]. Two installed formats; written with the space, the exact name should win.
+- "תסיר את Parallel Aggressor מערוץ 1" (it wasn't on the channel, because the question above was still open) → "למחוק את Audio 01? אפשר לבטל עם "בטל"." [מחיקה] [ביטול]. Removing an effect that isn't present must not offer to delete the track. Nothing was pressed.
