@@ -130,3 +130,12 @@ Sweep note: in batch 2, EVE-MP5 was graded "no insert" only because its log line
 Sweep notes:
 - Batch 4 (46–60): all inserts OK. MFreqShifter (the last one in the batch) was again graded "no insert" because of a late log flush; the chat shows "פתחתי MFreqShifter ב-Insert 1".
 - The sweep now sends a harmless question before grading, to force the log to disk.
+
+## Retest on CI zip 2df12b3
+
+| Phrase | Result | What happened |
+|---|---|---|
+| מה אפשר לשנות ב-Graillon 2? (placed as "Auburn Sounds Gr2-64") | PASS | It lists Graillon's parameters (… Inertia, Allow C … Allow B yes, Inv.1st/Inv.2nd no). Footer example: "תעלה את ה-inf… ב-Auburn Sounds Gr2-64". |
+| תעלה את ה-Mix ב-MCompressor | PASS | "ב-MCompressor אין Mix. איזו הגדרה של MCompressor לשנות?" with chips Gain, Outputg, Threshold, Release, RMSleng, Attack, Kneesiz, Linkcha, Ratio, Kneemod, ביטול. Nothing changed. ביטול → "לא שיניתי כלום." |
+
+Sweep batch 5 (61–75): MMetronome failed. "תוסיף MMetronome לערוץ 1" → "המטרונום דלוק" (אומת בכפתור ה-Click ב-Cubase). The plug-in name was taken as the metronome command, and nothing was inserted. The other 14 inserted and removed fine.
