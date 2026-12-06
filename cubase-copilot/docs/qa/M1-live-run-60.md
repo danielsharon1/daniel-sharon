@@ -113,3 +113,20 @@ Retest 6 detail:
 | תעלה רזוננס במיני קורג | OK | "ב-miniKORG 01 אין Resonance. ההגדרות של הפילטר שלו: TravelV, Travele, BrightO. אפשר לבקש אחת מהן בשמה." |
 
 Sweep note: in batch 2, EVE-MP5 was graded "no insert" only because its log line hadn't reached disk 75 s after the batch. The chat shows "פתחתי EVE-MP5 ב-Insert 1 של Audio 01". The grading wait is now 150 s.
+
+## Retest of 35b23f0 / 07a465c (CI zip c306cfa)
+
+| Phrase | Result | What happened |
+|---|---|---|
+| תוסיף Graillon 2 לערוץ 1 | OK | "פתחתי Auburn Sounds Gr2-64 ב-Insert 1 של Audio 01". |
+| מה אפשר לשנות ב-Graillon 2? | FAIL | Still "על איזה ערוץ לשנות? …" [Audio 01]. The settings path doesn't map Graillon 2 to the placed "Auburn Sounds Gr2-64". |
+| תסיר את Graillon 2 מערוץ 1 | OK | "הסרתי את Auburn Sounds Gr2-64 מ-Insert 1 של Audio 01". |
+| תוסיף Guitar Rig 6 לערוץ 1 | OK | Insert 1, no new track. |
+| תוסיף I Wish לערוץ 1 | OK | Insert 2, no question. |
+| תוסיף MAGC לערוץ 1 | OK | Insert 3, no question. |
+| תעלה את ה-Mix ב-Baby Comeback | OK | Wet/Out 100.00 → 113.00. |
+| תעלה את ה-Mix ב-MCompressor | FAIL | "MCompressor ב-Audio 01: Maximiz Off → On". MCompressor has no Mix parameter (Gain, Outputg, Attack, Release, RMSleng, Threshold, Ratio, Kneemod, Kneesiz, Linkcha, Maximiz, Customs, Param 1-4, previou, next(Pr, Bypass, Program). "Mix" fuzzy-matched "Maximiz", and the switch was turned on. It should say there is no Mix. |
+
+Sweep notes:
+- Batch 4 (46–60): all inserts OK. MFreqShifter (the last one in the batch) was again graded "no insert" because of a late log flush; the chat shows "פתחתי MFreqShifter ב-Insert 1".
+- The sweep now sends a harmless question before grading, to force the log to disk.
