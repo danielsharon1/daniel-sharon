@@ -780,6 +780,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוסיף MMetronome לערוץ 5", /פתחתי MMetronome/);
     if ((await S()).metronome !== met) throw new Error("the Click button changed");
     await sayWait("תסיר את MMetronome מערוץ 5", /הסרתי את MMetronome/);
+    // a whole installed name wins: "Ozone 9 Elements" isn't ambiguous, "Ozone Imager 2" isn't Cubase's Imager (sweep batch 6)
+    await sayWait("תוסיף Ozone 9 Elements לערוץ 5", /פתחתי Ozone 9 Elements/);
+    await sayWait("תוסיף Ozone Imager 2 לערוץ 5", /פתחתי Ozone Imager 2/);
+    await sayWait("תסיר את Ozone Imager 2 מערוץ 5", /הסרתי את Ozone Imager 2/);
+    await sayWait("תסיר את Ozone 9 Elements מערוץ 5", /הסרתי את Ozone 9 Elements/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });

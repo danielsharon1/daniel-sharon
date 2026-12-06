@@ -1537,6 +1537,13 @@ const FX_FILLER = /^(ה?חלון|ה?חלונות|ה?עורך|ה?ממשק|editor|
 function effectRequest(text, cat) {
   const low = String(text).toLowerCase();
   const pool = installedEffects() ? installedEffects().map((x) => x.name) : KNOWN_EFFECTS();
+  // An installed name written out whole wins, the longest one: "Ozone 9 Elements" isn't "ozone" (its 9 is a filler
+  // word), and "Ozone Imager 2" isn't Cubase's Imager (sweep batch 6)
+  if (installedEffects()) {
+    const sp = (x) => " " + String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ", tl = sp(text);
+    const lit = pool.filter((n) => sp(n).replace(/ /g, "").length >= 4 && tl.includes(sp(n))).sort((x, y) => sp(y).length - sp(x).length);
+    if (lit.length) return { name: lit[0], named: true, strong: true };
+  }
   for (const [ws, nm] of EFFECTS) if (ws.some((w) => low.includes(w))) {
     const m = soundMatch(nm, pool);
     if (!installedEffects() || (m.length && m[0].score >= 2.5)) return { name: installedEffects() ? m[0].name : nm, named: true, strong: true };
