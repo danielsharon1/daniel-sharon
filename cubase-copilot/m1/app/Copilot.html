@@ -1570,9 +1570,9 @@ function effectRequest(text, cat) {
     }
   }
   if (best && best.score >= (cat ? 2.5 : 2)) {
-    const top = best.all.filter((x) => x.score === best.score), products = [...new Set(top.map((x) => productOf(x.name)))];
-    if (products.length === 1) return { name: top[0].name, named: true, strong: best.score >= 2.5 };
-    return { unknown: best.q, suggestions: products.map((p) => top.find((x) => productOf(x.name) === p).name).slice(0, 4), cat, ambiguous: true };
+    const top = best.all.filter((x) => x.score === best.score), products = [...new Set(top.map((x) => productKeyOf(x.name)))];
+    if (products.length === 1) return { name: preferVst3(top.map((x) => x.name), best.q), named: true, strong: best.score >= 2.5 };
+    return { unknown: best.q, suggestions: products.map((p) => top.find((x) => productKeyOf(x.name) === p).name).slice(0, 4), cat, ambiguous: true };
   }
   // A Latin name Copilot can't check (the Edge app has no installed list): Cubase's own search tries it.
   const latin = words.filter((w) => /[a-z]/.test(w) && !TRACK_WORDS.test(w) && !P.channels.some((c) => c.title.toLowerCase().includes(w) || nameOf(c).toLowerCase().includes(w)));
@@ -1586,6 +1586,13 @@ function effectRequest(text, cat) {
   return { unknown: query, suggestions: (best ? best.all.map((x) => x.name) : closestNames(query, pool, 6)).filter(inCat).slice(0, 3), cat };
 }
 // Only a clear name of an installed effect, for requests without a category word ("תשים סאטורן על הבס").
+// One product in two formats differs only by spaces or case ("Parallel Aggressor" / "ParallelAggressor", sweep batch 7)
+const productKeyOf = (n) => productOf(n).toLowerCase().replace(/[^a-z0-9\u05d0-\u05ea]/g, "");
+function preferVst3(names, q) {
+  const fmt = (n) => ((installedEffects() || []).find((x) => x.name === n) || {}).format || "";
+  const sq = String(q || "").toLowerCase().replace(/\s+/g, " ").trim();
+  return names.find((n) => n.toLowerCase() === sq) || names.find((n) => /vst3/i.test(fmt(n))) || names[0];
+}
 function effectNamed(text) { const r = effectRequest(text, null); return r.name && r.strong ? r : null; }
 function askEffect(r, raw, cont) {
   toTeach(raw, "unknown-effect");
@@ -2377,10 +2384,10 @@ function instrumentRequest(t, { strict = false } = {}) {
   const m = soundMatch(query, pool), best = m.length ? m[0].score : 0;
   if (strict && skel(query).length < 3) return null;   // "תפתח לופ" is not LoopMash
   if (best >= (strict ? 2.5 : 2)) {
-    const top = m.filter((x) => x.score === best), products = [...new Set(top.map((x) => productOf(x.name)))];
+    const top = m.filter((x) => x.score === best), products = [...new Set(top.map((x) => productKeyOf(x.name)))];
     if (products.length === 1) return { name: top[0].name };
     if (strict) return null;
-    return { unknown: query, suggestions: products.map((p) => top.find((x) => productOf(x.name) === p).name).slice(0, 4), ambiguous: true };
+    return { unknown: query, suggestions: products.map((p) => top.find((x) => productKeyOf(x.name) === p).name).slice(0, 4), ambiguous: true };
   }
   if (strict) return null;
   // A Latin name Copilot can't check (no installed list): Cubase's own search tries it ("תפתח סינת Hive").
@@ -5048,6 +5055,8 @@ async function runCommand(text) {
     // "תסיר את <a plug-in Copilot doesn't know> מערוץ 1": a plug-in, never the whole channel (the sweep of 2026-12-06
     // offered "למחוק את Audio 01?")
     if (removing && pluginObject(t, text)) return removeEffect(t, text, cat0);
+    // a name of installed effects, even an unclear one, is never the whole channel
+    if (removing && effectRequest(text, null).ambiguous) return removeEffect(t, text, cat0);
     if (removing && !/ [וה]?(תוריד|הורד) /.test(t)) return withTarget(t, "למחוק", (chs) => deleteTracks(chs));
     if (/(תשנה|שנה|rename).*(שם)/.test(t)) {
       const m = text.match(/(?:^|\s)ל-?\s*["״']?([^"״']+?)["״']?\s*$/);

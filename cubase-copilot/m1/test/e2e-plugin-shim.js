@@ -785,6 +785,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוסיף Ozone Imager 2 לערוץ 5", /פתחתי Ozone Imager 2/);
     await sayWait("תסיר את Ozone Imager 2 מערוץ 5", /הסרתי את Ozone Imager 2/);
     await sayWait("תסיר את Ozone 9 Elements מערוץ 5", /הסרתי את Ozone 9 Elements/);
+    // one product in two formats isn't a question; removing a plug-in that isn't there never deletes the channel (batch 7)
+    const nT7 = (await S()).tracks.length;
+    await sayWait("תסיר את Parallel Aggressor מערוץ 5", /(לא מצאתי|אין אפקטים)/);
+    if ((await S()).tracks.length !== nT7) throw new Error("a track was deleted");
+    await sayWait("תוסיף פרלל אגרסור לערוץ 5", /פתחתי Parallel ?Aggressor/);
+    await sayWait("תסיר את Parallel Aggressor מערוץ 5", /הסרתי את Parallel ?Aggressor/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });
