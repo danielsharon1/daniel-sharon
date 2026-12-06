@@ -2,6 +2,7 @@
 #include "BinaryData.h"
 #include "HostWindows.h"
 #include "PluginCache.h"
+#include "HardwareInfo.h"
 #include "SampleLibrary.h"
 #include <thread>
 
@@ -229,7 +230,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
              || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand" || type == "menuState" || type == "keyCommands" || type == "popupMenu"
-             || type == "sampleFolders" || type == "findApp" || type == "openApp")
+             || type == "sampleFolders" || type == "findApp" || type == "openApp" || type == "hardware")
         emitToPage (hostReply (message));
 }
 
@@ -322,6 +323,16 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         }
         result->setProperty ("ok", pm.found);
         result->setProperty ("items", items);
+    }
+    else if (message["type"].toString() == "hardware")
+    {
+        // sound cards and MIDI controllers (HardwareInfo.h); "full" adds the ASIO drivers and Cubase's device settings
+        const auto steinberg = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Steinberg");
+        const auto folder = copilot::cubaseSettingsFolder (steinberg, juce::String (copilot::hostVersion().c_str()));
+        const auto hw = copilot::scanHardware (folder, (bool) message["full"]);
+        if (auto* obj = hw.getDynamicObject())
+            for (const auto& prop : obj->getProperties())
+                result->setProperty (prop.name, prop.value);
     }
     else if (message["type"].toString() == "keyCommands")
     {

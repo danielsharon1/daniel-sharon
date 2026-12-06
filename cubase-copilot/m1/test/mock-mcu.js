@@ -207,6 +207,13 @@
     RoomWorks: [["PreDela", "ms", 0, 0, 500], ["Size", "%", 50], ["Decay", "s", 2, 0.1, 20], ["Mix", "%", 50], ["Bypass", "b", 0]],
     ValhallaDelay: [["Mix", "%", 50], ["DelaySt", "t", "Single"], ["DelayLS", "t", "Msec"], ["DelayLN", "t", "1/16"], ["DelayL_", "", 300, 0, 5000], ["DelayRS", "t", "Msec"], ["DelayRN", "t", "1/16"], ["DelayR_", "", 300, 0, 5000],
       ["DelaySp", "ms", 0, 0, 100], ["DelaySp", "%", 0], ["DelayRa", "%", 61.8], ["RepeatS", "t", "Swell"], ["TapA", "b", 1], ["TapB", "b", 1], ["TapC", "b", 1], ["TapD", "b", 1], ["Feedbac", "%", 70], ["Width", "", 100, 0, 100], ["DriveIn", "dB", 0, -12, 12], ["Diffusi", "%", 0], ["ModRate", "Hz", 0.5, 0, 10], ["Damping", "%", 40]],
+    // live run 59: plug-ins Copilot had not seen, as Cubase names their parameters
+    "FabFilter Pro-C 2": [["Thresho", "dB", -18, -60, 0], ["Ratio", "", 4, 1, 100], ["Attack", "ms", 10, 0.005, 250], ["Release", "ms", 100, 10, 2500], ["Knee", "dB", 12, 0, 72], ["Range", "dB", 60, 0, 60], ["Lookahd", "ms", 0, 0, 20], ["OutGain", "dB", 0, -36, 36]],
+    "Pro-Q 3": [["Band1En", "b", 0], ["Band1Fr", "Hz", 1000, 10, 30000], ["Band1Ga", "dB", 0, -30, 30], ["Band1Q", "", 1, 0.025, 40], ["Band1Us", "b", 0], ["OutputL", "dB", 0, -36, 36], ["OutputP", "%", 0, -100, 100], ["OutputS", "%", 100, 0, 200]],
+    "Saturn 2": [["Drive", "%", 20], ["Mix", "%", 100], ["Output", "dB", 0, -36, 36], ["Style", "t", "Tape"], ["Feedbac", "%", 0], ["Dynamic", "%", 0], ["Tone", "%", 50], ["HQ", "b", 0]],
+    "Fresh Air": [["Mid Air", "%", 0], ["HighAir", "%", 0], ["Trim", "dB", 0, -12, 12], ["Bypass", "b", 0]],
+    bx_opto: [["Compres", "%", 30], ["Out", "", 0, -12, 12], ["Mix", "%", 100], ["Pump", "%", 0], ["SC-HP", "Hz", 20, 20, 500], ["Bypass", "b", 0]],
+    DC1A3: [["Input", "dB", 0, -24, 24], ["Output", "dB", 0, -24, 24], ["Mode", "t", "Normal"]],
   };
   function pnew(fx) { return (PDEF[fx] || []).map(function (d) { return { n: d[0], unit: d[1], v: d[2], min: d[3] != null ? d[3] : 0, max: d[4] != null ? d[4] : 100, log: d[5] === "log" }; }); }
   function paramsOf(holder, slot, fx) { holder.params = holder.params || {}; var p = holder.params[slot]; if (!p || p.fx !== fx) { p = holder.params[slot] = { fx: fx, list: pnew(fx) }; } return p.list; }
@@ -414,9 +421,9 @@
   // client 473x330, Instrument field at (0.698, 0.488), Add Track (0.638, 0.924), Cancel (0.871, 0.924); the selector
   // is an untitled window with its search focused; Enter picks the first case-insensitive substring match.
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
-  var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303",
+  var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "Compressor", "Limiter", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
+    fx: ["Brickwall Limiter", "bx_opto", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb"] };
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
@@ -468,6 +475,7 @@
     windowInfo: function (title) {
       if (title === PROJ) return { ok: true, width: PW.w, height: PW.h, dpi: 120, foreground: S.fg === PROJ };
       if (S.modal && title === S.modal.title) return { ok: true, width: 500, height: 193, dpi: 120, foreground: S.fg === title };
+      if (S.discard && title === "Cubase Pro") return { ok: true, width: 520, height: 180, dpi: 120, foreground: false };
       if (title === "Preferences" && (S.openWindows || []).indexOf(title) >= 0) return { ok: true, width: 872, height: 818, dpi: 120, foreground: true };
       if (title === "Project Setup" && (S.openWindows || []).indexOf(title) >= 0) return { ok: true, width: 881, height: 742, dpi: 120, foreground: true };
       if (title === PANEL && S.panel) return { ok: true, width: 1543, height: 65, dpi: 120, foreground: S.fg === PANEL };
@@ -552,6 +560,7 @@
         if (label === "OK") { Object.assign(S.ps, S.psPending || {}); if (S.askOnRate && S.psPending && S.psPending.sampleRate) S.openWindows.push("Cubase Pro"); }
         S.psPending = null; S.openWindows.splice(S.openWindows.indexOf("Project Setup"), 1); return { ok: true, result: "sent" };
       }
+      if (S.discard && title === "Cubase Pro" && (label === "Discard" || label === "Keep")) { if (label === "Discard") { delete S.discard.track.inserts[S.discard.n - 1]; delete S.discard.track.params[S.discard.n - 1]; } S.discard = null; lcd(); return { ok: true, result: "sent" }; }
       if (!S.dialog || title !== S.dialog.title) return { ok: false, result: "notFound" };
       if (S.loseFirstPress) { S.loseFirstPress = false; return { ok: true, result: "sent" }; }
       if (label === "Add Track") { S.selector = null; confirm(S.dialog.choice); return { ok: true, result: "sent" }; }
@@ -595,7 +604,7 @@
     // The plug-ins the plugin reads from Cubase's caches (instruments as in LISTS, the VST3 names).
     plugins: function () {
       if (S.noPluginList) return { ok: false, sources: [] };
-      var inst = (S.newInstruments || []).concat(["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"]);
+      var inst = (S.newInstruments || []).concat(["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"]);
       return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
         effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: /Delay|Timeless/.test(n) ? "Fx|Delay" : /Verb|Room/i.test(n) ? "Fx|Reverb" : "Fx" }; }) };
     },
@@ -652,6 +661,17 @@
       return { ok: true, result: "sent" };
     },
     // the sound library (Splice-like folders) and apps
+    // HardwareInfo.h: Windows' MIDI ports and audio endpoints; full adds the ASIO drivers and Cubase's driver setting.
+    // S.hw changes them (a device plugged in).
+    hardware: function (full) {
+      var h = S.hw || {};
+      var r = { ok: true, midiIn: ["loopMIDI Port", "loopMIDI Port 1"].concat(h.midiIn || []), midiOut: ["loopMIDI Port", "loopMIDI Port 1", "Microsoft GS Wavetable Synth"].concat(h.midiOut || []),
+        audioOut: ["Speakers (Realtek(R) Audio)"].concat(h.audioOut || []), audioIn: ["Microphone (Realtek(R) Audio)"].concat(h.audioIn || []) };
+      if (full) { r.asio = ["Generic Low Latency ASIO Driver"].concat(h.asio || []); r.cubase = { ok: true, driver: h.driver || "Generic Low Latency ASIO Driver", knownDrivers: ["Generic Low Latency ASIO Driver"].concat(h.asio || []),
+        notInAllMidi: ["Copilot MCU From Cubase", "Copilot MCU To Cubase"].concat(h.notInAllMidi || []),
+        remotes: [{ name: "Mackie Control", in: "Copilot MCU To Cubase", out: "Copilot MCU From Cubase" }].concat(h.remotes || []), seenMidiIn: ["loopMIDI Port"].concat(h.midiIn || []) }; }
+      return r;
+    },
     sampleFolders: function () { return { ok: true, folders: S.noSampleFolders ? [] : [{ app: "Splice", path: "C:\\Users\\d\\Documents\\Splice" }, { app: "Music", path: "C:\\Users\\d\\Music" }] }; },
     findSamples: function (roots, words) {
       var files = SAMPLES.filter(function (f) { return roots.some(function (r) { return f.path.indexOf(r) === 0; }); });
@@ -697,7 +717,11 @@
         if (!pick) return { ok: true, result: "sent" };   // nothing matches: the selector stays open
         S.selector = null;
         if (old) { var e = S.editors.indexOf(editorTitle(c.track, c.n, old)); if (e >= 0) S.editors.splice(e, 1); }
-        if (pick === "No Effect") delete ins[c.n - 1];
+        // live run 59: a plug-in whose parameters changed makes Cubase ask "Discard all changes to "<track> - <plug-in>"?"
+        // [Discard] [Keep] (default Discard); the slot empties only once it is answered
+        var dirty = old && c.track.params && c.track.params[c.n - 1] && c.track.params[c.n - 1].fx === old && c.track.params[c.n - 1].list.some(function (q, i) { return PDEF[old] && q.v !== PDEF[old][i][2]; });
+        if (pick === "No Effect" && dirty && !S.noDiscardAsk) S.discard = { track: c.track, n: c.n };
+        else if (pick === "No Effect") delete ins[c.n - 1];
         else if (S.slowSlotOnce) { var ms = S.slowSlotOnce; S.slowSlotOnce = 0; S.editors.push(editorTitle(c.track, c.n, pick)); setTimeout(function () { ins[c.n - 1] = pick; lcd(); }, ms); }   // a plugin that shows in its slot late
         else { ins[c.n - 1] = pick; S.editors.push(editorTitle(c.track, c.n, pick)); }
         S.inserted = (S.inserted || 0) + 1; lcd();
@@ -708,6 +732,6 @@
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
   window.__mcu = { addInstrument: function (n) { if (LISTS.instrument.indexOf(n) < 0) LISTS.instrument.push(n); }, S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
-    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.addTrackMenu) w.push("Add Track"); (S.openWindows || []).forEach(function (x) { w.push(x); }); if (S.modal) w.push(S.modal.title); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors).concat(S.copilotWindow ? ["Stereo Out: Ins. 1 - Copilot"] : []); },
+    windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.addTrackMenu) w.push("Add Track"); (S.openWindows || []).forEach(function (x) { w.push(x); }); if (S.modal) w.push(S.modal.title); if (S.discard) w.push("Cubase Pro"); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors).concat(S.copilotWindow ? ["Stereo Out: Ins. 1 - Copilot"] : []); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

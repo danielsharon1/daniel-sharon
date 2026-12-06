@@ -7,6 +7,8 @@ const html = fs.readFileSync(require("path").join(__dirname, "..", "app", "Copil
 const heCovered = new Set([...html.matchAll(/\[\/.*?\/, "([A-Z][A-Za-z]+ > [^"]+)", "(edit|view|dialog|toggle)"/g)].map((m) => m[1]));
 // What Copilot does already (verified live in runs 15–40), by the operation's words
 const DONE_IDS = { "PRJ-05": "Mackie SAVE", "PRJ-15": "Mackie UNDO / Copilot's own undo", "TRK-01": "Add Track (Mackie User Command + the dialog filled)", "TRK-02": "Add Track with the instrument chosen", "TRK-03": "Add Track", "TRK-06": "Add Track", "TRK-07": "Add Track with the effect", "TRK-20": "Channel Settings", "TRK-23": "Mackie SELECT + Remove, Cubase's question answered", "TRK-26": "Mackie SELECT", "TRK-28": "Mackie MUTE", "TRK-29": "Mackie SOLO", "TRK-31": "Mackie REC", "TRK-48": "Mackie fader / V-Pot", "TRN-01": "Mackie PLAY/STOP", "TRN-02": "Mackie RECORD (asks first)", "TRN-22": "Transport Bar Click (key C or click), read by colour", "TRN-31": "Tempo field / Transport Panel", "REC-01": "Mackie RECORD", "MIX-01": "Mackie MIXER", "MIX-04": "Mackie fader", "MIX-05": "Mackie V-Pot", "MIX-07": "Channel Settings insert slot", "MIX-10": "Channel Settings insert slot", "MIX-15": "Results (preset browser)", "MIX-19": "Mackie Sends", "MIX-54": "Channel Settings", "TMP-01": "Tempo field / Transport Panel", "MED-09": "Results (preset browser)" };
+// Copilot's own features with no phrase to run (checked in the shim suite, not yet live)
+const OWN_IDS = { "STU-27": "Copilot בודק כל 5 שניות את רשימות ההתקנים של Windows ואומר כשמשהו מתחבר או מתנתק (מנוע החומרה)" };
 const DIALOG_OF = [[/^Preferences/i, "Edit > Preferences..."], [/^Studio Setup/i, "Studio > Studio Setup..."], [/^Project Setup/i, "Project > Project Setup..."],
   [/^Audio Connections/i, "Studio > Audio Connections..."], [/^Key Commands/i, "Edit > Key Commands..."], [/^Metronome Setup/i, "Transport > Metronome Setup..."],
   [/^Quantize Panel/i, "Edit > Quantize Panel"], [/^Scores? > Settings|^Score Settings/i, "Scores > Settings..."]];
@@ -18,6 +20,7 @@ for (const r of rows) {
   let status, how;
   const done = !setting && DONE_IDS[r.id];
   if (done) { status = "✅"; how = done; }
+  else if (OWN_IDS[r.id]) { status = "🟢"; how = OWN_IDS[r.id]; }
   else if (r.menu) { status = heCovered.has(r.menu) ? "🟢" : "🟢"; how = "תפריט: " + r.menu; catalog.push({ he: (r.he || "").replace(/"/g, "").split(" / ")[0], path: r.menu }); }
   else if (setting) {
     const d = DIALOG_OF.find(([re]) => re.test(r.route));

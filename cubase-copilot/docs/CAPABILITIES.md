@@ -21,13 +21,13 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | Operations | Settings | Total |
 |---|---|---|---|
 | ✅ | 90 | 14 | 104 |
-| 🟢 | 235 | 51 | 286 |
+| 🟢 | 237 | 51 | 288 |
 | 🟡 | 2 | 159 | 161 |
-| ❓ | 43 | 3 | 46 |
+| ❓ | 41 | 3 | 44 |
 | 🔑 | 1 | 0 | 1 |
-| 🖱 | 18 | 0 | 18 |
-| 📖 | 142 | 6 | 148 |
-| ⬜ | 1 | 0 | 1 |
+| 🖱 | 20 | 0 | 20 |
+| 📖 | 141 | 6 | 147 |
+| ⬜ | 4 | 0 | 4 |
 
 
 ## 1. Project and file handling
@@ -108,8 +108,8 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 📖 | TRK-49 | Freeze instrument track (dialog) | "תעשה פריז לסינת'" | Copilot מסביר איפה: Inspector/track Freeze Instrument button > Freeze Instrument Options dialog |
 | 📖 | TRK-50 | Freeze audio track (inserts) | "תפריז את הטרק עם האפקטים" | Copilot מסביר איפה: Track Freeze Audio Channel button |
 | 📖 | TRK-51 | Unfreeze track | "תבטל את הפריז" | Copilot מסביר איפה: Click the Freeze button again |
-| ❓ | TRK-52 | Edit instrument (open VSTi panel) | "תפתח את הסינת' של הטרק" | Inspector / track: Edit Instrument button · Copilot שואל: לא מצאתי אינסטרומנט בשם "הטרק" בפלאגינים שמותקנים אצלך. התכו |
-| 🟢 | TRK-53 | Edit channel settings window | "תפתח את ערוץ המיקסר של הטרק" | Copilot: נוצר ערוץ Audio 12 (14 ערוצים). אומת ברשימת הערוצים |
+| 🟢 | TRK-52 | Edit instrument (open VSTi panel) | "תפתח את הסינת' של הטרק" | Copilot: נוצר ערוץ HALion Sonic SE 02 (14 ערוצים). אומת ברשימת הערוצים / פתחתי  |
+| 🟢 | TRK-53 | Edit channel settings window | "תפתח את ערוץ המיקסר של הטרק" | Copilot: נוצר ערוץ Audio 12 (15 ערוצים). אומת ברשימת הערוצים |
 | 🟢 | TRK-54 | Import tracks from another project (Pro) (dialog) | "תייבא את טרק הבס מפרויקט אחר" | תפריט: File > Import > Tracks from Project... |
 | ✅ | TRK-55 | Export selected tracks as track archive (dialog) | "תייצא את הטרקים המסומנים כארכיון" | תפריט: File > Export > Audio Mixdown... · נבדק ב-Cubase האמיתי |
 | 🟢 | TRK-56 | Import track archive (dialog) | "תייבא ארכיון טרקים" | תפריט: File > Import > Track Archive... · Copilot שואל: להריץ ב-Cubase את Media ← Prepare Archive? זו פעולה שמוחקת,  |
@@ -258,7 +258,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | MIX-05 | Set pan | "תזיז את הגיטרה 30 שמאלה" | Mackie V-Pot |
 | 📖 | MIX-06 | Change panner mode (Stereo Balance / Combined / Dual) | "פאנר דואלי לטרק" | Copilot מסביר איפה: Right-click panner > mode |
 | ✅ | MIX-07 | Add insert effect to slot | "תוסיף קומפרסור לווקאל" | Channel Settings insert slot |
-| 🟢 | MIX-08 | Bypass insert | "תעקוף את ה-EQ" | Mackie: פתחתי Compressor ב-Insert 1 של VocalC. נקרא בחזרה מ-Cubase ד |
+| 🖱 | MIX-08 | Bypass insert | "תעקוף את ה-EQ" | Insert slot Bypass button; Alt+click · Copilot שואל: על איזה ערוץ לשנות EQ? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase |
 | 📖 | MIX-09 | Deactivate insert | "תכבה את הפלאגין" | Copilot מסביר איפה: Insert slot Activate/Deactivate button |
 | ✅ | MIX-10 | Remove insert | "תוריד את הדיליי מהאינסרטים" | Channel Settings insert slot |
 | 🖱 | MIX-11 | Move insert to post-fader | "תשים את הלימיטר אחרי הפיידר" | Drag slot below the post-fader divider · Copilot שואל: על איזה ערוץ לשים? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, או |
@@ -345,7 +345,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | AUD-06 | Fade in/out process (dialog) | "תעשה פייד אין מעובד" | תפריט: Audio > Processes > Fade In |
 | ✅ | AUD-07 | Envelope (dialog) | "תעשה אנבלופ לקליפ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | 📖 | AUD-08 | Noise gate (dialog) | "תעשה גייט לטרק" | Copilot מסביר איפה: Audio > Process > Noise Gate |
-| 🟢 | AUD-09 | Remove DC offset | "תוריד DC אופסט" | תפריט: Audio > Processes > Remove DC Offset · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
+| 🟢 | AUD-09 | Remove DC offset | "תוריד DC אופסט" | תפריט: Audio > Processes > Remove DC Offset · Copilot שואל: על איזה ערוץ להסיר? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
 | 🟢 | AUD-10 | Phase reverse (offline) | "תהפוך פאזה לקליפ" | תפריט: Audio > Invert Phase On/Off |
 | 🟢 | AUD-11 | Silence a range | "תשתיק את החלק המסומן" | Copilot: Audio 12: mute = On mute · אומת מול Cubase |
 | 🟢 | AUD-12 | Stereo flip (dialog) | "תחליף ערוצים שמאל-ימין" | תפריט: Audio > Processes > Stereo Flip |
@@ -361,7 +361,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | AUD-22 | Adjust fades to range | "תעשה פייד לפי הטווח" | תפריט: Audio > Adjust Fades to Range |
 | 🟢 | AUD-23 | Crossfade overlapping events | "תעשה קרוספייד" | תפריט: Audio > Crossfade |
 | 🟢 | AUD-24 | Remove fades | "תוריד את הפיידים" | תפריט: Audio > Remove Fades · Copilot שואל: על איזה ערוץ להנמיך? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
-| 📖 | AUD-25 | Open fade editor (dialog) | "תפתח עורך פייד" | Copilot מסביר איפה: Audio > Open Fade Editors; double-click fade |
+| 🖱 | AUD-25 | Open fade editor (dialog) | "תפתח עורך פייד" | Audio > Open Fade Editors; double-click fade · Copilot שואל: לא בטוח למה התכוונת ב"פייד". אחד מאלה? Pro-Q 3 (אפקט) ביטול |
 | 🟢 | AUD-26 | Event volume (handle) | "תוריד את הווליום של הקליפ" | Copilot: Clap: -3.2 → ≈-6.2 dB Volume · לפי עקומת הפיידר של Cubase 11 (Cubase ל |
 | 🟢 | AUD-27 | Calculate hitpoints | "תזהה טרנזיינטים" | תפריט: Audio > Hitpoints > Calculate Hitpoints |
 | ✅ | AUD-28 | Create audio slices from hitpoints | "תחתוך את הלופ לסלייסים" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
@@ -447,7 +447,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟢 | MID-36 | Split / glue notes | "תחתוך את התו" | תפריט: Edit > Functions > Split at Cursor |
 | 🖱 | MID-37 | Mute notes | "תשתיק את התו" | Mute tool in Key Editor · Copilot שואל: על איזה ערוץ להשתיק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase,  |
 | 📖 | MID-38 | Scale Assistant: show/snap to scale (v11) | "תציג את סולם דו מינור בפיאנו רול" | Copilot מסביר איפה: Key Editor Inspector > Scale Assistant |
-| ❓ | MID-39 | Show editor in lower zone vs window | "תפתח את העורך בתחתית" | Preferences > Editors (setting) · Copilot שואל: לא בטוח למה התכוונת ב"העורך בתחתית". אחד מאלה? Kontakt (סינת |
+| ⬜ | MID-39 | Show editor in lower zone vs window | "תפתח את העורך בתחתית" | Preferences > Editors (setting) |
 | 🟢 | MID-40 | Drum map assign (GM map) | "תשים דראם מפ של GM" | תפריט: MIDI > Drum Map Setup... |
 | 🟢 | MID-41 | Drum map setup (dialog) | "תערוך את הדראם מפ" | תפריט: MIDI > Drum Map Setup... |
 | 📖 | MID-42 | Drumstick tool | "תוסיף מכות היי-האט" | Copilot מסביר איפה: Drum Editor > Drumstick tool |
@@ -532,7 +532,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | MRK-06 | Set marker N at cursor | "תשים מרקר 1 כאן" | Mackie: הוספתי מרקר במקום הסמן. Mackie Control · נבדק ב-Cubase האמיתי |
 | ✅ | MRK-07 | Cycle marker to locators | "תעשה לופ על הפזמון" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | 🖱 | MRK-08 | Delete marker | "תמחק את המרקר" | Markers window > Remove; Erase tool · Copilot שואל: על איזה ערוץ למחוק? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, א |
-| 🟢 | MRK-09 | Move marker | "תזיז את המרקר לתיבה 49" | Mackie: ב-TB-301 אין רקר בין ה-Quick Controls. יש: FilterC, FilterR, |
+| 🟢 | MRK-09 | Move marker | "תזיז את המרקר לתיבה 49" | Mackie: קורא את כל ההגדרות של TB-301 כדי למצוא את מה שביקשת… פעם ראש |
 | 📖 | MRK-10 | Zoom to cycle marker | "תזמזם על הפזמון" | Copilot מסביר איפה: Marker track Zoom menu |
 
 ## 15. Arranger
@@ -800,7 +800,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟡 | STU-11 | (setting) Clock source / externally clocked | — | פותח את Studio > Studio Setup ומראה איפה |
 | 🟡 | STU-12 | (setting) Direct monitoring | "תדליק דיירקט מוניטורינג" | פותח את Studio > Studio Setup ומראה איפה |
 | 🟡 | STU-13 | (setting) Rename / hide audio ports | "תקרא לכניסה 1 'מיקרופון'" | פותח את Studio > Studio Setup ומראה איפה |
-| 🟡 | STU-14 | (setting) MIDI ports: rename / visible / In 'All MIDI Inputs' | "שהבקר לא ייכנס ל-All MIDI Inputs" | פותח את Studio > Studio Setup ומראה איפה · Copilot שואל: לא מצאתי אפקט בשם "שהבקר לא ייכנס all midi inputs" בפלאגינים |
+| 🟡 | STU-14 | (setting) MIDI ports: rename / visible / In 'All MIDI Inputs' | "שהבקר לא ייכנס ל-All MIDI Inputs" | פותח את Studio > Studio Setup ומראה איפה · Copilot שואל: על איזה ערוץ לשים? אפשר ללחוץ, לכתוב את השם כמו ב-Cubase, או |
 | 🟡 | STU-15 | (setting) Windows MIDI / DirectMusic system timestamp; use DirectMusic | — | פותח את Studio > Studio Setup ומראה איפה |
 | 🟡 | STU-16 | (setting) Add / remove remote device (Mackie Control, Generic Remote, HUI…) | "תוסיף בקר מאקי" | פותח את Studio > Studio Setup ומראה איפה |
 | 🟡 | STU-17 | (setting) Remote device MIDI input/output | — | פותח את Studio > Studio Setup ומראה איפה |
@@ -810,6 +810,10 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟡 | STU-21 | (setting) VST System Link | — | פותח את Studio > Studio Setup ומראה איפה |
 | 🟡 | STU-22 | (setting) Time display device | — | פותח את Studio > Studio Setup ומראה איפה |
 | 🟡 | STU-23 | (setting) Reset audio device / Apply | "תאפס את מנוע האודיו" | פותח את Studio > Studio Setup ומראה איפה |
+| ⬜ | STU-24 | Which sound card and ASIO driver are connected, and which one Cubase uses | "איזה כרטיס קול מחובר?" | Windows ASIO drivers and audio endpoints, Cubase settings folder (Copilot hardware engine) |
+| ⬜ | STU-25 | Which MIDI keyboards and controllers are connected, and how each connects to Cubase 11 | "מה מחובר למחשב?" | Windows MIDI ports (Copilot hardware engine) |
+| 🟢 | STU-26 | A keyboard that doesn't play: what Windows sees and what to check in Cubase | "המקלדת לא עובדת" | Copilot: Windows לא רואה מקלדת או בקר MIDI בכלל. כדאי לבדוק את כבל ה-USB, את הה |
+| 🟢 | STU-27 | A sound card or controller plugged in or out while working | — | Copilot בודק כל 5 שניות את רשימות ההתקנים של Windows ואומר כשמשהו מתחבר או מתנתק (מנוע החומרה) |
 
 ## 24. Project Setup (Project > Project Setup, Shift+S) (dialog)
 
@@ -889,7 +893,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 🟡 | TRS-06 | (setting) Return to start position on stop | "שיחזור להתחלה כשעוצרים" | Transport > Return to Start Position on Stop |
 | 🟢 | TRS-07 | (setting) Audio record mode | "תשמור את כל הטייקים" | תפריט: Transport > Audio Record Mode > Keep History |
 | 🟢 | TRS-08 | (setting) MIDI record mode | "תקליט מידי במצב מרג'" | תפריט: Transport > MIDI Record Mode > Merge |
-| ✅ | TRS-09 | (setting) MIDI cycle record mode | "סייקל מידי במצב שכבות" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
+| ✅ | TRS-09 | (setting) MIDI cycle record mode | "סייקל מידי במצב שכבות" | Mackie: ה-Cycle (לופ): כבוי. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | 🟢 | TRS-10 | (setting) Record start position (cursor/left locator) | "תתחיל להקליט מהסמן" | תפריט: Transport > Common Record Modes > Start Recording at Project Cursor Position |
 | ✅ | TRS-11 | (setting) Auto quantize in record | "תפעיל קוונטייז אוטומטי" | תפריט: Edit > Quantize · נבדק ב-Cubase האמיתי |
 | 🟢 | TRS-12 | (setting) Tempo track vs fixed | — | תפריט: Transport > Use Tempo Track |

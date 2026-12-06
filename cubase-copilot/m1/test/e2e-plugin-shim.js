@@ -31,6 +31,7 @@ const fakeBackend = `(function () {
       if (o.type === "keyCommands") fire({ type: "reply", id: o.id, result: U.keyCommands() });
       if (o.type === "menu") fire({ type: "reply", id: o.id, result: U.menu() });
       if (o.type === "sampleFolders") fire({ type: "reply", id: o.id, result: U.sampleFolders() });
+      if (o.type === "hardware") fire({ type: "reply", id: o.id, result: U.hardware(o.full) });
       if (o.type === "findSamples") fire({ type: "reply", id: o.id, result: U.findSamples(o.roots, o.words) });
       if (o.type === "preview") fire({ type: "reply", id: o.id, result: U.preview(o.path) });
       if (o.type === "dragFiles") fire({ type: "reply", id: o.id, result: U.dragFiles(o.paths) });
@@ -130,7 +131,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("Cubase's plug-in list was read through the plugin", async () => {
     const n = await page.evaluate(() => window.__copilot.P.installed && window.__copilot.P.installed.instruments.length);
-    if (n !== 14) throw new Error("installed instruments: " + n);
+    if (n !== 16) throw new Error("installed instruments: " + n);
   });
   await check("Hebrew names of Daniel's installed instruments (live run 20 inventory) are recognised by sound", async () => {
     const bad = await page.evaluate(() => {
@@ -676,6 +677,70 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תיקיית הסאמפלים שלי היא D:\\Samples\\Kicks", /הוספתי את D:\\Samples\\Kicks/);
     await sayWait("תשכח את התיקייה D:\\Samples\\Kicks", /הסרתי מהחיפוש את D:\\Samples\\Kicks/);
     await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); localStorage.removeItem("copilot.params"); } catch (e) {} });
+  });
+  await check("live run 59: plug-ins by Hebrew nicknames (פרו-סי, סאטורן, אופטו, פרש אייר, מיני קורג); 'ה-Decay' is ValhallaRoom's, not DC1A3; 'High Air'; 'תוריד את Pro-Q 3' removes; Cubase's Discard question answered; a nudge isn't a jump; 'בטל' after a question; 'טרק סינת עם miniKORG'; a plug-in without Mackie parameters opens its window", async () => {
+    const S = () => page.evaluate(() => window.__mcu.S);
+    const kick = async () => (await S()).tracks[0].inserts.filter(Boolean);
+    await sayWait("תשים ולהאלה רום על ערוץ 1", /פתחתי ValhallaRoom ב-Insert \d+ של/);
+    await sayWait("תעלה את ה-Decay בוולהאלה ל-3", /ValhallaRoom ב-\S+: decay 2\.00 s → (2\.9\d|3\.0\d) s/);
+    await sayWait("תעלה את lateMod בוולהאלה", /יש 2 הגדרות בשם lateMod/);
+    await sayWait("lateMod 2", /lateMod 0\.50 → 0\.5[5-9]|lateMod 0\.50 → 0\.6\d/);
+    await sayWait("תוסיף FabFilter Pro-C 2 לערוץ 1", /פתחתי FabFilter Pro-C 2/);
+    await sayWait("תעלה את ה-Threshold בפרו-סי", /FabFilter Pro-C 2 ב-\S+: Threshold -18\.0 dB → -1[56]/);
+    await sayWait("תוסיף Saturn 2 לערוץ 1", /פתחתי Saturn 2/);
+    await sayWait("תוריד את המיקס בסאטורן", /Saturn 2 ב-\S+: Mix 100 % → [89]\d/);
+    await sayWait("תוסיף Fresh Air לערוץ 1", /פתחתי Fresh Air/);
+    await sayWait("תעלה את ה-High Air ב-Fresh Air", /HighAir 0\.0 % → 1\d/);
+    await sayWait("תעלה את הטרים בפרש אייר", /Fresh Air ב-\S+: Trim 0\.0 dB → 3\.0 dB/);
+    await sayWait("תוסיף bx_opto לערוץ 1", /פתחתי bx_opto/);
+    await sayWait("תעלה את הקומפרשן באופטו", /bx_opto ב-\S+: Compres 30\.0 % → 40/);
+    // the changed Pro-C 2 goes: Cubase asks Discard/Keep, Copilot answers Discard
+    await sayWait("תוריד את הפרו-סי מערוץ 1", /הסרתי את FabFilter Pro-C 2/);
+    if ((await S()).discard || (await kick()).includes("FabFilter Pro-C 2")) throw new Error("Discard question left open / plug-in still there");
+    await sayWait("תוסיף Pro-Q 3 לערוץ 1", /פתחתי Pro-Q 3/);
+    await sayWait("תוריד את Pro-Q 3 מערוץ 1", /הסרתי את Pro-Q 3/);
+    // a question changed nothing: "בטל" says so instead of undoing the removal
+    await sayWait("תעלה את ה-Drive בבס", /Quick Controls|איזה|איזו/);
+    const kb = await page.locator(".msg.bot").count(); await say("בטל");   // not sayWait: it answers yes to the question
+    await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /לא ביטלתי כלום. לבטל את הפעולה שלפניה: הסרת Pro-Q 3/.test(m.textContent)), kb, { timeout: 20000 });
+    await page.locator(".msg.bot").last().locator("button", { hasText: /^לא$/ }).click();
+    await page.waitForFunction(() => /^לא ביטלתי כלום/.test([...document.querySelectorAll(".msg.bot")].pop().textContent.trim()), null, { timeout: 15000 });
+    if ((await kick()).includes("Pro-Q 3")) throw new Error("Pro-Q 3 came back");
+    await sayWait("תוסיף Timeless 3 לערוץ 1", /פתחתי Timeless 3/);
+    await sayWait("תעלה את הפידבק בטיימלס", /לא חושף את ההגדרות שלו.*פתחתי את החלון שלו/);
+    await sayWait("תוסיף טרק סינת' עם miniKORG", /פתחתי miniKORG בערוץ miniKORG \d+/);
+    await sayWait("תעלה את הרזוננס במיני קורג", /FilterR ב-miniKORG \d+/);
+    // the plug-in sweep (2026-12-06): an unknown plug-in is asked about, never a new track or the channel's deletion
+    const nT = (await S()).tracks.length;
+    await sayWait("תוסיף Amplifikation Vermilion לערוץ 1", /לא מצאתי אפקט בשם "amplifikation vermilion"/);
+    await sayWait("ביטול", /./);
+    await sayWait("תסיר את Amplifikation Vermilion מערוץ 1", /לא מצאתי|אין אפקטים/);
+    if ((await S()).tracks.length !== nT) throw new Error("a track was added or deleted");
+    if ((await page.evaluate(() => amountOf("תוריד את Pro-Q 3 מערוץ 1"))) !== null) throw new Error("Pro-Q 3 read as an amount");
+    if (!(await page.evaluate(() => soundMatch("פרו-סי", ["Fresh Air", "FabFilter Pro-C 2"])[0].name === "FabFilter Pro-C 2"))) throw new Error("פרו-סי is Fresh Air");
+    await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); localStorage.removeItem("copilot.params"); } catch (e) {} });
+  });
+  await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
+    await page.evaluate(() => { window.__mcu.S.hw = null; });
+    await sayWait("איזה כרטיס קול מחובר?", /לא מצאתי כרטיס קול חיצוני/);
+    await page.evaluate(() => { window.__mcu.S.hw = { midiIn: ["KeyLab mkII 61", "MIDIIN2 (KeyLab mkII 61)", "Focusrite USB MIDI"], audioOut: ["Speakers (Focusrite USB Audio)"], asio: ["Focusrite USB ASIO"] }; });
+    await sayWait("מה מחובר למחשב?", /כרטיס קול: Focusrite, עם הדרייבר Focusrite USB ASIO.*ASIO Driver = Focusrite USB ASIO.*KeyLab mkII 61 \(Arturia\)/);
+    await sayWait("המקלדת לא עובדת", /All MIDI Inputs/);
+    if (await page.evaluate(() => !!hardwareRequest(" תראה לי את קיצורי המקלדת "))) throw new Error("key commands taken for hardware");
+    // plugged in: said by the 5 s watch, once
+    const k = await page.locator(".msg.bot").count();
+    await page.evaluate(() => { window.__mcu.S.hw = { midiIn: ["X-Touch", "Focusrite USB MIDI"], audioOut: ["Speakers (Focusrite USB Audio)"], asio: ["Focusrite USB ASIO"] }; });
+    await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /זיהיתי שחיברת X-Touch.*Mackie Control/.test(m.textContent) && /KeyLab mkII 61 התנתק/.test(m.textContent)), k, { timeout: 15000 });
+    await page.waitForTimeout(6000);
+    const said = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).filter((m) => /X-Touch/.test(m.textContent)).length, k);
+    if (said !== 1) throw new Error(`said ${said} times`);
+    // Daniel's setup (2026-12-06): Scarlett on its own driver, an Alesis V49 left out of All MIDI Inputs, Bome and a Bluetooth headset aside
+    await page.evaluate(() => { window.__mcu.S.hw = { midiIn: ["V49", "MIDIIN2 (V49)", "Bome MIDI Translator 1", "Focusrite USB MIDI"], audioOut: ["Speakers (Focusrite USB Audio)", "Headset (BT Hands-Free AG Audio)"], asio: ["Focusrite USB ASIO"], driver: "Focusrite USB ASIO", notInAllMidi: ["V49"] }; });
+    const before = await page.locator(".msg.bot").count();
+    await sayWait("מה מחובר למחשב?", /Cubase כבר עובד עם Focusrite USB ASIO.*V49 \(Alesis\).*Track Quick Controls.*V49 לא מסומן/);
+    const txt = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" "), before);
+    if (/Bome|Hands-Free|MIDIIN2/.test(txt)) throw new Error("a port that isn't a device was listed: " + txt.slice(0, 300));
+    await page.evaluate(() => { window.__mcu.S.hw = null; hwSeen.snap = null; });   // back as before, said to no one
   });
   await check("capability map MIX-03/14/34: a channel's Channel Settings and an insert's editor open and close (no new track); phase invert is the event's phase switch, not Reverse", async () => {
     const S = () => page.evaluate(() => ({ eds: window.__mcu.S.editors.slice(), n: window.__mcu.S.tracks.length }));

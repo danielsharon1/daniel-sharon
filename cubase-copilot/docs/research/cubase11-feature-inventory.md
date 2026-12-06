@@ -874,6 +874,10 @@ Every row is marked "(setting)". **Location** is written dialog > page > option.
 | STU-21 | (setting) VST System Link | Studio Setup > VST System Link | checkboxes + menus | — |
 | STU-22 | (setting) Time display device | Studio Setup > Add Device > Time Display | menu | — |
 | STU-23 | (setting) Reset audio device / Apply | Studio Setup > Reset / Apply | button | "תאפס את מנוע האודיו" |
+| STU-24 | Which sound card and ASIO driver are connected, and which one Cubase uses | "איזה כרטיס קול מחובר?" | Windows ASIO drivers and audio endpoints, Cubase settings folder (Copilot hardware engine) |
+| STU-25 | Which MIDI keyboards and controllers are connected, and how each connects to Cubase 11 | "מה מחובר למחשב?" | Windows MIDI ports (Copilot hardware engine) |
+| STU-26 | A keyboard that doesn't play: what Windows sees and what to check in Cubase | "המקלדת לא עובדת" | Windows MIDI ports, Studio Setup > MIDI Port Setup (Copilot hardware engine) |
+| STU-27 | A sound card or controller plugged in or out while working | — | Windows device lists, watched (Copilot hardware engine) |
 
 ## 24. Project Setup (Project > Project Setup, Shift+S) (dialog)
 
