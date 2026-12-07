@@ -1375,6 +1375,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תכבה את הסנד של הבס", /→ Off/, 60000); if ((await sd())[0].on) throw new Error("still on");
     await sayWait("בטל", /ביטלתי/); if (!(await sd())[0].on) throw new Error("undo off");
     await sayWait("תעשה את הסנד של הבס פרי פיידר", /Post → Pre/, 60000); if (!(await sd())[0].pre) throw new Error("pre");
+    // regression pass: "תסיר את הסנד ..." set a send up instead, or asked "מאיזה ערוץ לאיזה ערוץ"
+    await sayWait("תסיר את הסנד מהבס לרוורב", /הסרתי את Send 1 של Bass/, 60000); if ((await sd()).length) throw new Error("send left " + JSON.stringify(await sd()));
+    await sayWait("בטל", /ביטלתי/, 60000); if ((await sd()).length !== 1) throw new Error("undo remove");
+    await sayWait("תסיר את הסנד של הבס", /הסרתי את Send 1/, 60000); if ((await sd()).length) throw new Error("only send left");
+    await sayWait("תסיר את הסנד של הבס", /אין Sends ב-/, 60000);
   });
   await check("an insert switched off and on (PLUG-INS V-Pot 2), read back; already; undo", async () => {
     const off = () => page.evaluate(() => { const t = window.__mcu.S.tracks[1]; return !!(t.off && t.off[0]); });
@@ -1383,6 +1388,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תכבה את הקומפרסור בבס", /כבר כבוי/, 60000);
     await sayWait("בטל", /ביטלתי/); if (await off()) throw new Error("undo");
     await sayWait("תעקוף את הקומפרסור בבס", /כבוי/, 60000); await sayWait("תדליק את הקומפרסור בבס", /דלוק/, 60000); if (await off()) throw new Error("on");
+    // regression pass: "תבטל bypass ל-X" said "כבר כבוי"
+    await sayWait("תעשה bypass לקומפרסור בבס", /כבוי \(Insert 1\)/, 60000); if (!(await off())) throw new Error("bypass");
+    await sayWait("תבטל bypass לקומפרסור בבס", /דלוק \(Insert 1\)/, 60000); if (await off()) throw new Error("cancel bypass");
+    // regression pass: "תשים את Audio 01 על -6" looked for an effect named "audio"
+    await sayWait("תשים את הבס על -6", /Bass: .* → ≈-6\.0 dB/, 60000);
+    await sayWait("תשים את הבס על מינוס 10", /→ ≈-10\.0 dB/, 60000);
     await sayWait("תעקוף את כל האפקטים בבס", /כל האפקטים ב-.*כבויים/, 60000); if (!(await off())) throw new Error("all off");
     await sayWait("בטל", /ביטלתי/); if (await off()) throw new Error("all undo");
   });

@@ -1151,6 +1151,32 @@ function makeMackieDriver(inp, out) {
           }) };
       });
     },
+    // a send taken off (tester, regression pass: "תסיר את הסנד" set one up instead): switched off and its bus set back to
+    // "No Bus", as setSend's undo does. dest: the FX channel (or the channels it may be), or null for the channel's only
+    // send. { ok, slot, bus }
+    removeSend(src, dest) {
+      return run(async () => {
+        const s = await moveTo(src.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        await ensurePan(); await selectStrip(s); await enterMode(MCU.last);
+        const fail = async (error, extra = {}) => { await sendValues(false); await ensurePan(); return { ok: false, error, ...extra }; };
+        if (!/send/i.test(row(1)) || !(await sendValues(false))) return fail("NO_SENDS");
+        if (!(await toPage(4))) return fail("NO_SENDS");
+        if (!(await revealBuses())) return fail("NO_BUS_DISPLAY");
+        const busOf = (k) => cellOf(0, k), noBus = (k) => !busOf(k) || /^no\s*bus$/i.test(busOf(k));
+        const used = [...Array(8).keys()].filter((k) => !noBus(k));
+        const dests = dest == null ? null : [].concat(dest);
+        const hits = dests ? used.filter((k) => dests.some((d) => busMatch(busOf(k), d.title))) : used;
+        if (!hits.length) return fail(used.length ? "NOT_FOUND" : "NONE", { buses: used.map(busOf) });
+        if (hits.length > 1) return fail("SEVERAL", { buses: hits.map(busOf) });
+        const slot = hits[0], bus = busOf(slot);
+        await sendValues(true); await toPage(2); await turn(slot, -1);
+        const off = /^off$/i.test(cellOf(0, slot));
+        await sendValues(false); await toPage(4); await revealBuses();
+        for (let k = 0; k < 40 && !noBus(slot); k++) { const b0 = busOf(slot); await turn(slot, -1); if (busOf(slot) === b0) break; }
+        const cleared = noBus(slot); await sendValues(false); await ensurePan();
+        return { ok: off && cleared, slot: slot + 1, bus, off, cleared };
+      });
+    },
     command(key) {
       return run(async () => {
         if (key in USER_KEYS) { await press(MCU.f1 + USER_KEYS[key]); await settle(800); return { ok: true, unverified: true }; }
@@ -2559,6 +2585,35 @@ function sendParts(text) {
     t.match(/^ (\S.*?) (?:to |אל |ל-?)(\S.*?) $/);   // "תשלח את הליון לרוורב" (live run 32)
   return m ? { src: " " + m[1] + " ", dest: " " + m[2] + " " } : null;
 }
+// "תסיר את הסנד מהרטרולוג לריוורב", "תסיר את הסנד של הרטרולוג" (the channel's only send)
+async function removeSendCmd(text) {
+  if (!drv.removeSend) return bot("הסרה של Send עובדת לבד בתוך Cubase (בפלאגין Copilot). כאן: ב-MixConsole, באזור Sends של הערוץ, בוחרים No Bus.");
+  if (!P.channels.length) await refreshChannels();
+  const pick = (q) => { const r = findChannels(q); return Array.isArray(r) ? r : []; };
+  const t = norm(text).replace(/ [וה]?(תסיר|הסר|תמחק|מחק|תעיף|העף|תוריד|הורד|תבטל|בטל|remove|delete)( את)? /g, " ").replace(/ ה?(סנד|סנדים|send|sends)( של| מ-?)? /g, " ");
+  const parts = sendParts(" " + t + " ");
+  const src = parts ? pick(parts.src) : pick(t);
+  let dest = parts ? pick(parts.dest).filter((c) => !src.includes(c)) : [];
+  // "לרוורב": the FX channels of that kind, or else all of them; the send the channel has among them is the one
+  if (parts && !dest.length && (catOf(parts.dest) || /(אפקט|fx|ריטרן|return)/.test(parts.dest))) {
+    const fxs = P.channels.filter((c) => c !== src[0] && (/^fx\s*\d/i.test(c.title) || P.kinds[c.title] === "fx")), inCat = catOf(parts.dest) ? bestInCat(fxs, catOf(parts.dest)) : [];
+    dest = inCat.length ? inCat : fxs;
+  }
+  if (src.length !== 1) return bot(src.length ? `מאיזה ערוץ להסיר את ה-Send? ${src.slice(0, 6).map((c) => b(nameOf(c))).join(", ")}` : "מאיזה ערוץ להסיר את ה-Send? אפשר לכתוב את השם כמו ב-Cubase, למשל: תסיר את הסנד מהסינת לרוורב.");
+  if (parts && !dest.length) return bot("לא מצאתי את ערוץ היעד של ה-Send. אפשר לכתוב את השם שלו כמו ב-Cubase.");
+  const from = src[0];
+  const r = await drv.removeSend(from, parts ? dest : null);
+  const to = parts && dest.length === 1 ? dest[0] : null;
+  logLine("mcu", `remove send ${nameOf(from)} → ${to ? nameOf(to) : "(its only one)"}: ${JSON.stringify(r)}`);
+  if (r.error === "NONE") return bot(`אין Sends ב-${b(nameOf(from))}, אז לא שיניתי כלום.`);
+  if (r.error === "NOT_FOUND") return bot(`ב-${b(nameOf(from))} אין Send ל-${to ? b(nameOf(to)) : esc(parts.dest.trim())}. יש: ${(r.buses || []).map(b).join(", ")}.`);
+  if (r.error === "SEVERAL") return bot(`ב-${b(nameOf(from))} יש כמה Sends: ${(r.buses || []).map(b).join(", ")}. לאיזה מהם? למשל: תסיר את הסנד מ${esc(nameOf(from))} ל-${esc(r.buses[0])}.`);
+  if (!r.ok) return botErr(`לא הצלחתי להסיר את ה-Send (${esc(r.error || (r.off ? "BUS" : "OFF"))}).`);
+  const back = to || P.channels.find((c) => busMatch0(r.bus, c));
+  bot(`הסרתי את Send ${r.slot} של ${b(nameOf(from))} אל ${b(to ? nameOf(to) : r.bus)}.`, { meta: "Mackie Sends · נקרא בחזרה מ-Cubase (No Bus)" });
+  if (back) remember(`הסרת Send מ-${nameOf(from)}`, [async () => (await drv.setSend(from, back)).ok]);
+}
+const busMatch0 = (cell, c) => { const k = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return !!cell && (k(c.title).startsWith(k(cell).slice(0, 4)) || k(nameOf(c)).startsWith(k(cell).slice(0, 4))) && (/^fx/i.test(c.title) || P.kinds[c.title] === "fx"); };
 async function routeSend(text) {
   const parts = sendParts(text);
   if (!drv.caps.sends || !parts) {
@@ -5224,7 +5279,7 @@ async function runCommand(text) {
     }
     // "תוריד את הוולהאלה מ-Serum_x64 01": an effect named by the verb's object, taken off the channel, before any synth
     // parameter its words sound like (live: it lowered Serum's "A Vol", and asked between ArpVelo/MainVol on Sylenth1)
-    if (REMOVE_RE.test(t) && !PARAMS.some((p) => p.he.test(t)) && fxObjectOf(t, text)) return removeEffect(t, text, cat0);
+    if (REMOVE_RE.test(t) && !/(bypass|ביפאס|עקיפה)/.test(t) && !PARAMS.some((p) => p.he.test(t)) && fxObjectOf(t, text)) return removeEffect(t, text, cat0);
     const qcReq = instrumentInText(t) || (!cat0 && !effectNamed(text) && !placedHit(text)) ? qcRequest(t, text) : null; if (qcReq) return qcCmd(qcReq, t, text);
     // "תוריד את פרו-קיו מערוץ 1": removing a plug-in by its name, before any parameter its words sound like (live run 60)
     if (REMOVE_RE.test(t) && !PARAMS.some((p) => p.he.test(t)) && pluginObject(t, text) && amountOf(text.replace(/ ?[והבלמש]{0,2}-?(ערוץ|טרק|track|channel) (מספר )?\d+/gi, " ")) == null) return removeEffect(t, text, cat0);
@@ -5235,10 +5290,12 @@ async function runCommand(text) {
     const preset = presetWord || (!cat0 && !effectNamed(text)) ? presetRequest(t, text) : null;   // 'תטען בדיליי את הפריסט "Ping Pong"' (live run 30)
     if (preset) return loadPresetCmd(t, text, preset);
     // "תכבה את הקומפרסור בבס" / "תעקוף את הדיליי": that insert off (on: "תדליק את …"), not removed
-    const onOffWord = / [וה]?(תעקוף|עקוף|bypass|תכבה|כבה|תשבית|השבת|תדליק|הדלק|תפעיל|הפעל) /.test(t) && !/(סנד|send|מוניטור|מטרונום|קליק|לופ|סייקל|אוטומציה|סנאפ|פאנץ)/.test(t);
+    // "תבטל bypass ל-X" / "תוריד את העקיפה": the insert back on (tester, regression pass: it said "כבר כבוי")
+    const fxOn = / [וה]?(תדליק|הדלק|תפעיל|הפעל|unbypass|un-bypass) /.test(t) || (/ [וה]?(תבטל|בטל|תוריד|הורד|תסיר|הסר|remove|cancel) /.test(t) && /(bypass|ביפאס|באייפס|עקיפה|העקיפה)/.test(t));
+    const onOffWord = / [וה]?(תעקוף|עקוף|bypass|unbypass|un-bypass|ביפאס|עקיפה|תכבה|כבה|תשבית|השבת|תדליק|הדלק|תפעיל|הפעל) /.test(t) && !/(סנד|send|מוניטור|מטרונום|קליק|לופ|סייקל|אוטומציה|סנאפ|פאנץ)/.test(t);
     const allFx = /כל ה(אפקטים|אינסרטים|פלאגינים|פלגינים)|(all|the) (inserts|plug-?ins|effects)/.test(t);
-    if (onOffWord && drv.insertOn && allFx) return removeEffect(t, text, null, / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t), true);
-    if (onOffWord && drv.insertOn && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0, / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t));
+    if (onOffWord && drv.insertOn && allFx) return removeEffect(t, text, null, fxOn, true);
+    if (onOffWord && drv.insertOn && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0, fxOn);
     // "תפתח את הקומפרסור בבס" / "תסגור את החלון של הוולהאלה": the editor of an insert already there, not a new FX channel
     const editorVerb = / [וה]?(תפתח|פתח|תראה לי|תציג|open|show) /.test(t) ? true : / [וה]?(תסגור|סגור|close|hide) /.test(t) ? false : null;
     // not "תפתח ערוץ אפקט עם ולהאלה" (a new FX channel) or "תפתח רוורב עם …"
@@ -5286,6 +5343,7 @@ async function runCommand(text) {
       if (r.unknown) return askEffect(r, text, (v) => loadMaster(text, cat, v));
       return loadMaster(text, cat);
     }
+    if (/(סנד|\bsend\b)/.test(t) && / [וה]?(תסיר|הסר|תמחק|מחק|תעיף|העף|תבטל|בטל|remove|delete)( |$)/.test(t)) return removeSendCmd(text);
     if (/(תשלח|שלח|סנד|\bsend\b)/.test(t)) return routeSend(text);
     // "תפתח ריוורב" / "תפתח ולהאלה רום": an FX channel with that effect.
     if ((cat || effectNamed(text)) && /(תפתח|פתח|open)/.test(t) && !/ (על|ערוץ|לערוץ) /.test(t)) {
@@ -5301,6 +5359,15 @@ async function runCommand(text) {
     }
     // "תוסיף אפקט דילאי לערוץ הנבחר" puts an effect on a channel; it doesn't add a track (2026-12-01)
     // a name two installed effects fit ("אופטו": bx_opto, TR5 Opto Comp) asks which one; it isn't a new track (live run 60)
+    // "תשים את Audio 01 על -6" / "תשים את הקיק על 0": a channel set to a level, not an effect named "Audio" (tester,
+    // regression pass). Only when the object is a channel, a number follows "על"/"ל-", and no effect or setting is named.
+    {
+      const lv = t.match(/ [וה]?(תשים|שים|תעמיד|העמד|put|set) (?:את )?(.+?) (?:על|ל-?|to|at) ?((?:מינוס ?)?[-−]?\d+(?:\.\d+)?) ?(?:db|דציבל|די ?בי)? $/);
+      if (lv && !cat && !PARAMS.some((p) => p.he.test(t)) && !effectNamed(lv[2]) && !placedHit(lv[2])) {
+        const chs = findChannels(" " + lv[2] + " ");
+        if (Array.isArray(chs) && chs.length === 1) { const v = amountOf(text); if (v != null) return changeVolume(chs, 0, v); }
+      }
+    }
     const fxAmb = !cat && / (על|לערוץ|בערוץ|ל?ערוץ ה?נבחר) /.test(t) && /(תוסיף|הוסף|תשים|שים|\badd\b)/.test(t) ? effectRequest(text, null) : null;
     if ((cat || effectNamed(text) || (fxAmb && fxAmb.ambiguous && fxAmb.suggestions.length > 1)) && / (על|לערוץ|בערוץ|ל?ערוץ ה?נבחר) /.test(t) && /(תוסיף|הוסף|תשים|שים|\badd\b)/.test(t)) return insertRequest(t, text, cat);
     // "תוסיף Amplifikation Vermilion לערוץ 1": a name that isn't a channel's goes on the channel as a plug-in (asked
