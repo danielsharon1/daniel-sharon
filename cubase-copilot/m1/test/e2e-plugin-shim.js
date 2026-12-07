@@ -921,7 +921,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (/Bome|Hands-Free|MIDIIN2/.test(txt)) throw new Error("a port that isn't a device was listed: " + txt.slice(0, 300));
     // hardware round, live: the card's own MIDI in is named; a device by its Windows name; "אין סאונד"; the fix leads
     await sayWait("איזה כרטיס קול מחובר?", /כניסת MIDI: Focusrite USB MIDI/);
+    // first thing, before any scan (live: "את זה עוד לא למדתי")
+    await page.evaluate(() => { hwSeen.last = null; hwSeen.snap = null; });
     await sayWait("איך אני מחבר את V49?", /V49 \(Alesis\)/);
+    if (!(await page.evaluate(() => !!hwSeen.timer))) throw new Error("the plug-in/unplug watch isn't running");
     await sayWait("אין סאונד", /Cubase כבר עובד עם Focusrite USB ASIO.*Audio Connections/);
     await sayWait("המקלדת לא עובדת", /^אם היא מחוברת ולא מנגנת.*V49 \(Alesis\)/);
     // a card unplugged: its driver stays installed, Windows doesn't see it

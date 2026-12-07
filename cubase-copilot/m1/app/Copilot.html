@@ -5030,7 +5030,13 @@ async function hwWatch() {
   logLine("hardware", `changed: +${added.map((d) => d.name)} -${gone.map((d) => d.name)} audio +${aAdded} -${aGone}`);
   if (parts.length) bot(parts.join("<br>"), { meta: "זוהה ב-Windows" });
 }
-function hwStart() { if (!hwSeen.timer && native.available()) hwSeen.timer = setInterval(() => { hwWatch().catch((e) => logLine("!", String(e))); }, 5000); }
+// the watch starts once the plug-in's native side is there, retried until it is (it was tried only once, at 4 s)
+function hwStart() {
+  if (hwSeen.timer) return;
+  if (!native.available()) { hwSeen.tries = (hwSeen.tries || 0) + 1; if (hwSeen.tries < 60) setTimeout(hwStart, 2000); return; }
+  hwSeen.timer = setInterval(() => { hwWatch().catch((e) => logLine("!", String(e))); }, 5000);
+  logLine("hardware", "watch started");
+}
 setTimeout(hwStart, 4000);
 
 /* ==================================================================
@@ -5103,7 +5109,10 @@ function prefRequest(t) {
 async function runCommand(text) {
   const t = fixVerbs(norm(text));
   // sound cards and MIDI controllers: Windows' own lists, with or without Cubase's Mackie link
-  const hwReq = hardwareRequest(t); if (hwReq) return hardwareCmd(hwReq);
+  let hwReq = hardwareRequest(t);
+  // a device by name before any scan ("איך אני מחבר את V49?" first thing after loading, live): scan, then look again
+  if (!hwReq && !hwSeen.last && HW_ASK.test(t) && native.available()) { const h0 = await hwScan(false); if (h0) { const s0 = hwSort(h0); hwSeen.last = s0; if (hwSeen.snap == null) hwSeen.snap = hwKey(s0); hwReq = hardwareRequest(t); } }
+  if (hwReq) return hardwareCmd(hwReq);
   // plug-ins come and go: Cubase's list is read again (when its files changed) at most every 30 s, before a request
   if (native.available() && P.installed && now() - installedAt > 30000) await loadInstalled(true).catch(() => {});
   // Without Mackie Control (loopMIDI's ports missing after a restart, live run 42) Cubase's menu, key commands,
