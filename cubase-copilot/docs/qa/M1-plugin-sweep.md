@@ -1,6 +1,6 @@
 # M1 plug-in sweep
 
-Every installed plug-in was driven through Copilot in Cubase 11 (runs of 2026-12-06 and 2026-12-07, builds up to f4f6a64).
+Every installed plug-in was driven through Copilot in Cubase 11 (runs of 2026-12-06 and 2026-12-07, builds up to 7683749).
 Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instruments: "תפתח <name>" on a new instrument track, then the list question.
 "names" counts the distinct parameter names Copilot learned; Mix "no change (100)" means Copilot said it was already at maximum.
 
@@ -351,6 +351,6 @@ Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instrum
 
 ## Open
 
-- Serum: its glide is named "PortTim". Asking for "PortTim" works; "גלייד" finds nothing and "Porta" offers Hyp_Rat / Hyp_Ret (6ae6a26).
+- Glide, on 7683749: "גלייד" and "פורטמנטו" change Serum's PortTim. Open: "Porta" finds nothing on Serum, and on Sylenth1 "גלייד" picks PortaMo, which looks like the mode.
 - Plug-ins with many parameters (e.g. Zebra2 778, Hybrid 688) read slowly: about half a second per 8 parameters.
 - B4 (unplug the V49 while Copilot runs) is not run: it needs someone at the PC.
