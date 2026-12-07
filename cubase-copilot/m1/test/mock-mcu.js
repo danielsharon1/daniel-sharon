@@ -227,6 +227,7 @@
   PDEF["Shadow Hills Mastering Compressor"] = [["Thresho", "dB", 0, -20, 0], ["Ratio", "t", "2:1"], ["Bypass", "b", 0]];
   PDEF.ShadowHillsMastering = PDEF["Shadow Hills Mastering Compressor"];   // the slot's name
   PDEF["Voltage Modular FX"] = [["Knob 1", "%", 50], ["Knob 2", "%", 50], ["Bypass", "b", 0]];
+  PDEF["BC Chorus 4 VST(Mono)"] = [["Rate", "Hz", 1, 0, 10], ["Depth", "%", 50], ["Mix", "%", 50]];
   PDEF["TR5 One"] = [["Bypass", "b", 0]];   // only Bypass, as MODO BASS 2 (instruments batch 2)
   PDEF.Supercharger = [["Mix", "sc", 0, 0, 100], ["Compres", "%", 50], ["Bypass", "b", 0]];   // "100% /": the dry side, cut
   PDEF.Replika = [["Mix", "dw", 25, 0, 100], ["Feedbac", "%", 50], ["Bypass", "b", 0]];
@@ -441,7 +442,7 @@
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
   var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
-    fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76", "Baby Comeback", "Graillon 2", "Auburn Sounds Graillon 2-64", "I Wish", "VST Bass Amp", "MAGC", "Magic Dice", "Guitar Rig 6", "MCompressor", "MMetronome", "Ozone 9 Elements", "Ozone Imager 2", "Imager", "Parallel Aggressor", "ParallelAggressor", "Replika", "Pro-MB", "Shadow Hills Mastering Compressor", "Supercharger", "SpectraLayers", "TR5 Joe Chiccarelli Vocal Strip", "Voltage Modular FX", "TR5 One", "Ampeg SVTVR Classic", "Distortion", "Input Filter"] };
+    fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76", "Baby Comeback", "Graillon 2", "Auburn Sounds Graillon 2-64", "I Wish", "VST Bass Amp", "MAGC", "Magic Dice", "Guitar Rig 6", "MCompressor", "MMetronome", "Ozone 9 Elements", "Ozone Imager 2", "Imager", "Parallel Aggressor", "ParallelAggressor", "Replika", "Pro-MB", "Shadow Hills Mastering Compressor", "Supercharger", "SpectraLayers", "TR5 Joe Chiccarelli Vocal Strip", "Voltage Modular FX", "TR5 One", "Ampeg SVTVR Classic", "Distortion", "Input Filter", "BC Chorus 4 VST(Mono)"] };
   // a repro with Daniel's real plug-in list (docs/qa/M1-plugin-inventory.md): window.__REAL_PLUGINS = { fx, inst }
   if (window.__REAL_PLUGINS) { LISTS.fx = LISTS.fx.concat(window.__REAL_PLUGINS.fx.filter(function (n) { return LISTS.fx.indexOf(n) < 0; })); LISTS.instrument = LISTS.instrument.concat(window.__REAL_PLUGINS.inst.filter(function (n) { return LISTS.instrument.indexOf(n) < 0; })); }
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
@@ -624,7 +625,7 @@
     // The plug-ins the plugin reads from Cubase's caches (instruments as in LISTS, the VST3 names).
     plugins: function () {
       if (S.noPluginList) return { ok: false, sources: [] };
-      var inst = (S.newInstruments || []).concat(window.__REAL_PLUGINS ? window.__REAL_PLUGINS.inst : []).concat(["FabFilter One", "One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"]);
+      var inst = (S.newInstruments || []).concat(window.__REAL_PLUGINS ? window.__REAL_PLUGINS.inst : []).concat(["FabFilter One", "One", "BBC Symphony Orchestra", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"]);
       return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
         effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: /Delay|Timeless/.test(n) ? "Fx|Delay" : /Verb|Room/i.test(n) ? "Fx|Reverb" : "Fx" }; }) };
     },

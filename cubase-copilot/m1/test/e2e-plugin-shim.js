@@ -131,7 +131,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("Cubase's plug-in list was read through the plugin", async () => {
     const n = await page.evaluate(() => window.__copilot.P.installed && window.__copilot.P.installed.instruments.length);
-    if (n !== 17) throw new Error("installed instruments: " + n);
+    if (n !== 18) throw new Error("installed instruments: " + n);
   });
   await check("Hebrew names of Daniel's installed instruments (live run 20 inventory) are recognised by sound", async () => {
     const bad = await page.evaluate(() => {
@@ -829,6 +829,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תפתח Groove Agent SE", /פתחתי Groove Agent SE/);
     await sayWait("מה אפשר לשנות ב-Groove Agent SE?", /אפשר לשנות \d+ הגדרות/);
     if (await page.evaluate(() => [...document.querySelectorAll(".msg")].slice(-1)[0].innerText.includes("Automat"))) throw new Error("Automat rows listed");
+    // "ב-BC" isn't BBC SO, "Chorus" no category: the whole name, signs and all (VST2 sweep)
+    await sayWait("תוסיף BC Chorus 4 VST(Mono) לערוץ 5", /פתחתי BC ?Chorus/);
+    await sayWait("מה אפשר לשנות ב-BC Chorus 4 VST(Mono)?", /Depth/);
+    await sayWait("תסיר את BC Chorus 4 VST(Mono) מערוץ 5", /הסרתי את BC ?Chorus/);
     // only Bypass is no settings
     await sayWait("תוסיף TR5 One לערוץ 5", /פתחתי TR5 One/);
     await sayWait("מה אפשר לשנות ב-TR5 One?", /לא חושף/);

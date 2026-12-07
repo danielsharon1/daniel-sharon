@@ -1547,6 +1547,8 @@ const TRACK_WORDS = /^[והבלמש]{0,2}(ווקאל|ווקאלים|שירה|voc
 const FX_FILLER = /^(ה?חלון|ה?חלונות|ה?עורך|ה?ממשק|editor|window|gui|תסגור|סגור|close|תראה|תציג|הצג|תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תקבע|קבע|תשנה|שנה|תזיז|תכוון|תגדיל|תקטין|תעמיד|תעיף|העף|תמחק|מחק|תסיר|הסר|תוציא|הוצא|תזרוק|db|דציבל|דציבלים|אחוז|אחוזים|ms|-?\d+%?|ל-?\d+%?|ב-?\d+%?|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|[לבמ]ה?ערוץ|[לבמ]ה?טרק|\d+|מה|אפשר|איך|כמה|יש|לשנות|לכוון|ה?הגדרות|ה?פרמטרים|what|can|change)$/;   // "מה אפשר" sounded like MPhaser (M1 sweep)
 // The effect a request names: { name, named }, { unknown, suggestions, cat } or { name: null }. The channel part
 // ("על הבס", "בשם Big Verb") is left out first; any run of the remaining words may be the name ("תשים את הסאטורן לבס").
+// a plug-in's name inside a text, whatever its spaces and signs ("BC Chorus 4 VST(Mono)" is "bc chorus 4 vst mono" once normalised)
+const nameRe = (name) => new RegExp(String(name).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(reEsc).join("[^a-z0-9]*"), "i");
 function literalEffect(text) {
   if (!installedEffects()) return null;
   const sp = (x) => " " + String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ", tl = sp(text);
@@ -2920,6 +2922,7 @@ async function applySetting(t, text, cat) {
   { const o = objectForm(t); if (o && !CATS_WORD_RE.test(" " + o.obj + " ") && (effectNamed(o.rest) || placedHit(o.rest))) fxText = o.rest.replace(/ (על|on|to|מ|מה)?(ערוץ|track|channel) .*$/, " "); }
   const compIn = compObject(t);
   if (compIn) { fxText = compIn; cat = null; }   // "הקומפרסור" is the parameter here, not the kind of plug-in
+  else if (litFx) { fxText = " " + litFx + " "; cat = null; }   // the whole name, after any other reading ("BC Chorus 4 VST(Mono)": "chorus" is no category here)
   const r = effectRequest(fxText, cat || null);
   // With a category word ("בלימיטר") only an effect of that kind counts: after a delay, the limiter was looked for as
   // StereoDelay (live run 30). "עליו" is the very slot just placed.
@@ -3007,7 +3010,7 @@ async function applySetting(t, text, cat) {
   };
   if (saysMaster(t)) return go({ master: true }, "Stereo Out");
   // the plug-in's own name holds no channel ("FX" in "Voltage Modular FX" found FXRise, batch 12)
-  const tt = channelPart(litFx ? t.replace(new RegExp(reEsc(litFx).replace(/\\? /g, "[\\s_-]*"), "i"), " ") : t, r, cat);
+  const tt = channelPart(litFx ? t.replace(nameRe(litFx), " ") : t, r, cat);
   const found = findChannels(tt);
   if (!Array.isArray(found) || !found.length) {
     if (placed) return go(placed.idx == null ? { master: true } : { idx: placed.idx, slot: placed.slot }, placed.idx == null ? "Stereo Out" : nameOf(P.channels[placed.idx] || { title: placed.title }));
@@ -3328,7 +3331,7 @@ function instrumentInText(t) {
   // a word of an effect named in full is that effect's ("box" of "Black Box Analog Design HG-2" isn't BBC SO: M1 sweep)
   const litFx = literalEffect(t);   // "TR5 One" is an effect, not the synth One
   // the effect's own words name no synth ("Voltage Modular FX" isn't the synth Voltage Modular, live)
-  if (litFx) t = " " + String(t).replace(new RegExp(reEsc(litFx).replace(/\\? /g, "[\\s_-]*"), "i"), " ") + " ";
+  if (litFx) t = " " + String(t).replace(nameRe(litFx), " ") + " ";
   const fx = litFx ? { name: litFx } : /[a-z]{3,} [a-z0-9]/i.test(t) ? effectNamed(t) : null, fxA = fx ? String(fx.name).toLowerCase().replace(/[^a-z0-9]/g, "") : "";
   for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[בלמהו]/, ""), w.replace(/^[בלמהו]{2}/, "")]) {
     if (v.length < 3 || PRESET_WORDS.some(([re]) => re.test(" " + v + " "))) continue;
@@ -4122,7 +4125,7 @@ async function sendEditCmd(req, t, text) {
    input gain, output bus. Values are what Cubase shows, 6 characters ("Stereo", "No Bus", "   V49", "Left-S"). */
 function routingRequest(t, text) {
   // an installed plug-in's name holds no routing word ("Input Filter", Steinberg built-ins batch 2)
-  if (literalEffect(text)) { const lf = literalEffect(text); t = withoutPluginNames(t, new RegExp("^" + reEsc(lf) + "$", "i")); text = String(text).replace(new RegExp(reEsc(lf), "i"), " "); }
+  if (literalEffect(text)) { const lf = literalEffect(text); t = " " + String(t).replace(nameRe(lf), " ") + " "; text = String(text).replace(nameRe(lf), " "); }
   const target = (String(text).match(/(?:ל-?|אל |to )\s*([A-Za-z0-9][A-Za-z0-9 \-]*[A-Za-z0-9])\s*$/i) || [])[1] || (/(no bus|בלי כניסה|ללא כניסה|לנתק)/.test(t) ? "No Bus" : null);
   if (/(מוניטור|מוניטורינג|monitor)/.test(t)) return { page: 2, label: "Monitor", want: { on: !OFF_RE.test(t) } };
   const gainTo = (String(text).match(/(?:ל-?|to )\s*(-?\d+(?:\.\d+)?)\s*(?:db|דציבל|דיבי)?\s*$/i) || [])[1];
