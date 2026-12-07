@@ -1982,7 +1982,7 @@ async function openSelector(title, x, y) {
 }
 const slotTableOf = (ch) => (ch ? drv.slotTable(ch) : drv.masterSlotTable());
 async function slotRow(ch, n) { const t = await slotTableOf(ch); return t.ok ? t.table.find((x, i) => slotNo(x, i) === n) || null : null; }
-async function insertInCubase(ch, plugin, wantSlot) {
+async function insertInCubase(ch, plugin, wantSlot, downs = 0) {
   const tbl = await slotTableOf(ch);
   if (!tbl.ok) return tbl;
   if (!tbl.table.length) return { ok: false, error: "NO_SLOT_DISPLAY" };   // Cubase didn't show the slots: guide instead
@@ -2003,6 +2003,7 @@ async function insertInCubase(ch, plugin, wantSlot) {
   if (!opened) return { ok: false, error: "NO_SELECTOR" };
   const title = opened.title;
   await native.type(plugin); await sleep(500);
+  for (let d = 0; d < downs; d++) { await native.key("down"); await sleep(150); }   // a row below the first match
   await native.key("enter"); await sleep(600);
   const notFound = await selectorOpen(false);   // nothing matched: the selector stays; closing Channel Settings closes it
   await closeChannelSettings(opened);
@@ -2103,8 +2104,21 @@ async function placeEditor(title) {
 async function autoInsert(ch, name, named, cat) {
   const where = ch ? nameOf(ch) : "Stereo Out";
   const before = native.available() ? ((await native.windows()) || []) : [];
-  const r = await insertInCubase(ch, name);
+  let r = await insertInCubase(ch, name);
   logLine("native", `insert ${name} on ${where}: ${JSON.stringify(r)}`);
+  // The selector's search matches categories too: "Distortion" loaded Ampeg SVTVR Classic (in Distortion) before
+  // Steinberg's own Distortion (Steinberg built-ins batch 1). For an installed name asked exactly, the wrong plug-in is
+  // taken out and the next rows tried, one more Down each time.
+  const exact = named && (installedEffects() || []).some((x) => x.name.toLowerCase() === String(name).toLowerCase());
+  for (let downs = 1; r.ok && exact && !shownIs(r.name, name) && downs <= 4; downs++) {
+    logLine("native", `insert ${name}: got ${r.name}, taking it out and trying row ${downs + 1}`);
+    if (!(await removeInsert(ch, r.slot))) break;
+    await sleep(400);
+    const r2 = await insertInCubase(ch, name, r.slot, downs);
+    logLine("native", `insert ${name} (row ${downs + 1}): ${JSON.stringify(r2)}`);
+    if (!r2.ok) { r = r2; break; }
+    r = r2;
+  }
   if (!r.ok) {
     if (r.error === "NOT_FOUND") { bot(`לא מצאתי את ${b(name)} ברשימת הפלאגינים של Cubase, אז לא שיניתי כלום. אפשר לכתוב את השם כמו שהוא מופיע ב-Cubase.`, { err: true }); return true; }
     if (r.error === "NO_FREE_SLOT") { botErr(`אין סלוט Insert פנוי ב-${b(where)} (1–14 תפוסים).`); return true; }

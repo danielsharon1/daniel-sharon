@@ -829,6 +829,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוסיף TR5 One לערוץ 5", /פתחתי TR5 One/);
     await sayWait("מה אפשר לשנות ב-TR5 One?", /לא חושף/);
     await sayWait("תסיר את TR5 One מערוץ 5", /הסרתי את TR5 One/);
+    // the selector lists a category's plug-ins before the one with the exact name: the next rows are tried
+    await page.evaluate(() => { window.__mcu.S.selectorRows = { distortion: ["Ampeg SVTVR Classic", "Distortion"] }; });
+    await sayWait("תוסיף Distortion לערוץ 5", /פתחתי Distortion/);
+    await page.evaluate(() => { window.__mcu.S.selectorRows = null; });
+    if (JSON.stringify((await S()).tracks).includes("Ampeg")) throw new Error("Ampeg left in a slot");
+    await sayWait("תסיר את Distortion מערוץ 5", /הסרתי את Distortion/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });
