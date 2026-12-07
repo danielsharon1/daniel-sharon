@@ -2106,19 +2106,9 @@ async function autoInsert(ch, name, named, cat) {
   const before = native.available() ? ((await native.windows()) || []) : [];
   let r = await insertInCubase(ch, name);
   logLine("native", `insert ${name} on ${where}: ${JSON.stringify(r)}`);
-  // The selector's search matches categories too: "Distortion" loaded Ampeg SVTVR Classic (in Distortion) before
-  // Steinberg's own Distortion (Steinberg built-ins batch 1). For an installed name asked exactly, the wrong plug-in is
-  // taken out and the next rows tried, one more Down each time.
-  const exact = named && (installedEffects() || []).some((x) => x.name.toLowerCase() === String(name).toLowerCase());
-  for (let downs = 1; r.ok && exact && !shownIs(r.name, name) && downs <= 4; downs++) {
-    logLine("native", `insert ${name}: got ${r.name}, taking it out and trying row ${downs + 1}`);
-    if (!(await removeInsert(ch, r.slot))) break;
-    await sleep(400);
-    const r2 = await insertInCubase(ch, name, r.slot, downs);
-    logLine("native", `insert ${name} (row ${downs + 1}): ${JSON.stringify(r2)}`);
-    if (!r2.ok) { r = r2; break; }
-    r = r2;
-  }
+  // The selector's search matches categories and other words too ("Distortion" loaded Ampeg SVTVR Classic, "Noise Gate"
+  // MidiGate): Enter takes its top row, and Down before Enter didn't change it live (Steinberg built-ins batch 3). The
+  // wrong plug-in is said plainly below (offerKeep), never retried.
   if (!r.ok) {
     if (r.error === "NOT_FOUND") { bot(`לא מצאתי את ${b(name)} ברשימת הפלאגינים של Cubase, אז לא שיניתי כלום. אפשר לכתוב את השם כמו שהוא מופיע ב-Cubase.`, { err: true }); return true; }
     if (r.error === "NO_FREE_SLOT") { botErr(`אין סלוט Insert פנוי ב-${b(where)} (1–14 תפוסים).`); return true; }
@@ -2134,7 +2124,7 @@ async function autoInsert(ch, name, named, cat) {
   P.leaveFocus = !r.covered;   // the plugin's editor stays in front, unless it covers Copilot (then Copilot comes back on top)
   P.placed.push({ idx: ch ? ch.idx : null, title: ch ? ch.title : null, name: r.name, slot: r.slot }); saveKnown();
   remember(`${r.name} ב-${where}`, [() => removeInsert(ch, r.slot)]);
-  if (named && !shownIs(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט");
+  if (named && !shownIs(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט", (installedEffects() || []).some((x) => x.name.toLowerCase() === String(name).toLowerCase()));
   else bot(`פתחתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
   // a message of the plug-in's own (AmpliTube 5's "שגיאה" OK/Cancel, M1 sweep): said, never answered for the user
   const pop = (((await native.windows()) || []).filter((w) => w && !before.includes(w) && !w.startsWith(CHANNEL_SETTINGS.prefix) && !/: Ins\. \d+ - /.test(w) && !/^(Cubase|MixConsole)/.test(w)));
@@ -2510,10 +2500,12 @@ async function fillAddTrack(type, plugin, trackName) {
   return { ok: false, error: "NO_CONFIRM", named };
 }
 // Cubase's search picks the closest plugin when the exact one isn't there ("Zebra7" → "Zebra2(x64)"): ask before keeping it.
-function offerKeep(track, got, want, what, undoLabel = "להסיר את הערוץ") {
+function offerKeep(track, got, want, what, undoLabel = "להסיר את הערוץ", installed = false) {
   const entry = journal[journal.length - 1];
   if (entry) (entry.cards = entry.cards || []).push(pendId + 1);   // ask() below takes this id
-  return ask(`ביקשת ${b(want)}, אבל ב-Cubase אין ${what} בשם הזה, והחיפוש שלו טען את הקרוב ביותר: ${b(got)}. להשאיר אותו?`,
+  // an installed name the search put below another (Noise Gate → MidiGate, Steinberg built-ins batch 3)
+  return ask(installed ? `ביקשת ${b(want)}, אבל החיפוש של Cubase טען במקומו את ${b(got)}: ${b(want)} מותקן, ובחיפוש שלו הוא לא מופיע ראשון. להשאיר את ${b(got)}?`
+    : `ביקשת ${b(want)}, אבל ב-Cubase אין ${what} בשם הזה, והחיפוש שלו טען את הקרוב ביותר: ${b(got)}. להשאיר אותו?`,
     [["keep", `להשאיר את ${esc(got)}`, "primary"], ["undo", undoLabel, "danger"]], async (v) => { if (v === "undo") return undoLast(); bot(`השארתי את ${b(got)} בערוץ ${b(track.idx != null ? nameOf(track) : track.title)}.`); });
 }
 const openInstrument = (name, raw) => addTrack(" ערוץ אינסטרומנט ", raw, { instrument: name });
