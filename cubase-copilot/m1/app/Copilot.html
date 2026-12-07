@@ -2775,6 +2775,8 @@ function learnParams(plugin, names) {
 }
 // a parameter of a plug-in Copilot has read before, named in the text: { plugin, name }
 function learnedParamHit(text) {
+  // a word naming a plug-in is no parameter: "הוולהאלה" sounded like T-Force's "MainVol" (Vol), and a removal became a setting
+  text = String(text).split(/\s+/).filter((w) => !(/[\u05d0-\u05ea]{3,}/.test(w) && (effectNamed(" " + w + " ") || placedHit(" " + w + " ")))).join(" ");
   const all = learnedParams();
   for (const [plugin, names] of Object.entries(all)) { const i = paramsNamed(text, names); if (i.length) return { plugin, name: names[i[0]] }; }
   return null;
@@ -2860,8 +2862,14 @@ async function instrumentParamCmd(ch, text, want, skip = []) {
   let ix = paramsNamed(text, pos.map((x) => x[0]), skip);
   // a synth's own word for it: resonance is "Peak" on miniKORG (Korg), "Emph" elsewhere (live run 60)
   const t2 = " " + norm(text).trim() + " ", qc = QC_PARAMS.find(([he]) => he.test(t2));
-  if (!ix.length && qc) ix = pos.map((x, i) => (qc[1].test(String(x[0]).replace(/\s+/g, "")) ? i : -1)).filter((i) => i >= 0).slice(0, 1);
-  if (ix.length && qc && /^(Resonance|Cutoff|Drive|Glide)$/.test(qc[2]) && !ix.some((i) => qc[1].test(String(pos[i][0]).replace(/\s+/g, "")))) ix = [];   // T-Force: "Cutoff" asked between OSC1Oct/OSC2Oct
+  const qcOk = (i) => qc[1].test(String(pos[i][0]).replace(/\s+/g, ""));
+  // a near name that isn't that kind is no match (T-Force: "Cutoff" asked between OSC1Oct/OSC2Oct; Serum "Porta" offered Hyp_Rat)
+  if (ix.length && qc && /^(Resonance|Cutoff|Drive|Glide)$/.test(qc[2]) && !ix.some(qcOk)) ix = [];
+  // glide is the time, not the mode: Sylenth1 has PortaMo (mode) beside its time (VST2 sweep)
+  const isMode = (i) => /(mo|mode|md|type|on)$/i.test(String(pos[i][0]).replace(/\s+/g, ""));
+  if (qc && qc[2] === "Glide" && (!ix.length || ix.every(isMode))) { const c = pos.map((x, i) => i).filter(qcOk).sort((a, z) => isMode(a) - isMode(z)); if (c.length) ix = [c[0]]; }
+  else if (!ix.length && qc) ix = pos.map((x, i) => i).filter(qcOk).slice(0, 1);
+  if (qc && qc[2] === "Glide" && ix.length > 1 && ix.some((i) => !isMode(i))) ix = ix.filter((i) => !isMode(i));   // "Porta": PortTim, not PortaMo
   // a synth without it (miniKORG has no resonance; its filter is the Traveler): say so, and offer the filter's own settings
   if (!ix.length && qc && /^(Resonance|Cutoff|Drive)$/.test(qc[2])) {
     const near = [...new Set(pos.map((x) => x[0]).filter((n) => /^(travel|cut|filt|freq|bright|reso|res|peak|emph|vcf|lpf|hpf)/i.test(String(n).replace(/\s+/g, ""))))].slice(0, 6);

@@ -668,8 +668,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const serum = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].map((x) => x.textContent).reverse().join(" ").match(/בערוץ (Serum \d+)/); return m ? m[1] : "Serum"; });
     await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); } catch (e) {} });
     await sayWait(`מה אפשר לשנות ב-${serum}?`, /אפשר לשנות 26 הגדרות/);
-    await sayWait(`תעלה את הפורטמנטו ב-${serum}`, /Porta ב-Serum \d+: 0\.0 ms → /);
-    await sayWait("בטל", /ביטלתי: Porta/);
+    // portamento is the synth's glide: the Quick Control "Glide" on this Serum, PortTim on the real one (VST2 sweep)
+    await sayWait(`תעלה את הפורטמנטו ב-${serum}`, /(Porta|Glide) ב-Serum \d+: 0(\.0 ms)? → /);
+    await sayWait("בטל", /ביטלתי: (Porta|Glide)/);
     await sayWait(`תעלה את ה-BUnison ב-${serum}`, /BUnison ב-Serum \d+: 1 → 2/);
     await sayWait(`תעלה את ה-BUniDet ב-${serum} ב-10`, /BUniDet ב-Serum \d+: 25\.0 % → 3[45]/);
     await sayWait("תוריד את הבס ל-500", /לא נראה כמו ווליום/);
@@ -850,6 +851,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוריד את ה-MainVol ב-T-Force Alpha Plus x64", /MainVol ב-T-Fo\d+/);
     // "גלייד" is a synth's portamento by its own short name (Serum: PortTim, VST2 sweep)
     await sayWait("תעלה את הגלייד ב-T-Force Alpha Plus x64", /PortTim ב-T-Fo\d+/);
+    await sayWait("תעלה את ה-Porta ב-T-Force Alpha Plus x64", /PortTim ב-T-Fo\d+/);
     // "לערוץ" isn't read as part of "RareSE" (VST2 sweep)
     await sayWait("תוסיף RareSE לערוץ 1", /פתחתי RareSE/);
     await sayWait("תסיר את RareSE מערוץ 1", /הסרתי את RareSE/);
