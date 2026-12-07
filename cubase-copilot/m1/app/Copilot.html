@@ -4949,10 +4949,23 @@ async function hwScan(full) {
 }
 // "מה מחובר למחשב?", "איזה כרטיס קול יש לי?", "המקלדת לא עובדת", "תגדיר את הכרטיס קול"
 const HW_NOUN = /(כרטיס ה?קול|כרטיסי קול|ממשק (ה)?אודיו|אינטרפייס|סאונד ?קארד|audio interface|sound ?card|\binterface\b|ה?מקלדת(?! על המסך)|מקלדות|מקלדת שליטה|קונטרולר|controller|בקר|בקרים|midi keyboard|ה?ציוד|ה?חומרה|hardware|מחובר למחשב|מחוברים למחשב|התקנים)/;
-const HW_ASK = /(מה|איזה|איזו|אילו|תבדוק|בדוק|תזהה|זהה|מחובר|מחוברת|מחוברים|חיברתי|חיברת|תגדיר|הגדר|תחבר|חבר|לא עובד|לא עובדת|לא שומע|לא מנגנת|לא מגיב|לא מגיבה|אין סאונד|אין קול|אין צליל|which|what|check|connect|set ?up)/;
+const HW_ASK = /(איך|לחבר|מחבר|אחבר|להגדיר|connect|set ?up|מה|איזה|איזו|אילו|תבדוק|בדוק|תזהה|זהה|מחובר|מחוברת|מחוברים|חיברתי|חיברת|תגדיר|הגדר|תחבר|חבר|לא עובד|לא עובדת|לא שומע|לא מנגנת|לא מגיב|לא מגיבה|אין סאונד|אין קול|אין צליל|which|what|check|connect|set ?up)/;
+// a device by the name Windows gives it ("איך אני מחבר את V49?"): any controller or card seen in the last scan (live)
+function hwDeviceNamed(t) {
+  const s = hwSeen.last; if (!s) return null;
+  const sp = (x) => " " + String(x).toLowerCase().replace(/[^a-z0-9\u05d0-\u05ea]+/g, " ").trim() + " ", tl = sp(t);
+  const d = (s.devices || []).find((x) => [x.name, x.base, ...(x.ports || [])].some((n) => n && sp(hwName(n)).trim().length >= 2 && tl.includes(sp(hwName(n)))));
+  if (d) return { device: d.name, keys: true };
+  const mk = (s.makers || []).find((m) => tl.includes(sp(m)));
+  return mk ? { device: mk, card: true } : null;
+}
+const HW_NO_SOUND = /(אין סאונד|אין קול|אין צליל|לא שומע כלום|לא שומעים כלום|לא יוצא סאונד|לא יוצא קול|no sound)/;
 function hardwareRequest(t) {
   if (/(קיצור|קיצורי|shortcut|key command|על המסך|on-?screen)/.test(t)) return null;
-  if (!HW_NOUN.test(t) || !HW_ASK.test(t)) return null;
+  // "אין סאונד" with no channel or plug-in named: the sound card's way out (live: "את זה עוד לא למדתי")
+  if (HW_NO_SOUND.test(t) && !HW_NOUN.test(t)) { const f = findChannels(t); if (!(Array.isArray(f) && f.length) && !effectNamed(t) && !instrumentInText(t)) return { keys: false, card: true, broken: true, sound: true }; }
+  if (!HW_NOUN.test(t)) { const dn = HW_ASK.test(t) ? hwDeviceNamed(t) : null; return dn ? { keys: !!dn.keys, card: !!dn.card, broken: /(לא עובד|לא עובדת|לא מנגנת|לא מגיב|לא מגיבה)/.test(t), device: dn.device } : null; }
+  if (!HW_ASK.test(t)) return null;
   const keys = /(מקלדת|מקלדות|קונטרולר|controller|בקר|midi keyboard)/.test(t), card = /(כרטיס|ממשק|אינטרפייס|סאונד ?קארד|interface|sound ?card)/.test(t);
   const broken = /(לא עובד|לא עובדת|לא שומע|לא מנגנת|לא מגיב|לא מגיבה|אין סאונד|אין קול|אין צליל)/.test(t);
   const all = !keys && !card;   // "מה מחובר למחשב?": both
@@ -4969,18 +4982,28 @@ async function hardwareCmd(req) {
     if (s.ownAsio.length) {
       const drv = s.ownAsio[0];
       const onIt = s.cubaseDriver && s.ownAsio.some((d) => d.toLowerCase() === s.cubaseDriver.toLowerCase());
-      lines.push(`כרטיס קול: ${b(s.makers[0] || drv)}, עם הדרייבר ${b(drv)}${s.ownAsio.length > 1 ? ` (יש גם ${esc(s.ownAsio.slice(1).join(", "))})` : ""}.`);
+      // a driver stays installed when the card is unplugged: Windows' audio devices say if it is there (tester, from the source)
+      const mk = (HW_INTERFACES.find(([re]) => re.test(drv)) || [])[1] || null;
+      const seen = !mk || s.audio.some((n) => (HW_INTERFACES.find(([re]) => re.test(n)) || [])[1] === mk);
+      if (!seen) { lines.push(`הדרייבר ${b(drv)} מותקן, אבל Windows לא רואה עכשיו את ה-${b(mk)} עצמו. כנראה הוא לא מחובר או לא דולק: כדאי לבדוק את כבל ה-USB ואת ההדלקה.${s.cubaseDriver && s.cubaseDriver.toLowerCase() === drv.toLowerCase() ? " Cubase מוגדר עליו, אז עד שהוא חוזר לא יהיה סאונד." : ""}`); }
+      else {
+      const cardMidi = (h.midiIn || []).map(hwName).filter((n) => mk && (HW_INTERFACES.find(([re]) => re.test(n)) || [])[1] === mk && !HW_SKIP_MIDI.test(n));
+      lines.push(`כרטיס קול: ${b(s.makers[0] || drv)}, עם הדרייבר ${b(drv)}${s.ownAsio.length > 1 ? ` (יש גם ${esc(s.ownAsio.slice(1).join(", "))})` : ""}.${cardMidi.length ? ` יש לו גם כניסת MIDI: ${esc([...new Set(cardMidi)].join(", "))}.` : ""}`);
       lines.push(onIt ? `Cubase כבר עובד עם ${b(s.cubaseDriver)}.` : `${s.cubaseDriver ? `Cubase עובד עכשיו עם ${b(s.cubaseDriver)}. ` : ""}כדי לעבוד דרכו: Studio Setup ← Audio System ← ASIO Driver = ${b(drv)}, ואחר כך Studio ← Audio Connections לכניסות וליציאות.`);
+      if (req.sound) lines.push(onIt ? `אם בכל זאת אין סאונד: ב-Studio ← Audio Connections ← Outputs, ה-Stereo Out צריך לצאת ליציאות של ${b(s.makers[0] || drv)} (בדרך כלל 1 ו-2). אחר כך: הפיידר של ה-Stereo Out לא למטה ולא במיוט, וכפתור ה-Monitor או ה-Volume על הכרטיס עצמו פתוח.` : `זו כנראה הסיבה שאין סאונד: Cubase לא עובד דרך הכרטיס.`);
+      }
     } else if (s.makers.length) {
       lines.push(`Windows רואה ${b(s.makers[0])} (${esc(s.audio.filter((n) => HW_INTERFACES.some(([re]) => re.test(n))).slice(0, 2).join(", "))}), אבל אין לו דרייבר ASIO מותקן. כדאי להתקין את הדרייבר מהאתר של ${esc(s.makers[0])}, ואז לבחור אותו ב-Studio Setup ← Audio System.`);
     } else {
+      if (req.sound) lines.push(`בלי כרטיס קול חיצוני, Cubase צריך לעבוד עם ${b("Generic Low Latency ASIO Driver")} (Studio Setup ← Audio System), וה-Stereo Out ב-Studio ← Audio Connections לצאת לרמקולים של המחשב.`);
       lines.push(`לא מצאתי כרטיס קול חיצוני. ${s.asio.length ? `הדרייברים שיש: ${esc(s.asio.join(", "))}.` : "אין דרייבר ASIO מותקן."} אם חיברת כרטיס, כדאי לבדוק את הכבל ואת הדרייבר של היצרן.`);
     }
   }
   if (req.keys) {
-    if (s.devices.length) lines.push(...s.devices.map(hwControllerAdvice));
+    const devs = req.device ? s.devices.filter((d) => d.name === req.device) : s.devices;
+    if (req.broken && devs.length) lines.push(`אם היא מחוברת ולא מנגנת: בערוץ הסינת Input = All MIDI Inputs והמוניטור או ה-Record דלוקים; וב-Studio Setup ← MIDI Port Setup הסימון "In 'All MIDI Inputs'" ליד ${devs.map((d) => b(d.name)).join(", ")} דלוק. אם זה לא עוזר: לנתק ולחבר את הכבל, ולהפעיל את Cubase מחדש כשהיא כבר מחוברת.`);
+    if (devs.length) lines.push(...devs.map(hwControllerAdvice));
     else lines.push(`Windows לא רואה מקלדת או בקר MIDI${s.midi.length ? "" : " בכלל"}. כדאי לבדוק את כבל ה-USB, את ההדלקה, ואם צריך דרייבר של היצרן.`);
-    if (req.broken && s.devices.length) lines.push(`אם היא מחוברת ולא מנגנת: בערוץ הסינת Input = All MIDI Inputs והמוניטור או ה-Record דלוקים${s.devices.some((d) => d.excluded.length) ? "" : `; וב-Studio Setup ← MIDI Port Setup הסימון "In 'All MIDI Inputs'" ליד ${b(s.devices[0].name)}`}. אם חיברת אותה אחרי ש-Cubase נפתח, ייתכן שצריך לסגור ולפתוח את Cubase.`);
   }
   hwSeen.snap = hwKey(s); hwSeen.last = s;   // what was just said isn't said again by the watch
   return ask(lines.join("<br>"), [["studio", "לפתוח את Studio Setup"], ["-", "לא צריך"]],
@@ -4996,7 +5019,9 @@ async function hwWatch() {
   if (key === hwSeen.snap) { hwSeen.last = s; return; }
   const prev = hwSeen.last || { devices: [], audio: [] }; hwSeen.snap = key; hwSeen.last = s;
   const added = s.devices.filter((d) => !prev.devices.some((x) => x.name === d.name)), gone = prev.devices.filter((d) => !s.devices.some((x) => x.name === d.name));
-  const aAdded = s.audio.filter((n) => !prev.audio.includes(n)), aGone = prev.audio.filter((n) => !s.audio.includes(n));
+  // only a sound card's own devices are said: a phone or headphones over Bluetooth may carry a person's name (tester)
+  const isCard = (n) => HW_INTERFACES.some(([re]) => re.test(n));
+  const aAdded = s.audio.filter((n) => !prev.audio.includes(n) && isCard(n)), aGone = prev.audio.filter((n) => !s.audio.includes(n) && isCard(n));
   const parts = [];
   for (const d of added) parts.push(`זיהיתי שחיברת ${hwControllerAdvice(d)}`);
   for (const d of gone) parts.push(`${b(d.name)} התנתק.`);

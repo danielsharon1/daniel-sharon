@@ -919,6 +919,20 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("מה מחובר למחשב?", /Cubase כבר עובד עם Focusrite USB ASIO.*V49 \(Alesis\).*Track Quick Controls.*V49 לא מסומן/);
     const txt = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" "), before);
     if (/Bome|Hands-Free|MIDIIN2/.test(txt)) throw new Error("a port that isn't a device was listed: " + txt.slice(0, 300));
+    // hardware round, live: the card's own MIDI in is named; a device by its Windows name; "אין סאונד"; the fix leads
+    await sayWait("איזה כרטיס קול מחובר?", /כניסת MIDI: Focusrite USB MIDI/);
+    await sayWait("איך אני מחבר את V49?", /V49 \(Alesis\)/);
+    await sayWait("אין סאונד", /Cubase כבר עובד עם Focusrite USB ASIO.*Audio Connections/);
+    await sayWait("המקלדת לא עובדת", /^אם היא מחוברת ולא מנגנת.*V49 \(Alesis\)/);
+    // a card unplugged: its driver stays installed, Windows doesn't see it
+    await page.evaluate(() => { const h = window.__mcu.S.hw; window.__mcu.S.hw = { ...h, audioOut: ["Headset (BT Hands-Free AG Audio)"] }; });
+    await sayWait("איזה כרטיס קול מחובר?", /Windows לא רואה עכשיו את ה-Focusrite/);
+    // a headset plugged in is not said (a Bluetooth name may be a person's); the card back is
+    { const k2 = await page.locator(".msg.bot").count();
+      await page.evaluate(() => { const h = window.__mcu.S.hw; window.__mcu.S.hw = { ...h, audioOut: ["Headset (BT Hands-Free AG Audio)", "Headphones (WH-1000XM4)", "Speakers (Focusrite USB Audio)"] }; });
+      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /התחבר התקן אודיו: Speakers \(Focusrite USB Audio\)/.test(m.textContent)), k2, { timeout: 15000 });
+      const t2 = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" "), k2);
+      if (/WH-1000XM4/.test(t2)) throw new Error("a headset was announced: " + t2.slice(0, 200)); }
     await page.evaluate(() => { window.__mcu.S.hw = null; hwSeen.snap = null; });   // back as before, said to no one
   });
   await check("capability map MIX-03/14/34: a channel's Channel Settings and an insert's editor open and close (no new track); phase invert is the event's phase switch, not Reverse", async () => {
