@@ -1,6 +1,6 @@
 # M1 plug-in sweep
 
-Every installed plug-in was driven through Copilot in Cubase 11 (runs of 2026-12-06 and 2026-12-07, builds up to 42af27a).
+Every installed plug-in was driven through Copilot in Cubase 11 (runs of 2026-12-06 and 2026-12-07, builds up to f396b64).
 Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instruments: "תפתח <name>" on a new instrument track, then the list question.
 "names" counts the distinct parameter names Copilot learned; Mix "no change (100)" means Copilot said it was already at maximum.
 
@@ -351,6 +351,8 @@ Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instrum
 
 ## Open
 
-- Removing an effect with "תוריד" on an instrument channel, on 42af27a: ValhallaRoom on Serum lowered A Vol instead, on Sylenth1 Copilot asked for or looked for a setting. "תסיר" removes it (checked on Sylenth1). Glide and Porta pass on Serum and Sylenth1.
+- "A Vol" on Serum, on f396b64: raising it moves the channel fader; lowering it is read as removing an effect.
+- "תוריד את הוולהאלה" on Audio 01, on f396b64: looks for ValhallaDelay although ValhallaRoom is loaded. The full name removes it, and the short name works on Serum and Sylenth1.
+- The arrow in a parameter-change reply, on f396b64: drawn pointing at the old value.
 - Plug-ins with many parameters (e.g. Zebra2 778, Hybrid 688) read slowly: about half a second per 8 parameters.
 - B4 (unplug the V49 while Copilot runs) is not run: it needs someone at the PC.
