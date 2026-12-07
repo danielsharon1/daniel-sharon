@@ -23,6 +23,7 @@ body { background: var(--bg); color: var(--fg); font: 14px/1.55 var(--font); dis
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 bdi { unicode-bidi: isolate; }
+.chg { direction: ltr; unicode-bidi: isolate; display: inline-block; }   /* "11.774 → 10.830" left to right in the RTL line (plug-in view, live) */
 header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
 .led { width: 9px; height: 9px; border-radius: 99px; background: var(--faint); }
@@ -3165,7 +3166,13 @@ async function removeEffect(t, text, cat, onOff = null, all = false, editor = nu
       if (failed.length) return botErr(`ב-${b(where)}: ${changed.length ? changed.map((x) => b(x.fx)).join(", ") + " " + state + ", " : ""}לא הצלחתי עם ${failed.map(b).join(", ")}.`);
       return bot(changed.length ? `כל האפקטים ב-${b(where)} ${state}: ${rows.map((x) => b(x.fx)).join(", ")}.` : `כל האפקטים ב-${b(where)} כבר ${state}.`, { meta: "נקרא בחזרה מ-Mackie" });
     }
-    const row = tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).find((x) => !x.empty && hits(x.fx));
+    let row = tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).find((x) => !x.empty && hits(x.fx));
+    // "הוולהאלה" sounded like ValhallaDelay, but ValhallaRoom is the one loaded: the one Valhalla there (live)
+    if (!row && wantName && !literalEffect(text)) {
+      const fam = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 7);
+      const same = tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).filter((x) => !x.empty && fam(x.fx).length === 7 && fam(x.fx) === fam(wantName));
+      if (same.length === 1) { logLine("mcu", `${wantName} not on ${where}; taking ${same[0].fx}, the one of that family there`); row = same[0]; }
+    }
     // "תפתח את הקומפרסור בבס" with no compressor there: put one on (its editor opens with it)
     const toPut = wantName || wantQ || (cat && CATS[cat].prefer && CATS[cat].prefer[0]) || null;
     if (!row && editor === true && ch && toPut) { if (await autoInsert(ch, toPut, !!wantName, cat)) return; }
@@ -5163,6 +5170,13 @@ async function runCommand(text) {
     // put on, or a track / synth ("תמחק את הזברה", with a confirmation). Whole words only: "הסר" is inside "מהסרום",
     // and a send was once taken for a delete (live run 26). "תוריד" on a channel alone is still its volume.
     // "תוריד 3 dB בלימיטר של המאסטר" changes a setting inside the effect (live: it put another limiter on, 2026-12-01).
+    // "תעלה את ה-A Vol ב-Serum_x64 01": a synth's parameter named in words as Cubase shows it, before the fader ("Vol")
+    // and before a removal ("A Vol serum_x64" was looked for as an effect) (live)
+    { const xo = String(text).match(/ה-([A-Za-z][A-Za-z0-9_]*(?: [A-Za-z0-9_]+){1,2}?) (?:ב|של) ?-?(\S.*)$/);
+      if (xo && / [וה]?(תעלה|העלה|תוריד|הורד|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תקבע|קבע|תזיז|תכוון|תגדיל|תקטין) /.test(t) && !literalEffect(xo[1]) && (instrumentInText(" " + norm(xo[2]) + " ") || instTrackNamed(" " + norm(xo[2]) + " "))) {
+        const text2 = String(text).replace(xo[1], xo[1].replace(/\s+/g, "")), t2 = norm(text2), q2 = qcRequest(t2, text2);
+        if (q2) return qcCmd(q2, t2, text2);
+      } }
     const stReq = stripRequest(t, text); if (stReq) return stripCmd(stReq, t, text);
     const eqReq = eqRequest(t, text); if (eqReq) return eqCmd(eqReq, t, text);
     // a synth named wins over an effect that sounds alike ("הפילטר" is DualFilter / MorphFilter; live run 48)

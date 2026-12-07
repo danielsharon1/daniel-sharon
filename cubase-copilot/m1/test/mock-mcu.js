@@ -442,7 +442,7 @@
   // client 473x330, Instrument field at (0.698, 0.488), Add Track (0.638, 0.924), Cancel (0.871, 0.924); the selector
   // is an untitled window with its search focused; Enter picks the first case-insensitive substring match.
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
-  var LISTS = { instrument: ["FabFilter One", "T-Force Alpha Plus x64", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
+  var LISTS = { instrument: ["FabFilter One", "T-Force Alpha Plus x64", "Serum_x64", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
     fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76", "Baby Comeback", "Graillon 2", "Auburn Sounds Graillon 2-64", "I Wish", "VST Bass Amp", "MAGC", "Magic Dice", "Guitar Rig 6", "MCompressor", "MMetronome", "Ozone 9 Elements", "Ozone Imager 2", "Imager", "Parallel Aggressor", "ParallelAggressor", "Replika", "Pro-MB", "Shadow Hills Mastering Compressor", "Supercharger", "SpectraLayers", "TR5 Joe Chiccarelli Vocal Strip", "Voltage Modular FX", "TR5 One", "Ampeg SVTVR Classic", "Distortion", "Input Filter", "BC Chorus 4 VST(Mono)", "RareSE"] };
   // a repro with Daniel's real plug-in list (docs/qa/M1-plugin-inventory.md): window.__REAL_PLUGINS = { fx, inst }
@@ -474,7 +474,7 @@
   function gainText(g) { var r = Math.round(g * 10) / 10; return (r < 0 || Object.is(r, -0) ? "" : " ") + r.toFixed(1) + "dB"; }
   function freqText(f) { return (f < 1000 ? f.toFixed(1) + "H" : f < 10000 ? Math.round(f) + "Hz" : Math.round(f) + "H").slice(0, 6); }
   // an instrument's 8 VST Quick Controls (Retrologue's, measured in P48)
-  function qcOf(t) { if (!t.qc && t.instrument === "Serum") t.qc = [["Macro 1", 0, 1], ["Macro 2", 0, 1], ["Glide", 0, 1], ["Unison", 1, 1], ["Detune", 25, 1], ["A Vol", 75, 1], ["Noise", 0, 1], ["Master", 70, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; });
+  function qcOf(t) { if (!t.qc && /^Serum/.test(t.instrument || "")) t.qc = [["Macro 1", 0, 1], ["Macro 2", 0, 1], ["Glide", 0, 1], ["Unison", 1, 1], ["Detune", 25, 1], ["A Vol", 75, 1], ["Noise", 0, 1], ["Master", 70, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; });
     if (!t.qc) t.qc = [["FilterC", 22000, 220], ["FilterR", 0, 0.8], ["FilterD", 0, 0.8], ["FilterE", 0, 0.8], ["DCFAtta", 0, 1], ["DCFDeca", 30, 1], ["DCAAtta", 0, 1], ["DCADeca", 30, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }); return t.qc; }
   var STRIP_CATS = ["Gate", "Comp", "EQ", "Tools", "Sat", "Limit"];
   var STRIP_MODS = { Gate: ["Gate"], Comp: ["Standard Compressor", "Tube Compressor", "VintageCompressor"], Tools: ["DeEsser", "EnvelopeShaper"], Sat: ["Magneto II", "Tape Saturation", "Tube Saturation"], Limit: ["Brickwall Limiter", "Maximizer", "Standard Limiter"] };

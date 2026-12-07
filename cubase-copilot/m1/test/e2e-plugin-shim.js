@@ -854,10 +854,20 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait(`תוסיף ValhallaDelay ל-${tfo}`, /פתחתי ValhallaDelay/);
       await sayWait(`תוריד את ValhallaDelay מ-${tfo}`, /הסרתי את ValhallaDelay/);
       // Serum's Quick Control "A Vol" sounds like "וולה" (live: it went 75% → 69% instead of the effect coming off)
-      const sr = await page.evaluate(() => { const c = P.channels.filter((x) => /^seru/i.test(nameOf(x))).pop(); return c ? nameOf(c) : null; });
+      await sayWait("תפתח Serum_x64", /פתחתי Serum_x64/);
+      const sr = await page.evaluate(() => { const c = P.channels.filter((x) => /^serum_x64/i.test(nameOf(x))).pop(); return c ? nameOf(c) : null; });
+      if (!sr) throw new Error("no Serum_x64 track");
       if (sr) {
         await sayWait(`תוסיף ValhallaDelay ל-${sr}`, /פתחתי ValhallaDelay/);
         await sayWait(`תוריד את הוולהאלה מ-${sr}`, /הסרתי את ValhallaDelay/);
+        // "ה-A Vol" is Serum's Quick Control by its name, not the fader ("Vol") and not an effect to remove (live)
+        await sayWait(`תוסיף ValhallaDelay ל-${sr}`, /פתחתי ValhallaDelay/);
+        await sayWait(`תוריד את ה-A Vol ב-${sr}`, /A Vol ב-Serum_x64 \d+: 75 → /);
+        await sayWait(`תעלה את ה-A Vol ב-${sr}`, /A Vol ב-Serum_x64 \d+: \d+ → /);
+        await sayWait(`תסיר את ValhallaDelay מ-${sr}`, /הסרתי את ValhallaDelay/);
+        // "הוולהאלה" with only ValhallaRoom loaded is that one (live: "לא מצאתי ValhallaDelay")
+        await sayWait(`תוסיף ValhallaRoom ל-${sr}`, /פתחתי ValhallaRoom/);
+        await sayWait(`תוריד את הוולהאלה מ-${sr}`, /הסרתי את ValhallaRoom/);
       }
       // the change reads left to right inside the Hebrew line
       if (!(await page.evaluate(() => !!document.querySelector('.msg.bot span[dir="ltr"].chg')))) throw new Error("no LTR change span"); }
