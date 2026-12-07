@@ -840,7 +840,8 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעלה את ה-Cutoff ב-T-Force Alpha Plus x64", /FilterC ב-T-Fo\d+/);
     await sayWait("תוריד את ה-DCFDeca ב-T-Force Alpha Plus x64", /DCFDeca ב-T-Fo\d+/);
     // a digit inside the parameter's name is no amount, and the LCD name is the synth's track (live: it moved the fader)
-    await sayWait("תעלה את ה-LFO2Pha ב-T-Fo04", /LFO2Pha ב-T-Fo04/);
+    { const tfo = await page.evaluate(() => (([...document.querySelectorAll(".msg.bot")].map((m) => m.textContent).reverse().join(" ").match(/T-Fo\d+/) || ["T-Fo04"])[0]));
+      await sayWait(`תעלה את ה-LFO2Pha ב-${tfo}`, new RegExp(`LFO2Pha ב-${tfo}`)); }
     await sayWait("תעלה את ה-LFO2Fre ב-T-Force Alpha Plus x64", /LFO2Fre ב-T-Fo\d+/);
     await sayWait("תוריד את ה-MainVol ב-T-Force Alpha Plus x64", /MainVol ב-T-Fo\d+/);
     // "לערוץ" isn't read as part of "RareSE" (VST2 sweep)

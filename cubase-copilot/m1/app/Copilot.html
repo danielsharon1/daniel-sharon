@@ -4162,6 +4162,7 @@ function instTrackNamed(t) {
   return { inst: nameOf(f[0]), word: nameOf(f[0]).toLowerCase() };
 }
 function qcRequest(t, text) {
+  const text0 = text;   // amounts from the words as written: "Serum 11" is a channel, not 11 (its name is taken out below)
   let hit = QC_PARAMS.find(([re]) => re.test(t)), skip = [];
   // any other Quick Control by the synth's own name for it ("תעלה את ה-Glide ברטרולוג", "תוריד את הוויברטו בסרום"):
   // matched against the labels Cubase shows when it runs
@@ -4178,8 +4179,8 @@ function qcRequest(t, text) {
   }
   if (!hit) return null;
   if (hit[3]) {
-    const n0 = amountOf(text), up0 = / [וה]?(תעלה|העלה|תגביר|הגבר|תגדיל|יותר) /.test(t), down0 = / [וה]?(תוריד|הורד|תנמיך|הנמך|תקטין|פחות) /.test(t);
-    const abs0 = n0 != null && /ל-?\s*-?\d/.test(String(text));
+    const n0 = amountOf(text0), up0 = / [וה]?(תעלה|העלה|תגביר|הגבר|תגדיל|יותר) /.test(t), down0 = / [וה]?(תוריד|הורד|תנמיך|הנמך|תקטין|פחות) /.test(t);
+    const abs0 = n0 != null && /ל-?\s*-?\d/.test(String(text0));
     return { pick: hit[3], name: hit[2], skip, want: n0 != null ? (abs0 ? { abs: n0 } : { delta: down0 ? -Math.abs(n0) : Math.abs(n0) }) : up0 ? { ticks: 8 } : down0 ? { ticks: -8 } : {} };
   }
   if (/ [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען) /.test(t)) return null;   // "תשים פילטר על הרטרולוג": a plug-in
