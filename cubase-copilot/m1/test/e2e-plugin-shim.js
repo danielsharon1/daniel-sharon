@@ -131,7 +131,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("Cubase's plug-in list was read through the plugin", async () => {
     const n = await page.evaluate(() => window.__copilot.P.installed && window.__copilot.P.installed.instruments.length);
-    if (n !== 16) throw new Error("installed instruments: " + n);
+    if (n !== 17) throw new Error("installed instruments: " + n);
   });
   await check("Hebrew names of Daniel's installed instruments (live run 20 inventory) are recognised by sound", async () => {
     const bad = await page.evaluate(() => {
