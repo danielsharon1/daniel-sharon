@@ -1393,11 +1393,13 @@ function amountOf(raw) {
     const names = [...(installedEffects() || []).map((x) => x.name), ...(installedInstruments() || []), ...((P && P.placed) || []).map((x) => x.name)].filter((n) => /\d/.test(n));
     for (const n of names.sort((a, b) => b.length - a.length)) {
       const words = String(n).split(/\s+/); 
-      for (let a = 0; a < words.length - 0; a++) { const run = words.slice(a).join(" "); if (/[a-z]/i.test(run) && /\d/.test(run) && run.length >= 4) t = t.replace(new RegExp("(^|[\\s\\-])" + reEsc(run) + "(?![\\d.%])", "gi"), " "); }
+      for (let a = 0; a < words.length - 0; a++) { const run = words.slice(a).join(" "); if (/[a-z]/i.test(run) && /\d/.test(run) && run.length >= 4) t = t.replace(new RegExp("(^|[\\s\\-])" + reEsc(run) + "(\\s+0\\d(?![\\d.%]))?(?![\\d.%])", "gi"), " "); }   // and its track's "01": "Serum_x64 01 ב-3" (live)
     }
   }
   // digits inside a name are no amount: "Serum_x64 01" (live run 58 set AUniDet to its maximum), "TB-303", "Zebra2"
   t = t.replace(/[A-Za-z][A-Za-z_]*[-_]?\d+[A-Za-z_\d]*(\s+\d{1,2}(?![\d.%]))?/g, (w) => (/^\d/.test(w) ? w : " "));
+  // "Audio 01 ב-3", "אודיו 1 ב-3": a number right after a name is the name's, when another number is left for the amount (live)
+  { const t2 = t.replace(/(?:[A-Za-z][A-Za-z_\-]*|אודיו|מידי|גרופ|אינסטרומנט|[בלמהו]{1,2}(?:אודיו|מידי|גרופ|אינסטרומנט))\s+\d{1,3}(?![\d.%])/g, " "); if (/\d/.test(t2)) t = t2; else t = t.replace(/[A-Za-z][A-Za-z_\-]*\s+0\d(?![\d.%])/g, " "); }   // "Audio 01" alone: its "01" is a name's
   if (/\sאפס\s/.test(t)) return 0;
   const m = /\d+(?:\.\d+)?/.exec(t); if (!m) return null;
   let v = parseFloat(m[0]), i = m.index - 1;
@@ -2859,7 +2861,7 @@ async function instrumentParamCmd(ch, text, want, skip = []) {
   // a synth's own word for it: resonance is "Peak" on miniKORG (Korg), "Emph" elsewhere (live run 60)
   const t2 = " " + norm(text).trim() + " ", qc = QC_PARAMS.find(([he]) => he.test(t2));
   if (!ix.length && qc) ix = pos.map((x, i) => (qc[1].test(String(x[0]).replace(/\s+/g, "")) ? i : -1)).filter((i) => i >= 0).slice(0, 1);
-  if (ix.length && qc && /^(Resonance|Cutoff|Drive)$/.test(qc[2]) && !ix.some((i) => qc[1].test(String(pos[i][0]).replace(/\s+/g, "")))) ix = [];   // T-Force: "Cutoff" asked between OSC1Oct/OSC2Oct
+  if (ix.length && qc && /^(Resonance|Cutoff|Drive|Glide)$/.test(qc[2]) && !ix.some((i) => qc[1].test(String(pos[i][0]).replace(/\s+/g, "")))) ix = [];   // T-Force: "Cutoff" asked between OSC1Oct/OSC2Oct
   // a synth without it (miniKORG has no resonance; its filter is the Traveler): say so, and offer the filter's own settings
   if (!ix.length && qc && /^(Resonance|Cutoff|Drive)$/.test(qc[2])) {
     const near = [...new Set(pos.map((x) => x[0]).filter((n) => /^(travel|cut|filt|freq|bright|reso|res|peak|emph|vcf|lpf|hpf)/i.test(String(n).replace(/\s+/g, ""))))].slice(0, 6);
@@ -4153,6 +4155,8 @@ const QC_PARAMS = [
   [/(דיקיי|דקיי|decay)/, /dec/i, "Decay"],
   [/(סוסטיין|sustain)/, /sus/i, "Sustain"],
   [/(ריליס|release)/, /rel/i, "Release"],
+  // Serum calls it "PortTim", miniKORG "Portame" (live runs 58–60); "גלייד בסרום" found nothing (VST2 sweep)
+  [/(גלייד|גליד|glide|פורטמנטו|portamento|פורטה|porta\b)/, /^(glide|glid|port(?!a?mix)|porta)/i, "Glide"],
   [/(קאטאוף|קטאוף|קאט אוף|cut ?off|תדר הפילטר|הפילטר|פילטר)/, /^(filterc|cutoff|cut|freq|filt.*c|travel)/i, "Cutoff"],
 ];   // the cutoff last: "פילטר" alone means it, but "האטאק של הפילטר" is an attack
 // an instrument track named as Cubase shows it ("ב-T-Fo01"): its synth for a parameter by name (VST2 sweep)

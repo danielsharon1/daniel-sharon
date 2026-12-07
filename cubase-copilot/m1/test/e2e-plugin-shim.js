@@ -848,6 +848,8 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       if (!vm || Math.abs(parseFloat(vm[2]) - parseFloat(vm[1]) - 2) > 0.3) throw new Error("T-Force volume +2: " + (vm && vm[0])); }
     await sayWait("תעלה את ה-LFO2Fre ב-T-Force Alpha Plus x64", /LFO2Fre ב-T-Fo\d+/);
     await sayWait("תוריד את ה-MainVol ב-T-Force Alpha Plus x64", /MainVol ב-T-Fo\d+/);
+    // "גלייד" is a synth's portamento by its own short name (Serum: PortTim, VST2 sweep)
+    await sayWait("תעלה את הגלייד ב-T-Force Alpha Plus x64", /PortTim ב-T-Fo\d+/);
     // "לערוץ" isn't read as part of "RareSE" (VST2 sweep)
     await sayWait("תוסיף RareSE לערוץ 1", /פתחתי RareSE/);
     await sayWait("תסיר את RareSE מערוץ 1", /הסרתי את RareSE/);
