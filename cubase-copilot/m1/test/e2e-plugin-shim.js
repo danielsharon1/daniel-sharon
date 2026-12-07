@@ -854,7 +854,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait(`תוסיף ValhallaDelay ל-${tfo}`, /פתחתי ValhallaDelay/);
       await sayWait(`תוריד את ValhallaDelay מ-${tfo}`, /הסרתי את ValhallaDelay/);
       // Serum's Quick Control "A Vol" sounds like "וולה" (live: it went 75% → 69% instead of the effect coming off)
+      // live, Cubase's search lists the VST2 "Serum_x64" first, so the track is "Serum_x64 01": the live bug needs that name
+      await page.evaluate(() => { window.__mcu.S.searchFirst = { serum: "Serum_x64", "serum_x64": "Serum_x64" }; });
       await sayWait("תפתח Serum_x64", /פתחתי Serum_x64/);
+      await page.evaluate(() => { window.__mcu.S.searchFirst = null; });
       const sr = await page.evaluate(() => { const c = P.channels.filter((x) => /^serum_x64/i.test(nameOf(x))).pop(); return c ? nameOf(c) : null; });
       if (!sr) throw new Error("no Serum_x64 track");
       if (sr) {
@@ -862,8 +865,8 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
         await sayWait(`תוריד את הוולהאלה מ-${sr}`, /הסרתי את ValhallaDelay/);
         // "ה-A Vol" is Serum's Quick Control by its name, not the fader ("Vol") and not an effect to remove (live)
         await sayWait(`תוסיף ValhallaDelay ל-${sr}`, /פתחתי ValhallaDelay/);
-        await sayWait(`תוריד את ה-A Vol ב-${sr}`, /A Vol ב-Serum_x64 \d+: 75 → /);
-        await sayWait(`תעלה את ה-A Vol ב-${sr}`, /A Vol ב-Serum_x64 \d+: \d+ → /);
+        await sayWait(`תוריד את ה-A Vol ב-${sr}`, /A Vol ב-Serum(_x64)? \d+: 75 → /);
+        await sayWait(`תעלה את ה-A Vol ב-${sr}`, /A Vol ב-Serum(_x64)? \d+: \d+ → /);
         // the change of a b() value ("<bdi>") reads left to right: old value left of the new one (tester: it was reversed)
         { const ok = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].reverse().find((x) => /A Vol/.test(x.textContent)); const c = m && m.querySelector(".chg"); if (!c) return "no .chg"; const mm = c.textContent.match(/^(\S+) → (\S+)/); const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); const xs = []; let n; while ((n = tw.nextNode())) { const r = document.createRange(); r.selectNodeContents(n); if (n.textContent.trim() && n.textContent.trim() !== "→") xs.push(r.getBoundingClientRect().x); } return xs.length >= 2 && xs[0] < xs[xs.length - 1] ? "ok" : "order " + JSON.stringify(xs) + " " + (mm && mm[0]); });
           if (ok !== "ok") throw new Error("A Vol change not left to right: " + ok); }

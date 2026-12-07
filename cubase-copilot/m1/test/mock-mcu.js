@@ -492,7 +492,8 @@
   function near(x, y, w, h, f) { return Math.abs(x - f[0] * w) < 20 && Math.abs(y - f[1] * h) < 12; }
   function chsTitle() { return S.chs ? S.chs.title || "Channel Settings : " + S.chs.track.name + " [stereo]" : null; }
   // Cubase's search: case-insensitive substring, else the closest name (same first four letters): "Zebra7" -> "Zebra2(x64)".
-  function search(list, q) { q = q.toLowerCase(); return list.filter(function (n) { return n.toLowerCase().indexOf(q) >= 0; })[0] || list.filter(function (n) { return n.toLowerCase().slice(0, 4) === q.slice(0, 4); })[0]; }
+  function search(list, q) { q = q.toLowerCase(); if (S.searchFirst && S.searchFirst[q]) return S.searchFirst[q];   // a test's own order: the VST2 "Serum_x64" first, as live
+    return list.filter(function (n) { return n.toLowerCase().indexOf(q) >= 0; })[0] || list.filter(function (n) { return n.toLowerCase().slice(0, 4) === q.slice(0, 4); })[0]; }
   var ui = {
     presetField: function (title) { return S.editors.indexOf(title) >= 0 ? { ok: true, left: FIELD.x - 61, right: FIELD.x + 61, top: 7, bottom: 27 } : { ok: false }; },
     windowInfo: function (title) {
