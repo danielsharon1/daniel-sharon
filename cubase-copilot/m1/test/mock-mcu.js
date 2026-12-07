@@ -474,7 +474,7 @@
   function gainText(g) { var r = Math.round(g * 10) / 10; return (r < 0 || Object.is(r, -0) ? "" : " ") + r.toFixed(1) + "dB"; }
   function freqText(f) { return (f < 1000 ? f.toFixed(1) + "H" : f < 10000 ? Math.round(f) + "Hz" : Math.round(f) + "H").slice(0, 6); }
   // an instrument's 8 VST Quick Controls (Retrologue's, measured in P48)
-  function qcOf(t) { if (!t.qc && t.instrument === "Serum") t.qc = [["Macro 1", 0, 1], ["Macro 2", 0, 1], ["Glide", 0, 1], ["Unison", 1, 1], ["Detune", 25, 1], ["SubOsc", 0, 1], ["Noise", 0, 1], ["Master", 70, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; });
+  function qcOf(t) { if (!t.qc && t.instrument === "Serum") t.qc = [["Macro 1", 0, 1], ["Macro 2", 0, 1], ["Glide", 0, 1], ["Unison", 1, 1], ["Detune", 25, 1], ["A Vol", 75, 1], ["Noise", 0, 1], ["Master", 70, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; });
     if (!t.qc) t.qc = [["FilterC", 22000, 220], ["FilterR", 0, 0.8], ["FilterD", 0, 0.8], ["FilterE", 0, 0.8], ["DCFAtta", 0, 1], ["DCFDeca", 30, 1], ["DCAAtta", 0, 1], ["DCADeca", 30, 1]].map(function (a) { return { n: a[0], v: a[1], step: a[2] }; }); return t.qc; }
   var STRIP_CATS = ["Gate", "Comp", "EQ", "Tools", "Sat", "Limit"];
   var STRIP_MODS = { Gate: ["Gate"], Comp: ["Standard Compressor", "Tube Compressor", "VintageCompressor"], Tools: ["DeEsser", "EnvelopeShaper"], Sat: ["Magneto II", "Tape Saturation", "Tube Saturation"], Limit: ["Brickwall Limiter", "Maximizer", "Standard Limiter"] };

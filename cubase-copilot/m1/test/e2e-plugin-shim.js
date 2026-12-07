@@ -846,7 +846,21 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       // the "01" of the track's name is no amount (live: "תעלה את T-Fo01 ב-2" raised it 1 dB)
       await sayWait(`תעלה את ${tfo} ב-2`, new RegExp(`${tfo}: -?[\\d.]+ → ≈-?[\\d.]+ dB`));
       const vm = (await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent)).match(/(-?[\d.]+) → ≈(-?[\d.]+) dB/);
-      if (!vm || Math.abs(parseFloat(vm[2]) - parseFloat(vm[1]) - 2) > 0.3) throw new Error("T-Force volume +2: " + (vm && vm[0])); }
+      if (!vm || Math.abs(parseFloat(vm[2]) - parseFloat(vm[1]) - 2) > 0.3) throw new Error("T-Force volume +2: " + (vm && vm[0]));
+      // "תוריד את <effect> מ<synth channel>" takes the effect off, not a synth setting (live: Serum's "A Vol" went down)
+      await sayWait("תוריד את ה-MainVol ב-T-Force Alpha Plus x64", /MainVol ב-T-Fo\d+/);
+      await sayWait(`תוסיף ValhallaDelay ל-${tfo}`, /פתחתי ValhallaDelay/);
+      await sayWait(`תוריד את הוולהאלה מ-${tfo}`, /הסרתי את ValhallaDelay/);
+      await sayWait(`תוסיף ValhallaDelay ל-${tfo}`, /פתחתי ValhallaDelay/);
+      await sayWait(`תוריד את ValhallaDelay מ-${tfo}`, /הסרתי את ValhallaDelay/);
+      // Serum's Quick Control "A Vol" sounds like "וולה" (live: it went 75% → 69% instead of the effect coming off)
+      const sr = await page.evaluate(() => { const c = P.channels.filter((x) => /^seru/i.test(nameOf(x))).pop(); return c ? nameOf(c) : null; });
+      if (sr) {
+        await sayWait(`תוסיף ValhallaDelay ל-${sr}`, /פתחתי ValhallaDelay/);
+        await sayWait(`תוריד את הוולהאלה מ-${sr}`, /הסרתי את ValhallaDelay/);
+      }
+      // the change reads left to right inside the Hebrew line
+      if (!(await page.evaluate(() => !!document.querySelector('.msg.bot span[dir="ltr"].chg')))) throw new Error("no LTR change span"); }
     await sayWait("תעלה את ה-LFO2Fre ב-T-Force Alpha Plus x64", /LFO2Fre ב-T-Fo\d+/);
     await sayWait("תוריד את ה-MainVol ב-T-Force Alpha Plus x64", /MainVol ב-T-Fo\d+/);
     // "גלייד" is a synth's portamento by its own short name (Serum: PortTim, VST2 sweep)

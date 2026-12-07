@@ -1648,6 +1648,8 @@ function restoreChat() {
 function addUser(text) { const el = document.createElement("div"); el.className = "msg user"; el.textContent = text; msgs.append(el); msgs.scrollTop = msgs.scrollHeight; saveChat(); }
 function bot(html, { card = "", meta = "", err = false } = {}) {
   const el = document.createElement("div"); el.className = "msg bot" + (err ? " err" : "");
+  // "75% → 69%" read left to right inside the RTL line: else the browser shows it as "69% → 75%" (live)
+  if (html) html = String(html).replace(/((?:<b>)?[^\s<>]+(?:\s(?:dB|ms|%|Hz|st))?(?:<\/b>)?) → ((?:<b>)?≈?[^\s<>]+(?:\s(?:dB|ms|%|Hz|st))?(?:<\/b>)?)/g, '<span dir="ltr" class="chg">$1 → $2</span>');
   el.innerHTML = (html ? `<div class="txt">${html}</div>` : "") + card + (meta ? `<div class="meta">${meta}</div>` : "");
   msgs.append(el); msgs.scrollTop = msgs.scrollHeight; if (html) speak(html); saveChat(); return el;
 }
@@ -3040,6 +3042,17 @@ const CATS_WORD_RE = new RegExp(" (" + Object.values(CATS).flatMap((c) => c.word
 const PARAM_LIST_RE = /(מה|אילו|איזה|איזו|תראה|הצג|תציג|רשימת) .*(אפשר לשנות|פרמטרים|פרמטר|הגדרות|כפתורים|נובים|parameters|knobs)/;
 // A request whose object is a name in Latin letters that is no channel, no kind of track and no word of Copilot's,
 // with a channel after "ל/מ/על/ב" ("תוסיף Amplifikation Vermilion לערוץ 1", "תסיר את Fresh Air מהבס"): a plug-in.
+// the verb's object names an effect ("את הוולהאלה", "את ValhallaRoom") and the rest a channel: { name } or null
+function fxObjectOf(t, text) {
+  const m = String(t).match(/ [וה]?(?:תוריד|הורד|תסיר|הסר|תעיף|העף|תמחק|מחק|remove|delete) (?:את )?(?:ה-?)?(.+?) (?:מ-?ה?|from )(\S.*)$/);
+  if (!m || amountOf(m[1]) != null || /^(ערוץ|טרק|track|channel)\b/.test(m[1])) return null;
+  const obj = " " + m[1].trim() + " ", f = findChannels(" " + m[2] + " ");
+  if (!(Array.isArray(f) && f.length)) return null;
+  if (findChannels(obj) && Array.isArray(findChannels(obj)) && findChannels(obj).length && !effectNamed(obj) && !literalEffect(obj)) return null;
+  const hit = literalEffect(obj) || (effectNamed(obj) || {}).name || (placedHit(obj) || {}).name;
+  if (!hit || CATS_WORD_RE.test(obj) && !literalEffect(obj)) return null;
+  return { name: hit };
+}
 function pluginObject(t, text) {
   // "תוריד את פרו-קיו מערוץ 1": a Hebrew name of an installed effect before "מערוץ" / "לערוץ" (live run 60)
   const h = t.match(/ (?:את )?(?:ה-?)?([\u05d0-\u05ea][^\s]*(?: [\u05d0-\u05ea][^\s]*)?) [מל]-?ה?(?:ערוץ|טרק|טראק) /);
@@ -5159,6 +5172,9 @@ async function runCommand(text) {
       if (ich.length === 1) return instrumentListCmd(ich[0]);
       if (ich.length > 1) return ask("של איזה ערוץ?", ich.map((c) => [String(c.idx), esc(nameOf(c))]), (v) => instrumentListCmd(P.channels.find((c) => String(c.idx) === v)));
     }
+    // "תוריד את הוולהאלה מ-Serum_x64 01": an effect named by the verb's object, taken off the channel, before any synth
+    // parameter its words sound like (live: it lowered Serum's "A Vol", and asked between ArpVelo/MainVol on Sylenth1)
+    if (REMOVE_RE.test(t) && !PARAMS.some((p) => p.he.test(t)) && fxObjectOf(t, text)) return removeEffect(t, text, cat0);
     const qcReq = instrumentInText(t) || (!cat0 && !effectNamed(text) && !placedHit(text)) ? qcRequest(t, text) : null; if (qcReq) return qcCmd(qcReq, t, text);
     // "תוריד את פרו-קיו מערוץ 1": removing a plug-in by its name, before any parameter its words sound like (live run 60)
     if (REMOVE_RE.test(t) && !PARAMS.some((p) => p.he.test(t)) && pluginObject(t, text) && amountOf(text.replace(/ ?[והבלמש]{0,2}-?(ערוץ|טרק|track|channel) (מספר )?\d+/gi, " ")) == null) return removeEffect(t, text, cat0);
