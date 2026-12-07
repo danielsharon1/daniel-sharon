@@ -5168,6 +5168,16 @@ function prefRequest(t) {
   return { path: "Edit > Preferences...", kind: "dialog", danger: false, where: hit ? hit[1] : null };
 }
 async function runCommand(text) {
+  // "תשים את הקאטאוף ברטרולוג על 50" / "תשים את ה-Mix ב-ValhallaRoom על 5": a parameter of a plug-in set to a value,
+  // said as "תשנה את … ל-N" says it (tester, build 06d8684: fader level, "לא מצאתי אפקט", "על איזה ערוץ")
+  {
+    const m = String(text).match(/^(\s*[וה]?)(?:תשים|שים|תעמיד|העמד)( את (ה-?)?(\S+(?: [A-Za-z]\S*)?) (?:ב-?|של (?:ה-?)?)\S.*?) על ((?:מינוס ?)?[-−]?\d+(?:\.\d+)?\s*(?:%|אחוז|אחוזים|db|דציבל|ms|hz)?)\s*[?.!]?\s*$/i);
+    if (m) {
+      const obj = " " + m[4].toLowerCase() + " ", q = " " + (m[3] || "") + m[4].toLowerCase() + " ";
+      const isParam = PARAMS.some((p) => p.he.test(q) || p.he.test(obj)) || QC_PARAMS.some((p) => p[0].test(q)) || /^[a-z]/i.test(m[4]) || !!learnedParamHit(m[4]);
+      if (isParam && !effectNamed(obj) && !literalEffect(m[4]) && !CATS_WORD_RE.test(obj)) return runCommand(m[1] + "תשנה" + m[2] + " ל-" + m[5]);
+    }
+  }
   const t = fixVerbs(norm(text));
   // sound cards and MIDI controllers: Windows' own lists, with or without Cubase's Mackie link
   let hwReq = hardwareRequest(t);

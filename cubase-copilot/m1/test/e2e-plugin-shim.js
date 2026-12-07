@@ -1322,6 +1322,17 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("בטל", /ביטלתי: FilterR/);
     await sayWait("מה האטאק של הפילטר בטיבי", /DCFAtta ב-/, 60000);
     await sayWait("תוריד את הקאטאוף בבס", /אין Quick Controls/, 60000);
+    // "תשים את <parameter> ב-<plug-in> על N" is that parameter set to N (tester, build 06d8684: it was a fader level,
+    // "לא מצאתי אפקט", or "על איזה ערוץ"); the fader never moves
+    const f1 = (await tb()).fader;
+    await sayWait("תשים את הקאטאוף בטיבי על 50", /FilterC ב-.*: 22000 → /, 60000);
+    await sayWait("בטל", /ביטלתי: FilterC/);
+    await sayWait("תשים את הרזוננס בטיבי על 5", /FilterR ב-.*: 0 → [45]/, 60000);
+    await sayWait("בטל", /ביטלתי: FilterR/);
+    if ((await tb()).fader !== f1) throw new Error("the volume moved");
+    await sayWait("תוסיף ValhallaRoom לבס", /פתחתי ValhallaRoom/, 60000);
+    await sayWait("תשים את ה-Mix ב-ValhallaRoom על 5", /ValhallaRoom ב-Bass: mix 100 → [45]/, 60000);
+    await sayWait("תוריד את הוולהאלה מהבס", /הסרתי את ValhallaRoom/, 60000);
   });
   await check("Channel Strip over DYN/FX (probe P48): a compressor module loaded, its type changed, threshold to -30 and undo, read, removed and undo; no word 'סטריפ' = an insert", async () => {
     const st = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__mcu.S.tracks[1].strip || { mods: {} })));
