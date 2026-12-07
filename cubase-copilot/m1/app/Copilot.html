@@ -2749,6 +2749,15 @@ async function readInstrumentParams(ch) {
   }
   return r;
 }
+// The tracks of a synth: by its whole name first, then by the first 4 letters Mackie shows. Zebra2, Zebralette and
+// ZebraHZ all show as "Zebr01" (instruments batch 4: ZebraHZ's list read another Zebra).
+function instChannelsByName(inst) {
+  const A = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const full = A(String(inst).replace(/\(?x64\)?|_x64/gi, "")), key = full.slice(0, 4);
+  const byFull = P.channels.filter((c) => [nameOf(c), c.title].some((n) => A(n).startsWith(full)));
+  if (byFull.length) return byFull;
+  return P.channels.filter((c) => [nameOf(c), c.title].some((n) => A(n).startsWith(key)));
+}
 function instrumentChannelsIn(t) {
   // a channel named by its full name ("ב-Serum 12") before every channel of that synth
   const isInst = (c) => (P.kinds[c.title] || P.kinds[nameOf(c)]) === "instrument" || !!instrumentInText(" " + nameOf(c).toLowerCase().replace(/[_\d]+/g, " ") + " ");
@@ -2756,8 +2765,7 @@ function instrumentChannelsIn(t) {
   if (Array.isArray(named) && named.length === 1) return isInst(named[0]) ? named : [];   // "בוולהאלה דיליי" names an FX channel: no synth
   const inText = instrumentInText(t);
   if (inText) {
-    const key = inText.inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
-    const chs = P.channels.filter((c) => nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key) || c.title.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key));
+    const chs = instChannelsByName(inText.inst);
     if (chs.length) return chs;
     // "One" on a track Cubase named "FabFilter One 02": the synth's whole name inside an instrument track's
     const whole = " " + inText.inst.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
@@ -3291,7 +3299,8 @@ async function openInstrumentEditor(t) {
   if (!inst && P.lastInstrument) inst = P.lastInstrument;
   if (!inst) return null;
   const key = inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
-  const chs = P.channels.filter((c) => nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key) || (P.kinds[c.title] === "instrument" && c.title.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key)));
+  const chs0 = instChannelsByName(inst).filter((c) => P.kinds[c.title] === "instrument" || P.kinds[nameOf(c)] === "instrument" || nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key));
+  const chs = chs0.length ? chs0 : P.channels.filter((c) => nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key) || (P.kinds[c.title] === "instrument" && c.title.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key)));
   logLine("native", `instrument for the preset: ${inst} (${word || "last opened"}) → ${chs.map((c) => c.title).join(", ") || "no channel"}`);
   // "02 - Retrologue" of track "Retrologue 01": NN is the rack slot, not the track. A window of that instrument that is
   // already open is used as it is: the piano icon is a toggle and closed it (live run 46).
