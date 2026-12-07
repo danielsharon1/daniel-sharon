@@ -831,9 +831,13 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תסיר את TR5 One מערוץ 5", /הסרתי את TR5 One/);
     // the selector's top row isn't the exact name (Ampeg for Distortion): said plainly, and taken out on request
     await page.evaluate(() => { window.__mcu.S.selectorRows = { distortion: ["Ampeg SVTVR Classic", "Distortion"] }; });
-    await sayWait("תוסיף Distortion לערוץ 5", /ביקשת Distortion, אבל החיפוש של Cubase טען במקומו את Ampeg SVTVR Classic/);
+    // live: Down doesn't move the selector's highlight, so the wrong one is taken out and the user clicks the row
+    await sayWait("תוסיף Distortion לערוץ 5", /צריך ללחוץ על Distortion/);
+    if ((await S()).tracks.some((t) => (t.inserts || []).includes("Ampeg SVTVR Classic"))) throw new Error("Ampeg left in a slot");
+    await page.evaluate(() => { window.__mcu.S.selector.down = 1; return window.__copilotNative("key", { key: "enter" }); });   // the user's click
+    await until(`document.body.innerText.includes("Distortion נטען ב-Insert")`, 20000);
     await page.evaluate(() => { window.__mcu.S.selectorRows = null; });
-    await sayWait("להסיר את האפקט", /./);
+    await sayWait("תסיר את Distortion מערוץ 5", /הסרתי את Distortion/);
     // "Input" in a plug-in's name isn't the channel's input (Steinberg built-ins batch 2)
     await sayWait("תוסיף Input Filter לערוץ 5", /פתחתי Input Filter/);
     await sayWait("תסיר את Input Filter מערוץ 5", /הסרתי את Input Filter/);

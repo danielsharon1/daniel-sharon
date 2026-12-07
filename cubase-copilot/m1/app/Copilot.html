@@ -1982,7 +1982,7 @@ async function openSelector(title, x, y) {
 }
 const slotTableOf = (ch) => (ch ? drv.slotTable(ch) : drv.masterSlotTable());
 async function slotRow(ch, n) { const t = await slotTableOf(ch); return t.ok ? t.table.find((x, i) => slotNo(x, i) === n) || null : null; }
-async function insertInCubase(ch, plugin, wantSlot, downs = 0) {
+async function insertInCubase(ch, plugin, wantSlot, downs = 0, leaveOpen = false) {
   const tbl = await slotTableOf(ch);
   if (!tbl.ok) return tbl;
   if (!tbl.table.length) return { ok: false, error: "NO_SLOT_DISPLAY" };   // Cubase didn't show the slots: guide instead
@@ -2003,7 +2003,8 @@ async function insertInCubase(ch, plugin, wantSlot, downs = 0) {
   if (!opened) return { ok: false, error: "NO_SELECTOR" };
   const title = opened.title;
   await native.type(plugin); await sleep(500);
-  for (let d = 0; d < downs; d++) { await native.key("down"); await sleep(150); }   // a row below the first match
+  // the user clicks the row: the selector's rows can't be chosen by key (Down didn't move its highlight, live)
+  if (leaveOpen) return { ok: true, pending: true, slot: n, track: title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "") };
   await native.key("enter"); await sleep(600);
   const notFound = await selectorOpen(false);   // nothing matched: the selector stays; closing Channel Settings closes it
   await closeChannelSettings(opened);
@@ -2124,11 +2125,41 @@ async function autoInsert(ch, name, named, cat) {
   P.leaveFocus = !r.covered;   // the plugin's editor stays in front, unless it covers Copilot (then Copilot comes back on top)
   P.placed.push({ idx: ch ? ch.idx : null, title: ch ? ch.title : null, name: r.name, slot: r.slot }); saveKnown();
   remember(`${r.name} ב-${where}`, [() => removeInsert(ch, r.slot)]);
-  if (named && !shownIs(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט", (installedEffects() || []).some((x) => x.name.toLowerCase() === String(name).toLowerCase()));
+  const installedExact = (installedEffects() || []).some((x) => x.name.toLowerCase() === String(name).toLowerCase());
+  if (named && !shownIs(r.name, name) && installedExact && (await pickInSelector(ch, where, r, name))) return true;
+  if (named && !shownIs(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט", installedExact);
   else bot(`פתחתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
   // a message of the plug-in's own (AmpliTube 5's "שגיאה" OK/Cancel, M1 sweep): said, never answered for the user
   const pop = (((await native.windows()) || []).filter((w) => w && !before.includes(w) && !w.startsWith(CHANNEL_SETTINGS.prefix) && !/: Ins\. \d+ - /.test(w) && !/^(Cubase|MixConsole)/.test(w)));
   if (pop.length) bot(`${b(r.name)} פתח חלון הודעה משלו (${esc(pop.join(", "))}). לא לחצתי עליו: כדאי לקרוא מה כתוב בו. בדרך כלל זו הודעת רישיון או הפעלה של היצרן.`, { err: true });
+  return true;
+}
+/* Cubase's selector search matches categories too, and Enter takes its top row: "Distortion" loaded Ampeg SVTVR
+   Classic (the first of the Distortion folder), and its rows can't be chosen by key (Steinberg built-ins, live). The
+   wrong plug-in is taken out, the selector opened again with the name typed, and the user clicks the row; Copilot
+   watches Cubase's window list (no Mackie traffic) for that plug-in's editor. Some names in Cubase's module cache are
+   never offered (Noise Gate, live): then there's no such row, and Copilot says so. */
+async function pickInSelector(ch, where, r, name) {
+  if (!(await removeInsert(ch, r.slot))) return false;
+  P.placed = P.placed.filter((p) => !(p.slot === r.slot && p.idx === (ch ? ch.idx : null)));
+  const o = await insertInCubase(ch, name, r.slot, 0, true);
+  logLine("native", `insert ${name}: ${r.name} came first in the search; selector left open for the user: ${JSON.stringify(o)}`);
+  if (!(o && o.pending)) { bot(`החיפוש של Cubase טען ${b(r.name)} במקום ${b(name)}, אז הסרתי אותו. אפשר לבחור את ${b(name)} ידנית ב-Insert ${r.slot} של ${b(where)}.`, { err: true }); return true; }
+  P.leaveFocus = true;
+  bot(`ב-Cubase החיפוש של ${b(name)} מציג קודם אפקטים אחרים (נטען ${b(r.name)}, והסרתי אותו). פתחתי את רשימת ה-Insert ${o.slot} של ${b(where)} עם החיפוש "${esc(name)}": צריך ללחוץ על ${b(name)} ברשימה. אם הוא לא מופיע שם, Cubase מסתיר אותו (פלאגין ישן), ואפשר לבקש אפקט אחר.`, { meta: "Cubase לא מאפשר לבחור שורה ברשימה הזו מהמקלדת" });
+  const want = `${o.track}: Ins. ${o.slot} - `;
+  (async () => {
+    for (const end = now() + 120000; now() < end; ) {
+      await sleep(1000);
+      const ed = ((await native.windows()) || []).find((t) => t.startsWith(want));
+      if (!ed) continue;
+      const got = ed.slice(want.length);
+      P.placed.push({ idx: ch ? ch.idx : null, title: ch ? ch.title : null, name: got, slot: o.slot }); saveKnown();
+      remember(`${got} ב-${where}`, [() => removeInsert(ch, o.slot)]);
+      return bot(shownIs(got, name) ? `${b(got)} נטען ב-Insert ${o.slot} של ${b(where)}.` : `נבחר ${b(got)} ב-Insert ${o.slot} של ${b(where)}.`, { meta: "נקרא מהחלון שלו ב-Cubase" });
+    }
+    logLine("native", `insert ${name}: nothing chosen in the selector within 2 minutes`);
+  })();
   return true;
 }
 const canAutoInsert = () => native.available() && drv.kind === "mackie" && !!drv.slotTable;
