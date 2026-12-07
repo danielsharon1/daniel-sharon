@@ -351,5 +351,6 @@ Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instrum
 
 ## Open
 
+- Hardware, on bf9a613: the sound card, the device list and "המקלדת לא עובדת" are answered correctly (Focusrite, V49). Open: "איך אני מחבר את V49?" and "אין סאונד" are not understood.
 - Plug-ins with many parameters (e.g. Zebra2 778, Hybrid 688) read slowly: about half a second per 8 parameters.
 - B4 (unplug the V49 while Copilot runs) is not run: it needs someone at the PC.
