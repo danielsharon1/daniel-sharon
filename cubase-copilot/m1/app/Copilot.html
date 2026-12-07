@@ -4139,7 +4139,7 @@ const STRIP_TYPE = [[/(ווינטג|וינטג|vintage)/, "vintage"], [/(טיו�
 const STRIP_PARAM = [[/(ת'?רשהולד|טרשהולד|threshold|סף)/, /^thr/i, "Threshold"], [/(רשיו|רציו|ratio|יחס)/, /^rat/i, "Ratio"], [/(אטאק|אטק|attack)/, /^att/i, "Attack"],
   [/(ריליס|release)/, /^rel/i, "Release"], [/(מייק ?אפ|make ?up|גיין|gain|אאוטפוט|output)/, /^(make|gain|out)/i, "Make Up"]];
 function stripRequest(t, text) {
-  if (!STRIP_WORD.test(t)) return null;
+  if (!STRIP_WORD.test(withoutPluginNames(t, /strip/i))) return null;   // "TR5 Joe Chiccarelli Vocal Strip" is a plug-in (batch 10)
   const c = STRIP_CAT.find(([re]) => re.test(t)) || (/(מגנטו|טייפ|magneto|tape)/.test(t) ? STRIP_CAT[2] : null);
   if (!c) return { which: true };
   const type = (STRIP_TYPE.find(([re]) => re.test(t)) || [])[1];

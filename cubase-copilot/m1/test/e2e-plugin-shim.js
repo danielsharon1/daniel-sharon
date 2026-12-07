@@ -814,6 +814,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוסיף Supercharger לערוץ 5", /פתחתי Supercharger/);
     await sayWait("תעלה את ה-Mix ב-Supercharger", /100% \/ → 90%\/10/);
     await sayWait("תסיר את Supercharger מערוץ 5", /הסרתי את Supercharger/);
+    // a plug-in named "…Strip" isn't Cubase's Channel Strip (batch 10)
+    await sayWait("תוסיף TR5 Joe Chiccarelli Vocal Strip לערוץ 5", /פתחתי TR5 Joe/);
+    await sayWait("תסיר את TR5 Joe Chiccarelli Vocal Strip מערוץ 5", /הסרתי את TR5 Joe/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });
