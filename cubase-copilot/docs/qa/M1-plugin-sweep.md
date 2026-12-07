@@ -351,5 +351,6 @@ Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instrum
 
 ## Open
 
+- Regression pass on 98e7adb. Open: "תבטל bypass" leaves the effect off; "תסיר את הסנד מהרטרולוג לריוורב" reports the send as active instead of removing it; "תשים את Audio 01 על -6" is read as adding an effect.
 - Plug-ins with many parameters (e.g. Zebra2 778, Hybrid 688) read slowly: about half a second per 8 parameters.
 - B4 (unplug the V49 while Copilot runs) is not run: it needs someone at the PC.
