@@ -835,6 +835,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.selectorRows = null; });
     if (JSON.stringify((await S()).tracks).includes("Ampeg")) throw new Error("Ampeg left in a slot");
     await sayWait("תסיר את Distortion מערוץ 5", /הסרתי את Distortion/);
+    // "Input" in a plug-in's name isn't the channel's input (Steinberg built-ins batch 2)
+    await sayWait("תוסיף Input Filter לערוץ 5", /פתחתי Input Filter/);
+    await sayWait("תסיר את Input Filter מערוץ 5", /הסרתי את Input Filter/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });

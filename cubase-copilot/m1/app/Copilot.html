@@ -4089,6 +4089,8 @@ async function sendEditCmd(req, t, text) {
 /* Routing of a channel over Mackie's ROUTING pages (probe P47): monitoring, input bus (or a MIDI track's MIDI input),
    input gain, output bus. Values are what Cubase shows, 6 characters ("Stereo", "No Bus", "   V49", "Left-S"). */
 function routingRequest(t, text) {
+  // an installed plug-in's name holds no routing word ("Input Filter", Steinberg built-ins batch 2)
+  if (literalEffect(text)) { const lf = literalEffect(text); t = withoutPluginNames(t, new RegExp("^" + reEsc(lf) + "$", "i")); text = String(text).replace(new RegExp(reEsc(lf), "i"), " "); }
   const target = (String(text).match(/(?:ל-?|אל |to )\s*([A-Za-z0-9][A-Za-z0-9 \-]*[A-Za-z0-9])\s*$/i) || [])[1] || (/(no bus|בלי כניסה|ללא כניסה|לנתק)/.test(t) ? "No Bus" : null);
   if (/(מוניטור|מוניטורינג|monitor)/.test(t)) return { page: 2, label: "Monitor", want: { on: !OFF_RE.test(t) } };
   const gainTo = (String(text).match(/(?:ל-?|to )\s*(-?\d+(?:\.\d+)?)\s*(?:db|דציבל|דיבי)?\s*$/i) || [])[1];
@@ -5043,6 +5045,9 @@ async function runCommand(text) {
       const master = saysMaster(t);
       if (master || (Array.isArray(f) && f.length)) return channelSettingsCmd(master ? null : f[0]);
     }
+    // "תוסיף Input Filter לערוץ 1": an installed effect's whole name with an add verb is an insert, whatever words its
+    // name holds (Input, Strip, Metronome, FX…; Steinberg built-ins batch 2 read the routing of the input)
+    if (/^ ?[וה]?(תוסיף|הוסף|תשים|שים|תטען|טען|תטעין|add|put|insert|load) /.test(t) && !saysMaster(t) && !/(ערוץ אפקט|ערוץ fx|fx channel|ריטרן|return)/.test(t) && literalEffect(text) && !instrumentRequest(t, { strict: true })) return insertRequest(t, text, null);
     // the time signature: its field in the Transport Bar (probe P53); Shift+C ("Enter Time Signature") showed none (P51)
     if (/(משקל|חתימת ה?זמן|time signature|סיגנצ'?ר)/.test(t) && (/\d+ ?\/ ?\d+/.test(t) || /(משקל|חתימת ה?זמן|time signature) /.test(t)) && !/(תוסיף|הוסף|טרק|טראק|track)/.test(t) && !menuHit(t)) return sigCmd(text);
     // a setting about automation ("שהאוטומציה תזוז עם הקליפים") is a setting, not the "not yet" automation (live run 45)
