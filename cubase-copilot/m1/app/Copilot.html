@@ -3140,6 +3140,12 @@ function settingRequest(t, cat, text) {
   const setVerb = / [וה]?(תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תזיז|תקבע|קבע|תכוון|כוון|תסובב|תגדיל|תקטין) /.test(t);
   const putVerb = / [וה]?(תטען|טען|תשים|שים|תעמיד|תכניס) /.test(t);
   if (!setVerb && !(putVerb && paramWord)) return false;
+  // "תשים ValhallaRoom על Retrologue 01": the plug-in put on a channel, not a setting, though a learned parameter word
+  // matched (tester, build 84176c3: "לא מצאתי ValhallaRoom ב-Retrologue 01")
+  if (putVerb && !setVerb && !PARAMS.some((p) => p.he.test(t))) {
+    const pm = t.match(/ [וה]?(?:תטען|טען|תשים|שים|תכניס) (?:את )?(.+?) (?:על |לערוץ |בערוץ |ל-?|ב-?)(\S.*)$/);
+    if (pm && (literalEffect(pm[1]) || effectNamed(" " + pm[1] + " ") || CATS_WORD_RE.test(" " + pm[1] + " ")) && !amountOf(text)) return false;
+  }
   if (setVerb && compObject(t)) return true;
   // "תעלה את הדמפינג בוולהאלה": the verb's object isn't the effect, the effect comes after it, so the object is one of
   // its parameters (by the plug-in's own names, read when it runs)

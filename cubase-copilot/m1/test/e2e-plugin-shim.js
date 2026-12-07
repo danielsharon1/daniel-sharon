@@ -874,6 +874,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
         // "הוולהאלה" with only ValhallaRoom loaded is that one (live: "לא מצאתי ValhallaDelay")
         await sayWait(`תוסיף ValhallaRoom ל-${sr}`, /פתחתי ValhallaRoom/);
         await sayWait(`תוריד את הוולהאלה מ-${sr}`, /הסרתי את ValhallaRoom/);
+        // "תשים ValhallaRoom על <synth> 01" is an insert even when a learned parameter word matches the line
+        // (tester, build 84176c3: "לא מצאתי ValhallaRoom ב-Retrologue 01")
+        await page.evaluate(() => { window.__lph = learnedParamHit; learnedParamHit = () => ({ name: "Room" }); });
+        try { await sayWait(`תשים ValhallaRoom על ${sr}`, /פתחתי ValhallaRoom/); }
+        finally { await page.evaluate(() => { learnedParamHit = window.__lph; }); }
+        await sayWait(`תוריד את הוולהאלה מ-${sr}`, /הסרתי את ValhallaRoom/);
       }
       // the change reads left to right inside the Hebrew line
       if (!(await page.evaluate(() => !!document.querySelector('.msg.bot span[dir="ltr"].chg')))) throw new Error("no LTR change span"); }
