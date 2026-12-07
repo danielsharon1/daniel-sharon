@@ -344,13 +344,13 @@ Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instrum
 | 4 | MPC Beats64 | Akai Professional | 1 |  |
 | 5 | Sylenth1 | LennarDigital | 244 |  |
 | 6 | SynthMasterPlayer | KV331 Audio | 17 |  |
-| 7 | T-Force Alpha Plus x64 | Mastrcode Music |  | OPEN: list question asks which channel (name match) |
+| 7 | T-Force Alpha Plus x64 | Mastrcode Music |  | list question fixed in 7b2dd0d (pass on 52a94bc); OPEN: a parameter change by the synth name asks which channel |
 | 8 | TyrellN6(x64) | u-he | 93 |  |
 | 9 | UVIWorkstationVSTx64 | UVI | 129 |  |
 | 10 | Velvet_x64 | AIR Music Technology | 94 |  |
 
 ## Open
 
-- T-Force Alpha Plus x64 (VST2): the list question asks which channel. Reported to the Copilot session.
+- T-Force Alpha Plus x64 (VST2): a parameter change by the synth name (Cutoff, MainVol, LFO2Pha) asks which channel, on 52a94bc. LFO2Pha is read as "alpha" from the synth name.
 - Plug-ins with many parameters (e.g. Zebra2 778, Hybrid 688) read slowly: about half a second per 8 parameters.
 - B4 (unplug the V49 while Copilot runs) is not run: it needs someone at the PC.
