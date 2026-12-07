@@ -1,6 +1,6 @@
 # M1 plug-in sweep
 
-Every installed plug-in was driven through Copilot in Cubase 11 (runs of 2026-12-06 and 2026-12-07, builds up to 06d8684).
+Every installed plug-in was driven through Copilot in Cubase 11 (runs of 2026-12-06 and 2026-12-07, builds up to 10b4694).
 Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instruments: "תפתח <name>" on a new instrument track, then the list question.
 "names" counts the distinct parameter names Copilot learned; Mix "no change (100)" means Copilot said it was already at maximum.
 
@@ -351,6 +351,5 @@ Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instrum
 
 ## Open
 
-- Setting a parameter with "תשים … על N", on 06d8684: not understood (cutoff and resonance on Retrologue, Mix on ValhallaRoom); nothing is changed. "תשנה … ל-5" works on Retrologue.
 - Plug-ins with many parameters (e.g. Zebra2 778, Hybrid 688) read slowly: about half a second per 8 parameters.
 - B4 (unplug the V49 while Copilot runs) is not run: it needs someone at the PC.
