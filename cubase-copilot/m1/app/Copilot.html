@@ -2728,6 +2728,7 @@ function paramWords(text, skip = []) {
   }
   for (const raw of ws0) {
     const w = raw.replace(/^[והבלמש]{1,2}-(?=\S)/, "").replace(/^[-–]+|[-–]+$/g, "");   // "ה-ModRate"
+    if (w && /^[a-z]{2,}\d+[a-z0-9]*$/i.test(w) && !/^(x|vst)\d+$/i.test(w) && !skip.some((x) => x && (w === x || w.endsWith(x))) && !((typeof P !== "undefined" && P.channels) || []).some((c) => [nameOf(c), c.title].some((n) => String(n).toLowerCase().replace(/[^a-z0-9]/g, "") === w.toLowerCase()))) { out.push(["=" + w.toLowerCase()]); continue; }   // "LFO2Pha" (T-Force, VST2 sweep)
     if (!w || /\d/.test(w) || PARAM_FILLER.test(w) || skip.some((x) => x && (w === x || w.endsWith(x)))) continue;
     if (/^[a-z][a-z\-]{2,}$/i.test(w)) { const k = skelEn(w); if (k.length >= 3 || (k.length === 2 && w.length >= 4)) out.push([k, "=" + w.toLowerCase()]); continue; }
     if (!/[\u05d0-\u05ea]/.test(w) || w.length < 3) continue;
@@ -2858,6 +2859,7 @@ async function instrumentParamCmd(ch, text, want, skip = []) {
   // a synth's own word for it: resonance is "Peak" on miniKORG (Korg), "Emph" elsewhere (live run 60)
   const t2 = " " + norm(text).trim() + " ", qc = QC_PARAMS.find(([he]) => he.test(t2));
   if (!ix.length && qc) ix = pos.map((x, i) => (qc[1].test(String(x[0]).replace(/\s+/g, "")) ? i : -1)).filter((i) => i >= 0).slice(0, 1);
+  if (ix.length && qc && /^(Resonance|Cutoff|Drive)$/.test(qc[2]) && !ix.some((i) => qc[1].test(String(pos[i][0]).replace(/\s+/g, "")))) ix = [];   // T-Force: "Cutoff" asked between OSC1Oct/OSC2Oct
   // a synth without it (miniKORG has no resonance; its filter is the Traveler): say so, and offer the filter's own settings
   if (!ix.length && qc && /^(Resonance|Cutoff|Drive)$/.test(qc[2])) {
     const near = [...new Set(pos.map((x) => x[0]).filter((n) => /^(travel|cut|filt|freq|bright|reso|res|peak|emph|vcf|lpf|hpf)/i.test(String(n).replace(/\s+/g, ""))))].slice(0, 6);
@@ -4153,19 +4155,25 @@ const QC_PARAMS = [
   [/(ריליס|release)/, /rel/i, "Release"],
   [/(קאטאוף|קטאוף|קאט אוף|cut ?off|תדר הפילטר|הפילטר|פילטר)/, /^(filterc|cutoff|cut|freq|filt.*c|travel)/i, "Cutoff"],
 ];   // the cutoff last: "פילטר" alone means it, but "האטאק של הפילטר" is an attack
+// an instrument track named as Cubase shows it ("ב-T-Fo01"): its synth for a parameter by name (VST2 sweep)
+function instTrackNamed(t) {
+  const f = findChannels(t);
+  if (!Array.isArray(f) || f.length !== 1 || (P.kinds[f[0].title] || P.kinds[nameOf(f[0])]) !== "instrument") return null;
+  return { inst: nameOf(f[0]), word: nameOf(f[0]).toLowerCase() };
+}
 function qcRequest(t, text) {
   let hit = QC_PARAMS.find(([re]) => re.test(t)), skip = [];
   // any other Quick Control by the synth's own name for it ("תעלה את ה-Glide ברטרולוג", "תוריד את הוויברטו בסרום"):
   // matched against the labels Cubase shows when it runs
   if (!hit) {
-    const inst = instrumentInText(t);
+    const inst = instrumentInText(t) || instTrackNamed(t);
     if (!inst || !/ [וה]?(תעלה|העלה|תוריד|הורד|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תקבע|קבע|תזיז|תכוון|תגדיל|תקטין|תסובב|מה|כמה) /.test(t) || / [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען|תפתח|פתח) /.test(t)) return null;
     skip = [inst.word, inst.inst.toLowerCase()];
     // the synth's whole name, as written, names no parameter ("alpha" of "T-Force Alpha Plus x64", VST2 sweep)
     text = String(text).replace(nameRe(inst.inst), " ");
     const words = paramWords(text, skip);
     if (!words.length) return null;
-    const word = norm(String(text)).trim().split(/\s+/).find((w) => !/\d/.test(w) && !PARAM_FILLER.test(w) && !skip.some((x) => x && (w === x || w.endsWith(x))) && w.length >= 3) || "";
+    const word = norm(String(text)).trim().split(/\s+/).find((w) => (!/\d/.test(w) || /^[והבלמש]{0,2}-?[a-z]{2,}\d+[a-z0-9]*$/i.test(w)) && !PARAM_FILLER.test(w) && !skip.some((x) => x && (w === x || w.endsWith(x))) && w.length >= 3) || "";
     hit = [null, { test: () => false }, word.replace(/^[והבלמש]{1,2}-?(?=\S{3,})/, "") || "הפרמטר", (labels) => { const ix = paramsNamed(text, labels.map((l) => String(l || "")), skip); return ix.length ? ix[0] : -1; }];
   }
   if (!hit) return null;

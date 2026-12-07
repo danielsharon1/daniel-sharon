@@ -250,7 +250,7 @@
       ["Porta", "ms", 0, 0, 1000], ["Fil Cut", "Hz", 1000, 20, 20000], ["Fil Res", "%", 10], ["Env1 At", "ms", 1, 0, 10000], ["Env1 De", "ms", 500, 0, 10000], ["Env1 Su", "%", 100], ["Env1 Re", "ms", 15, 0, 10000], ["LFO1 Ra", "Hz", 2, 0.01, 50],
       ["BUnison", "i", 1, 1, 16], ["BUniDet", "%", 25]],
   };
-  IDEF["T-Force Alpha Plus x64"] = [["Cutoff", "%", 50], ["Resonance", "%", 20], ["Volume", "%", 80]];
+  IDEF["T-Force Alpha Plus x64"] = [["LFO2Pha", "", 0], ["LFO2Fre", "", 12], ["OSC1Oct", "", 0, -3, 3], ["OSC2Oct", "", 0, -3, 3], ["MainVol", "", 50]];
   IDEF["T-Force Alpha Plus64"] = IDEF["T-Force Alpha Plus x64"];
   IDEF["Groove Agent SE"] = [["Volume", "%", 80], ["Tune", "", 0, -100, 100], ["Automat", "", 0, 0, 1], ["Automat", "", 0, 0, 1], ["Automat", "", 0, 0, 1]];   // unnamed automation slots (live)
   function instParams(t) {
