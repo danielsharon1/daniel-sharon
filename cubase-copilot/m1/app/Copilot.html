@@ -3096,6 +3096,9 @@ function effectWordsHit(text, fx) {
 function channelPart(t, r, cat) {
   const catWord = cat ? new RegExp("^[והבלמש]{0,2}(" + CATS[cat].words.map(reEsc).join("|") + ")$", "i") : null;
   const names = [r.name, r.unknown].filter(Boolean);
+  // a whole installed name, as written: take out just it (fuzzy matching read "לערוץ" as "RareSE", VST2 sweep)
+  const lit = literalEffect(t);
+  if (lit && names.includes(lit)) return " " + String(t).replace(nameRe(lit), " ").trim().split(/\s+/).filter((w) => !(catWord && catWord.test(w))).join(" ") + " ";
   const aliasWords = EFFECTS.filter(([, n]) => names.includes(n)).flatMap(([ws]) => ws.flatMap((w) => w.split(" ")));
   const keep = t.trim().split(/\s+/).filter((w) => {
     if (catWord && catWord.test(w)) return false;

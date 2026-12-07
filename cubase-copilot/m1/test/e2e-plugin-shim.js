@@ -833,6 +833,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוסיף BC Chorus 4 VST(Mono) לערוץ 5", /פתחתי BC ?Chorus/);
     await sayWait("מה אפשר לשנות ב-BC Chorus 4 VST(Mono)?", /Depth/);
     await sayWait("תסיר את BC Chorus 4 VST(Mono) מערוץ 5", /הסרתי את BC ?Chorus/);
+    // "לערוץ" isn't read as part of "RareSE" (VST2 sweep)
+    await sayWait("תוסיף RareSE לערוץ 1", /פתחתי RareSE/);
+    await sayWait("תסיר את RareSE מערוץ 1", /הסרתי את RareSE/);
     // only Bypass is no settings
     await sayWait("תוסיף TR5 One לערוץ 5", /פתחתי TR5 One/);
     await sayWait("מה אפשר לשנות ב-TR5 One?", /לא חושף/);
