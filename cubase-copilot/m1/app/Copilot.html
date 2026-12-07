@@ -5237,7 +5237,8 @@ async function runCommand(text) {
     if (/(בטל הקלטה על|\bdisarm\b)/.test(t)) return withTarget(t, "לבטל הקלטה", (chs) => switchOn(chs, "rec", false));
     if (/(תכין להקלטה|דרוך|\barm\b)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
     if (/ [וה]?(תבחר|בחר) |\bselect\b/.test(t)) return withTarget(t, "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true));
-    const n = num(t.replace(/ערוץ (?:מספר )?\d+/g, " "));   // the amount, not the channel number ("ערוץ 1 ב-3")
+    // the amount, not the channel number ("ערוץ 1 ב-3") or a name's digits ("T-Fo01 ב-2" raised 1 dB, "TB-301": live)
+    const n0 = amountOf(text), n = n0 != null ? Math.abs(n0) : null;
     // Absolute volume: "תזיז את הפיידר של הבס ל-6-", "תשים את הווליום של ערוץ 2 על מינוס 10", "תעמיד את הקיק על 0".
     const toValue = /(\sל-?\s*(מינוס\s*)?[-−]?\d|\sעל\s*(מינוס\s*)?[-−]?\d|\sאפס\s)/.test(t);
     if (amountOf(text) != null && (/(תעמיד|קבע|תקבע|set)/.test(t) || (/(פיידר|ווליום|volume|fader|עוצמה)/.test(t) && toValue)))

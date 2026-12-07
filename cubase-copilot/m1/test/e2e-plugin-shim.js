@@ -841,7 +841,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוריד את ה-DCFDeca ב-T-Force Alpha Plus x64", /DCFDeca ב-T-Fo\d+/);
     // a digit inside the parameter's name is no amount, and the LCD name is the synth's track (live: it moved the fader)
     { const tfo = await page.evaluate(() => (([...document.querySelectorAll(".msg.bot")].map((m) => m.textContent).reverse().join(" ").match(/T-Fo\d+/) || ["T-Fo04"])[0]));
-      await sayWait(`תעלה את ה-LFO2Pha ב-${tfo}`, new RegExp(`LFO2Pha ב-${tfo}`)); }
+      await sayWait(`תעלה את ה-LFO2Pha ב-${tfo}`, new RegExp(`LFO2Pha ב-${tfo}`));
+      // the "01" of the track's name is no amount (live: "תעלה את T-Fo01 ב-2" raised it 1 dB)
+      await sayWait(`תעלה את ${tfo} ב-2`, new RegExp(`${tfo}: -?[\\d.]+ → ≈-?[\\d.]+ dB`));
+      const vm = (await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent)).match(/(-?[\d.]+) → ≈(-?[\d.]+) dB/);
+      if (!vm || Math.abs(parseFloat(vm[2]) - parseFloat(vm[1]) - 2) > 0.3) throw new Error("T-Force volume +2: " + (vm && vm[0])); }
     await sayWait("תעלה את ה-LFO2Fre ב-T-Force Alpha Plus x64", /LFO2Fre ב-T-Fo\d+/);
     await sayWait("תוריד את ה-MainVol ב-T-Force Alpha Plus x64", /MainVol ב-T-Fo\d+/);
     // "לערוץ" isn't read as part of "RareSE" (VST2 sweep)
