@@ -131,7 +131,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("Cubase's plug-in list was read through the plugin", async () => {
     const n = await page.evaluate(() => window.__copilot.P.installed && window.__copilot.P.installed.instruments.length);
-    if (n !== 18) throw new Error("installed instruments: " + n);
+    if (n !== 19) throw new Error("installed instruments: " + n);
   });
   await check("Hebrew names of Daniel's installed instruments (live run 20 inventory) are recognised by sound", async () => {
     const bad = await page.evaluate(() => {
@@ -833,6 +833,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוסיף BC Chorus 4 VST(Mono) לערוץ 5", /פתחתי BC ?Chorus/);
     await sayWait("מה אפשר לשנות ב-BC Chorus 4 VST(Mono)?", /Depth/);
     await sayWait("תסיר את BC Chorus 4 VST(Mono) מערוץ 5", /הסרתי את BC ?Chorus/);
+    // a VST2 synth Cubase names "T-Force Alpha Plus64", the LCD "T-Fo01" (VST2 sweep)
+    await sayWait("תפתח T-Force Alpha Plus x64", /פתחתי T-Force/);
+    await sayWait("מה אפשר לשנות ב-T-Force Alpha Plus x64?", /ב-T-Fo\d+ אפשר לשנות \d+ הגדרות/);
     // "לערוץ" isn't read as part of "RareSE" (VST2 sweep)
     await sayWait("תוסיף RareSE לערוץ 1", /פתחתי RareSE/);
     await sayWait("תסיר את RareSE מערוץ 1", /הסרתי את RareSE/);

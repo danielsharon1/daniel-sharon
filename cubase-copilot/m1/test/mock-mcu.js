@@ -250,6 +250,8 @@
       ["Porta", "ms", 0, 0, 1000], ["Fil Cut", "Hz", 1000, 20, 20000], ["Fil Res", "%", 10], ["Env1 At", "ms", 1, 0, 10000], ["Env1 De", "ms", 500, 0, 10000], ["Env1 Su", "%", 100], ["Env1 Re", "ms", 15, 0, 10000], ["LFO1 Ra", "Hz", 2, 0.01, 50],
       ["BUnison", "i", 1, 1, 16], ["BUniDet", "%", 25]],
   };
+  IDEF["T-Force Alpha Plus x64"] = [["Cutoff", "%", 50], ["Resonance", "%", 20], ["Volume", "%", 80]];
+  IDEF["T-Force Alpha Plus64"] = IDEF["T-Force Alpha Plus x64"];
   IDEF["Groove Agent SE"] = [["Volume", "%", 80], ["Tune", "", 0, -100, 100], ["Automat", "", 0, 0, 1], ["Automat", "", 0, 0, 1], ["Automat", "", 0, 0, 1]];   // unnamed automation slots (live)
   function instParams(t) {
     if (!t.iparams) {
@@ -265,7 +267,7 @@
   function selectOnly(t) { S.tracks.concat(S.io).forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
   function addTrack(type, choice, name) {
     var count = S.tracks.filter(function (x) { return x.type === type; }).length + 1, nn = ("0" + count).slice(-2), t;
-    if (type === "instrument") { var inst = choice || "TB-303"; t = mk(inst + " " + nn, "instrument", { instrument: inst }); S.editors.push(("0" + (S.tracks.filter(function (x) { return x.type === "instrument"; }).length + 1)).slice(-2) + " - " + inst); }
+    if (type === "instrument") { var inst = choice || "TB-303"; t = mk(inst.replace(/ x64$/, "64") + " " + nn, "instrument", { instrument: inst }); S.editors.push(("0" + (S.tracks.filter(function (x) { return x.type === "instrument"; }).length + 1)).slice(-2) + " - " + inst); }
     else if (type === "fx") { var eff = choice || null; t = mk("FX " + S.nextFx++ + (eff ? "-" + eff : ""), "fx", { inserts: eff ? [eff] : [] }); }
     else if (type === "group") t = mk("Group " + nn, "group");
     else if (type === "midi") t = mk("MIDI " + nn, "midi");
@@ -440,7 +442,7 @@
   // client 473x330, Instrument field at (0.698, 0.488), Add Track (0.638, 0.924), Cancel (0.871, 0.924); the selector
   // is an untitled window with its search focused; Enter picks the first case-insensitive substring match.
   // As in Cubase, the VST2 "Zebra2(x64)" comes before the VST3 "Zebra2" (live run 20).
-  var LISTS = { instrument: ["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
+  var LISTS = { instrument: ["FabFilter One", "T-Force Alpha Plus x64", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3",
       "Zebra2(x64)", "Zebra2", "ZebraHZ", "Zebralette"],
     fx: ["Brickwall Limiter", "bx_opto", "bx_masterdesk", "TR5 Opto Comp", "Compressor", "DC1A3", "FabFilter Pro-C 2", "Fresh Air", "Limiter", "bx_console", "Tremolo", "PingPongDelay", "Pro-Q 3", "Quadrafuzz v2", "Saturn 2", "Timeless 3", "ValhallaDelay", "ValhallaRoom", "REVerence", "RoomWorks", "RoomWorks SE", "StereoDelay", "ValhallaVintageVerb", "FabFilter Pro-Q 3", "TR5 Black 76", "Baby Comeback", "Graillon 2", "Auburn Sounds Graillon 2-64", "I Wish", "VST Bass Amp", "MAGC", "Magic Dice", "Guitar Rig 6", "MCompressor", "MMetronome", "Ozone 9 Elements", "Ozone Imager 2", "Imager", "Parallel Aggressor", "ParallelAggressor", "Replika", "Pro-MB", "Shadow Hills Mastering Compressor", "Supercharger", "SpectraLayers", "TR5 Joe Chiccarelli Vocal Strip", "Voltage Modular FX", "TR5 One", "Ampeg SVTVR Classic", "Distortion", "Input Filter", "BC Chorus 4 VST(Mono)", "RareSE"] };
   // a repro with Daniel's real plug-in list (docs/qa/M1-plugin-inventory.md): window.__REAL_PLUGINS = { fx, inst }
@@ -625,7 +627,7 @@
     // The plug-ins the plugin reads from Cubase's caches (instruments as in LISTS, the VST3 names).
     plugins: function () {
       if (S.noPluginList) return { ok: false, sources: [] };
-      var inst = (S.newInstruments || []).concat(window.__REAL_PLUGINS ? window.__REAL_PLUGINS.inst : []).concat(["FabFilter One", "One", "BBC Symphony Orchestra", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"]);
+      var inst = (S.newInstruments || []).concat(window.__REAL_PLUGINS ? window.__REAL_PLUGINS.inst : []).concat(["FabFilter One", "One", "BBC Symphony Orchestra", "T-Force Alpha Plus x64", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"]);
       return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
         effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: /Delay|Timeless/.test(n) ? "Fx|Delay" : /Verb|Room/i.test(n) ? "Fx|Reverb" : "Fx" }; }) };
     },

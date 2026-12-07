@@ -2798,7 +2798,9 @@ function instChannelsByName(inst) {
   const full = A(String(inst).replace(/\(?x64\)?|_x64/gi, "")), key = full.slice(0, 4);
   const byFull = P.channels.filter((c) => [nameOf(c), c.title].some((n) => A(n).startsWith(full)));
   if (byFull.length) return byFull;
-  return P.channels.filter((c) => [nameOf(c), c.title].some((n) => A(n).startsWith(key)));
+  // the LCD cuts the name itself to 4 signs and all: "T-Force Alpha Plus x64" is "T-Fo01" (VST2 sweep)
+  const lcd = A(String(inst).slice(0, 4));
+  return P.channels.filter((c) => [nameOf(c), c.title].some((n) => A(n).startsWith(key) || (lcd.length >= 2 && lcd !== key && String(n).length <= 7 && new RegExp("^" + reEsc(lcd) + "\\d*$").test(A(n)))));
 }
 function instrumentChannelsIn(t) {
   // a channel named by its full name ("ב-Serum 12") before every channel of that synth
