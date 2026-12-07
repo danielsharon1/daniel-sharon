@@ -836,6 +836,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // a VST2 synth Cubase names "T-Force Alpha Plus64", the LCD "T-Fo01" (VST2 sweep)
     await sayWait("תפתח T-Force Alpha Plus x64", /פתחתי T-Force/);
     await sayWait("מה אפשר לשנות ב-T-Force Alpha Plus x64?", /ב-T-Fo\d+ אפשר לשנות \d+ הגדרות/);
+    await sayWait("תעלה את ה-FilterR ב-T-Force Alpha Plus x64", /FilterR ב-T-Fo\d+/);
+    await sayWait("תעלה את ה-Cutoff ב-T-Force Alpha Plus x64", /FilterC ב-T-Fo\d+/);
+    await sayWait("תוריד את ה-DCFDeca ב-T-Force Alpha Plus x64", /DCFDeca ב-T-Fo\d+/);
     // "לערוץ" isn't read as part of "RareSE" (VST2 sweep)
     await sayWait("תוסיף RareSE לערוץ 1", /פתחתי RareSE/);
     await sayWait("תסיר את RareSE מערוץ 1", /הסרתי את RareSE/);

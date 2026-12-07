@@ -4161,6 +4161,8 @@ function qcRequest(t, text) {
     const inst = instrumentInText(t);
     if (!inst || !/ [וה]?(תעלה|העלה|תוריד|הורד|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תקבע|קבע|תזיז|תכוון|תגדיל|תקטין|תסובב|מה|כמה) /.test(t) || / [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען|תפתח|פתח) /.test(t)) return null;
     skip = [inst.word, inst.inst.toLowerCase()];
+    // the synth's whole name, as written, names no parameter ("alpha" of "T-Force Alpha Plus x64", VST2 sweep)
+    text = String(text).replace(nameRe(inst.inst), " ");
     const words = paramWords(text, skip);
     if (!words.length) return null;
     const word = norm(String(text)).trim().split(/\s+/).find((w) => !/\d/.test(w) && !PARAM_FILLER.test(w) && !skip.some((x) => x && (w === x || w.endsWith(x))) && w.length >= 3) || "";
@@ -4200,7 +4202,7 @@ async function qcCmd(req, t, text) {
       logLine("mcu", `quick control ${req.name} ${ch.title}: ${JSON.stringify(r)}`);
       if (r.labels) learnParams(nameOf(ch), r.labels.filter(Boolean));
       if (r.error === "NO_QC") { bot(`ל-${where} אין Quick Controls. פרמטרים של צליל אני משנה בערוץ של סינת (למשל: "תוריד את הקאטאוף ברטרולוג"), או באפקט שעל הערוץ (למשל: "תעלה את המיקס של הרוורב בבס").`, { err: true }); continue; }
-      if (r.error === "NO_PARAM" && drv.paramList && /^\{/.test(JSON.stringify(req.want))) { await instrumentParamCmd(ch, text, req.want, req.skip || []); continue; }
+      if (r.error === "NO_PARAM" && drv.paramList && /^\{/.test(JSON.stringify(req.want))) { await instrumentParamCmd(ch, inText ? String(text).replace(nameRe(inText.inst), " ") : text, req.want, req.skip || []); continue; }
       if (r.error === "NO_PARAM") { bot(`ב-${where} אין ${b(req.name)} בין ה-Quick Controls. יש: ${esc(r.labels.filter(Boolean).join(", "))}. אפשר לבקש אחד מהם, או לשנות את השיוך ב-Cubase (Quick Controls בחלון של הסינת).`, { err: true }); continue; }
       if (!r.ok) { botErr(`לא הצלחתי להגיע ל-Quick Controls של ${where} (${esc(r.error)}).`); continue; }
       if (!req.want.ticks && req.want.delta == null && req.want.abs == null) { bot(`${b(r.label)} ב-${where}: ${b(r.before)}.`, { meta: "נקרא מ-Mackie (Quick Controls)" }); continue; }
@@ -4211,8 +4213,8 @@ async function qcCmd(req, t, text) {
     }
   };
   if (inText) {
-    const key = inText.inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
-    const chs = P.channels.filter((c) => nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key) || c.title.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key));
+    // the same lookup as the list ("T-Fo01" on the LCD for T-Force Alpha Plus x64, VST2 sweep)
+    const chs = instChannelsByName(inText.inst);
     if (chs.length === 1) return go(chs);
   }
   const tt = QC_PARAMS.reduce((x, [re]) => x.replace(new RegExp(re.source, "g"), " "), t);
