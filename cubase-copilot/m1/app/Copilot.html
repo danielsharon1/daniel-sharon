@@ -2395,6 +2395,13 @@ function defaultInstrument() {
 // Without a synth word ("תפתח זברה") only a clear match of an instrument counts.
 function instrumentRequest(t, { strict = false } = {}) {
   const pool = installedInstruments() || KNOWN_INSTRUMENTS;
+  // an installed name written out whole, the longest: "One" (FabFilter) is too short to sound like anything (instruments
+  // batch 1: "תפתח One" offered menu items, then Noise Gate)
+  if (installedInstruments()) {
+    const sp = (x) => " " + String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ", tl = sp(t);
+    const lit = pool.filter((n) => sp(n).replace(/ /g, "").length >= 3 && tl.includes(sp(n))).sort((x, y) => sp(y).length - sp(x).length);
+    if (lit.length) return { name: lit[0] };
+  }
   for (const [ws, name] of INSTRUMENTS) if (ws.some((w) => t.includes(w))) {
     const m = soundMatch(name, pool);
     if (m.length && m[0].score >= 2.5) return { name: m[0].name };
@@ -2751,6 +2758,10 @@ function instrumentChannelsIn(t) {
     const key = inText.inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
     const chs = P.channels.filter((c) => nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key) || c.title.toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key));
     if (chs.length) return chs;
+    // "One" on a track Cubase named "FabFilter One 02": the synth's whole name inside an instrument track's
+    const whole = " " + inText.inst.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
+    const inName = P.channels.filter((c) => isInst(c) && [nameOf(c), c.title].some((n) => (" " + n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ").includes(whole)));
+    if (inName.length) return inName;
   }
   const f = findChannels(t);
   return Array.isArray(f) ? f.filter((c) => (P.kinds[c.title] || P.kinds[nameOf(c)]) === "instrument" || instrumentInText(" " + nameOf(c).toLowerCase().replace(/[_\d]+/g, " ") + " ")) : [];
@@ -3641,7 +3652,12 @@ async function menuRequest(t, text) {
   const want = normPath(m[1]), items = (await menuItems()).filter((x) => !/^audio > plug-ins/i.test(x.path) || /plug/i.test(want));
   const leaf = (x) => normPath(leafOf(x.path));
   const hits = items.filter((x) => leaf(x) === want);
-  const near = hits.length ? hits : items.filter((x) => leaf(x).includes(want) || x.norm.endsWith(want));
+  // an installed plug-in by its name isn't a menu item that holds its letters ("תפתח One": "None", "Component", batch 1
+  // of the instruments); a near item has the name as whole words
+  const plug = (n) => n.toLowerCase().replace(/\s+/g, " ").trim() === m[1].toLowerCase().replace(/\s+/g, " ").trim();
+  if (!hits.length && ((installedInstruments() || []).some(plug) || (installedEffects() || []).some((x) => plug(x.name)))) return null;
+  const wb = (s) => new RegExp("(^|[^a-z0-9])" + reEsc(want) + "($|[^a-z0-9])").test(s);
+  const near = hits.length ? hits : items.filter((x) => wb(leaf(x)) || (x.norm.endsWith(want) && wb(x.norm)));
   if (near.length === 1) return { path: near[0].path, kind: menuKind(near[0].path), danger: MENU_DANGER.test(near[0].path) };
   if (near.length > 1) return { choose: near.slice(0, 8).map((x) => x.path) };
   return null;

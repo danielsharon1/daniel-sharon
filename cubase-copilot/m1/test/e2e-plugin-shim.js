@@ -821,6 +821,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תוסיף Voltage Modular FX לערוץ 5", /פתחתי Voltage Modular/);
     await sayWait("מה אפשר לשנות ב-Voltage Modular FX?", /Knob/);
     await sayWait("תסיר את Voltage Modular FX מערוץ 5", /הסרתי את Voltage Modular/);
+    // a short synth name is the synth, not a menu item that holds its letters ("None", "Component"), nor Noise Gate
+    // (instruments batch 1); its list is found on the track Cubase named after it
+    await sayWait("תפתח One", /פתחתי (FabFilter )?One/);
+    await sayWait("מה אפשר לשנות ב-One?", /אפשר לשנות \d+ הגדרות/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });

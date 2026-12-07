@@ -622,7 +622,7 @@
     // The plug-ins the plugin reads from Cubase's caches (instruments as in LISTS, the VST3 names).
     plugins: function () {
       if (S.noPluginList) return { ok: false, sources: [] };
-      var inst = (S.newInstruments || []).concat(window.__REAL_PLUGINS ? window.__REAL_PLUGINS.inst : []).concat(["FabFilter One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"]);
+      var inst = (S.newInstruments || []).concat(window.__REAL_PLUGINS ? window.__REAL_PLUGINS.inst : []).concat(["FabFilter One", "One", "Groove Agent SE", "HALion Sonic SE", "Kontakt", "Padshop", "Pianoteq 8 STAGE", "Retrologue", "Serum", "Syntronik 2", "TB-303", "miniKORG", "FabFilter Twin 3", "Zebra2", "Zebra2(x64)", "ZebraHZ", "Zebralette"]);
       return { ok: true, sources: ["vst3plugins.xml"], instruments: inst.map(function (n) { return { name: n, vendor: "", format: /x64/.test(n) ? "VST2" : "VST3", sub: "Instrument|Synth" }; }),
         effects: LISTS.fx.map(function (n) { return { name: n, vendor: "", format: "VST3", sub: /Delay|Timeless/.test(n) ? "Fx|Delay" : /Verb|Room/i.test(n) ? "Fx|Reverb" : "Fx" }; }) };
     },
