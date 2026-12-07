@@ -1650,7 +1650,9 @@ function addUser(text) { const el = document.createElement("div"); el.className 
 function bot(html, { card = "", meta = "", err = false } = {}) {
   const el = document.createElement("div"); el.className = "msg bot" + (err ? " err" : "");
   // "75% → 69%" read left to right inside the RTL line: else the browser shows it as "69% → 75%" (live)
-  if (html) html = String(html).replace(/((?:<b>)?[^\s<>]+(?:\s(?:dB|ms|%|Hz|st))?(?:<\/b>)?) → ((?:<b>)?≈?[^\s<>]+(?:\s(?:dB|ms|%|Hz|st))?(?:<\/b>)?)/g, '<span dir="ltr" class="chg">$1 → $2</span>');
+  // a side is a value as b() writes it (<bdi>…</bdi>, spaces and all) or a bare token with its unit (tester, live: "<bdi>" didn't match)
+  if (html) { const side = "(?:<(?:bdi|b)>[^<]*</(?:bdi|b)>|≈?[^\\s<>]+(?:\\s(?:dB|ms|%|Hz|st))?)";
+    html = String(html).replace(new RegExp(`(${side}) → (${side})`, "g"), '<span dir="ltr" class="chg">$1 → $2</span>'); }
   el.innerHTML = (html ? `<div class="txt">${html}</div>` : "") + card + (meta ? `<div class="meta">${meta}</div>` : "");
   msgs.append(el); msgs.scrollTop = msgs.scrollHeight; if (html) speak(html); saveChat(); return el;
 }

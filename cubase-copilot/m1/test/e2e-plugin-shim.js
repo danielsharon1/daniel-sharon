@@ -864,6 +864,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
         await sayWait(`תוסיף ValhallaDelay ל-${sr}`, /פתחתי ValhallaDelay/);
         await sayWait(`תוריד את ה-A Vol ב-${sr}`, /A Vol ב-Serum_x64 \d+: 75 → /);
         await sayWait(`תעלה את ה-A Vol ב-${sr}`, /A Vol ב-Serum_x64 \d+: \d+ → /);
+        // the change of a b() value ("<bdi>") reads left to right: old value left of the new one (tester: it was reversed)
+        { const ok = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].reverse().find((x) => /A Vol/.test(x.textContent)); const c = m && m.querySelector(".chg"); if (!c) return "no .chg"; const mm = c.textContent.match(/^(\S+) → (\S+)/); const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); const xs = []; let n; while ((n = tw.nextNode())) { const r = document.createRange(); r.selectNodeContents(n); if (n.textContent.trim() && n.textContent.trim() !== "→") xs.push(r.getBoundingClientRect().x); } return xs.length >= 2 && xs[0] < xs[xs.length - 1] ? "ok" : "order " + JSON.stringify(xs) + " " + (mm && mm[0]); });
+          if (ok !== "ok") throw new Error("A Vol change not left to right: " + ok); }
         await sayWait(`תסיר את ValhallaDelay מ-${sr}`, /הסרתי את ValhallaDelay/);
         // "הוולהאלה" with only ValhallaRoom loaded is that one (live: "לא מצאתי ValhallaDelay")
         await sayWait(`תוסיף ValhallaRoom ל-${sr}`, /פתחתי ValhallaRoom/);
