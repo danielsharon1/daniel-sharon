@@ -825,6 +825,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // (instruments batch 1); its list is found on the track Cubase named after it
     await sayWait("תפתח One", /פתחתי (FabFilter )?One/);
     await sayWait("מה אפשר לשנות ב-One?", /אפשר לשנות \d+ הגדרות/);
+    // only Bypass is no settings
+    await sayWait("תוסיף TR5 One לערוץ 5", /פתחתי TR5 One/);
+    await sayWait("מה אפשר לשנות ב-TR5 One?", /לא חושף/);
+    await sayWait("תסיר את TR5 One מערוץ 5", /הסרתי את TR5 One/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
     await page.evaluate(() => { window.__mcu.S.hw = null; });

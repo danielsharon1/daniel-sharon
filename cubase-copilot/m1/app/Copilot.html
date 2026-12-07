@@ -2400,7 +2400,8 @@ function instrumentRequest(t, { strict = false } = {}) {
   if (installedInstruments()) {
     const sp = (x) => " " + String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ", tl = sp(t);
     const lit = pool.filter((n) => sp(n).replace(/ /g, "").length >= 3 && tl.includes(sp(n))).sort((x, y) => sp(y).length - sp(x).length);
-    if (lit.length) return { name: lit[0] };
+    const fx = literalEffect(t);
+    if (lit.length && !(fx && sp(fx).length > sp(lit[0]).length && sp(fx).includes(sp(lit[0])))) return { name: lit[0] };
   }
   for (const [ws, name] of INSTRUMENTS) if (ws.some((w) => t.includes(w))) {
     const m = soundMatch(name, pool);
@@ -2768,6 +2769,8 @@ function instrumentChannelsIn(t) {
 }
 /* Some plug-ins show Cubase's remote no parameters at all (live run 59: FabFilter Timeless 3 and Twin 3), so Mackie
    can't reach them. Copilot says so plainly and opens the plug-in's own window, where the user changes it by hand. */
+// a plug-in whose only parameter is Bypass exposes nothing either (MODO BASS 2, instruments batch 2)
+const noRealParams = (ps) => !ps.length || ps.every((p) => /^bypass$/i.test(String(p.name).trim()));
 async function noParamsFallback(name, error, openEditor) {
   logLine("params", `${name}: no parameters over Mackie (${error || "empty"})`);
   const none = !error || /NO_PARAM|EMPTY|NO_PAGE/i.test(error);
@@ -2779,7 +2782,7 @@ async function instrumentListCmd(ch) {
   const n = learnedPos()[instKey(ch)];
   bot(`קורא את ההגדרות של ${b(nameOf(ch))}…`, { meta: n ? `${n.length} הגדרות` : "בפעם הראשונה זה לוקח כחצי שנייה לכל 8 הגדרות" });
   const r = await readInstrumentParams(ch);
-  if (!r.ok || !r.params.length) return noParamsFallback(nameOf(ch), r.error, async () => ({ ok: !!(native.available() && await openInstrumentEditor(" " + nameOf(ch).toLowerCase() + " ")) }));
+  if (!r.ok || noRealParams(r.params)) return noParamsFallback(nameOf(ch), r.error, async () => ({ ok: !!(native.available() && await openInstrumentEditor(" " + nameOf(ch).toLowerCase() + " ")) }));
   const shown = r.params.filter((p) => p.name);
   return bot(`ב-${b(nameOf(ch))} אפשר לשנות ${shown.length} הגדרות${shown.length > 60 ? " (הנה 60 הראשונות)" : ""}:`, {
     card: `<div class="card"><div class="row">${shown.slice(0, 60).map((p) => `<button class="chip" data-say="${esc(`תעלה את ה-${p.name} ב-${nameOf(ch)}`)}">${esc(p.name)} · ${esc(p.value)}</button>`).join("")}</div></div>`,
@@ -2792,7 +2795,7 @@ async function instrumentParamCmd(ch, text, want, skip = []) {
   if (!pos) {
     bot(`קורא את כל ההגדרות של ${b(where)} כדי למצוא את מה שביקשת…`, { meta: "פעם ראשונה בלבד: כחצי שנייה לכל 8 הגדרות. אחר כך זה מיידי" });
     const r = await readInstrumentParams(ch);
-    if (!r.ok || !r.params.length) return noParamsFallback(where, r.error, async () => ({ ok: !!(native.available() && await openInstrumentEditor(" " + where.toLowerCase() + " ")) }));
+    if (!r.ok || noRealParams(r.params)) return noParamsFallback(where, r.error, async () => ({ ok: !!(native.available() && await openInstrumentEditor(" " + where.toLowerCase() + " ")) }));
     pos = r.params.map((p) => [p.name, p.page, p.k]);
   }
   let ix = paramsNamed(text, pos.map((x) => x[0]), skip);
@@ -2895,7 +2898,7 @@ async function applySetting(t, text, cat) {
     let list = await drv.paramList(tg, param && !wantsList ? (param.en === "Mix" ? /^(mix|wet)/i : param.re) : null);
     if (param && !wantsList && param.en === "Mix" && list.ok && !list.params.some((p) => /^(mix|wet)/i.test(p.name))) list = await drv.paramList(tg, param.re);
     logLine("params", `${row.fx} on ${where}: ${JSON.stringify(list.params || list.error)}`);
-    if (!list.ok || !list.params.length) return noParamsFallback(row.fx, list.error, async () => (canAutoInsert() ? editorInCubase(target.master ? null : P.channels[target.idx], row.n, true) : { ok: false }));
+    if (!list.ok || !list.params.length || (wantsList && noRealParams(list.params))) return noParamsFallback(row.fx, list.error, async () => (canAutoInsert() ? editorInCubase(target.master ? null : P.channels[target.idx], row.n, true) : { ok: false }));
     if (!param) learnParams(row.fx, list.params.map((p) => paramLabel(p.name)));
     if (wantsList) {
       const shown = list.params.filter((p) => !/^bypass$/i.test(p.name));
@@ -3271,7 +3274,8 @@ async function presetTarget(t, text) {
 const COMMON_WORDS = /^(לשנות|שנות|שנה|תשנה|משנה|אפשר|אילו|איזה|איזו|הגדרות|הגדרה|פרמטרים|פרמטר|כפתורים|תראה|תציג|להציג|לראות|עכשיו|כמה|למה|איך|תעשה|לעשות|קצת|הרבה|יותר|פחות)$/;
 function instrumentInText(t) {
   // a word of an effect named in full is that effect's ("box" of "Black Box Analog Design HG-2" isn't BBC SO: M1 sweep)
-  const fx = /[a-z]{3,} [a-z0-9]/i.test(t) ? effectNamed(t) : null, fxA = fx ? String(fx.name).toLowerCase().replace(/[^a-z0-9]/g, "") : "";
+  const litFx = literalEffect(t);   // "TR5 One" is an effect, not the synth One
+  const fx = litFx ? { name: litFx } : /[a-z]{3,} [a-z0-9]/i.test(t) ? effectNamed(t) : null, fxA = fx ? String(fx.name).toLowerCase().replace(/[^a-z0-9]/g, "") : "";
   for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[בלמהו]/, ""), w.replace(/^[בלמהו]{2}/, "")]) {
     if (v.length < 3 || PRESET_WORDS.some(([re]) => re.test(" " + v + " "))) continue;
     if (fxA && /^[a-z0-9\-]+$/i.test(v) && fxA.includes(v.toLowerCase().replace(/[^a-z0-9]/g, ""))) continue;
