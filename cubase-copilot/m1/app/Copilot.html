@@ -2004,7 +2004,7 @@ async function insertInCubase(ch, plugin, wantSlot, downs = 0, leaveOpen = false
   const title = opened.title;
   await native.type(plugin); await sleep(500);
   // the user clicks the row: the selector's rows can't be chosen by key (Down didn't move its highlight, live)
-  if (leaveOpen) return { ok: true, pending: true, slot: n, track: title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "") };
+  if (leaveOpen) return { ok: true, pending: true, slot: n, opened, track: title.slice(CHANNEL_SETTINGS.prefix.length).replace(/ \[[^\]]*\]$/, "") };
   await native.key("enter"); await sleep(600);
   const notFound = await selectorOpen(false);   // nothing matched: the selector stays; closing Channel Settings closes it
   await closeChannelSettings(opened);
@@ -2147,18 +2147,21 @@ async function pickInSelector(ch, where, r, name) {
   if (!(o && o.pending)) { bot(`החיפוש של Cubase טען ${b(r.name)} במקום ${b(name)}, אז הסרתי אותו. אפשר לבחור את ${b(name)} ידנית ב-Insert ${r.slot} של ${b(where)}.`, { err: true }); return true; }
   P.leaveFocus = true;
   bot(`ב-Cubase החיפוש של ${b(name)} מציג קודם אפקטים אחרים (נטען ${b(r.name)}, והסרתי אותו). פתחתי את רשימת ה-Insert ${o.slot} של ${b(where)} עם החיפוש "${esc(name)}": צריך ללחוץ על ${b(name)} ברשימה. אם הוא לא מופיע שם, Cubase מסתיר אותו (פלאגין ישן), ואפשר לבקש אפקט אחר.`, { meta: "Cubase לא מאפשר לבחור שורה ברשימה הזו מהמקלדת" });
-  const want = `${o.track}: Ins. ${o.slot} - `;
+  // When the selector closes (a click on a row, or outside it), the slot is read once and Channel Settings closed.
+  // Cubase here opens no editor on insert (live), so an editor's window title can't be waited for.
   (async () => {
-    for (const end = now() + 120000; now() < end; ) {
-      await sleep(1000);
-      const ed = ((await native.windows()) || []).find((t) => t.startsWith(want));
-      if (!ed) continue;
-      const got = ed.slice(want.length);
-      P.placed.push({ idx: ch ? ch.idx : null, title: ch ? ch.title : null, name: got, slot: o.slot }); saveKnown();
-      remember(`${got} ב-${where}`, [() => removeInsert(ch, o.slot)]);
-      return bot(shownIs(got, name) ? `${b(got)} נטען ב-Insert ${o.slot} של ${b(where)}.` : `נבחר ${b(got)} ב-Insert ${o.slot} של ${b(where)}.`, { meta: "נקרא מהחלון שלו ב-Cubase" });
-    }
-    logLine("native", `insert ${name}: nothing chosen in the selector within 2 minutes`);
+    const end = now() + 180000;
+    while (now() < end) { await sleep(1000); if (!(await selectorOpen(false))) break; }
+    if (now() >= end) { logLine("native", `insert ${name}: the selector was left open`); return; }
+    await sleep(600);
+    let got = await slotRow(ch, o.slot);
+    for (let k = 0; k < 3 && !(got && !got.empty); k++) { await sleep(1200); got = await slotRow(ch, o.slot); }
+    await closeChannelSettings(o.opened);
+    logLine("native", `insert ${name}: the selector closed → slot ${o.slot}: ${JSON.stringify(got)}`);
+    if (!(got && !got.empty)) return bot(`לא נבחר אפקט ב-Insert ${o.slot} של ${b(where)}, אז לא שיניתי כלום.`);
+    P.placed.push({ idx: ch ? ch.idx : null, title: ch ? ch.title : null, name: got.fx, slot: o.slot }); saveKnown();
+    remember(`${got.fx} ב-${where}`, [() => removeInsert(ch, o.slot)]);
+    bot(shownIs(got.fx, name) ? `${b(got.fx)} נטען ב-Insert ${o.slot} של ${b(where)}.` : `נבחר ${b(got.fx)} ב-Insert ${o.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
   })();
   return true;
 }
