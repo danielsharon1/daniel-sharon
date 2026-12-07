@@ -1547,16 +1547,18 @@ const TRACK_WORDS = /^[והבלמש]{0,2}(ווקאל|ווקאלים|שירה|voc
 const FX_FILLER = /^(ה?חלון|ה?חלונות|ה?עורך|ה?ממשק|editor|window|gui|תסגור|סגור|close|תראה|תציג|הצג|תפתח|פתח|תשים|שים|תוסיף|הוסף|תטען|טען|תטעין|תן|תכניס|הכנס|open|put|add|insert|load|תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תקבע|קבע|תשנה|שנה|תזיז|תכוון|תגדיל|תקטין|תעמיד|תעיף|העף|תמחק|מחק|תסיר|הסר|תוציא|הוצא|תזרוק|db|דציבל|דציבלים|אחוז|אחוזים|ms|-?\d+%?|ל-?\d+%?|ב-?\d+%?|את|עם|לי|גם|עוד|בבקשה|ה?ערוץ|ערוצים|ה?אפקט|אפקטים|ה?פלאגין|פלאגינים|plugin|plugins|fx|effect|channel|track|ה?טראק|חדש|חדשה|אחד|אחת|של|קיוביס|קיובייס|cubase|המובנה|סטיינברג|steinberg|אינסרט|insert|סלוט|slot|[לבמ]ה?ערוץ|[לבמ]ה?טרק|\d+|מה|אפשר|איך|כמה|יש|לשנות|לכוון|ה?הגדרות|ה?פרמטרים|what|can|change)$/;   // "מה אפשר" sounded like MPhaser (M1 sweep)
 // The effect a request names: { name, named }, { unknown, suggestions, cat } or { name: null }. The channel part
 // ("על הבס", "בשם Big Verb") is left out first; any run of the remaining words may be the name ("תשים את הסאטורן לבס").
+function literalEffect(text) {
+  if (!installedEffects()) return null;
+  const sp = (x) => " " + String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ", tl = sp(text);
+  const lit = installedEffects().map((x) => x.name).filter((n) => sp(n).replace(/ /g, "").length >= 4 && tl.includes(sp(n))).sort((x, y) => sp(y).length - sp(x).length);
+  return lit[0] || null;
+}
 function effectRequest(text, cat) {
   const low = String(text).toLowerCase();
   const pool = installedEffects() ? installedEffects().map((x) => x.name) : KNOWN_EFFECTS();
   // An installed name written out whole wins, the longest one: "Ozone 9 Elements" isn't "ozone" (its 9 is a filler
   // word), and "Ozone Imager 2" isn't Cubase's Imager (sweep batch 6)
-  if (installedEffects()) {
-    const sp = (x) => " " + String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ", tl = sp(text);
-    const lit = pool.filter((n) => sp(n).replace(/ /g, "").length >= 4 && tl.includes(sp(n))).sort((x, y) => sp(y).length - sp(x).length);
-    if (lit.length) return { name: lit[0], named: true, strong: true };
-  }
+  { const lit = literalEffect(text); if (lit) return { name: lit, named: true, strong: true }; }
   for (const [ws, nm] of EFFECTS) if (ws.some((w) => low.includes(w))) {
     const m = soundMatch(nm, pool);
     if (!installedEffects() || (m.length && m[0].score >= 2.5)) return { name: installedEffects() ? m[0].name : nm, named: true, strong: true };
@@ -2847,6 +2849,8 @@ async function applySetting(t, text, cat) {
   if (drv.kind !== "mackie" || !drv.paramList) return bot("בחיבור הזה אין גישה להגדרות בתוך אפקטים.");
   // the effect is named by what's left once the amount and the parameter's own word are out ("3 dB", "הפידבק")
   let fxText = norm(text); for (const p of PARAMS) fxText = fxText.replace(p.he, " ");
+  // a whole installed name before the parameter words cut into it ("Voltage Modular FX" lost "volt", batch 12)
+  const litFx = literalEffect(text); if (litFx) fxText = " " + litFx + " ";
   { const o = objectForm(t); if (o && !CATS_WORD_RE.test(" " + o.obj + " ") && (effectNamed(o.rest) || placedHit(o.rest))) fxText = o.rest.replace(/ (על|on|to|מ|מה)?(ערוץ|track|channel) .*$/, " "); }
   const compIn = compObject(t);
   if (compIn) { fxText = compIn; cat = null; }   // "הקומפרסור" is the parameter here, not the kind of plug-in
@@ -2936,7 +2940,8 @@ async function applySetting(t, text, cat) {
     if (res.after !== res.before) remember(`${paramLabel(p.name)} ב-${row.fx}`, [async () => (await drv.paramSet(tg, p.page, p.k, /^(on|off)$/i.test(res.before) ? { on: /^on$/i.test(res.before) } : { abs: back })).ok]);
   };
   if (saysMaster(t)) return go({ master: true }, "Stereo Out");
-  const tt = channelPart(t, r, cat);
+  // the plug-in's own name holds no channel ("FX" in "Voltage Modular FX" found FXRise, batch 12)
+  const tt = channelPart(litFx ? t.replace(new RegExp(reEsc(litFx).replace(/\\? /g, "[\\s_-]*"), "i"), " ") : t, r, cat);
   const found = findChannels(tt);
   if (!Array.isArray(found) || !found.length) {
     if (placed) return go(placed.idx == null ? { master: true } : { idx: placed.idx, slot: placed.slot }, placed.idx == null ? "Stereo Out" : nameOf(P.channels[placed.idx] || { title: placed.title }));
@@ -2975,7 +2980,7 @@ function objectForm(t) {
 function settingRequest(t, cat, text) {
   t = t.replace(/ ה-(?=[a-z])/g, " ה");   // "את ה-Threshold": the article, so the parameter words see "threshold"
   // "מה אפשר לשנות בוולהאלה?": the effect's whole list
-  if (PARAM_LIST_RE.test(t)) { let fx = t; for (const p of PARAMS) fx = fx.replace(p.he, " "); if (cat || effectNamed(fx) || placedHit(fx)) return true; }
+  if (PARAM_LIST_RE.test(t)) { let fx = t; for (const p of PARAMS) fx = fx.replace(p.he, " "); if (cat || literalEffect(t) || effectNamed(fx) || placedHit(fx)) return true; }
   const learned = learnedParamHit(text.replace(new RegExp("(^|\\s)[והבלמש]{0,2}(" + Object.values(CATS).flatMap((c) => c.words).map(reEsc).join("|") + ")(?=\\s|$)", "gi"), " "));
   const paramWord = PARAMS.some((p) => p.he.test(t)) || !!learned;
   const setVerb = / [וה]?(תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תזיז|תקבע|קבע|תכוון|כוון|תסובב|תגדיל|תקטין) /.test(t);
