@@ -825,6 +825,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // (instruments batch 1); its list is found on the track Cubase named after it
     await sayWait("תפתח One", /פתחתי (FabFilter )?One/);
     await sayWait("מה אפשר לשנות ב-One?", /אפשר לשנות \d+ הגדרות/);
+    // Groove Agent's unnamed "Automat" slots aren't settings; "Voltage Modular FX" isn't the synth Voltage Modular
+    await sayWait("תפתח Groove Agent SE", /פתחתי Groove Agent SE/);
+    await sayWait("מה אפשר לשנות ב-Groove Agent SE?", /אפשר לשנות \d+ הגדרות/);
+    if (await page.evaluate(() => [...document.querySelectorAll(".msg")].slice(-1)[0].innerText.includes("Automat"))) throw new Error("Automat rows listed");
     // only Bypass is no settings
     await sayWait("תוסיף TR5 One לערוץ 5", /פתחתי TR5 One/);
     await sayWait("מה אפשר לשנות ב-TR5 One?", /לא חושף/);

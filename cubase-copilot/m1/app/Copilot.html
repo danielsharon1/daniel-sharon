@@ -2815,6 +2815,7 @@ function instrumentChannelsIn(t) {
 /* Some plug-ins show Cubase's remote no parameters at all (live run 59: FabFilter Timeless 3 and Twin 3), so Mackie
    can't reach them. Copilot says so plainly and opens the plug-in's own window, where the user changes it by hand. */
 // a plug-in whose only parameter is Bypass exposes nothing either (MODO BASS 2, instruments batch 2)
+const PLACEHOLDER_PARAM = /^\s*(automat|unused|---)/i;
 const noRealParams = (ps) => !ps.length || ps.every((p) => /^bypass$/i.test(String(p.name).trim()));
 async function noParamsFallback(name, error, openEditor) {
   logLine("params", `${name}: no parameters over Mackie (${error || "empty"})`);
@@ -2828,7 +2829,10 @@ async function instrumentListCmd(ch) {
   bot(`קורא את ההגדרות של ${b(nameOf(ch))}…`, { meta: n ? `${n.length} הגדרות` : "בפעם הראשונה זה לוקח כחצי שנייה לכל 8 הגדרות" });
   const r = await readInstrumentParams(ch);
   if (!r.ok || noRealParams(r.params)) return noParamsFallback(nameOf(ch), r.error, async () => ({ ok: !!(native.available() && await openInstrumentEditor(" " + nameOf(ch).toLowerCase() + " ")) }));
-  const shown = r.params.filter((p) => p.name);
+  // "Automat" rows are free automation slots without a name (Groove Agent SE: dozens of "Automat · 0.00", live)
+  const shown = r.params.filter((p) => p.name && !PLACEHOLDER_PARAM.test(p.name)), spare = r.params.filter((p) => p.name && PLACEHOLDER_PARAM.test(p.name)).length;
+  if (!shown.length || noRealParams(shown)) return noParamsFallback(nameOf(ch), "EMPTY", async () => ({ ok: !!(native.available() && await openInstrumentEditor(" " + nameOf(ch).toLowerCase() + " ")) }));
+  if (spare) logLine("params", `${nameOf(ch)}: ${spare} unnamed automation slots left out of the list`);
   return bot(`ב-${b(nameOf(ch))} אפשר לשנות ${shown.length} הגדרות${shown.length > 60 ? " (הנה 60 הראשונות)" : ""}:`, {
     card: `<div class="card"><div class="row">${shown.slice(0, 60).map((p) => `<button class="chip" data-say="${esc(`תעלה את ה-${p.name} ב-${nameOf(ch)}`)}">${esc(p.name)} · ${esc(p.value)}</button>`).join("")}</div></div>`,
     meta: "נקרא מ-Cubase דרך Mackie (Instrument) · אפשר לבקש כל אחת בשמה, באנגלית או בעברית" });
@@ -2946,7 +2950,7 @@ async function applySetting(t, text, cat) {
     if (!list.ok || !list.params.length || (wantsList && noRealParams(list.params))) return noParamsFallback(row.fx, list.error, async () => (canAutoInsert() ? editorInCubase(target.master ? null : P.channels[target.idx], row.n, true) : { ok: false }));
     if (!param) learnParams(row.fx, list.params.map((p) => paramLabel(p.name)));
     if (wantsList) {
-      const shown = list.params.filter((p) => !/^bypass$/i.test(p.name));
+      const shown = list.params.filter((p) => !/^bypass$/i.test(p.name) && !PLACEHOLDER_PARAM.test(p.name));
       return bot(`ב-${b(row.fx)} של ${b(where)} אפשר לשנות ${shown.length} הגדרות:`, { card: `<div class="card"><div class="row">${shown.slice(0, 40).map((p) => `<button class="chip" data-say="${esc(`תעלה את ה-${paramLabel(p.name)} ב${row.fx}`)}">${esc(paramLabel(p.name))} · ${esc(fullUnit(p.value))}</button>`).join("")}</div></div>`,
         meta: `נקרא מ-Cubase דרך Mackie · אפשר לבקש כל אחת בשמה, באנגלית או בעברית (למשל "תעלה את ה-${esc(paramLabel((shown.find((p) => /^-?[\d.]+/.test(p.value)) || shown[0] || { name: "Mix" }).name))} ב${esc(row.fx)}")` });
     }
@@ -3320,6 +3324,8 @@ const COMMON_WORDS = /^(לשנות|שנות|שנה|תשנה|משנה|אפשר|א
 function instrumentInText(t) {
   // a word of an effect named in full is that effect's ("box" of "Black Box Analog Design HG-2" isn't BBC SO: M1 sweep)
   const litFx = literalEffect(t);   // "TR5 One" is an effect, not the synth One
+  // the effect's own words name no synth ("Voltage Modular FX" isn't the synth Voltage Modular, live)
+  if (litFx) t = " " + String(t).replace(new RegExp(reEsc(litFx).replace(/\\? /g, "[\\s_-]*"), "i"), " ") + " ";
   const fx = litFx ? { name: litFx } : /[a-z]{3,} [a-z0-9]/i.test(t) ? effectNamed(t) : null, fxA = fx ? String(fx.name).toLowerCase().replace(/[^a-z0-9]/g, "") : "";
   for (const w of t.trim().split(/\s+/)) for (const v of [w, w.replace(/^[בלמהו]/, ""), w.replace(/^[בלמהו]{2}/, "")]) {
     if (v.length < 3 || PRESET_WORDS.some(([re]) => re.test(" " + v + " "))) continue;

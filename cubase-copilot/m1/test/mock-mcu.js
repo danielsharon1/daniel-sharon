@@ -249,6 +249,7 @@
       ["Porta", "ms", 0, 0, 1000], ["Fil Cut", "Hz", 1000, 20, 20000], ["Fil Res", "%", 10], ["Env1 At", "ms", 1, 0, 10000], ["Env1 De", "ms", 500, 0, 10000], ["Env1 Su", "%", 100], ["Env1 Re", "ms", 15, 0, 10000], ["LFO1 Ra", "Hz", 2, 0.01, 50],
       ["BUnison", "i", 1, 1, 16], ["BUniDet", "%", 25]],
   };
+  IDEF["Groove Agent SE"] = [["Volume", "%", 80], ["Tune", "", 0, -100, 100], ["Automat", "", 0, 0, 1], ["Automat", "", 0, 0, 1], ["Automat", "", 0, 0, 1]];   // unnamed automation slots (live)
   function instParams(t) {
     if (!t.iparams) {
       var q = qcOf(t).map(function (x) { if (x.unit == null) { x.unit = ""; x.min = 0; x.max = x.n === "FilterC" ? 22000 : 100; } return x; });
