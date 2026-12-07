@@ -4317,7 +4317,7 @@ async function qcCmd(req, t, text) {
       if (req.want.abs != null) {
         const got = parseFloat(r.after), asked = req.want.abs;
         if (!isNaN(got) && Math.abs(got - asked) > Math.max(1, Math.abs(asked) * 0.15)) note += ` ביקשת ${esc(String(asked))}, ו-${esc(String(r.after))} הוא הכי קרוב שהפרמטר מגיע (כנראה הגבול שלו).`;
-        if (/(cut|filterc|freq|frq)/i.test(r.label) && Math.abs(asked) <= 200 && !/(hz|הרץ|קילו|khz|k\b)/i.test(String(text))) note += ` הערך כאן הוא בהרץ (${esc(String(asked))} Hz), כמעט סגור. לפילטר פתוח יותר אפשר לבקש למשל "על 2000".`;
+        if (/(cut|filterc|freq|frq)/i.test(r.label) && Math.abs(asked) <= 200 && !/(hz|הרץ|קילו|khz|k\b)/i.test(String(text))) note += ` הערך כאן הוא בהרץ (<bdi dir="ltr">${esc(String(note ? r.after : asked))} Hz</bdi>), כמעט סגור. לפילטר פתוח יותר אפשר לבקש למשל "על 2000".`;   // the value the filter is at; "Hz" after the number (tester, b025ee6)
       }
       bot(`${b(r.label)} ב-${where}: ${esc(r.before)} → ${b(r.after)}.${note}`, { meta: "נקרא בחזרה מ-Mackie (Quick Controls) · Cubase לא שומר את זה ב-Undo שלו, אז \"בטל\" של Copilot מחזיר" });
       const back = parseFloat(r.before);

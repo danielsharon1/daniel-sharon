@@ -1325,7 +1325,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // "תשים את <parameter> ב-<plug-in> על N" is that parameter set to N (tester, build 06d8684: it was a fader level,
     // "לא מצאתי אפקט", or "על איזה ערוץ"); the fader never moves
     const f1 = (await tb()).fader;
-    await sayWait("תשים את הקאטאוף בטיבי על 50", /FilterC ב-.*: 22000 → .*בהרץ \(50 Hz\)/, 60000);   // a cutoff number is Hz, and said so (build 10b4694)
+    await sayWait("תשים את הקאטאוף בטיבי על 50", /FilterC ב-.*: 22000 → .*בהרץ \(\d+ Hz\)/, 60000);   // a cutoff number is Hz, and said so (build 10b4694)
     await sayWait("בטל", /ביטלתי: FilterC/);
     await sayWait("תשים את הרזוננס בטיבי על 5", /FilterR ב-.*: 0 → [45]/, 60000);
     await sayWait("בטל", /ביטלתי: FilterR/);
