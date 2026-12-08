@@ -125,6 +125,15 @@ def test_hum2midi_with_audio_render(tmp_path):
     assert j["status"] == "done" and j["result"]["tracks"] and j["result"]["notes"]
 
 
+def test_hum2midi_of_silence_warns_and_renders_nothing(tmp_path):
+    """Recording on a track without Monitor gives a silent file."""
+    c = make_client(tmp_path)
+    wavfile.write(tmp_path / "hum.wav", 44100, np.zeros((44100, 2), dtype=np.int16))
+    job = c.post("/v1/hum2midi", json={"audio_path": str(tmp_path / "hum.wav"), "render_audio": True}).json()
+    assert job["status"] == "done" and "Monitor" in job["result"]["warning"]
+    assert not job["result"]["notes"] and "tracks" not in job["result"]
+
+
 def test_remix_with_mock(tmp_path):
     c = make_client(tmp_path)
     src = synth_hum(tmp_path / "song.wav")

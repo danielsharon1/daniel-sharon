@@ -441,6 +441,14 @@ void VortexForgeEditor::startJob (const juce::String& endpoint, const juce::var&
                 return self->setStatus (err, true);
             }
             const auto result = job.getProperty ("result", {});
+            if (result.hasProperty ("warning"))
+            {
+                // Nothing was heard, so there is nothing to drag. The row keeps saying why: the status line is
+                // overwritten by the next health check.
+                const auto warning = result.getProperty ("warning", "").toString();
+                self->results.updateJob (jobId, "error: " + warning);
+                return self->setStatus (warning, true);
+            }
             juce::Array<juce::File> files;
             juce::StringArray labels;
             if (auto* tracks = result.getProperty ("tracks", {}).getArray())
@@ -462,9 +470,7 @@ void VortexForgeEditor::startJob (const juce::String& endpoint, const juce::var&
                 labels.add ("section markers (MIDI)");
             }
             self->results.completeJob (jobId, files, labels);
-            self->setStatus (result.hasProperty ("warning") ? result.getProperty ("warning", "").toString()
-                                                           : "Done - drag a result onto a track in Cubase.",
-                             result.hasProperty ("warning"));
+            self->setStatus ("Done - drag a result onto a track in Cubase.");
         };
 
         if (r.json.getProperty ("status", "").toString() == "done")

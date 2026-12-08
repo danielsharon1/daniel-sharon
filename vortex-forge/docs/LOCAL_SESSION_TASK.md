@@ -83,7 +83,11 @@ real mic, and the Copilot integration.
   in under 90 s; the section markers were imported from its MIDI file after it offered to change the tempo to the track's.
   Found and fixed there: Cubase didn't convert the model's 48 kHz in a 44.1 kHz project (slow and low), so requests now
   carry `sample_rate`. Known: importing the marker MIDI also adds a HALion Sonic SE track.
-- **Step 6 (all but the mic):** in Cubase with the real model: Generate from the plugin window (two versions of 65 s in
+- **Step 6:** in Cubase with the real model: Generate from the plugin window (two versions of 65 s in
   111 s), the result dragged onto the timeline at the right length; Hum > Instrument recorded a synthetic hum playing on
-  the track, 8/8 notes right, and its MIDI dragged into the project. Open, with Daniel: the same with his microphone.
-- **Step 8:** reported to Daniel in Hebrew, 2026-12-08. Waiting for his microphone test.
+  the track, 8/8 notes right, and its MIDI dragged into the project. Then Daniel hummed into his microphone (Focusrite input 1, a mono track with
+  Monitor on): the six notes, G G F# E F# C, match the pitches measured in the recording; a 0.3 s low sound at its start
+  was left out. The MIDI is on a trumpet track. Daniel also generated a 180 s track from the window in 75 s. Daniel has yet
+  to say whether both sound right. Fixed: two recordings without Monitor were silent and still showed "ready", so an empty
+  recording now shows why in its row; installed, loads when Cubase and Vortex Forge next start (not yet seen in Cubase).
+- **Step 8:** reported to Daniel in Hebrew, 2026-12-08, and again after the microphone test.

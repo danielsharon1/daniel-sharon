@@ -154,8 +154,8 @@ class ForgeService:
             return self.get(job.id)
         result = res.to_dict()
         if not res.notes:
-            result["warning"] = "No melody detected. Record closer to the mic, hum clearly, and avoid background music."
-        if not req.render_audio:
+            result["warning"] = "No melody heard. Turn on Monitor on the track, check its input, and hum closer to the mic."
+        if not req.render_audio or not res.notes:
             self._update(job.id, status="done", progress=1.0, result=result, finished_at=time.time())
             return self.get(job.id)
 

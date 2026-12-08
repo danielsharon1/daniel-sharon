@@ -96,7 +96,7 @@ the REST API end to end, and the ACE-Step client against a fake server built fro
 
 - Run on Windows 11 with Cubase Pro 11 and a real ACE-Step server on a 4 GB GTX 1650 SUPER (2026-12-08): generate,
   remix, repaint, hum→MIDI, dragging a result onto the timeline, and requests through Cubase Copilot. 30 s of music
-  takes about 20 s there. Not yet checked: Hum > Instrument with a real microphone, and vocals by ear.
+  takes about 20 s there. Not yet checked: vocals by ear.
 - ACE-Step code and model weights are MIT (checked on the Hugging Face model card).
 - Hum→MIDI is tested on synthetic humming and on one real recording (an instrumental Suno take with
   accompaniment, where the melody came through note-for-note); still needs tuning on real hummed takes.
