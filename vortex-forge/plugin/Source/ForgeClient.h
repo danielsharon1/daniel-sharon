@@ -37,7 +37,7 @@ private:
     void run (std::function<Response()> work, Callback cb);
 
     juce::String baseUrl;
-    juce::ThreadPool pool { 2 };
+    juce::ThreadPool pool { 12 };   // each watched job holds a thread until it is done
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ForgeClient)

@@ -1,6 +1,7 @@
 """End-to-end through the REST API with the mock provider, and the ACE-Step
 client against a fake server that follows ACE-Step's documented protocol."""
 import json
+import re
 import time
 import wave
 
@@ -40,7 +41,10 @@ def test_health_and_presets(tmp_path):
     c = make_client(tmp_path)
     h = c.get("/health").json()
     assert h["ok"] and h["provider"] == "mock" and "remix" in h["capabilities"]
-    assert any(g["name"] == "psytrance" for g in c.get("/v1/presets").json()["genres"])
+    assert any(g["name"] == "Psytrance" and g["family"] == "Psytrance" for g in c.get("/v1/presets").json()["genres"])
+    assert c.post("/v1/genre", json={"text": "drill", "project_bpm": 120}).json() == {
+        "name": "Drill", "bpm_range": [138, 150], "bpm": 142}
+    assert c.post("/v1/genre", json={"text": "something nice"}).json() == {}
 
 
 def test_simple_generation(tmp_path):
@@ -52,7 +56,8 @@ def test_simple_generation(tmp_path):
     assert len(tracks) == 2
     with wave.open(tracks[0]["path"]) as w:
         assert abs(w.getnframes() / w.getframerate() - 12) < 0.01
-    assert tracks[0]["bpm"] == 142    # psytrance preset tempo
+    assert tracks[0]["bpm"] == 145    # psytrance's usual tempo
+    assert j["result"]["genre"] == "Psytrance" and "rolling" in j["result"]["caption"]
 
 
 def test_audio_at_the_project_sample_rate(tmp_path):
@@ -91,7 +96,7 @@ def test_advanced_generation_writes_structure_and_markers(tmp_path):
     assert j["status"] == "done", j
     st = j["result"]["structure"]
     assert [s["label"] for s in st["sections"]] == ["Intro", "Verse", "Chorus", "Outro"]
-    assert "melodic techno" in j["result"]["caption"] and "120 bpm" in j["result"]["caption"]
+    assert "melodic techno" in j["result"]["caption"]
     mid = mido.MidiFile(j["result"]["markers_midi"])
     markers = [m.text for tr in mid.tracks for m in tr if m.type == "marker"]
     assert markers == ["Intro", "Verse", "Chorus", "Outro"]
@@ -247,8 +252,20 @@ def test_acestep_is_told_the_language_of_the_lyrics(tmp_path):
 def test_acestep_remix_uses_multipart_cover(tmp_path):
     fake = FakeAceStep(polls_before_done=0)
     src = synth_hum(tmp_path / "src.wav")
-    ace(fake).remix(RemixRequest(source_path=str(src), style="house", strength=0.4), tmp_path, lambda *_: None)
+    for strength in (0, 0.5, 1):
+        ace(fake).remix(RemixRequest(source_path=str(src), style="house", strength=strength), tmp_path, lambda *_: None)
     assert fake.requests[0]["_multipart"].startswith("multipart/form-data")
+    kept = [float(re.search(rb'name="cover_noise_strength"\r\n\r\n([\d.]+)', r["_body"])[1]) for r in fake.requests]
+    assert kept[0] == 0 and 0.1 < kept[1] < 0.25 and kept[2] == 0.5
+
+
+def test_remix_is_told_about_the_new_style_and_the_edited_lyrics(tmp_path):
+    fake = FakeAceStep(polls_before_done=0)
+    c = make_client(tmp_path, ace(fake))
+    src = synth_hum(tmp_path / "song.wav")
+    wait(c, c.post("/v1/remix", json={"source_path": str(src), "style": "reggae", "lyrics": "Chorus:\nnew line"}).json()["id"])
+    body = fake.requests[0]["_body"]
+    assert b"reggae. A " in body and b"[Chorus]\nnew line" in body.replace(b"\r\n", b"\n")
 
 
 def test_acestep_simple_mode_without_llm_builds_the_prompt_locally(tmp_path):
@@ -256,11 +273,11 @@ def test_acestep_simple_mode_without_llm_builds_the_prompt_locally(tmp_path):
     p = ace(fake)
     assert p.health()["llm_ready"] is False
     tracks = p.generate(GenerateRequest(description="uplifting psytrance", instrumental=True, duration_s=30, bpm=142),
-                        None, "", tmp_path, lambda *_: None)
+                        None, "uplifting psytrance. A bright track.", tmp_path, lambda *_: None)
     req = fake.requests[0]
     assert req["thinking"] is False and req["use_cot_caption"] is False and req["use_cot_language"] is False
     assert "sample_mode" not in req and "sample_query" not in req
-    assert req["prompt"].startswith("uplifting psytrance") and req["lyrics"] == "[Instrumental]"
+    assert req["prompt"] == "uplifting psytrance. A bright track." and req["lyrics"] == "[Instrumental]"
     assert req["audio_duration"] == 30 and req["bpm"] == 142
     # two versions, generated one at a time: these GPUs can't hold a batch of 2
     assert [r["batch_size"] for r in fake.requests] == [1, 1]
@@ -269,8 +286,25 @@ def test_acestep_simple_mode_without_llm_builds_the_prompt_locally(tmp_path):
 
 def test_acestep_simple_mode_without_llm_leaves_lyrics_empty_for_vocals(tmp_path):
     fake = FakeAceStep(polls_before_done=0, llm=False)
-    ace(fake).generate(GenerateRequest(description="pop ballad", variations=1), None, "", tmp_path, lambda *_: None)
-    assert fake.requests[0]["lyrics"] == "" and "instrumental" not in fake.requests[0]["prompt"]
+    ace(fake).generate(GenerateRequest(description="pop ballad", variations=1), None, "pop ballad.", tmp_path, lambda *_: None)
+    assert fake.requests[0]["lyrics"] == ""
+
+
+def test_instrumental_drops_the_words_but_keeps_the_structure(tmp_path):
+    from forge_engine.lyrics import parse_lyrics
+    fake = FakeAceStep(polls_before_done=0)
+    ace(fake).generate(GenerateRequest(mode="advanced", style="techno", lyrics="x", instrumental=True),
+                       parse_lyrics("Intro:\n\nChorus:\nhook line"), "techno.", tmp_path, lambda *_: None)
+    assert fake.requests[0]["lyrics"] == "[Intro]\n\n[Chorus]"
+
+
+def test_a_genre_without_lyrics_gets_none_unless_a_voice_is_asked_for(tmp_path):
+    fake = FakeAceStep(polls_before_done=0, llm=False)
+    c = make_client(tmp_path, ace(fake))
+    for text in ("psytrance", "psytrance with a female vocal", "pop"):
+        wait(c, c.post("/v1/generate", json={"description": text, "variations": 1}).json()["id"])
+    assert [r["lyrics"] for r in fake.requests] == ["[Instrumental]", "", ""]
+    assert [r["bpm"] for r in fake.requests] == [145, 145, 118]
 
 
 def test_acestep_advanced_mode_without_llm(tmp_path):

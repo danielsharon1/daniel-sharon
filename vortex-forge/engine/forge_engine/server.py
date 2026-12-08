@@ -14,9 +14,9 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from . import __version__
+from .genres import GENRES, family_name, find_genre, fit_tempo
 from .lyrics import lyric_template, parse_lyrics, plan_timeline
 from .models import GenerateRequest, Hum2MidiRequest, JobState, RemixRequest, RepaintRequest
-from .prompts import GENRE_PRESETS
 from .service import ForgeService, make_provider
 
 
@@ -47,9 +47,17 @@ def create_app(service: ForgeService | None = None) -> FastAPI:
 
     @app.get("/v1/presets")
     def presets():
-        return {"genres": [{"name": p.key, "bpm": p.bpm, "key": p.key_scale, "caption": p.caption}
-                           for p in GENRE_PRESETS.values()],
+        return {"genres": [{"name": g.name, "family": family_name(g), "bpm": g.bpm[2], "caption": g.caption}
+                           for g in GENRES.values()],
                 "lyric_templates": {"song": lyric_template("song"), "edm": lyric_template("edm")}}
+
+    @app.post("/v1/genre")
+    def genre(body: dict):
+        """The genre a description would be taken for, and the tempo it would get."""
+        g = find_genre(body.get("text", ""))
+        if not g:
+            return {}
+        return {"name": g.name, "bpm_range": g.bpm[:2], "bpm": fit_tempo(g, body.get("project_bpm"))}
 
     @app.post("/v1/lyrics/parse")
     def lyrics_parse(body: dict):

@@ -1,73 +1,90 @@
-"""Style prompts.
+"""The caption: what the music model is told about the track.
 
-Suno's Simple mode expands a short request ("psytrance") into a rich style
-description before generating (observed in testing: a one-line request came
-back with a ~90-word style prompt covering tempo, bass, drums, arrangement and
-mix). We reproduce that with genre presets, and let the model's own language
-model (ACE-Step `sample_mode`) do the free-form expansion when available.
+ACE-Step was trained on captions that describe the sound in two or three sentences, and gives back something generic
+for a bare "trance". Suno's Simple mode expands short requests in the same way. So the genre that was named
+(genres.py) adds its own description to whatever the user wrote.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+
+from .genres import Genre, find_genre
+
+MAX_CAPTION = 500      # ACE-Step's own limit is 512 characters
+DETAILED = 120         # a request this long describes its own sound: the genre only adds its groove
+
+_VOCALS = re.compile(r"\b(vocals?|vocalist|voices?|sing(s|er|ers|ing)?|sung|rap(s|per|ping)?|chants?|choirs?|choral|lyrics)\b", re.I)
+_SUNG = re.compile(r"\b(vocals?|voices?|singing|sung|rapper|chants?)\b", re.I)     # in a genre's caption
+_NO_VOCALS = re.compile(r"\b(no|without)\s+(any\s+)?(vocals?|singing|voices?|lyrics)\b|\binstrumental\b", re.I)
+
+# The model reads English. A Hebrew word that isn't here is left out of the caption.
+_HEBREW = {
+    "בלי שירה": "instrumental", "ללא שירה": "instrumental", "בלי מילים": "instrumental", "אינסטרומנטלי": "instrumental",
+    "קול נשי": "female vocal", "קול גברי": "male vocal", "קול של אישה": "female vocal", "קול של גבר": "male vocal",
+    "זמרת": "female singer", "זמר": "male singer", "ראפר": "male rapper", "ראפרית": "female rapper", "מקהלה": "choir",
+    "שירה": "vocals", "קולות": "vocals", "בעברית": "in Hebrew", "ישראלי": "Israeli", "ישראלית": "Israeli", "מזרחי": "Mizrahi",
+    "מזרחית": "Mizrahi", "ערבי": "Arabic", "ערבית": "Arabic", "אוריינטלי": "oriental", "ים תיכוני": "Mediterranean",
+    "גיטרה חשמלית": "electric guitar", "גיטרה אקוסטית": "acoustic guitar", "גיטרה": "guitar", "גיטרות": "guitars",
+    "פסנתר": "piano", "כינור": "violin", "כינורות": "violins", "צ'לו": "cello", "כלי מיתר": "strings", "מיתרים": "strings",
+    "חליל": "flute", "חצוצרה": "trumpet", "סקסופון": "saxophone", "קלרינט": "clarinet", "כלי נשיפה": "brass", "אקורדיון": "accordion",
+    "עוד": "oud", "קאנון": "qanun", "דרבוקה": "darbuka", "סיטאר": "sitar", "בוזוקי": "bouzouki", "תופים": "drums", "תוף": "drum",
+    "כלי הקשה": "percussion", "פרקשן": "percussion", "בס": "bass", "קיק": "kick", "סנייר": "snare", "סינתיסייזר": "synthesizer",
+    "סינתי": "synth", "סינת": "synth", "ליד": "lead", "פאדים": "pads", "אסיד": "acid", "תזמורת": "orchestra", "אורגן": "organ",
+    "אפל": "dark", "אפלה": "dark", "חשוך": "dark", "כבד": "heavy", "כבדה": "heavy", "שמח": "happy", "שמחה": "happy", "עצוב": "sad",
+    "עצובה": "sad", "רומנטי": "romantic", "מרגש": "emotional", "מרגשת": "emotional", "אנרגטי": "energetic", "אנרגטית": "energetic",
+    "אגרסיבי": "aggressive", "אגרסיבית": "aggressive", "רגוע": "calm", "רגועה": "calm", "חלומי": "dreamy", "אווירתי": "atmospheric",
+    "היפנוטי": "hypnotic", "היפנוטית": "hypnotic", "מלודי": "melodic", "מלודית": "melodic", "קצבי": "rhythmic", "קצבית": "rhythmic",
+    "מהיר": "fast", "מהירה": "fast", "איטי": "slow", "איטית": "slow", "חזק": "powerful", "חזקה": "powerful", "אפי": "epic",
+    "מסתורי": "mysterious", "פסיכדלי": "psychedelic", "פסיכדלית": "psychedelic", "פסיכדליים": "psychedelic", "מסיבה": "party",
+    "מסיבות": "party", "מועדון": "club", "חתונה": "wedding", "קיץ": "summer", "לילה": "night", "מודרני": "modern", "מודרנית": "modern",
+    "ישן": "old-school", "רטרו": "retro", "שנות השמונים": "1980s", "שנות ה-80": "1980s", "שנות התשעים": "1990s", "שנות ה-90": "1990s",
+    "אקוסטי": "acoustic", "אקוסטית": "acoustic", "אלקטרוני": "electronic", "אלקטרונית": "electronic", "קליט": "catchy", "קליטה": "catchy",
+    "עמוק": "deep", "עמוקה": "deep", "עם": "with",
+}
+_HEBREW_RE = re.compile(r"(?<![א-ת])[ובהלמשכ]?(" + "|".join(re.escape(w) for w in sorted(_HEBREW, key=len, reverse=True))
+                        + r")(?![א-ת])")
 
 
-@dataclass(frozen=True)
-class GenrePreset:
-    key: str
-    caption: str
-    bpm: int
-    key_scale: str = ""
+def to_english(text: str) -> str:
+    """A Hebrew description as English caption words: the genre, then the words this knows."""
+    if not re.search("[א-ת]", text):
+        return text.strip()
+    genre = find_genre(text)
+    english = _HEBREW_RE.sub(lambda m: _HEBREW[m[1]], text)
+    english = re.sub(r"[א-ת][א-ת'\"׳״-]*", " ", english)
+    english = re.sub(r"\s+", " ", english)
+    english = re.sub(r"\s*([,.])(\s*[,.])*", r"\1", english)
+    english = re.sub(r"^(\s*(with|and)\b\s*|[\s,.-]+)+|((\s|^)(with|and)|[\s,.-])+$", "", english)
+    if genre and find_genre(english) is not genre:
+        english = f"{genre.name}, {english}" if english else genre.name
+    return english.strip()
 
 
-GENRE_PRESETS: dict[str, GenrePreset] = {p.key: p for p in [
-    GenrePreset("psytrance", "full-on psychedelic trance, rolling offbeat bassline, four-on-the-floor kick, "
-                "acid squelches, hypnotic arpeggios, swirling FX, euphoric lead, punchy club mix", 142, "F# minor"),
-    GenrePreset("progressive psytrance", "progressive psytrance, deep rolling bass, groovy percussion, "
-                "evolving pads, hypnotic plucks, tension and release, clean wide mix", 138, "A minor"),
-    GenrePreset("dark psytrance", "dark forest psytrance, fast twisted bassline, glitchy FX, eerie atmospheres, "
-                "aggressive leads, relentless energy", 150, "D minor"),
-    GenrePreset("goa trance", "goa trance, analog acid lines, layered arpeggios, oriental melodies, "
-                "303 squelches, driving kick and bass", 145, "E minor"),
-    GenrePreset("uplifting trance", "uplifting trance, supersaw lead, emotional breakdown with piano, "
-                "big build-up, euphoric drop, sidechained pads", 138, "A minor"),
-    GenrePreset("melodic techno", "melodic techno, dark driving bassline, analog synth arpeggios, "
-                "atmospheric pads, hypnotic groove, deep club mix", 124, "D minor"),
-    GenrePreset("techno", "peak-time techno, pounding kick, rumble bass, metallic percussion, "
-                "hypnotic stabs, warehouse atmosphere", 132, "A minor"),
-    GenrePreset("progressive house", "deep progressive house, warm analog pads, rolling sub bass, "
-                "hypnotic plucks, sunset vibe", 122, "G minor"),
-    GenrePreset("house", "classic house, piano chords, groovy bassline, shuffled hats, soulful energy", 124, "C minor"),
-    GenrePreset("drum and bass", "liquid drum and bass, fast breakbeats, deep reese bass, lush pads", 174, "F minor"),
-    GenrePreset("ambient", "ambient, evolving textures, soft pads, field recordings, no drums, spacious reverb", 80, "C major"),
-    GenrePreset("pop", "modern pop, catchy hook, punchy drums, polished vocal production", 118, "C major"),
-    GenrePreset("hip hop", "hip hop, boom bap drums, deep 808, dusty samples, laid-back groove", 90, "A minor"),
-    GenrePreset("rock", "alternative rock, driving electric guitars, live drums, energetic", 128, "E minor"),
-    GenrePreset("mizrahi", "mizrahi pop, oud and darbuka, middle eastern scales, festive dance groove", 100, "D minor"),
-]}
+def wants_vocals(text: str) -> bool:
+    """Whether a description asks for a voice."""
+    text = to_english(text)
+    return bool(_VOCALS.search(text)) and not _NO_VOCALS.search(text)
 
 
-def find_preset(text: str) -> GenrePreset | None:
-    """Best preset whose name appears in the user's text (longest match wins)."""
-    t = (text or "").lower()
-    hits = [p for k, p in GENRE_PRESETS.items() if k in t]
-    return max(hits, key=lambda p: len(p.key)) if hits else None
+def _sentences(text: str) -> list[str]:
+    return [s.strip() for s in re.findall(r"[^.]+\.", text.rstrip(".") + ".")]
 
 
-def build_caption(style: str, instrumental: bool, bpm: float | None = None,
-                  key_scale: str | None = None, vocal_gender: str | None = None) -> str:
-    """Compose the style caption sent to the model in Advanced mode."""
-    parts = [style.strip()] if style and style.strip() else []
-    preset = find_preset(style)
-    if preset and preset.caption not in parts[0:1]:
-        # Enrich a terse genre name with the preset's production vocabulary.
-        if len(style.split()) <= 4:
-            parts.append(preset.caption)
-    if bpm:
-        parts.append(f"{int(round(bpm))} bpm")
-    if key_scale:
-        parts.append(key_scale)
-    if instrumental:
-        parts.append("instrumental")
-    elif vocal_gender in ("male", "female"):
-        parts.append(f"{vocal_gender} vocal")
-    return ", ".join(parts)
+def build_caption(text: str, vocals: bool, vocal_gender: str | None = None) -> str:
+    """The user's words, then what the genre they named is made of.
+
+    vocals: somebody sings or raps. The caption must agree with the lyrics, so without them it doesn't mention a voice.
+    """
+    genre = find_genre(text)
+    text = to_english(text)
+    parts = [text.rstrip(". ") + "."] if text else []
+    voice = ""
+    if vocals and vocal_gender in ("male", "female"):
+        voice = f"{vocal_gender.capitalize()} vocal."
+    elif vocals and genre and genre.vocals and not _VOCALS.search(text):
+        voice = genre.vocals[0].upper() + genre.vocals[1:].rstrip(". ") + "."
+    if genre:
+        for s in _sentences(genre.caption)[:1 if len(text) > DETAILED else None]:
+            if (vocals or not _SUNG.search(s)) and len(" ".join([*parts, s, voice])) <= MAX_CAPTION:
+                parts.append(s)
+    return " ".join([*parts, voice]).strip()

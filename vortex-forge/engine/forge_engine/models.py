@@ -25,7 +25,8 @@ class GenerateRequest(AudioRequest):
     instrumental: bool = False
     title: str = ""
     duration_s: float | None = Field(default=None, ge=10, le=600)
-    bpm: float | None = Field(default=None, ge=30, le=300)
+    bpm: float | None = Field(default=None, ge=30, le=300)            # exactly this tempo
+    project_bpm: float | None = Field(default=None, ge=10, le=400)    # no bpm given: this one, if it suits the genre
     key_scale: str | None = None
     vocal_gender: Literal["male", "female"] | None = None
     vocal_language: str | None = None   # e.g. "he"; None: told from the lyrics
@@ -45,10 +46,10 @@ class RemixRequest(AudioRequest):
     """Re-imagine an existing audio file in another style (Suno's 'Cover')."""
     source_path: str
     style: str
-    lyrics: str = ""                    # empty = keep it instrumental / let the model follow the source
-    strength: float = Field(default=0.6, ge=0.0, le=1.0)   # how much of the source survives
+    lyrics: str = ""                    # as in GenerateRequest; empty = instrumental
+    strength: float = Field(default=0.5, ge=0.0, le=1.0)   # 1 = stay close to the source, 0 = only loosely based on it
     duration_s: float | None = Field(default=None, ge=10, le=600)
-    bpm: float | None = Field(default=None, ge=30, le=300)
+    bpm: float | None = Field(default=None, ge=30, le=300)            # the source's tempo
     title: str = ""
     variations: int = Field(default=2, ge=1, le=4)
     seed: int | None = None

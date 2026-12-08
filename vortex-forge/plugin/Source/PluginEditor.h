@@ -10,6 +10,11 @@ struct ForgeResultItem
     juce::String title;
     juce::String status;     // "running 40%", "ready", "error: ..."
     juce::File file;         // empty while running
+    juce::String style, lyrics;   // what it was made from: where a remix of it starts
+    double bpm = 0.0;
+
+    bool isPending() const { return file == juce::File() && ! status.startsWith ("error"); }
+    bool isAudio() const   { return file.existsAsFile() && ! file.hasFileExtension ("mid"); }
 };
 
 /** The results list: rows can be dragged straight onto the Cubase timeline. */
@@ -17,12 +22,22 @@ class ResultsList : public juce::Component, private juce::ListBoxModel
 {
 public:
     ResultsList();
-    int addPending (const juce::String& jobId, const juce::String& title);
+    struct Produced { juce::File file; juce::String label; double bpm = 0.0; };
+
+    void addPending (const ForgeResultItem&);
     void updateJob (const juce::String& jobId, const juce::String& status);
-    void completeJob (const juce::String& jobId, const juce::Array<juce::File>& files, const juce::StringArray& labels);
+    void completeJob (const juce::String& jobId, const juce::Array<Produced>&);
     void resized() override { list.setBounds (getLocalBounds()); }
 
+    const juce::Array<ForgeResultItem>& getItems() const noexcept { return items; }
+    juce::String toJson() const;
+    void fromJson (const juce::String&);
+
+    std::function<void (const ForgeResultItem&)> onRemix;   // a track's remix button was pressed
+    std::function<void()> onChange;                         // a row was added, or finished
+
 private:
+    void refresh();
     int getNumRows() override { return items.size(); }
     void paintListBoxItem (int, juce::Graphics&, int, int, bool) override {}
     juce::Component* refreshComponentForRow (int row, bool selected, juce::Component* existing) override;
@@ -75,10 +90,17 @@ private:
     void updateModeVisibility();
 
     void onGenerate();
+    void openRemix (const ForgeResultItem&);
+    void closeRemix();
     void onRemix();
+    void loadGenres();
+    void addGenreTo (juce::ComboBox&, juce::TextEditor&);
+    void showGenreOf (const juce::String& text);
     void onRecordToggle();
     void onConvertHum (const juce::File& wav);
     void startJob (const juce::String& endpoint, const juce::var& body, const juce::String& title);
+    void watchJob (const juce::String& jobId);
+    void finishJob (const juce::String& jobId, const ForgeClient::Response&);
     double effectiveBpm() const;
     void setStatus (const juce::String& text, bool isError = false);
 
@@ -86,7 +108,7 @@ private:
     ForgeClient& client;
 
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
-    Panel createTab, remixTab, humTab;
+    Panel createTab, humTab;
 
     // --- Create
     juce::ToggleButton simpleMode { "Simple" }, advancedMode { "Advanced" };
@@ -94,6 +116,8 @@ private:
     juce::TextEditor description, style, lyrics;
     juce::TextButton templateButton { "Insert template" };
     juce::ComboBox genrePreset;
+    juce::Label genreHint;          // the genre the description was recognised as
+    int genreHintCountdown = 0;
     juce::Label durationLabel { {}, "Length" };
     juce::Slider duration { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
     juce::ToggleButton useProjectTempo { "Project tempo" }, instrumental { "Instrumental" };
@@ -101,14 +125,16 @@ private:
     juce::ComboBox variations;
     juce::TextButton generateButton { "Generate" };
 
-    // --- Remix
-    juce::Label remixSourceLabel { {}, "Drop an audio file here, or browse" };
-    juce::TextButton browseSource { "Browse..." };
-    juce::File remixSource;
-    juce::Label remixStyleLabel { {}, "New style" };
-    juce::TextEditor remixStyle;
-    juce::Label strengthLabel { {}, "Keep original" };
-    juce::Slider strength { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+    // --- Remix: a page over the tabs, opened from a track in the results list
+    Panel remixPage;
+    ForgeResultItem remixSource;
+    juce::TextButton remixBack { "< Back" };
+    juce::Label remixTitle, remixStyleLabel { {}, "New style" }, remixLyricsLabel { {}, "Lyrics" };
+    juce::TextEditor remixStyle, remixLyrics;
+    juce::ComboBox remixGenre;
+    juce::Label closeLabel { {}, "Close to the original" }, differentLabel { {}, "Very different" };
+    juce::Slider remixChange { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    juce::ComboBox remixVariations;
     juce::TextButton remixButton { "Remix" };
 
     // --- Hum
@@ -123,6 +149,7 @@ private:
     // --- shared
     ResultsList results;
     juce::Label status;
+    juce::TooltipWindow tooltips { this };
     std::unique_ptr<juce::FileChooser> chooser;
     int healthCountdown = 0;
 

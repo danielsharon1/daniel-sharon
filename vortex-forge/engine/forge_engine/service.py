@@ -10,12 +10,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .audio import convert_rate
+from .genres import find_genre, fit_tempo
 from .hum2midi import transcribe
 from .instruments import resolve_instrument
 from .lyrics import parse_lyrics, plan_timeline
 from .markers import write_marker_midi
 from .models import AudioRequest, GenerateRequest, Hum2MidiRequest, JobState, RemixRequest, RepaintRequest
-from .prompts import build_caption, find_preset
+from .prompts import build_caption, wants_vocals
 from .providers.base import MusicProvider, ProviderError, Track
 
 
@@ -99,15 +100,22 @@ class ForgeService:
         def work(progress):
             out = self._job_dir(job)
             song = parse_lyrics(req.lyrics) if req.mode == "advanced" and req.lyrics.strip() else None
-            preset = find_preset(req.style or req.description)
-            bpm = req.bpm or (preset.bpm if preset else None)
-            caption = build_caption(req.style, req.instrumental, bpm, req.key_scale, req.vocal_gender) \
-                if req.mode == "advanced" else ""
-            effective = req.model_copy(update={"bpm": bpm})
+            text = req.style if req.mode == "advanced" else req.description
+            genre = find_genre(text)
+            bpm = req.bpm or fit_tempo(genre, req.project_bpm)
+            if req.mode == "advanced":
+                vocals = bool(song and not song.instrumental)
+            else:
+                # Nobody wrote lyrics: some genres have none anyway.
+                vocals = wants_vocals(text) or not (genre and genre.instrumental)
+            vocals = vocals and not req.instrumental
+            caption = build_caption(text, vocals, req.vocal_gender)
+            effective = req.model_copy(update={"bpm": bpm, "instrumental": not vocals})
             if song and song.sections:
                 plan_timeline(song, bpm or 120, req.duration_s)
             tracks = self.provider.generate(effective, song, caption, out, progress)
-            result: dict = {"tracks": _tracks(tracks, req), "caption": caption, "output_dir": str(out)}
+            result: dict = {"tracks": _tracks(tracks, req), "caption": caption, "output_dir": str(out),
+                            "genre": genre.name if genre else None}
             if song and song.sections:
                 # Re-plan on the tempo/length the model actually produced.
                 real_bpm = tracks[0].bpm or bpm or 120
@@ -123,8 +131,11 @@ class ForgeService:
         if not Path(req.source_path).is_file():
             raise FileNotFoundError(f"Source audio not found: {req.source_path}")
         job = self._new_job("remix", req.model_dump())
+        song = parse_lyrics(req.lyrics)
+        caption = build_caption(req.style, not song.instrumental)
+        effective = req.model_copy(update={"style": caption, "lyrics": song.to_tagged_lyrics()})
         self._spawn(job, lambda progress: {
-            "tracks": _tracks(self.provider.remix(req, self._job_dir(job), progress), req)})
+            "tracks": _tracks(self.provider.remix(effective, self._job_dir(job), progress), req), "caption": caption})
         return job
 
     def repaint(self, req: RepaintRequest) -> JobState:

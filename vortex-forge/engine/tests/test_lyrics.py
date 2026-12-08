@@ -1,5 +1,4 @@
 from forge_engine.lyrics import parse_lyrics, plan_timeline
-from forge_engine.prompts import build_caption, find_preset
 
 
 def test_colon_format_with_inline_text_and_numbering():
@@ -75,12 +74,3 @@ def test_timeline_without_duration_uses_line_counts():
     song = parse_lyrics("Intro:\n\nVerse:\na\nb\n\nChorus:\nx")
     plan_timeline(song, bpm=120)
     assert [s.bars for s in song.sections] == [8, 4, 2]
-
-
-def test_captions_and_presets():
-    assert find_preset("dark psytrance please").key == "dark psytrance"
-    cap = build_caption("psytrance", instrumental=True, bpm=142)
-    assert "rolling offbeat bassline" in cap and "142 bpm" in cap and cap.endswith("instrumental")
-    long_style = "melodic techno with a dark driving bass and analog arps"
-    assert build_caption(long_style, False, None, None, "female").startswith(long_style)
-    assert "female vocal" in build_caption("pop", False, vocal_gender="female")

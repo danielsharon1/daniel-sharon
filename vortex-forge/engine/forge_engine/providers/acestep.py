@@ -21,7 +21,6 @@ import httpx
 
 from ..lyrics import ParsedSong
 from ..models import GenerateRequest, RemixRequest, RepaintRequest
-from ..prompts import build_caption
 from .base import MusicProvider, Progress, ProviderError, Track
 
 
@@ -97,10 +96,8 @@ class AceStepProvider(MusicProvider):
         p = self._common(req.variations, req.seed, req.duration_s, req.bpm, has_llm)
         p["vocal_language"] = req.vocal_language or lyrics_language(req.lyrics or req.description)
         if req.mode == "simple" and not has_llm:
-            # Nothing on the server can expand the description, so it becomes the caption itself.
-            # Lyrics can't be invented without the LM; singing needs Advanced mode.
-            p.update(prompt=build_caption(req.description, req.instrumental, req.bpm, req.key_scale, req.vocal_gender),
-                     lyrics="[Instrumental]" if req.instrumental else "")
+            # Lyrics can't be invented without the LM; singing words needs Advanced mode.
+            p.update(prompt=caption, lyrics="[Instrumental]" if req.instrumental else "")
             if req.key_scale:
                 p["key_scale"] = req.key_scale
         elif req.mode == "simple":
@@ -110,9 +107,9 @@ class AceStepProvider(MusicProvider):
             p.update(sample_mode=True, sample_query=query, thinking=True)
         else:
             lyrics = song.to_tagged_lyrics() if song and song.sections else ""
-            if req.instrumental or not lyrics or (song and song.instrumental):
-                lyrics = lyrics if (song and song.sections) else "[Instrumental]"
-            p.update(prompt=caption, lyrics=lyrics, thinking=has_llm)
+            if req.instrumental and lyrics:
+                lyrics = "\n\n".join(s.tag() for s in song.sections)
+            p.update(prompt=caption, lyrics=lyrics or "[Instrumental]", thinking=has_llm)
             if req.key_scale:
                 p["key_scale"] = req.key_scale
         return self._run(p, None, out_dir, progress, req.title or "track", one_at_a_time=not has_llm)
@@ -120,7 +117,9 @@ class AceStepProvider(MusicProvider):
     def remix(self, req: RemixRequest, out_dir: Path, progress: Progress) -> list[Track]:
         has_llm = self._has_llm()
         p = self._common(req.variations, req.seed, req.duration_s, req.bpm, has_llm)
-        p.update(task_type="cover", prompt=req.style, audio_cover_strength=req.strength,
+        # What decides how much of the source is heard is how much of it the model starts from (measured:
+        # audio_cover_strength hardly changes the result). 0 = melody and structure at most, 0.5 = a near copy.
+        p.update(task_type="cover", prompt=req.style, cover_noise_strength=round(0.5 * req.strength ** 1.6, 3),
                  lyrics=req.lyrics or "[Instrumental]", vocal_language=lyrics_language(req.lyrics))
         return self._run(p, {"src_audio": req.source_path}, out_dir, progress, req.title or "remix",
                          one_at_a_time=not has_llm)
