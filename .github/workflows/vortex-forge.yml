@@ -46,7 +46,7 @@ jobs:
         run: |
           pip install ./vortex-forge/engine -r vortex-forge/copilot-bridge/requirements.txt pyinstaller
           pyinstaller --noconfirm --onefile --name vortex-forge-engine --collect-submodules uvicorn --collect-submodules forge_engine vortex-forge/engine/run_engine.py
-          pyinstaller --noconfirm --onefile --name vortex-forge-mcp --paths vortex-forge/copilot-bridge --collect-submodules mcp vortex-forge/copilot-bridge/run_bridge.py
+          pyinstaller --noconfirm --onefile --name vortex-forge-mcp --paths vortex-forge/copilot-bridge --collect-submodules mcp.server --collect-submodules mcp.shared vortex-forge/copilot-bridge/run_bridge.py
       - name: Smoke-test the engine executable
         shell: pwsh
         run: |
@@ -70,6 +70,23 @@ jobs:
           if ($job.status -ne "done") { throw "generation failed: $($job.error)" }
           if (-not (Test-Path $job.result.tracks[0].path)) { throw "no audio written" }
           "engine executable OK: $($job.result.tracks[0].path)"
+      - name: Smoke-test the MCP bridge executable
+        shell: pwsh
+        run: |
+          @'
+          import asyncio, sys
+          from mcp import ClientSession, StdioServerParameters
+          from mcp.client.stdio import stdio_client
+          async def main():
+              async with stdio_client(StdioServerParameters(command=sys.argv[1])) as (r, w):
+                  async with ClientSession(r, w) as s:
+                      await s.initialize()
+                      names = [t.name for t in (await s.list_tools()).tools]
+                      print("bridge tools:", names)
+                      assert "forge_generate_advanced" in names and "forge_hum_to_instrument" in names
+          asyncio.run(main())
+          '@ | Set-Content bridge_smoke.py
+          python bridge_smoke.py "$PWD\dist\vortex-forge-mcp.exe"
 
       # ---- package
       - name: Package
