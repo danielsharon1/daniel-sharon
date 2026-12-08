@@ -113,3 +113,17 @@ real mic, and the Copilot integration.
   Daniel's four recordings give steady patterns, but there is no written melody to check them against. The result is now draggable
   as MIDI, as a WAV on the chosen instrument, and as a WAV of the voice. Installed: engine 16:46; the VST3 loads when
   Cubase next starts.
+- **Songs and remixes (2026-12-08/09):** Daniel asked for a song with lyrics in each genre, compared with real ones until it gets 8
+  out of 10, then for the same check of the remixes. Everything here is judged by programs, not by ear: `D:\vf-build\eval` compares
+  with previews of real songs.
+  - Music model: ACE-Step 1.5 XL turbo instead of the small one, through acestep.cpp (4-bit, Vulkan), which fits 4 GB; no server
+    on port 8001 any more. Song scores went from 8.6 to 9.0 on average, and all 26 genres are at 8.0 or more. Its language model was
+    tried and left out: no better songs, and gibberish for lyrics, in Hebrew above all.
+  - Length "Auto": as long as the lyrics take to sing. Songs at a fixed length dropped words.
+  - Remixes hardly took on the new genre (style 1 out of 10), because the model takes the beat from the source. The source is now
+    stretched to the genre's tempo first (style 4.5; released remixes get 6.3 on this scale), and the slider keeps from 1.6 (very different)
+    through 2.6 (middle) to 6.6 (.9 close) of 10 of the original's harmony. Tried without gain: the vocals alone as the source, the original's vocals
+    over a new instrumental, a club arrangement, a song of the genre as a reference.
+  - Installed: the engine (00:06) and the VST3 ("Auto" length, "Keep the original's tempo"), which Cubase loads the next time
+    the plugin is inserted; not yet seen inside Cubase. Tested through the installed engine: a Hebrew song with Auto length,
+    remixes, repaint, a 5-minute track, and one of Daniel's hum recordings.

@@ -21,10 +21,12 @@ Write-Host "Installed: $dst" -ForegroundColor Green
 $root = if ($env:LOCALAPPDATA -match "[^\x00-\x7F]") { "$env:SystemDrive\VortexForge" } else { Join-Path $env:LOCALAPPDATA "VortexForge" }
 $app = Join-Path $root "app"
 New-Item -ItemType Directory -Force $app | Out-Null
+Get-Process vortex-forge-engine -ErrorAction SilentlyContinue | Stop-Process -Force    # or its file can't be replaced
 foreach ($f in "vortex-forge-engine.exe", "vortex-forge-mcp.exe", "acestep_api.py", "Start-VortexForge.bat") {
     $p = Join-Path $here $f
     if ((Test-Path $p) -and $here -ne $app) { Copy-Item -Force $p $app }
 }
+if (Test-Path "$here\acestep.cpp") { Copy-Item -Recurse -Force "$here\acestep.cpp" $root }    # the music model's program
 # What hum-to-MIDI hears with (GAME, MIT licence) and plays on (GeneralUser GS): 75 MB, too big for the repository.
 $assets = Join-Path $app "assets"
 New-Item -ItemType Directory -Force $assets | Out-Null

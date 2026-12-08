@@ -88,6 +88,27 @@ jobs:
           '@ | Set-Content bridge_smoke.py
           python bridge_smoke.py "$PWD\dist\vortex-forge-mcp.exe"
 
+      # ---- the music model's program
+      - uses: actions/cache@v4
+        id: acestep
+        with:
+          path: acestep.cpp/dist
+          key: acestep.cpp-973517b-vulkan-1
+      - name: Build acestep.cpp
+        if: steps.acestep.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          git clone --recurse-submodules --shallow-submodules https://github.com/ServeurpersoCom/acestep.cpp.git acestep.cpp/src || exit /b 1
+          git -C acestep.cpp/src checkout 973517b && git -C acestep.cpp/src submodule update --init || exit /b 1
+          curl -sL -o micromamba.exe https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-win-64.exe || exit /b 1
+          micromamba.exe create -y -q -r %RUNNER_TEMP%\mamba -p %RUNNER_TEMP%\vk -c conda-forge shaderc libvulkan-headers libvulkan-loader spirv-headers ninja || exit /b 1
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          set "PATH=%RUNNER_TEMP%\vk\Library\bin;%PATH%"
+          cmake -S acestep.cpp/src -B acestep.cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_VULKAN=ON -DCMAKE_PREFIX_PATH="%RUNNER_TEMP%\vk\Library" || exit /b 1
+          cmake --build acestep.cpp/build --target ace-synth || exit /b 1
+          mkdir acestep.cpp\dist
+          copy acestep.cpp\build\ace-synth.exe acestep.cpp\dist\ && copy acestep.cpp\build\ggml*.dll acestep.cpp\dist\ && copy acestep.cpp\src\LICENSE acestep.cpp\dist\
+
       # ---- package
       - name: Package
         shell: pwsh
@@ -98,6 +119,7 @@ jobs:
           $sa = Get-ChildItem -Recurse -Filter "Vortex Forge.exe" build | Select-Object -First 1
           Copy-Item $sa.FullName pkg\
           Copy-Item dist\vortex-forge-engine.exe, dist\vortex-forge-mcp.exe pkg\
+          Copy-Item -Recurse acestep.cpp\dist pkg\acestep.cpp
           Copy-Item vortex-forge\windows\* pkg\
           Copy-Item vortex-forge\README.md pkg\
       - uses: actions/upload-artifact@v4

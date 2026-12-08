@@ -106,11 +106,13 @@ def forge_generate_advanced(style: str, lyrics: str = "", title: str = "", durat
 
 @mcp.tool()
 def forge_remix(source_path: str, style: str, strength: float = 0.6, duration_s: float | None = None,
-                bpm: float | None = None, lyrics: str = "", variations: int = 2) -> dict:
+                bpm: float | None = None, lyrics: str = "", variations: int = 2, keep_tempo: bool = False) -> dict:
     """Remix an existing audio file (absolute path, e.g. a bounced Cubase track) into another style.
-    strength 0-1: how much of the original survives (0.3 = loose reinterpretation, 0.8 = close)."""
+    strength 0-1: how much of the original survives (0.3 = loose reinterpretation, 0.8 = close).
+    bpm: the original's tempo. The remix is played at a tempo of its new genre unless keep_tempo is true."""
     return _wait(_post("/v1/remix", {"source_path": source_path, "style": style, "strength": strength,
-                                     "duration_s": duration_s, "bpm": bpm, "lyrics": lyrics, "variations": variations}))
+                                     "duration_s": duration_s, "bpm": bpm, "lyrics": lyrics, "variations": variations,
+                                     "keep_tempo": keep_tempo}))
 
 
 @mcp.tool()

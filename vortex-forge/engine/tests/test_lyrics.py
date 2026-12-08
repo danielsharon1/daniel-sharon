@@ -1,4 +1,4 @@
-from forge_engine.lyrics import parse_lyrics, plan_timeline
+from forge_engine.lyrics import natural_length, parse_lyrics, plan_timeline
 
 
 def test_colon_format_with_inline_text_and_numbering():
@@ -74,3 +74,12 @@ def test_timeline_without_duration_uses_line_counts():
     song = parse_lyrics("Intro:\n\nVerse:\na\nb\n\nChorus:\nx")
     plan_timeline(song, bpm=120)
     assert [s.bars for s in song.sections] == [8, 4, 2]
+
+
+def test_natural_length_leaves_time_for_every_line():
+    verse = "Verse:\n" + "line\n" * 8
+    assert natural_length(parse_lyrics(verse * 4), 120) == 145            # 32 lines of 4.5 s
+    assert natural_length(parse_lyrics("Intro:\n" + verse * 4), 120) == 160     # and 8 bars
+    # a drop lasts its 16 bars, whatever is sung over it
+    assert natural_length(parse_lyrics("Drop:\none line"), 120) == natural_length(parse_lyrics("Drop:"), 120) == 30
+    assert natural_length(parse_lyrics(verse * 40), 120) == 300

@@ -49,7 +49,8 @@ class RemixRequest(AudioRequest):
     lyrics: str = ""                    # as in GenerateRequest; empty = instrumental
     strength: float = Field(default=0.5, ge=0.0, le=1.0)   # 1 = stay close to the source, 0 = only loosely based on it
     duration_s: float | None = Field(default=None, ge=10, le=600)
-    bpm: float | None = Field(default=None, ge=30, le=300)            # the source's tempo
+    bpm: float | None = Field(default=None, ge=30, le=300)            # the source's tempo; None = heard in it
+    keep_tempo: bool = False            # otherwise the remix is played at a tempo of its new genre
     title: str = ""
     variations: int = Field(default=2, ge=1, le=4)
     seed: int | None = None

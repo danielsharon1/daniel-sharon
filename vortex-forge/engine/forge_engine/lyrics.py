@@ -46,6 +46,7 @@ DEFAULT_EMPTY_BARS = {
     "Pre-Chorus": 4, "Post-Chorus": 4,
 }
 BARS_PER_LYRIC_LINE = 2
+SECONDS_PER_LYRIC_LINE = 4.5        # sung, with the breath after it
 
 _ALIAS_LOOKUP: dict[str, str] = {}
 for canon, aliases in SECTION_ALIASES.items():
@@ -207,6 +208,16 @@ def plan_timeline(song: ParsedSong, bpm: float, duration_s: float | None = None,
         t += s.bars * bar_s
         s.end_s = round(t, 3)
     return song
+
+
+def natural_length(song: ParsedSong, bpm: float) -> float:
+    """Seconds it takes to sing the whole song. In less, the model leaves lines out."""
+    total = 0.0
+    for s in song.sections:
+        played = DEFAULT_EMPTY_BARS.get(s.name, 8) * 240 / bpm
+        sung = len(s.lines) * SECONDS_PER_LYRIC_LINE
+        total += max(sung, played) if s.name in INSTRUMENTAL_SECTIONS else sung or played
+    return min(300.0, max(30.0, 5.0 * round(total / 5)))
 
 
 def lyric_template(style: str = "song") -> str:

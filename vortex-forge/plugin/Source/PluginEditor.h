@@ -135,6 +135,7 @@ private:
     juce::Label closeLabel { {}, "Close to the original" }, differentLabel { {}, "Very different" };
     juce::Slider remixChange { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     juce::ComboBox remixVariations;
+    juce::ToggleButton remixKeepTempo { "Keep the original's tempo" };
     juce::TextButton remixButton { "Remix" };
 
     // --- Hum

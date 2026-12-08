@@ -86,9 +86,10 @@ def fit_tempo(genre: Genre | None, project_bpm: float | None) -> float | None:
     if not genre:
         return project_bpm
     low, high, usual = genre.bpm
-    if not project_bpm:
+    unset = round(project_bpm or 120) == 120
+    if not project_bpm or unset and abs(usual - 120) > 12:
         return usual
     for bpm in (project_bpm, project_bpm * 2, project_bpm / 2):
         if low - 1 <= bpm <= high + 1:
             return bpm
-    return usual if round(project_bpm) == 120 else project_bpm
+    return usual if unset else project_bpm

@@ -13,7 +13,7 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
 ## Architecture
 
 ```
- Cubase ── Vortex Forge VST3 (JUCE) ──┐                      ┌── ACE-Step 1.5 API (127.0.0.1:8001, GPU)
+ Cubase ── Vortex Forge VST3 (JUCE) ──┐                      ┌── ACE-Step 1.5 XL (acestep.cpp, GPU; started per track)
                                       ├─ HTTP ─ Forge Engine ┤
  Cubase Copilot ── MCP (forge_mcp.py)─┘    (127.0.0.1:7865)  └── hum→MIDI (GAME singing transcriber, CPU)
 ```
@@ -22,7 +22,8 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
   Reads the project tempo, records the track input for humming, and results are dragged straight onto the timeline.
 - **engine/** – Python service. Lyrics/structure parser (English + Hebrew section names), 311 genres
   (`genre_data.py`: sound, tempo and arrangement, named in English or Hebrew),
-  job queue, ACE-Step client, hum→MIDI transcriber, section-marker MIDI export. `mock` provider for working without a GPU.
+  job queue, hum→MIDI transcriber, section-marker MIDI export. Providers: `acestep_cpp.py` (used when installed), `acestep.py`
+  (a running ACE-Step API server) and `mock.py` for working without a GPU.
 - **copilot-bridge/** – MCP server exposing the engine as tools to an AI assistant.
 
 ## Setup (Windows)
@@ -31,11 +32,11 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
 `VortexForge-Windows`): the VST3, a standalone app, `vortex-forge-engine.exe`, `vortex-forge-mcp.exe` and the
 scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Studio needed. Manual build:
 
-1. **Music model** – run `windows\Setup-ACEStep.ps1` once: it installs
-   [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5). Afterwards **Start Vortex Forge** in the Start menu
-   starts the model's API and the engine; the models (about 9 GB) download on first run. It goes through
-   `windows\acestep_api.py`, which fits ACE-Step to small GPUs (INT8, CPU offload, no language model) and to GPUs
-   without bfloat16 (GTX 16xx), where ACE-Step's own `start_api_server.bat` gives silence or is very slow.
+1. **Music model** – run `windows\Setup-ACEStep.ps1` once: it downloads [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5)
+   XL turbo, compressed (4.1 GB), for [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp), which is in the bundle
+   (built from source by the workflow). A graphics card with 4 GB and Vulkan is enough. Afterwards **Start Vortex Forge** in
+   the Start menu starts the engine, which runs the model only while it makes a track. (An ACE-Step server installed by an
+   older version, with `windows\acestep_api.py`, still works where these models aren't installed.)
 2. **Engine** – Python 3.11+:
    ```
    cd vortex-forge\engine
@@ -60,7 +61,7 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 ## Using it in Cubase
 
 - Insert **Vortex Forge** on an audio track. Create tab: type a genre (Simple) or a style plus lyrics (Advanced),
-  set the length, press Generate, drag a version onto the track. In Advanced mode the "section markers" MIDI
+  press Generate, drag a version onto the track. Length "Auto" is as long as the lyrics take to sing. In Advanced mode the "section markers" MIDI
   carries Intro/Verse/Chorus marker events (enable marker import in Cubase's MIDI-file preferences).
 - **Lyrics format** – a header on its own line, `Chorus:` or `[Chorus]`; Hebrew works (`פזמון:`, `בית:`, `גשר:`).
   An empty section is instrumental. Recognised: Intro, Verse, Pre-Chorus, Chorus, Post-Chorus, Bridge, Build,
@@ -70,7 +71,9 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
   or half time); a project left at Cubase's 120 gets the genre's. Club music comes out instrumental unless a voice is asked
   for ("trance with a female vocal"); words to sing need Advanced.
 - **Remix** – the circular arrows on a finished track open its remix page: a new style (empty = the same), its lyrics to
-  edit, and how close to the original to stay. Dropping a WAV/MP3 on the plugin opens the page for that file.
+  edit, and how close to the original to stay. The original is sped up or slowed down to the new genre's tempo, since a genre
+  is hardly itself at another's, unless "Keep the original's tempo" is on. Dropping a WAV/MP3 on the plugin opens the page
+  for that file.
 - **Hum > Instrument** – put the plugin on a track with your mic as input and monitoring on, Record, hum, Stop.
   You get the melody to drag into the project as MIDI, as a WAV played on the chosen instrument (Hebrew names work: חצוצרה),
   or as a WAV of your own voice. Hum at any tempo: your quarter note becomes the project's. Humming while the project plays
@@ -82,7 +85,7 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 |---|---|---|
 | GET | `/health` | – |
 | POST | `/v1/generate` | `mode` simple/advanced, `description` \| `style`+`lyrics`, `duration_s`, `bpm` \| `project_bpm`, `key_scale`, `instrumental`, `vocal_gender`, `variations` |
-| POST | `/v1/remix` | `source_path`, `style`, `lyrics`, `strength` (1 = close to the source, 0 = loosely based on it), `duration_s`, `bpm` |
+| POST | `/v1/remix` | `source_path`, `style`, `lyrics`, `strength` (1 = close to the source, 0 = loosely based on it), `keep_tempo`, `duration_s`, `bpm` (the source's) |
 | POST | `/v1/genre` | `text`, `project_bpm`: the genre a description is taken for |
 | GET | `/v1/presets` | – (all genres) |
 | POST | `/v1/repaint` | `source_path`, `start_s`, `end_s`, `style`, `lyrics` |
@@ -98,14 +101,20 @@ Each POST that makes audio also takes `sample_rate`: the project's rate, since C
 ```
 cd engine && pip install -e .[dev] && pytest
 ```
-86 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
-the REST API end to end, and the ACE-Step client against a fake server built from ACE-Step's documented API.
+99 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
+the REST API end to end, finding and changing a song's tempo, and both ACE-Step providers against fakes of them.
 
 ## Status / not yet verified
 
-- Run on Windows 11 with Cubase Pro 11 and a real ACE-Step server on a 4 GB GTX 1650 SUPER (2026-12-08): generate,
-  remix, repaint, hum→MIDI, dragging a result onto the timeline, and requests through Cubase Copilot. 30 s of music
-  takes about 20 s there. Not yet checked: vocals by ear.
+- Run on Windows 11 with Cubase Pro 11 and a 4 GB GTX 1650 SUPER (2026-12-08): generate, remix, repaint, hum→MIDI,
+  dragging a result onto the timeline, and requests through Cubase Copilot. With acestep.cpp, two minutes of music take about
+  45 s there, four about 90 s, and five over 6 minutes: past four, the model no longer fits in 4 GB.
+- Songs, scored by programs against real songs of each genre (how alike they sound, the music, the sound, the mix, and which of the
+  words a speech recogniser hears): one song in each of 26 genres got 8.0 to 9.8 out of 10, 9.0 on average. Techno and drum and
+  bass fall to 7.8 with some seeds. Nobody has judged them by ear yet.
+- Remixes, scored the same way on 8 pairs of genres, slider in the middle: music 9.4, sound 9.7, mix 9.1, words 7.2, and 4.5 for sounding like
+  the new genre, where released remixes by artists get 6.3. Before the tempo was changed that was about 1. A new song in the
+  genre with the same words also gets about 4.6, so the rest is in the words' structure: verses written for pop, in techno.
 - ACE-Step code and model weights are MIT (checked on the Hugging Face model card).
 - Hum→MIDI, measured on 90 recordings of people humming known melodies (HumTrans): 82% of the notes right and 84% of the
   rhythm, whatever the project's tempo (the pitch tracker before it, which still runs where the model isn't installed: 64%, and

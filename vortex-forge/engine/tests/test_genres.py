@@ -31,6 +31,9 @@ def test_tempo_follows_the_project_only_where_the_genre_can():
     assert fit_tempo(drill, 145) == 145                   # in range
     assert fit_tempo(drill, 70) == 140                    # double time sits on the same grid
     assert fit_tempo(drill, 120) == drill.bpm[2]          # a project nobody set a tempo for
+    rap, techno, house = find_genre("rap"), find_genre("techno"), find_genre("house")
+    assert fit_tempo(rap, 120) == 95 and fit_tempo(rap, 119) == 119     # 120 suits some rap, but nobody chose it
+    assert fit_tempo(techno, 120) == 130 and fit_tempo(house, 120) == 120
     assert fit_tempo(drill, 100) == 100                   # a tempo somebody chose
     assert fit_tempo(drill, None) == drill.bpm[2] and fit_tempo(None, 97) == 97
 

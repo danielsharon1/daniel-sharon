@@ -9,6 +9,8 @@ const auto kText    = juce::Colour (0xffe8e6f0);
 const auto kDim     = juce::Colour (0xff9a97a8);
 const auto kError   = juce::Colour (0xffff6b6b);
 
+constexpr double kAutoLength = 10.0;     // the bottom of the length slider: the engine chooses
+
 const char* kInstruments[] = { "trumpet", "saxophone", "violin", "cello", "strings", "flute", "clarinet", "trombone",
                                "french horn", "piano", "electric piano", "acoustic guitar", "electric guitar", "bass",
                                "synth bass", "synth lead", "pad", "choir", "sitar", "oud" };
@@ -272,9 +274,12 @@ VortexForgeEditor::VortexForgeEditor (VortexForgeProcessor& p)
 
     templateButton.onClick = [this] { lyrics.setText (kSongTemplate); };
 
-    duration.setRange (15.0, 360.0, 5.0);
-    duration.setValue (180.0);
-    duration.setTextValueSuffix (" s");
+    duration.setRange (kAutoLength, 360.0, 5.0);
+    duration.textFromValueFunction = [] (double v) { return v <= kAutoLength ? juce::String ("Auto") : juce::String (juce::roundToInt (v)) + " s"; };
+    duration.valueFromTextFunction = [] (const juce::String& t) { return t.containsIgnoreCase ("auto") ? kAutoLength : t.getDoubleValue(); };
+    duration.setValue (kAutoLength);
+    duration.updateText();
+    duration.setTooltip ("Auto: as long as the lyrics take to sing, or two minutes");
     useProjectTempo.setToggleState (true, juce::dontSendNotification);
     useProjectTempo.onClick = [this] { bpm.setEnabled (! useProjectTempo.getToggleState()); genreHintCountdown = 1; };
     bpm.setRange (60.0, 200.0, 1.0);
@@ -339,6 +344,7 @@ VortexForgeEditor::VortexForgeEditor (VortexForgeProcessor& p)
     remixGenre.onChange = [this] { addGenreTo (remixGenre, remixStyle); };
     remixChange.setRange (0.0, 1.0, 0.05);
     remixChange.setDoubleClickReturnValue (true, 0.5);
+    remixKeepTempo.setTooltip ("Otherwise the remix is played at a tempo of its new genre");
     differentLabel.setJustificationType (juce::Justification::centredRight);
     for (int i = 1; i <= 4; ++i)
         remixVariations.addItem (juce::String (i) + (i == 1 ? " version" : " versions"), i);
@@ -347,7 +353,7 @@ VortexForgeEditor::VortexForgeEditor (VortexForgeProcessor& p)
     remixButton.onClick = [this] { onRemix(); };
     for (juce::Component* c : std::initializer_list<juce::Component*> {
              &remixBack, &remixTitle, &remixStyleLabel, &remixStyle, &remixGenre, &remixLyricsLabel, &remixLyrics,
-             &closeLabel, &remixChange, &differentLabel, &remixVariations, &remixButton })
+             &closeLabel, &remixChange, &differentLabel, &remixKeepTempo, &remixVariations, &remixButton })
         remixPage.addAndMakeVisible (c);
     remixPage.onResize = [this]
     {
@@ -367,6 +373,7 @@ VortexForgeEditor::VortexForgeEditor (VortexForgeProcessor& p)
         auto bottom = r.removeFromBottom (36);
         remixButton.setBounds (bottom.removeFromRight (140));
         remixVariations.setBounds (bottom.removeFromRight (120).reduced (6, 4));
+        remixKeepTempo.setBounds (bottom.removeFromLeft (220));
         auto change = r.removeFromBottom (36);
         closeLabel.setBounds (change.removeFromLeft (150));
         differentLabel.setBounds (change.removeFromRight (110));
@@ -693,7 +700,8 @@ void VortexForgeEditor::onGenerate()
         body->setProperty ("lyrics", lyrics.getText());
         title = style.isEmpty() ? juce::String ("custom song") : style.getText();
     }
-    body->setProperty ("duration_s", duration.getValue());
+    if (duration.getValue() > kAutoLength)
+        body->setProperty ("duration_s", duration.getValue());
     body->setProperty (useProjectTempo.getToggleState() ? "project_bpm" : "bpm", effectiveBpm());
     body->setProperty ("instrumental", instrumental.getToggleState());
     body->setProperty ("variations", variations.getSelectedId());
@@ -709,6 +717,7 @@ void VortexForgeEditor::openRemix (const ForgeResultItem& source)
                                                               : "Same style: " + source.style, kDim);
     remixLyrics.setText (source.lyrics, false);
     remixChange.setValue (0.5, juce::dontSendNotification);
+    remixKeepTempo.setToggleState (false, juce::dontSendNotification);
     tabs.setVisible (false);
     remixPage.setVisible (true);
     remixStyle.grabKeyboardFocus();
@@ -732,6 +741,7 @@ void VortexForgeEditor::onRemix()
     body->setProperty ("style", newStyle.isEmpty() ? remixSource.style : newStyle);
     body->setProperty ("lyrics", remixLyrics.getText());
     body->setProperty ("strength", 1.0 - remixChange.getValue());
+    body->setProperty ("keep_tempo", remixKeepTempo.getToggleState());
     if (remixSource.bpm > 0)
         body->setProperty ("bpm", remixSource.bpm);
     body->setProperty ("variations", remixVariations.getSelectedId());

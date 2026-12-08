@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import threading
 import time
 import traceback
@@ -9,15 +10,19 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from . import tempo
 from .audio import convert_rate
 from .genres import find_genre, fit_tempo
 from .hum2midi import transcribe
 from .instruments import resolve_instrument
-from .lyrics import parse_lyrics, plan_timeline
+from .lyrics import natural_length, parse_lyrics, plan_timeline
 from .markers import write_marker_midi
 from .models import AudioRequest, GenerateRequest, Hum2MidiRequest, JobState, RemixRequest, RepaintRequest
 from .prompts import arrangement, build_caption, wants_vocals
 from .providers.base import MusicProvider, ProviderError, Track
+
+
+KEEPS_TEMPO = 0.8      # a remix this close to the original is played at its tempo
 
 
 def default_output_dir() -> Path:
@@ -33,10 +38,14 @@ def make_provider(name: str | None = None) -> MusicProvider:
         from .providers.mock import MockProvider
         return MockProvider()
     if name == "acestep":
+        from .providers import acestep_cpp
+        if native := acestep_cpp.installed():
+            return native
+    if name in ("acestep", "acestep-api"):
         from .providers.acestep import AceStepProvider
         return AceStepProvider(base_url=os.environ.get("ACESTEP_URL", "http://127.0.0.1:8001"),
                                api_key=os.environ.get("ACESTEP_API_KEY") or None)
-    raise ValueError(f"Unknown provider '{name}' (use 'acestep' or 'mock')")
+    raise ValueError(f"Unknown provider '{name}' (use 'acestep', 'acestep-api' or 'mock')")
 
 
 def _tracks(tracks: list[Track], req: AudioRequest) -> list[dict]:
@@ -115,7 +124,8 @@ class ForgeService:
                 # No lyrics: the genre's own arrangement. Measured, it helps the model as much as the caption does.
                 effective.lyrics = arrangement(genre, vocals)
             if song and song.sections:
-                plan_timeline(song, bpm or 120, req.duration_s)
+                effective.duration_s = req.duration_s or natural_length(song, bpm or 120)
+                plan_timeline(song, bpm or 120, effective.duration_s)
             tracks = self.provider.generate(effective, song, caption, out, progress)
             result: dict = {"tracks": _tracks(tracks, req), "caption": caption, "output_dir": str(out),
                             "genre": genre.name if genre else None}
@@ -137,8 +147,23 @@ class ForgeService:
         song = parse_lyrics(req.lyrics)
         caption = build_caption(req.style, not song.instrumental)
         effective = req.model_copy(update={"style": caption, "lyrics": song.to_tagged_lyrics()})
-        self._spawn(job, lambda progress: {
-            "tracks": _tracks(self.provider.remix(effective, self._job_dir(job), progress), req), "caption": caption})
+
+        def work(progress):
+            with tempfile.TemporaryDirectory(prefix="forge-") as tmp:
+                progress(0.01, "listening to the original")
+                # A genre is hardly itself at another's tempo, so the original is brought to the new one's.
+                genre = find_genre(req.style)
+                bpm = req.bpm or (genre and tempo.estimate(req.source_path))
+                ratio = 1.0
+                if bpm and not req.keep_tempo and req.strength < KEEPS_TEMPO:
+                    ratio, effective.bpm = tempo.suit(genre, bpm)
+                if ratio != 1.0 and tempo.stretch_file(req.source_path, Path(tmp) / "source.wav", ratio):
+                    effective.source_path = str(Path(tmp) / "source.wav")
+                tracks = self.provider.remix(effective, self._job_dir(job), progress)
+            return {"tracks": _tracks(tracks, req), "caption": caption, "genre": genre.name if genre else None,
+                    "tempo_ratio": round(ratio, 3)}
+
+        self._spawn(job, work)
         return job
 
     def repaint(self, req: RepaintRequest) -> JobState:
