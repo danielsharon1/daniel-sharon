@@ -11,10 +11,14 @@ Cubase 11.0.41, empty test projects, Copilot on Stereo Out Ins. 1. Nothing saved
 
 MIDI functions ran with no MIDI part in the project, so only the command chosen was checked, not its effect.
 
+## Fixed, retested on 4bb4e1f
+
+- Clip edits did nothing when the MixConsole was the last active window (2fe8f74). Now select all, zoom, reverse, mute, duplicate, Sample Editor, Detect Silence and lock act on the clip with the MixConsole in front.
+- Normalize ran at once at Maximum Peak Level -50.00 dB and nearly silenced the clip (b840393). Now it warns and asks, and cancel works; running it after the question was not tested.
+
 ## Open
 
-- Clip edits do nothing when the MixConsole was the last active window, yet Copilot reports "בוצע" (2fe8f74). With the project window active they work.
-- Normalize runs at once at Maximum Peak Level -50.00 dB and nearly silences the clip (b840393). "בטל" restores it.
-- A duplicated track is listed as "Audio0" (32dc40b).
-- Not retested after being inconclusive: split at cursor, bounce, region, Fill Loop.
+- Normalize can't be given a level yet.
+- A duplicated track is listed as "Audio0"; Cubase calls it "Audio 01 (D)".
+- Inconclusive: bounce, split at cursor, region, Fill Loop.
 - Microphone voice input: waiting for a test with Daniel at the PC.
