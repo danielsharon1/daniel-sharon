@@ -26,6 +26,10 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
 
 ## Setup (Windows)
 
+**Ready-made build:** every push builds a Windows bundle in GitHub Actions (workflow *Vortex Forge*, artifact
+`VortexForge-Windows`): the VST3, a standalone app, `vortex-forge-engine.exe`, `vortex-forge-mcp.exe` and the
+scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Studio needed. Manual build:
+
 1. **Music model** – install [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (portable package or
    `uv sync`), then start its API: `start_api_server.bat` (or `uv run acestep-api`). Models download on first run.
 2. **Engine** – Python 3.11+:
@@ -38,7 +42,7 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
 3. **Plugin** – Visual Studio 2022 + CMake:
    ```
    cd vortex-forge\plugin
-   cmake -B build -G "Visual Studio 17 2022"
+   cmake -B build -A x64
    cmake --build build --config Release --target VortexForge_VST3
    ```
    Copy `build\VortexForge_artefacts\Release\VST3\Vortex Forge.vst3` to `C:\Program Files\Common Files\VST3\`,
@@ -85,6 +89,7 @@ the REST API end to end, and the ACE-Step client against a fake server built fro
 
 - Not yet run against a real ACE-Step server or inside Cubase on Windows (built and click-tested as a Linux
   standalone app against the engine).
-- ACE-Step model-weights licence not yet confirmed for commercial release.
-- Hum→MIDI is tested on synthetic humming; needs tuning on real recordings.
+- ACE-Step code and model weights are MIT (checked on the Hugging Face model card).
+- Hum→MIDI is tested on synthetic humming and on one real recording (an instrumental Suno take with
+  accompaniment, where the melody came through note-for-note); still needs tuning on real hummed takes.
 - Next: ARA2 (remix a clip straight from the timeline), stems, auto-import via the Copilot.
