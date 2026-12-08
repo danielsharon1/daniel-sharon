@@ -1411,6 +1411,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // regression pass: "תשים את Audio 01 על -6" looked for an effect named "audio"
     await sayWait("תשים את הבס על -6", /Bass: .* → ≈-6\.0 dB/, 60000);
     await sayWait("תשים את הבס על מינוס 10", /→ ≈-10\.0 dB/, 60000);
+    // a plug-in named but not installed (Wolf Shaper, deleted) is said missing first, not "several fit 'shaper'"
+    await sayWait("תוסיף Wolf Shaper על הבס", /לא מצאתי "Wolf Shaper" בפלאגינים שמותקנים אצלך/, 60000);
+    await sayWait("ביטול", /לא שיניתי כלום/);
     await sayWait("תעקוף את כל האפקטים בבס", /כל האפקטים ב-.*כבויים/, 60000); if (!(await off())) throw new Error("all off");
     await sayWait("בטל", /ביטלתי/); if (await off()) throw new Error("all undo");
   });
