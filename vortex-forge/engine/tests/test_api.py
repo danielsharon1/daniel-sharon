@@ -1,0 +1,192 @@
+"""End-to-end through the REST API with the mock provider, and the ACE-Step
+client against a fake server that follows ACE-Step's documented protocol."""
+import json
+import time
+import wave
+
+import httpx
+import mido
+from fastapi.testclient import TestClient
+
+from forge_engine.models import GenerateRequest, RemixRequest
+from forge_engine.providers.acestep import AceStepProvider
+from forge_engine.providers.mock import MockProvider
+from forge_engine.server import create_app
+from forge_engine.service import ForgeService
+
+from .test_hum2midi import synth_hum
+
+
+def wait(client, job_id, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        j = client.get(f"/v1/jobs/{job_id}").json()
+        if j["status"] in ("done", "error"):
+            return j
+        time.sleep(0.05)
+    raise AssertionError("job did not finish")
+
+
+def make_client(tmp_path, provider=None):
+    out = tmp_path / "out"
+    out.mkdir(exist_ok=True)
+    return TestClient(create_app(ForgeService(provider or MockProvider(), out)))
+
+
+def test_health_and_presets(tmp_path):
+    c = make_client(tmp_path)
+    h = c.get("/health").json()
+    assert h["ok"] and h["provider"] == "mock" and "remix" in h["capabilities"]
+    assert any(g["name"] == "psytrance" for g in c.get("/v1/presets").json()["genres"])
+
+
+def test_simple_generation(tmp_path):
+    c = make_client(tmp_path)
+    job = c.post("/v1/generate", json={"mode": "simple", "description": "psytrance", "duration_s": 12}).json()
+    j = wait(c, job["id"])
+    assert j["status"] == "done", j
+    tracks = j["result"]["tracks"]
+    assert len(tracks) == 2
+    with wave.open(tracks[0]["path"]) as w:
+        assert abs(w.getnframes() / w.getframerate() - 12) < 0.01
+    assert tracks[0]["bpm"] == 142    # psytrance preset tempo
+
+
+def test_advanced_generation_writes_structure_and_markers(tmp_path):
+    c = make_client(tmp_path)
+    lyrics = "Intro:\n\nVerse:\nline one\nline two\n\nChorus:\nhook\n\nOutro:"
+    job = c.post("/v1/generate", json={"mode": "advanced", "style": "melodic techno", "lyrics": lyrics,
+                                       "duration_s": 60, "bpm": 120, "variations": 1}).json()
+    j = wait(c, job["id"])
+    assert j["status"] == "done", j
+    st = j["result"]["structure"]
+    assert [s["label"] for s in st["sections"]] == ["Intro", "Verse", "Chorus", "Outro"]
+    assert "melodic techno" in j["result"]["caption"] and "120 bpm" in j["result"]["caption"]
+    mid = mido.MidiFile(j["result"]["markers_midi"])
+    markers = [m.text for tr in mid.tracks for m in tr if m.type == "marker"]
+    assert markers == ["Intro", "Verse", "Chorus", "Outro"]
+
+
+def test_validation_errors(tmp_path):
+    c = make_client(tmp_path)
+    assert c.post("/v1/generate", json={"mode": "simple", "description": ""}).status_code == 422
+    assert c.post("/v1/remix", json={"source_path": "/nope.wav", "style": "x"}).status_code == 404
+    assert c.get("/v1/jobs/unknown").status_code == 404
+
+
+def test_hum2midi_endpoint(tmp_path):
+    c = make_client(tmp_path)
+    src = synth_hum(tmp_path / "hum.wav")
+    job = c.post("/v1/hum2midi", json={"audio_path": str(src), "instrument": "חצוצרה", "bpm": 100}).json()
+    assert job["status"] == "done"
+    assert job["result"]["instrument"] == "trumpet"
+    assert len(job["result"]["notes"]) == 9
+    # served back through the file endpoint, and nothing outside the output dir is
+    assert c.get("/v1/files", params={"path": job["result"]["midi_path"]}).status_code == 200
+    assert c.get("/v1/files", params={"path": str(src)}).status_code == 403
+
+
+def test_hum2midi_with_audio_render(tmp_path):
+    c = make_client(tmp_path)
+    src = synth_hum(tmp_path / "hum.wav")
+    job = c.post("/v1/hum2midi", json={"audio_path": str(src), "instrument": "trumpet", "bpm": 100,
+                                       "render_audio": True}).json()
+    j = wait(c, job["id"])
+    assert j["status"] == "done" and j["result"]["tracks"] and j["result"]["notes"]
+
+
+def test_remix_with_mock(tmp_path):
+    c = make_client(tmp_path)
+    src = synth_hum(tmp_path / "song.wav")
+    j = wait(c, c.post("/v1/remix", json={"source_path": str(src), "style": "progressive house",
+                                          "duration_s": 15}).json()["id"])
+    assert j["status"] == "done" and len(j["result"]["tracks"]) == 2
+
+
+# ---------------------------------------------------------------- ACE-Step protocol
+
+class FakeAceStep:
+    """Implements the subset of ACE-Step 1.5's REST API that the provider uses."""
+
+    def __init__(self, polls_before_done=2, fail=False):
+        self.requests = []
+        self.polls = 0
+        self.polls_before_done = polls_before_done
+        self.fail = fail
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/health":
+            return httpx.Response(200, json={"status": "ok"})
+        if path == "/release_task":
+            ctype = request.headers.get("content-type", "")
+            body = json.loads(request.content) if ctype.startswith("application/json") else {"_multipart": ctype}
+            self.requests.append(body)
+            return httpx.Response(200, json={"data": {"task_id": "t1", "status": "queued", "queue_position": 1},
+                                             "code": 200, "error": None})
+        if path == "/query_result":
+            self.polls += 1
+            if self.polls <= self.polls_before_done:
+                return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 0, "result": None}]})
+            if self.fail:
+                return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 2, "result": "OOM"}]})
+            items = [{"file": "/v1/audio?path=%2Ftmp%2Fapi_audio%2Fa1.wav", "metas": {"bpm": 140, "duration": 30,
+                      "keyscale": "F# minor", "genres": "psytrance"}, "seed_value": "11,22", "prompt": "cap", "lyrics": "[Instrumental]"},
+                     {"file": "/v1/audio?path=%2Ftmp%2Fapi_audio%2Fa2.wav", "metas": {"bpm": 140, "duration": 30},
+                      "seed_value": "11,22"}]
+            return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 1, "result": json.dumps(items)}]})
+        if path == "/v1/audio":
+            return httpx.Response(200, content=b"RIFFfake" + request.url.params["path"].encode())
+        return httpx.Response(404)
+
+
+def ace(fake):
+    client = httpx.Client(base_url="http://ace", transport=httpx.MockTransport(fake))
+    return AceStepProvider(base_url="http://ace", client=client, poll_s=0)
+
+
+def test_acestep_simple_mode_request_and_download(tmp_path):
+    fake = FakeAceStep()
+    tracks = ace(fake).generate(GenerateRequest(description="goa trance", instrumental=True, duration_s=30),
+                                None, "", tmp_path, lambda *_: None)
+    req = fake.requests[0]
+    assert req["sample_mode"] is True and "goa trance" in req["sample_query"] and "instrumental" in req["sample_query"]
+    assert req["audio_duration"] == 30 and req["batch_size"] == 2
+    assert [t.seed for t in tracks] == ["11", "22"]
+    assert tracks[0].bpm == 140 and tracks[0].key_scale == "F# minor"
+    assert tracks[0].path.endswith(".wav")
+    assert open(tracks[1].path, "rb").read().endswith(b"/tmp/api_audio/a2.wav")
+
+
+def test_acestep_advanced_mode_sends_tagged_lyrics(tmp_path):
+    from forge_engine.lyrics import parse_lyrics
+    fake = FakeAceStep(polls_before_done=0)
+    song = parse_lyrics("Intro:\n\nChorus:\nhook line")
+    ace(fake).generate(GenerateRequest(mode="advanced", style="techno", lyrics="x", bpm=130, key_scale="A minor"),
+                       song, "techno, 130 bpm", tmp_path, lambda *_: None)
+    req = fake.requests[0]
+    assert req["prompt"] == "techno, 130 bpm"
+    assert req["lyrics"] == "[Intro]\n\n[Chorus]\nhook line"
+    assert req["bpm"] == 130 and req["key_scale"] == "A minor"
+    assert "sample_mode" not in req
+
+
+def test_acestep_remix_uses_multipart_cover(tmp_path):
+    fake = FakeAceStep(polls_before_done=0)
+    src = synth_hum(tmp_path / "src.wav")
+    ace(fake).remix(RemixRequest(source_path=str(src), style="house", strength=0.4), tmp_path, lambda *_: None)
+    assert fake.requests[0]["_multipart"].startswith("multipart/form-data")
+
+
+def test_acestep_failure_is_reported(tmp_path):
+    import pytest
+    from forge_engine.providers.base import ProviderError
+    with pytest.raises(ProviderError, match="failed"):
+        ace(FakeAceStep(polls_before_done=0, fail=True)).generate(
+            GenerateRequest(description="x"), None, "", tmp_path, lambda *_: None)
+
+
+def test_acestep_unreachable_health():
+    p = AceStepProvider(base_url="http://127.0.0.1:9")
+    h = p.health()
+    assert h["ok"] is False and "acestep-api" in h["error"]

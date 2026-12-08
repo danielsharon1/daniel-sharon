@@ -1,0 +1,161 @@
+"""Job orchestration: one place that the REST API, the plugin and the Copilot bridge all go through."""
+from __future__ import annotations
+
+import os
+import threading
+import time
+import traceback
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from .hum2midi import transcribe
+from .instruments import resolve_instrument
+from .lyrics import parse_lyrics, plan_timeline
+from .markers import write_marker_midi
+from .models import GenerateRequest, Hum2MidiRequest, JobState, RemixRequest, RepaintRequest
+from .prompts import build_caption, find_preset
+from .providers.base import MusicProvider, ProviderError
+
+
+def default_output_dir() -> Path:
+    env = os.environ.get("FORGE_OUTPUT_DIR")
+    base = Path(env) if env else Path.home() / "Documents" / "VortexForge"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def make_provider(name: str | None = None) -> MusicProvider:
+    name = (name or os.environ.get("FORGE_PROVIDER", "acestep")).lower()
+    if name == "mock":
+        from .providers.mock import MockProvider
+        return MockProvider()
+    if name == "acestep":
+        from .providers.acestep import AceStepProvider
+        return AceStepProvider(base_url=os.environ.get("ACESTEP_URL", "http://127.0.0.1:8001"),
+                               api_key=os.environ.get("ACESTEP_API_KEY") or None)
+    raise ValueError(f"Unknown provider '{name}' (use 'acestep' or 'mock')")
+
+
+class ForgeService:
+    def __init__(self, provider: MusicProvider, output_dir: Path | None = None):
+        self.provider = provider
+        self.output_dir = output_dir or default_output_dir()
+        self.jobs: dict[str, JobState] = {}
+        self._lock = threading.Lock()
+        # One GPU job at a time; queued jobs wait their turn.
+        self._gpu = ThreadPoolExecutor(max_workers=1, thread_name_prefix="forge-gpu")
+
+    # ------------------------------------------------------------ jobs
+
+    def _new_job(self, kind: str, request: dict) -> JobState:
+        job = JobState(id=uuid.uuid4().hex[:12], kind=kind, status="queued", request=request, created_at=time.time())
+        with self._lock:
+            self.jobs[job.id] = job
+        return job
+
+    def _update(self, job_id: str, **kw) -> None:
+        with self._lock:
+            job = self.jobs[job_id]
+            self.jobs[job_id] = job.model_copy(update=kw)
+
+    def get(self, job_id: str) -> JobState | None:
+        return self.jobs.get(job_id)
+
+    def list(self, limit: int = 50) -> list[JobState]:
+        return sorted(self.jobs.values(), key=lambda j: j.created_at, reverse=True)[:limit]
+
+    def _spawn(self, job: JobState, fn) -> None:
+        def run():
+            self._update(job.id, status="running", message="starting")
+            try:
+                result = fn(lambda p, m="": self._update(job.id, progress=round(p, 3), message=m))
+                self._update(job.id, status="done", progress=1.0, message="done", result=result, finished_at=time.time())
+            except (ProviderError, ValueError, FileNotFoundError) as e:
+                self._update(job.id, status="error", error=str(e), finished_at=time.time())
+            except Exception as e:  # noqa: BLE001 - surface unexpected failures to the client
+                traceback.print_exc()
+                self._update(job.id, status="error", error=f"{e.__class__.__name__}: {e}", finished_at=time.time())
+        self._gpu.submit(run)
+
+    def _job_dir(self, job: JobState) -> Path:
+        d = self.output_dir / time.strftime("%Y-%m-%d") / f"{job.kind}-{job.id}"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    # ------------------------------------------------------------ operations
+
+    def generate(self, req: GenerateRequest) -> JobState:
+        job = self._new_job("generate", req.model_dump())
+
+        def work(progress):
+            out = self._job_dir(job)
+            song = parse_lyrics(req.lyrics) if req.mode == "advanced" and req.lyrics.strip() else None
+            preset = find_preset(req.style or req.description)
+            bpm = req.bpm or (preset.bpm if preset else None)
+            caption = build_caption(req.style, req.instrumental, bpm, req.key_scale, req.vocal_gender) \
+                if req.mode == "advanced" else ""
+            effective = req.model_copy(update={"bpm": bpm})
+            if song and song.sections:
+                plan_timeline(song, bpm or 120, req.duration_s)
+            tracks = self.provider.generate(effective, song, caption, out, progress)
+            result: dict = {"tracks": [t.to_dict() for t in tracks], "caption": caption, "output_dir": str(out)}
+            if song and song.sections:
+                # Re-plan on the tempo/length the model actually produced.
+                real_bpm = tracks[0].bpm or bpm or 120
+                plan_timeline(song, real_bpm, tracks[0].duration_s or req.duration_s)
+                result["structure"] = song.to_dict()
+                result["markers_midi"] = str(write_marker_midi(song, out / "markers.mid", real_bpm))
+            return result
+
+        self._spawn(job, work)
+        return job
+
+    def remix(self, req: RemixRequest) -> JobState:
+        if not Path(req.source_path).is_file():
+            raise FileNotFoundError(f"Source audio not found: {req.source_path}")
+        job = self._new_job("remix", req.model_dump())
+        self._spawn(job, lambda progress: {
+            "tracks": [t.to_dict() for t in self.provider.remix(req, self._job_dir(job), progress)]})
+        return job
+
+    def repaint(self, req: RepaintRequest) -> JobState:
+        if not Path(req.source_path).is_file():
+            raise FileNotFoundError(f"Source audio not found: {req.source_path}")
+        if req.end_s <= req.start_s:
+            raise ValueError("end_s must be after start_s")
+        job = self._new_job("repaint", req.model_dump())
+        self._spawn(job, lambda progress: {
+            "tracks": [t.to_dict() for t in self.provider.repaint(req, self._job_dir(job), progress)]})
+        return job
+
+    def hum2midi(self, req: Hum2MidiRequest) -> JobState:
+        """MIDI transcription is fast and CPU-only, so it runs immediately; the
+        optional AI audio render is queued behind other GPU jobs."""
+        if not Path(req.audio_path).is_file():
+            raise FileNotFoundError(f"Recording not found: {req.audio_path}")
+        job = self._new_job("hum2midi", req.model_dump())
+        out = self._job_dir(job)
+        try:
+            canonical = resolve_instrument(req.instrument)[0].replace(" ", "_")
+            res = transcribe(req.audio_path, out / f"{Path(req.audio_path).stem}-{canonical}.mid",
+                             instrument=req.instrument, bpm=req.bpm, quantize_grid=req.quantize_grid,
+                             quantize_strength=req.quantize_strength, snap_key=req.snap_key)
+        except Exception as e:  # noqa: BLE001
+            self._update(job.id, status="error", error=str(e), finished_at=time.time())
+            return self.get(job.id)
+        result = res.to_dict()
+        if not res.notes:
+            result["warning"] = "No melody detected. Record closer to the mic, hum clearly, and avoid background music."
+        if not req.render_audio:
+            self._update(job.id, status="done", progress=1.0, result=result, finished_at=time.time())
+            return self.get(job.id)
+
+        def work(progress):
+            tracks = self.provider.render_instrument(req.audio_path, res.instrument, req.render_style,
+                                                     req.bpm, out, progress)
+            return {**result, "tracks": [t.to_dict() for t in tracks]}
+
+        self._update(job.id, result=result, message="MIDI ready, rendering audio")
+        self._spawn(job, work)
+        return job

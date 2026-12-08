@@ -1,0 +1,90 @@
+# Vortex Forge
+
+AI music creation inside Cubase: generate tracks from a genre or from structured lyrics, remix audio into another
+style, and turn a hummed melody into MIDI on any instrument. Runs locally on your own GPU with the open-source
+ACE-Step 1.5 model; no per-song fees. The Cubase Copilot can drive it through MCP.
+
+Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.md)
+
+| Advanced mode | Hum > Instrument |
+|---|---|
+| ![](docs/img/plugin-advanced.png) | ![](docs/img/plugin-hum.png) |
+
+## Architecture
+
+```
+ Cubase ── Vortex Forge VST3 (JUCE) ──┐                      ┌── ACE-Step 1.5 API (127.0.0.1:8001, GPU)
+                                      ├─ HTTP ─ Forge Engine ┤
+ Cubase Copilot ── MCP (forge_mcp.py)─┘    (127.0.0.1:7865)  └── hum→MIDI (YIN pitch tracker, CPU)
+```
+
+- **plugin/** – VST3 insert effect (C++/JUCE 8). Tabs: Create (Simple/Advanced), Remix, Hum > Instrument.
+  Reads the project tempo, records the track input for humming, and results are dragged straight onto the timeline.
+- **engine/** – Python service. Lyrics/structure parser (English + Hebrew section names), genre presets,
+  job queue, ACE-Step client, hum→MIDI transcriber, section-marker MIDI export. `mock` provider for working without a GPU.
+- **copilot-bridge/** – MCP server exposing the engine as tools to an AI assistant.
+
+## Setup (Windows)
+
+1. **Music model** – install [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (portable package or
+   `uv sync`), then start its API: `start_api_server.bat` (or `uv run acestep-api`). Models download on first run.
+2. **Engine** – Python 3.11+:
+   ```
+   cd vortex-forge\engine
+   pip install -e .
+   vortex-forge            # serves http://127.0.0.1:7865
+   ```
+   Env: `FORGE_PROVIDER=acestep|mock`, `ACESTEP_URL`, `FORGE_OUTPUT_DIR` (default `Documents\VortexForge`).
+3. **Plugin** – Visual Studio 2022 + CMake:
+   ```
+   cd vortex-forge\plugin
+   cmake -B build -G "Visual Studio 17 2022"
+   cmake --build build --config Release --target VortexForge_VST3
+   ```
+   Copy `build\VortexForge_artefacts\Release\VST3\Vortex Forge.vst3` to `C:\Program Files\Common Files\VST3\`,
+   then rescan plug-ins in Cubase (Studio > VST Plug-in Manager).
+4. **Copilot** (if it is an MCP client) – add:
+   ```json
+   { "mcpServers": { "vortex-forge": { "command": "python", "args": ["C:/path/to/vortex-forge/copilot-bridge/forge_mcp.py"] } } }
+   ```
+
+## Using it in Cubase
+
+- Insert **Vortex Forge** on an audio track. Create tab: type a genre (Simple) or a style plus lyrics (Advanced),
+  set the length, press Generate, drag a version onto the track. In Advanced mode the "section markers" MIDI
+  carries Intro/Verse/Chorus marker events (enable marker import in Cubase's MIDI-file preferences).
+- **Lyrics format** – a header on its own line, `Chorus:` or `[Chorus]`; Hebrew works (`פזמון:`, `בית:`, `גשר:`).
+  An empty section is instrumental. Recognised: Intro, Verse, Pre-Chorus, Chorus, Post-Chorus, Bridge, Build,
+  Drop, Breakdown, Instrumental, Outro.
+- **Remix** – drop a WAV/MP3 on the plugin (or Browse), type the new style, choose how much of the original to keep.
+- **Hum > Instrument** – put the plugin on a track with your mic as input and monitoring on, Record, hum, Stop.
+  You get a MIDI file in the project's key and tempo on the chosen instrument (Hebrew names work: חצוצרה).
+  Drag it to an instrument track.
+
+## REST API (127.0.0.1:7865)
+
+| Method | Path | Body |
+|---|---|---|
+| GET | `/health` | – |
+| POST | `/v1/generate` | `mode` simple/advanced, `description` \| `style`+`lyrics`, `duration_s`, `bpm`, `key_scale`, `instrumental`, `vocal_gender`, `variations` |
+| POST | `/v1/remix` | `source_path`, `style`, `strength` 0–1, `duration_s`, `bpm` |
+| POST | `/v1/repaint` | `source_path`, `start_s`, `end_s`, `style`, `lyrics` |
+| POST | `/v1/hum2midi` | `audio_path`, `instrument`, `bpm`, `quantize_grid`, `snap_key`, `render_audio` |
+| POST | `/v1/lyrics/parse` | `lyrics`, `bpm`, `duration_s` |
+| GET | `/v1/jobs/{id}` | – (poll until `done`/`error`; `result.tracks[].path`) |
+
+## Tests
+
+```
+cd engine && pip install -e .[dev] && pytest
+```
+32 tests: lyric parsing, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
+the REST API end to end, and the ACE-Step client against a fake server built from ACE-Step's documented API.
+
+## Status / not yet verified
+
+- Not yet run against a real ACE-Step server or inside Cubase on Windows (built and click-tested as a Linux
+  standalone app against the engine).
+- ACE-Step model-weights licence not yet confirmed for commercial release.
+- Hum→MIDI is tested on synthetic humming; needs tuning on real recordings.
+- Next: ARA2 (remix a clip straight from the timeline), stems, auto-import via the Copilot.

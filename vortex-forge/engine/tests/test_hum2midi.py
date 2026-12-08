@@ -1,0 +1,98 @@
+import wave
+
+import mido
+import numpy as np
+import pytest
+
+from forge_engine.hum2midi import transcribe
+from forge_engine.instruments import resolve_instrument
+
+MELODY = [(69, 1), (72, 1), (76, 1), (74, .5), (72, .5), (71, 1), (69, 1), (67, 1), (69, 2)]
+
+
+def synth_hum(path, melody=MELODY, bpm=100, sr=44100, detune_cents=0.0, noise=0.003,
+              vibrato=0.004, gap=0.0, width=2, seed=0):
+    rng = np.random.default_rng(seed)
+    beat = 60 / bpm
+    parts = [np.zeros(sr // 2)]
+    for n, b in melody:
+        f = 440 * 2 ** ((n - 69 + detune_cents / 100) / 12)
+        dur = b * beat - gap
+        t = np.arange(int(sr * dur)) / sr
+        ph = 2 * np.pi * f * np.cumsum(1 + vibrato * np.sin(2 * np.pi * 5.5 * t)) / sr
+        s = 0.6 * np.sin(ph) + 0.25 * np.sin(2 * ph) + 0.1 * np.sin(3 * ph)
+        env = np.minimum(1, np.minimum(t / 0.04, (t[-1] - t + 1e-9) / 0.06))
+        parts.append(0.5 * s * env)
+        if gap:
+            parts.append(np.zeros(int(sr * gap)))
+    parts.append(np.zeros(sr // 2))
+    x = np.concatenate(parts) + noise * rng.standard_normal(sum(len(p) for p in parts))
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(width)
+        w.setframerate(sr)
+        if width == 2:
+            w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+        else:  # 24-bit
+            v = (np.clip(x, -1, 1) * (2**23 - 1)).astype("<i4")
+            w.writeframes(b"".join(int(s).to_bytes(3, "little", signed=True) for s in v))
+    return path
+
+
+def pitches(res):
+    return [n["pitch"] for n in res.notes]
+
+
+def test_exact_melody_and_rhythm(tmp_path):
+    res = transcribe(synth_hum(tmp_path / "h.wav"), tmp_path / "o.mid", instrument="trumpet", bpm=100)
+    assert pitches(res) == [m for m, _ in MELODY]
+    durations = [round(n["end_s"] - n["start_s"], 2) for n in res.notes]
+    assert durations == [round(b * 0.6, 2) for _, b in MELODY]
+    assert res.key == "A minor"
+    assert res.program == 56 and res.instrument == "trumpet"
+
+
+def test_out_of_tune_singer_is_corrected(tmp_path):
+    # 35 cents flat throughout, which a real voice often is
+    res = transcribe(synth_hum(tmp_path / "h.wav", detune_cents=-35), tmp_path / "o.mid", bpm=100)
+    assert pitches(res) == [m for m, _ in MELODY]
+
+
+def test_detached_notes_and_noise(tmp_path):
+    res = transcribe(synth_hum(tmp_path / "h.wav", gap=0.08, noise=0.02, seed=3), tmp_path / "o.mid", bpm=100)
+    assert pitches(res) == [m for m, _ in MELODY]
+
+
+def test_24bit_and_repeated_notes(tmp_path):
+    mel = [(64, 1), (64, 1), (67, 1), (64, 1)]
+    res = transcribe(synth_hum(tmp_path / "h.wav", melody=mel, gap=0.1, width=3), tmp_path / "o.mid", bpm=100)
+    assert pitches(res) == [64, 64, 67, 64]
+
+
+def test_instrument_range_shift_and_midi_file(tmp_path):
+    res = transcribe(synth_hum(tmp_path / "h.wav"), tmp_path / "o.mid", instrument="bass", bpm=100)
+    assert res.octave_shift == -24
+    assert pitches(res)[0] == 69 - 24
+    mid = mido.MidiFile(tmp_path / "o.mid")
+    msgs = [m for tr in mid.tracks for m in tr]
+    assert any(m.type == "program_change" and m.program == 33 for m in msgs)
+    assert any(m.type == "track_name" and m.name == "Bass" for m in msgs)
+    assert sum(1 for m in msgs if m.type == "note_on") == len(MELODY)
+    tempo = next(m.tempo for m in msgs if m.type == "set_tempo")
+    assert mido.tempo2bpm(tempo) == pytest.approx(100)
+
+
+def test_silence_gives_no_notes(tmp_path):
+    p = tmp_path / "s.wav"
+    with wave.open(str(p), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+        w.writeframes(np.zeros(44100, "<i2").tobytes())
+    assert transcribe(p, tmp_path / "o.mid").notes == []
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("חצוצרה", "trumpet"), ("Trumpet", "trumpet"), ("a warm sax", "saxophone"),
+    ("כינור", "violin"), ("something weird", "synth lead"),
+])
+def test_instrument_names(name, expected):
+    assert resolve_instrument(name)[0] == expected
