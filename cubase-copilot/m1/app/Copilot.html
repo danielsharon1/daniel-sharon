@@ -3626,7 +3626,7 @@ const MENU_HE = [
   [/ (תדביק|הדבק|paste) /, "Edit > Paste", "edit"],
   [/ (תגזור|גזור|^ ?cut) (?!.*(בסרום|בסינת|ב-?[a-z]))/, "Edit > Cut", "edit"],
   [/ (תחתוך|חתוך|ספליט|split) .*(בסמן|במיקום|cursor)? /, "Edit > Functions > Split at Cursor", "edit"],
-  [/ (תשכפל|שכפל|דופליקייט|duplicate) .*(ערוץ|ערוצים|טראק|track)/, "Project > Duplicate Tracks", "edit"],
+  [/ (תשכפל|שכפל|דופליקייט|duplicate) .*(ערוץ|ערוצים|טראק|טרק|טרקים|track)/, "Project > Duplicate Tracks", "edit"],   // "טרק" too: it ran Edit > Duplicate (tester)
   [/ (תשכפל|שכפל|דופליקייט|duplicate) /, "Edit > Functions > Duplicate", "edit"],
   [/ (תמחק|מחק|delete) .*(זמן|תיבות|time) /, "Edit > Range > Delete Time", "edit", true],
   [/ (תעלה|תוריד|הזז|transpose) .*(אוקטבה|אוקטבות|חצי טון|חצאי טונים|סמיטון) /, "MIDI > Transpose Setup...", "dialog"],
@@ -3659,7 +3659,7 @@ const MENU_HE = [
   [/ (ערוץ|טראק|track) (טרנספוז|transpose) /, "Project > Add Track > Transpose", "edit"],
   [/ (ערוץ|טראק|track) (וידאו|video) /, "Project > Add Track > Video", "edit"],
   [/ (טראק פריסט|track preset|פריסט ערוץ) /, "Project > Add Track > Using Track Preset...", "dialog"],
-  [/ (תצבע|צבע|colorize|צבעים) .*(ערוץ|ערוצים|טראק)? /, "Project > Colorize", "edit"],
+  [/ (תצבע|צבע|colorize|צבעים) .*(ערוץ|ערוצים|טראק)? /, "Project > Colorize", "dialog"],   // it opens a window: not "בוצע" (tester)
   [/ (תמחק|תעיף|הסר|remove) .*(ערוצים ריקים|טרקים ריקים|טראקים ריקים|empty tracks) /, "Project > Remove Empty Tracks", "edit", true],
   [/ (תקפל|קפל|fold) .*(ערוצים|טראקים|תיקיות)? /, "Project > Track Folding > Fold Tracks", "view"],
   [/ (תפתח את התיקיות|unfold|תפרוס) /, "Project > Track Folding > Unfold Tracks", "view"],
@@ -3793,7 +3793,7 @@ const MENU_HE = [
   [/ (סייקל|cycle)|(תדליק|תכבה|תפעיל|תבטל) (את ה)?(לופ|לופים) /, "Transport > Transport Commands > Cycle", "toggle"],
 ];
 // Asking first: anything that removes, closes or replaces.
-const MENU_DANGER = /(remove|delete|empty trash|close|revert|new project|^file > open|permanent|flatten|minimize file|cut time|dissolve|crop|reconstruct|reset$|clear)/i;
+const MENU_DANGER = /(remove|delete|empty trash|close|revert|new project|^file > open|permanent|flatten|minimize file|cut time|dissolve|crop|reconstruct|(?<!midi > )reset$|clear)/i;   // MIDI > Reset (panic) is harmless and immediate (tester)
 // Commands on the selected tracks, and on the selected events: a channel named in the request is selected first (and
 // for events, all events on it), so "תעשה קוונטייז לערוץ 3" quantizes channel 3.
 const TRACK_SCOPED = /^project > (duplicate tracks|colorize|track folding > move|track versions)/i;
@@ -5201,6 +5201,14 @@ function honestGuard(t, text) {
   const say = (msg) => () => { toTeach(text, "guided"); return bot(msg + " לא שיניתי כלום."); };
   const has = (re) => re.test(t);
   if (has(/ (תהפוך|הפוך|invert) (את )?ה?(בחירה|סימון|selection) /)) return menu("Edit > Select > Invert");
+  // window-only commands said as what they are: the value is chosen in that window (tester: "בוצע" with red and 55 ignored)
+  if (has(/ (סווינג|swing) /)) return async () => { await menuCmd({ path: "Edit > Quantize Panel", kind: "view", danger: false }, text); const v = (String(text).match(/\d+/) || [])[0]; bot(`את ה-Swing${v ? ` (${esc(v)}%)` : ""} קובעים בפאנל שנפתח; את הערך עצמו אני עוד לא מזין.`); };
+  if (has(/ (תצבע|צבע|colorize) /) && has(/(אדום|כחול|ירוק|צהוב|כתום|סגול|ורוד|לבן|שחור|אפור|תכלת|red|blue|green|yellow|orange|purple|pink)/)) return async () => { await menuCmd({ path: "Project > Colorize", kind: "dialog", danger: false }, text); bot("את הצבע עצמו בוחרים בחלון שנפתח; אותו אני עוד לא בוחר."); };
+  if (has(/ (סולם|סקאלה|scale) /) && has(/(אקורד|chord)/)) return say(`הוספת סולם (Scale) ל-Chord Track אני עוד לא עושה. ב-Cubase: ב-Chord Track, Scale Track, או Chord Editor.`);
+  if (has(/ [וה]?(תשלב|שלב|combine) .*(כלי|tool)/)) return say(`הכלי המשולב (Combine Selection Tools) הוא כפתור בסרגל הכלים; אותו אני עוד לא לוחץ, ולא החלפתי כלי.`);
+  // "תמצא את הטרק Audio 02": that track selected (tester: "לא למדתי")
+  { const fm = t.match(/ [וה]?(תמצא|מצא|find|locate|תאתר|אתר) (?:לי )?(?:את )?(?:ה)?(?:טרק|טראק|ערוץ|track|channel) (.+?) $/);
+    if (fm) return () => withTarget(" " + fm[2] + " ", "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true)); }
   // "תפתח את ערוץ המיקסר של הטרק": the selected track's Channel Settings, not a new audio track
   if (has(/ (ערוץ ה?מיקסר|ערוץ במיקסר|channel settings|הגדרות ה?ערוץ) (של|ב) ?ה?(טרק|טראק|track|ערוץ)( ה?נבחר| הזה)? /)) return () => (canAutoInsert() ? withTarget(" הנבחר ", "לפתוח את ההגדרות", (chs) => channelSettingsCmd(chs[0])) : bot("את Channel Settings אני פותח רק כש-Copilot פתוח כפלאגין בתוך Cubase."));
   if (has(/ (מהסמן|מהקרסר|from (the )?cursor) (עד|to) (ה)?(סוף|end) /)) return menu("Edit > Select > From Cursor to End");
@@ -5213,7 +5221,9 @@ function honestGuard(t, text) {
   if (has(/ (תמתח|מתח|stretch|טיים ?סטרץ|time ?stretch) /) || (has(/ ה?(לופ|סמפל|סאמפל|קליפ|loop|sample|clip)( הזה)? (הוא |זה |ב-?)?\d+ ?(bpm|בפם|ביפיאם) /))) return say(`מתיחה של קליפ או לופ לטמפו (או הגדרת הטמפו של לופ) אני עוד לא עושה, ואת הטמפו של הפרויקט לא שיניתי. ב-Cubase: ${b("Sample Editor ← Musical Mode")}.`);
   if (has(/ (cc|סיסי|קונטרולר|controller) .*(לאוטומציה|automation)/)) return say(`המרה של CC לאוטומציה אני עוד לא עושה. ב-Cubase: בעורך ה-MIDI, ${b("MIDI ← Functions")}, או העתקה ידנית לנתיב האוטומציה.`);
   if (has(/ (כוכבים|כוכב|rating|דירוג|stars?) /)) return say(`דירוג בכוכבים אני עוד לא עושה. ב-Cubase: ב-MediaBay או ב-Info Line של הקליפ.`);
-  if (has(/ (ערוץ|ערוצי|מיקס|cue|קיו|track|channel) (ה)?(אוזניות|headphones?|cue|קיו) | (קונטרול רום|control room) /) && !HW_ASK.test(t)) return say(`יציאה לאוזניות (Cue) מוגדרת ב-Control Room (${b("Studio ← Studio Setup ← Audio Connections ← Control Room")}); את זה אני עוד לא עושה, ולא פתחתי ערוץ אודיו.`);
+  // "תפעיל קונטרול רום": Cubase asks [Enable] [Cancel] and waits, so it was never "בוצע" (tester, second batch)
+  if (has(/ (קונטרול רום|control room) /) && has(/ [וה]?(תפעיל|הפעל|תדליק|הדלק|enable|activate) /)) return say(`הפעלה של ה-Control Room: Cubase שואל לאשר (Enable / Cancel), אז אני לא מפעיל אותו לבד. ב-Cubase: ${b("Studio ← Studio Setup ← Audio Connections ← Control Room")} ואז Enable.`);
+  if (has(/ (ערוץ|ערוצי|מיקס|cue|קיו|track|channel) (ה)?(אוזניות|headphones?|cue|קיו) /) && !HW_ASK.test(t)) return say(`יציאה לאוזניות (Cue) מוגדרת ב-Control Room (${b("Studio ← Studio Setup ← Audio Connections ← Control Room")}); את זה אני עוד לא עושה, ולא פתחתי ערוץ אודיו.`);
   if (has(/ (ה)?(סינת|סינט|כלי|אינסטרומנט|synth|instrument) (של|ב|על) ?(ה)?(טרק|טראק|ערוץ|track)( הנבחר| הזה)? /)) return say(`פתיחה של הסינת' שכבר יושב על ערוץ אני עוד לא עושה בלי שמו, ולא פתחתי ערוץ חדש. ב-Cubase: כפתור Edit Instrument (e) בערוץ.`);
   if (has(/ (מאקרו|macro) /) || has(/ ואז /)) return say(`אני מבצע פקודה אחת בכל פעם, אז לא הרצתי את הרצף. מאקרו ב-Cubase: ${b("Edit ← Key Commands ← Show Macros")}. אפשר לבקש את הצעדים אחד אחרי השני.`);
   if (has(/(קליק|מטרונום|click|metronome)/) && !has(/(ספירה|קאונט|count|פרי ?קאונט|precount|setup|הגדרות)/) && has(/ [וה]?(תנמיך|הנמך|תגביר|הגבר|ווליום|עוצמה|צליל|סאונד|קאובל|רק ב|רק כש|בזמן ה?הקלטה|בהקלטה|בהשמעה) /)) return menu("Transport > Metronome Setup...");
