@@ -654,9 +654,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (st.openedApp !== "Start Vortex Forge" || st.forge.posts[1].mode !== "advanced" || !/^Intro:/.test(st.forge.posts[1].lyrics)) throw new Error(JSON.stringify([st.openedApp, st.forge.posts[1]]));
     const k = await page.locator(".msg.bot").count();
     await page.locator(".smp button[data-smp='import']").last().click();
+    await page.locator(".msg.bot button", { hasText: "לשנות ל-145 ולייבא" }).last().click();
     await page.waitForFunction((x) => [...document.querySelectorAll(".msg.bot")].slice(x).some((m) => /ייבאתי את markers\.mid/.test(m.textContent)), k, { timeout: 30000 });
     st = await S();
     if (!(st.importedMidi || []).some((p) => /markers\.mid/.test(p)) || (st.openWindows || []).some((w) => /Import MIDI|Cubase Pro/.test(w))) throw new Error(JSON.stringify([st.importedMidi, st.openWindows]));
+    if (st.tempo !== 145) throw new Error("tempo " + st.tempo);
+    await sayWait("תשנה את הטמפו ל-120", /145 → 120 BPM/);
     // failures are said, and nothing is imported
     await page.evaluate(() => { window.__mcu.S.forgeFail = true; });
     const im = (await S()).imported.length;

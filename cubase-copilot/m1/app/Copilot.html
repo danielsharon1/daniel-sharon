@@ -5022,6 +5022,7 @@ async function forgeCall(path, body) {
   return r || { ok: false, error: "NO_ANSWER" };
 }
 let forgeJob = null;
+const forgeBpm = new Map();   // a marker file → the tempo its bars are counted at
 // the engine up and its music model loaded; started from its Start-menu shortcut when it isn't running
 async function forgeReady() {
   const ready = async () => {
@@ -5073,9 +5074,9 @@ async function forgeRun(req) {
   const nameIn = (p) => String(p).split(/[\\/]/).pop();
   const file = (p, folder) => ({ path: p, name: nameIn(p), folder });
   const files = j.result.tracks.map((x) => file(x.path, "Vortex Forge"));
-  if (j.result.markers_midi) files.push(file(j.result.markers_midi, "סמנים לכל חלק (MIDI)"));
-  lastSamples = files.slice(); lastSamples.target = null;
   const x0 = j.result.tracks[0];
+  if (j.result.markers_midi) { files.push(file(j.result.markers_midi, "סמנים לכל חלק (MIDI)")); if (x0.bpm) forgeBpm.set(j.result.markers_midi, x0.bpm); }
+  lastSamples = files.slice(); lastSamples.target = null;
   bot(`${b(esc(what))} מוכן.`, { card: `<div class="card smps">${files.map((f, i) => forgeRow(f, i)).join("")}</div>`,
     meta: `Vortex Forge${x0.bpm ? ` · ${Math.round(x0.bpm)} BPM` : ""}${x0.key_scale ? ` · ${esc(x0.key_scale)}` : ""}` });
   // into the project, in turn with whatever else was asked meanwhile
@@ -5097,6 +5098,15 @@ const isMidi = (f) => /\.midi?$/i.test(f.path);
 // File > Import > MIDI File: Cubase asks whether to make a new project (no), then for the file (live run 42)
 async function importMidi(f) {
   if (!native.available()) return;
+  // Cubase keeps the project's tempo, so markers counted in bars at another tempo would miss the audio (live, 2026-12-08)
+  const bpm = !f.asked && forgeBpm.get(f.path), pw = bpm ? await projectWindow() : null, rd = pw ? await tempoField(pw, "cancel") : null;
+  if (rd && rd.value && Math.abs(rd.value - bpm) >= 0.05)
+    return ask(`הסמנים מחושבים ל-${b(fmtBpm(bpm) + " BPM")}, והפרויקט על ${b(fmtBpm(rd.value))}. לשנות את הטמפו של הפרויקט, כדי שייפלו במקום?`,
+      [["y", `לשנות ל-${fmtBpm(bpm)} ולייבא`], ["n", "לייבא בלי לשנות"], ["-", "ביטול"]], async (v) => {
+        if (v === "-") return bot("לא ייבאתי את הסמנים.");
+        if (v === "y") await tempoCmd(" תשנה את הטמפו ", `תשנה את הטמפו ל-${bpm}`);
+        return importMidi({ ...f, asked: true });
+      });
   const r = await runMenuPath("File > Import > MIDI File...");
   if (!r.ok) return botErr("לא הצלחתי לפתוח את חלון הייבוא של Cubase (File ← Import ← MIDI File).");
   const fresh = async (skip) => ((await native.windows()) || []).find((w) => !r.before.includes(w) && w !== skip) || null;
