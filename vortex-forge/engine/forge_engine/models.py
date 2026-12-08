@@ -6,7 +6,12 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 
-class GenerateRequest(BaseModel):
+class AudioRequest(BaseModel):
+    # The Cubase project's rate: the audio is converted to it. None = as the model wrote it (48 kHz).
+    sample_rate: int | None = Field(default=None, ge=8000, le=384000)
+
+
+class GenerateRequest(AudioRequest):
     """Create a new track.
 
     simple:   `description` only ("dark psytrance with a female vocal") - the
@@ -36,7 +41,7 @@ class GenerateRequest(BaseModel):
         return self
 
 
-class RemixRequest(BaseModel):
+class RemixRequest(AudioRequest):
     """Re-imagine an existing audio file in another style (Suno's 'Cover')."""
     source_path: str
     style: str
@@ -49,7 +54,7 @@ class RemixRequest(BaseModel):
     seed: int | None = None
 
 
-class RepaintRequest(BaseModel):
+class RepaintRequest(AudioRequest):
     """Regenerate only a time range of a track (Suno's 'Replace Section')."""
     source_path: str
     start_s: float = Field(ge=0)
@@ -60,7 +65,7 @@ class RepaintRequest(BaseModel):
     seed: int | None = None
 
 
-class Hum2MidiRequest(BaseModel):
+class Hum2MidiRequest(AudioRequest):
     audio_path: str
     instrument: str = "piano"
     bpm: float = Field(default=120, ge=30, le=300)

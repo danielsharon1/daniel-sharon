@@ -6,8 +6,11 @@ import wave
 
 import httpx
 import mido
+import numpy as np
 from fastapi.testclient import TestClient
+from scipy.io import wavfile
 
+from forge_engine.audio import convert_rate
 from forge_engine.models import GenerateRequest, RemixRequest
 from forge_engine.providers.acestep import AceStepProvider
 from forge_engine.providers.mock import MockProvider
@@ -50,6 +53,33 @@ def test_simple_generation(tmp_path):
     with wave.open(tracks[0]["path"]) as w:
         assert abs(w.getnframes() / w.getframerate() - 12) < 0.01
     assert tracks[0]["bpm"] == 142    # psytrance preset tempo
+
+
+def test_audio_at_the_project_sample_rate(tmp_path):
+    c = make_client(tmp_path)   # the mock writes 44.1 kHz
+    job = c.post("/v1/generate", json={"mode": "simple", "description": "psytrance", "duration_s": 10,
+                                       "variations": 1, "sample_rate": 48000}).json()
+    j = wait(c, job["id"])
+    assert j["status"] == "done", j
+    with wave.open(j["result"]["tracks"][0]["path"]) as w:
+        assert w.getframerate() == 48000 and abs(w.getnframes() / 48000 - 10) < 0.01
+
+
+def test_convert_rate_keeps_pitch_length_and_format(tmp_path):
+    # what ACE-Step writes: 48 kHz stereo float
+    t = np.arange(2 * 48000) / 48000
+    tone = np.stack([np.sin(2 * np.pi * 1000 * t), np.sin(2 * np.pi * 500 * t)], axis=1).astype(np.float32) * 0.5
+    path = tmp_path / "a.wav"
+    wavfile.write(path, 48000, tone)
+    assert convert_rate(path, 44100)
+    rate, data = wavfile.read(path)
+    assert rate == 44100 and data.shape == (88200, 2) and data.dtype == np.float32
+    for ch, hz in ((0, 1000), (1, 500)):
+        assert abs(np.argmax(np.abs(np.fft.rfft(data[:, ch]))) / 2 - hz) < 1
+    assert abs(np.abs(data[4410:-4410]).max() - 0.5) < 0.01
+    assert not convert_rate(path, 44100)                    # already there
+    (tmp_path / "b.wav").write_bytes(b"not audio")
+    assert not convert_rate(tmp_path / "b.wav", 44100)      # left as it is
 
 
 def test_advanced_generation_writes_structure_and_markers(tmp_path):

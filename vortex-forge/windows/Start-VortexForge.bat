@@ -10,4 +10,4 @@ if exist "%ACE%\.venv\Scripts\python.exe" (
     echo ACE-Step not found. Run Setup-ACEStep.ps1 first, or set FORGE_PROVIDER=mock to try the plugin without it.
     pause
 )
-netstat -an | findstr /c:"127.0.0.1:7865 " | findstr LISTENING >nul || start "Vortex Forge engine" /min /D "%~dp0" cmd /k vortex-forge-engine.exe
+netstat -an | findstr /c:"127.0.0.1:7865 " | findstr LISTENING >nul || start "Vortex Forge engine" /min /D "%~dp0" cmd /k ""%~dp0vortex-forge-engine.exe""

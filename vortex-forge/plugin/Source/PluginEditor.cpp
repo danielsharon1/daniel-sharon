@@ -414,6 +414,10 @@ double VortexForgeEditor::effectiveBpm() const
 
 void VortexForgeEditor::startJob (const juce::String& endpoint, const juce::var& body, const juce::String& title)
 {
+    // The model writes 48 kHz; a file at another rate than the project's plays at the wrong speed and pitch.
+    if (auto* fields = body.getDynamicObject(); fields != nullptr && processor.getSampleRate() > 0)
+        fields->setProperty ("sample_rate", juce::roundToInt (processor.getSampleRate()));
+
     juce::Component::SafePointer<VortexForgeEditor> self (this);
     client.post (endpoint, body, [self, title] (const ForgeClient::Response& r)
     {

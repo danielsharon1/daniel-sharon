@@ -9,13 +9,14 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .audio import convert_rate
 from .hum2midi import transcribe
 from .instruments import resolve_instrument
 from .lyrics import parse_lyrics, plan_timeline
 from .markers import write_marker_midi
-from .models import GenerateRequest, Hum2MidiRequest, JobState, RemixRequest, RepaintRequest
+from .models import AudioRequest, GenerateRequest, Hum2MidiRequest, JobState, RemixRequest, RepaintRequest
 from .prompts import build_caption, find_preset
-from .providers.base import MusicProvider, ProviderError
+from .providers.base import MusicProvider, ProviderError, Track
 
 
 def default_output_dir() -> Path:
@@ -35,6 +36,13 @@ def make_provider(name: str | None = None) -> MusicProvider:
         return AceStepProvider(base_url=os.environ.get("ACESTEP_URL", "http://127.0.0.1:8001"),
                                api_key=os.environ.get("ACESTEP_API_KEY") or None)
     raise ValueError(f"Unknown provider '{name}' (use 'acestep' or 'mock')")
+
+
+def _tracks(tracks: list[Track], req: AudioRequest) -> list[dict]:
+    if req.sample_rate:
+        for t in tracks:
+            convert_rate(t.path, req.sample_rate)
+    return [t.to_dict() for t in tracks]
 
 
 class ForgeService:
@@ -99,7 +107,7 @@ class ForgeService:
             if song and song.sections:
                 plan_timeline(song, bpm or 120, req.duration_s)
             tracks = self.provider.generate(effective, song, caption, out, progress)
-            result: dict = {"tracks": [t.to_dict() for t in tracks], "caption": caption, "output_dir": str(out)}
+            result: dict = {"tracks": _tracks(tracks, req), "caption": caption, "output_dir": str(out)}
             if song and song.sections:
                 # Re-plan on the tempo/length the model actually produced.
                 real_bpm = tracks[0].bpm or bpm or 120
@@ -116,7 +124,7 @@ class ForgeService:
             raise FileNotFoundError(f"Source audio not found: {req.source_path}")
         job = self._new_job("remix", req.model_dump())
         self._spawn(job, lambda progress: {
-            "tracks": [t.to_dict() for t in self.provider.remix(req, self._job_dir(job), progress)]})
+            "tracks": _tracks(self.provider.remix(req, self._job_dir(job), progress), req)})
         return job
 
     def repaint(self, req: RepaintRequest) -> JobState:
@@ -126,7 +134,7 @@ class ForgeService:
             raise ValueError("end_s must be after start_s")
         job = self._new_job("repaint", req.model_dump())
         self._spawn(job, lambda progress: {
-            "tracks": [t.to_dict() for t in self.provider.repaint(req, self._job_dir(job), progress)]})
+            "tracks": _tracks(self.provider.repaint(req, self._job_dir(job), progress), req)})
         return job
 
     def hum2midi(self, req: Hum2MidiRequest) -> JobState:
@@ -154,7 +162,7 @@ class ForgeService:
         def work(progress):
             tracks = self.provider.render_instrument(req.audio_path, res.instrument, req.render_style,
                                                      req.bpm, out, progress)
-            return {**result, "tracks": [t.to_dict() for t in tracks]}
+            return {**result, "tracks": _tracks(tracks, req)}
 
         self._update(job.id, result=result, message="MIDI ready, rendering audio")
         self._spawn(job, work)
