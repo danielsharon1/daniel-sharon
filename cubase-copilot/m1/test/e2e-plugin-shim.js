@@ -1439,7 +1439,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תמצא את הטרק Bass", /Bass: select = On/);
     { const k = (await runs()).length; await sayWait("פאניק מידי", /בוצע: MIDI ← Reset/); if (!(await runs()).slice(k).includes("MIDI > Reset")) throw new Error("panic not run"); }
     { const k = (await runs()).length; await sayWait("סווינג 55 אחוז", /Swing \(55%\)/); if (!(await runs()).slice(k).includes("Edit > Quantize Panel")) throw new Error("swing: no Quantize Panel"); }
-    { const k = (await runs()).length; await sayWait("תשכפל את הטרק", /Duplicate Tracks/); if ((await runs()).slice(k).includes("Edit > Functions > Duplicate")) throw new Error("duplicated events, not the track"); }
+    { const k = (await runs()).length; await sayWait("תשכפל את הטרק", /Duplicate Tracks/); if ((await runs()).slice(k).includes("Edit > Functions > Duplicate")) throw new Error("duplicated events, not the track");
+      // the copy is listed as Cubase names it, "<name> (D)", not Mackie's short name (tester)
+      await sayWait("אילו ערוצים יש?", /ערוצים:/); const last = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent);
+      if (!/\(D\)/.test(last)) throw new Error("the copy's name: " + last.slice(0, 300)); }
     // audio batch: each to its own command; Direct Offline Processing said as applied, a value asked for named as not entered
     for (const [say, path, re] of [["תוריד DC אופסט", "Audio > Processes > Remove DC Offset", /החלתי/], ["תפתח את העורך של האודיו", "Audio > Open Sample Editor", /Sample Editor/],
       ["תחתוך את השקט מהווקאל", "Audio > Advanced > Detect Silence...", /Detect Silence/], 

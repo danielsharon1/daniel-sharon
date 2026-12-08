@@ -679,6 +679,8 @@
       (S.menuRuns = S.menuRuns || []).push(it.path);
       if (/^Transport > Pre-roll & Post-roll > Use (Pre|Post)-roll$/.test(it.path)) (S.checks = S.checks || {})[it.path] = !(S.checks || {})[it.path];
       if (it.path === "Transport > Activate Metronome") S.metronome = !S.metronome;
+      // Duplicate Tracks: "<name> (D)" right below the selected track (tester, Cubase 11)
+      if (it.path === "Project > Duplicate Tracks") { var src = selected(); if (src && S.tracks.indexOf(src) >= 0) { var d = mk(src.name + " (D)", src.kind); S.tracks.splice(S.tracks.indexOf(src) + 1, 0, d); S.undo.push({ type: "add", t: d }); } }
       if (/^Project > Add Track > (Folder|Marker|Arranger|Chord|Signature|Tempo|Transpose|Video|Ruler)$/.test(it.path)) S.addTrackMenu = it.path;   // opens the Add Track dialog
       if (it.path === "Edit > Undo") { S.menuUndos = (S.menuUndos || 0) + 1; var u = S.undo.pop(); if (u && u.type === "special") S.special.pop(); }
       if (/\.\.\.$/.test(it.path) || /^Audio > Processes > /.test(it.path) || /^(Media > MediaBay|Project > Pool|Studio > VST Instruments)$/.test(it.path)) (S.openWindows = S.openWindows || []).push(it.path.split(" > ").pop().replace(/\.\.\.$/, ""));

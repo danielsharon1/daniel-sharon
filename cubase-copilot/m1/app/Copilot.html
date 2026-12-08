@@ -3942,7 +3942,7 @@ async function menuCmd(req, text) {
       if (EVENT_SCOPED.test(req.path)) { const a = await runMenuPath("Edit > Select > All on Selected Tracks"); if (!a.ok) return botErr("לא הצלחתי לסמן את הקטעים בערוץ."); await sleep(200); }
       scope = ` ב-${b(nameOf(ch))}`;
     } else if (EVENT_SCOPED.test(req.path)) scope = " על מה שמסומן ב-Cubase (אם לא היה כלום מסומן, לא השתנה כלום)";   // tester: "בוצע" with no clip or part at all
-    const n0 = P.channels.length;
+    const n0 = P.channels.length, before0 = P.channels.map((c) => c.title);
     const item0 = await findMenuItem(req.path), s0 = await menuState(item0);
     // MediaBay, Pool, VST Instruments…: their command opens and closes them (live run 55 closed MediaBay), so an
     // open one is brought to the front
@@ -4012,7 +4012,9 @@ async function menuCmd(req, text) {
       for (const end = now() + 3000; now() < end && P.channels.length <= n0; ) { await sleep(400); await refreshChannels(); }
       if (P.channels.length <= n0) return bot(`שלחתי ל-Cubase: ${label}${scope}, אבל לא ראיתי ערוץ חדש. לא רשמתי פעולה לביטול.`, { err: true });
       // a copy shows Mackie's short name ("Audio0"); it takes the full name of the track it copies (tester)
-      for (const c of P.channels) if (!aliasOf(c)) { const src = P.channels.find((o) => o !== c && o.title === c.title && aliasOf(o)); if (src) setAlias(c.idx, aliasOf(src)); }
+      // Cubase names it "<name> (D)" and puts it right below the track it copies (tester: "Audio 01 (D)")
+      { const i = P.channels.findIndex((c, k) => c.title !== before0[k]); const src = i > 0 ? P.channels[i - 1] : null;
+        if (src && !aliasOf(P.channels[i])) setAlias(P.channels[i].idx, `${nameOf(src).replace(/ \(D\)$/, "")} (D)`); }
       bot(`בוצע: ${label}${scope}.`, { meta: "נקרא בחזרה מרשימת הערוצים" });
       return remember(leafOf(r.item.path), [async () => { const u = await runMenuPath("Edit > Undo"); await sleep(600); await refreshChannels(); return u.ok && P.channels.length === n0; }]);
     }
