@@ -279,4 +279,4 @@ def test_acestep_downloads_absolute_file_urls(tmp_path):
 def test_acestep_unreachable_health():
     p = AceStepProvider(base_url="http://127.0.0.1:9")
     h = p.health()
-    assert h["ok"] is False and "acestep-api" in h["error"]
+    assert h["ok"] is False and "Start Vortex Forge" in h["error"]

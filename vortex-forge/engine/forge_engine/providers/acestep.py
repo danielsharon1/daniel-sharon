@@ -58,7 +58,7 @@ class AceStepProvider(MusicProvider):
             return out
         except httpx.HTTPError as e:
             return {"ok": False, "url": self.base_url,
-                    "error": f"ACE-Step server not reachable ({e.__class__.__name__}). Start it with `uv run acestep-api`."}
+                    "error": f"ACE-Step server not reachable ({e.__class__.__name__}). Run 'Start Vortex Forge' from the Start menu."}
 
     def _has_llm(self) -> bool:
         """Whether the server's 5Hz language model is loaded.
