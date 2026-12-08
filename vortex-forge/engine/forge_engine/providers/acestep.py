@@ -227,7 +227,8 @@ class AceStepProvider(MusicProvider):
             ext = Path(unquote(file_ref.split("path=")[-1])).suffix or f".{self.audio_format}"
             dest = out_dir / f"{safe}-{uuid.uuid4().hex[:6]}-v{i + 1}{ext}"
             dest.write_bytes(r.content)
-            metas = item.get("metas") or {}
+            # "N/A": what the server didn't work out (it has no LM to name the key and genre)
+            metas = {k: v for k, v in (item.get("metas") or {}).items() if v != "N/A"}
             tracks.append(Track(
                 path=str(dest), duration_s=_num(metas.get("duration")), bpm=_num(metas.get("bpm")),
                 key_scale=metas.get("keyscale") or metas.get("key_scale"),

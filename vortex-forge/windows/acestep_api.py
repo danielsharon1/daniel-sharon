@@ -1,4 +1,4 @@
-"""Starts ACE-Step's API server with settings that fit the installed GPU.
+r"""Starts ACE-Step's API server with settings that fit the installed GPU.
 
 Run with ACE-Step's own Python (Start-VortexForge.bat does):
     .venv\Scripts\python.exe acestep_api.py [--port 8001 ...]
@@ -26,14 +26,15 @@ if sys.platform == "win32":
 # about which models are loaded (Vortex Forge reads llm_initialized from it).
 os.environ.setdefault("ACESTEP_NO_INIT", "false")
 
-from acestep.gpu_config import get_gpu_config  # noqa: E402
+from acestep import gpu_config  # noqa: E402
 
-gpu = get_gpu_config()
+gpu = gpu_config.get_gpu_config()
 if not gpu.init_lm_default and gpu.quantization_default:
     os.environ.setdefault("ACESTEP_INIT_LLM", "false")
     os.environ.setdefault("ACESTEP_OFFLOAD_TO_CPU", "true")
     os.environ.setdefault("ACESTEP_OFFLOAD_DIT_TO_CPU", "true")
 
+    import torch
     from acestep.handler import AceStepHandler
 
     _initialize_service = AceStepHandler.initialize_service
@@ -43,6 +44,30 @@ if not gpu.init_lm_default and gpu.quantization_default:
 
     AceStepHandler.initialize_service = initialize_service
     print(f"[Vortex Forge] {gpu.gpu_memory_gb:.1f} GB GPU ({gpu.tier}): INT8 weights, CPU offload, no language model")
+
+    if not gpu_config.cuda_supports_bfloat16():
+        # GTX 10/16 and RTX 20: ACE-Step runs them in float16, where the model overflows to NaN (seen on a
+        # GTX 1650 SUPER), and bfloat16 is emulated, four times slower. So: load in bfloat16, which holds the
+        # checkpoint's own values, then compute in float32 on INT8 weights. All the linear layers become INT8,
+        # not only the decoder's, so the whole model (2.4 GB) stays in the GPU's own memory.
+        from torchao.dtypes import AffineQuantizedTensor
+        from torchao.quantization import quantize_
+
+        gpu_config.cuda_supports_bfloat16 = lambda *args, **kwargs: True
+
+        def _apply_dit_quantization(self, quantization):
+            config = self._build_quantization_config(quantization)
+            for module in self.model.modules():
+                if isinstance(module, torch.nn.Linear):
+                    quantize_(module.float(), config)   # one at a time: all of it in float32 takes 10 GB of RAM
+            for tensor in [*self.model.parameters(), *self.model.buffers()]:
+                if tensor.is_floating_point() and not isinstance(tensor, AffineQuantizedTensor):
+                    tensor.data = tensor.data.float()
+            self.dtype = torch.float32
+
+        AceStepHandler._apply_dit_quantization = _apply_dit_quantization
+        AceStepHandler._get_vae_dtype = lambda self, device=None: torch.float32
+        print("[Vortex Forge] No bfloat16 on this GPU: computing in float32")
 
 from acestep.api_server import main  # noqa: E402
 

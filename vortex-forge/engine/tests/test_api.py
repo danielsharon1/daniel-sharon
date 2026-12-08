@@ -148,7 +148,7 @@ class FakeAceStep:
                 return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 2, "result": json.dumps(err)}]})
             items = [{"file": "/v1/audio?path=%2Ftmp%2Fapi_audio%2Fa1.wav", "metas": {"bpm": 140, "duration": 30,
                       "keyscale": "F# minor", "genres": "psytrance"}, "seed_value": "11,22", "prompt": "cap", "lyrics": "[Instrumental]"},
-                     {"file": "/v1/audio?path=%2Ftmp%2Fapi_audio%2Fa2.wav", "metas": {"bpm": 140, "duration": 30},
+                     {"file": "/v1/audio?path=%2Ftmp%2Fapi_audio%2Fa2.wav", "metas": {"bpm": 140, "duration": 30, "keyscale": "N/A", "genres": "N/A"},
                       "seed_value": "11,22"}][:last.get("batch_size", 2)]
             return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 1, "result": json.dumps(items)}]})
         if path == "/v1/audio":
@@ -170,6 +170,7 @@ def test_acestep_simple_mode_request_and_download(tmp_path):
     assert req["audio_duration"] == 30 and req["batch_size"] == 2
     assert [t.seed for t in tracks] == ["11", "22"]
     assert tracks[0].bpm == 140 and tracks[0].key_scale == "F# minor"
+    assert tracks[1].key_scale is None and tracks[1].extra["genres"] is None   # "N/A" from the server
     assert tracks[0].path.endswith(".wav")
     assert open(tracks[1].path, "rb").read().endswith(b"/tmp/api_audio/a2.wav")
 
