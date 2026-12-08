@@ -1,0 +1,67 @@
+# Vortex Forge — local Windows session task
+
+This file is the single source of instructions for a Claude Code session running
+**locally on Daniel's Windows PC** (next to Cubase). A cloud session could not reach
+the PC, so everything that needs the PC, the GPU or Cubase is done from here.
+
+## Rules
+
+- Talk to Daniel in Hebrew; code, commits and technical files in English.
+- Installs and changes needed for this task are approved. Ask before anything
+  destructive (deleting his files/projects) or anything that costs money.
+- Repo: `danielsharon1/daniel-sharon`, branch `claude/ecstatic-brahmagupta-n4byjf`,
+  folder `vortex-forge/`. Read `vortex-forge/README.md` and `vortex-forge/docs/RESEARCH_HE.md` first.
+- Commit Vortex Forge changes to that branch. Commit CubaseCopilot changes in the
+  CubaseCopilot project's own repo/folder, following its conventions.
+- Keep a short progress log at the bottom of this file (section "Progress log")
+  and commit it, so the next session knows where things stand.
+
+## Already done (cloud session)
+
+- Engine tests: 35 pass. Linux build click-tested. Windows VST3 passes pluginval strictness 5.
+- The ACE-Step provider (`engine/forge_engine/providers/acestep.py`) was checked
+  against the ACE-Step-1.5 server source (commit `ca1e85f`, `acestep/api/http/`):
+  request fields, multipart `src_audio` upload, `/query_result` envelope and
+  `/v1/audio` match. Commit `3ab1747` added server progress, error text, `models_initialized`
+  from `/health`, and absolute file URLs.
+- Latest Windows bundle (includes `3ab1747`): CI run **48030778421**, artifact `VortexForge-Windows`.
+
+## Not verified yet
+
+A real ACE-Step server with models, the plugin inside Cubase, Hum > Instrument with a
+real mic, and the Copilot integration.
+
+## Steps
+
+1. **Inventory (report to Daniel):** Cubase version (registry `HKLM\SOFTWARE\Steinberg`
+   or the exe file version under `C:\Program Files\Steinberg\Cubase*`), GPU model and VRAM
+   (`nvidia-smi`), free disk, Python/git/uv/gh availability.
+2. **Clone or update** the repo at the branch above. If there is no local clone, clone to
+   `%USERPROFILE%\source\daniel-sharon`.
+3. **Install the plugin** from the CI bundle:
+   `gh run download 48030778421 -R danielsharon1/daniel-sharon -n VortexForge-Windows`
+   (or build locally per README if gh is unavailable), then run `Install-VortexForge.ps1`.
+   It self-elevates: tell Daniel when the UAC prompt appears.
+4. **ACE-Step:** run `windows/Setup-ACEStep.ps1`, then start the API with `start_api_server.bat`
+   in `%LOCALAPPDATA%\VortexForge\ACE-Step-1.5`. Choose settings that fit the VRAM per ACE-Step's
+   README tiers. Wait for the model download and until `GET http://127.0.0.1:8001/health`
+   returns `data.models_initialized: true`.
+5. **Real end-to-end test:** start `vortex-forge-engine.exe` (default provider `acestep`) and,
+   through the REST API, run: simple generation ("uplifting psytrance", 30 s); advanced with
+   structured lyrics (Intro/Verse/Chorus/Outro); a remix of the first result; hum2midi on a WAV.
+   If any request/response differs from what `acestep.py` expects, fix the provider,
+   add/adjust tests in `engine/tests/test_api.py` (FakeAceStep), run `pytest`, commit and push.
+6. **Cubase check with Daniel:** ask him to rescan plug-ins, insert Vortex Forge on an audio
+   track, generate, and drag a result onto the timeline; also try Hum > Instrument with his mic.
+   Collect what he reports and fix issues.
+7. **Copilot:** inspect the `CubaseCopilot` project on this PC. Work out how it calls tools
+   (MCP client? Claude API tool use? something else) and integrate Vortex Forge the cleanest
+   way: register `vortex-forge-mcp.exe` / `copilot-bridge/forge_mcp.py` as an MCP server, or
+   call the REST API. A request like "make me a 30-second dark psytrance intro" should
+   generate a track and import it into the Cubase project where the Copilot can (also markers
+   and MIDI). Don't rewrite the Copilot; keep changes focused.
+8. **Report to Daniel in Hebrew:** what works, what was tested, what failed or remains.
+
+## Progress log
+
+- (cloud) Provider aligned with ACE-Step 1.5 source; bundle run 48030778421. PC steps 1–8 pending.
