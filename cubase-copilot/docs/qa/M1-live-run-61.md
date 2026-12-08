@@ -59,3 +59,17 @@ No wrong change seen, apart from the partial undo in 3. New tracks go after the 
 | Music request to Vortex Forge | Not run: the Vortex Forge session was using the graphics card |
 
 Small: the placeholder sometimes keeps the previous language's alignment after a short word (an English one right-aligned after "בטל", a Hebrew one left-aligned after "cancel").
+
+## Vortex Forge and filler words (build 7dcecb8, 2026-12-09)
+
+| Check | Result |
+|---|---|
+| "תעשה לי אינטרו של 20 שניות בפסיטראנס אפל" | PASS: ready in under a minute, new track "AI dark psytrance intro", clip seen at bar 1. WAV 44.1 kHz, same as the project, not silent |
+| "make me a 20-second techno track with intro and drop" | PASS: new track "AI techno", clip seen at bar 1; markers.mid holds Intro and Drop. Importing the markers: not tested |
+| Filler words: "טוב אז תפתח לי בבקשה ערוץ אודיו בשם Kick", "אממ אתה יכול בבקשה להנמיך קצת את הקיק", "הקיק לא נשמע לי טוב תשתיק אותו רגע", "בטל", "could you please mute the kick" | PASS |
+
+Open:
+1. The music's tempo differs from the project's (152 and 130 BPM in a 120 BPM project). The card shows the BPM, but nothing says it won't fit the grid.
+2. The music ends before the length asked for: in the 20 s files it stops after about 18 s (psytrance) and 15 s (techno), then near silence.
+
+Not retested on this build: the Groove Agent SE window. Nothing was played back.
