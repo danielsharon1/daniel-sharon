@@ -42,3 +42,20 @@ MIDI functions ran with no MIDI part in the project, so only the command chosen 
 8. "what plugins do I have" prints a very long unformatted list.
 
 No wrong change seen, apart from the partial undo in 3. New tracks go after the selected track, so channel numbers shift.
+
+## Retest of those 8 issues (build a319314)
+
+| Check | Result |
+|---|---|
+| 1. Rename Audio 03 to Bass, Hebrew and English, undo | PASS. With a synth window open: not tested |
+| 2. Undo question answered by typing "כן" / "לא" | PASS |
+| 3. One "בטל" after RoomWorks on two channels | PASS: undo names both; Kick read back empty (Snare not read back) |
+| 4. "cancel" on a delete question | PASS, nothing deleted. "yes" not tested: test runs never confirm a delete |
+| 5. Full names after undoing a 3-track add | PASS in the list and in the delete question |
+| 6. English answers | Not done yet (intended) |
+| 7. English placeholder and chips | PASS. The עב/EN button no longer exists in this build; both follow the last request |
+| 8. "what plugins do I have" | PASS: card with 43 synths and 302 effects. The Groove Agent SE button created a channel with it, but no plug-in window appeared |
+| Spoken style: "אפשר בבקשה להשתיק את הקיק", "אני רוצה לפתוח ערוץ אודיו", "הבס חזק מדי" (-3 dB), "I can't hear the bass" (+3 dB), "תשתיק את ערוץ 1 ו-2" | PASS |
+| Music request to Vortex Forge | Not run: the Vortex Forge session was using the graphics card |
+
+Small: the placeholder sometimes keeps the previous language's alignment after a short word (an English one right-aligned after "בטל", a Hebrew one left-aligned after "cancel").
