@@ -96,3 +96,23 @@ def test_silence_gives_no_notes(tmp_path):
 ])
 def test_instrument_names(name, expected):
     assert resolve_instrument(name)[0] == expected
+
+
+def test_melody_over_bass_accompaniment(tmp_path):
+    """A hum recorded with a backing track bleeding in: the bass must not end up in the melody."""
+    import wave as _w
+    mel = synth_hum(tmp_path / "m.wav")
+    bass = synth_hum(tmp_path / "b.wav", melody=[(45, 2), (41, 2), (48, 2), (43, 3)], seed=1)
+    def read(p):
+        with _w.open(str(p)) as f:
+            return np.frombuffer(f.readframes(f.getnframes()), "<i2").astype(np.float32) / 32768
+    m, b = read(mel), read(bass)
+    n = max(len(m), len(b))
+    mix = np.pad(m, (0, n - len(m))) + 0.35 * np.pad(b, (0, n - len(b)))
+    out = tmp_path / "mix.wav"
+    with _w.open(str(out), "wb") as f:
+        f.setnchannels(1); f.setsampwidth(2); f.setframerate(44100)
+        f.writeframes((np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes())
+    res = transcribe(out, tmp_path / "o.mid", bpm=100)
+    assert all(p >= 60 for p in pitches(res)), pitches(res)
+    assert [m for m, _ in MELODY] == pitches(res)[: len(MELODY)]

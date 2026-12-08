@@ -1,0 +1,20 @@
+Vortex Forge - התחלה מהירה
+==========================
+
+1. Install-VortexForge.ps1   - קליק ימני > Run with PowerShell. מתקין את הפלאגין לתיקיית ה-VST3.
+2. Setup-ACEStep.ps1         - פעם אחת בלבד. מתקין את מודל המוזיקה (צריך כרטיס NVIDIA).
+3. Start-VortexForge.bat     - בכל פעם שעובדים. פותח שני חלונות (מודל + מנוע). להשאיר פתוחים.
+   בהרצה הראשונה המודל מוריד כמה ג'יגה - לחכות עד שכתוב שהשרת מוכן.
+4. ב-Cubase: Studio > VST Plug-in Manager > Rescan.
+   מוסיפים "Vortex Forge" כאפקט על ערוץ אודיו.
+
+שימוש:
+- Create > Simple: כותבים ז'אנר ("dark psytrance"), בוחרים אורך, Generate, וגוררים את התוצאה לערוץ.
+- Create > Advanced: סגנון + מילים. כותבים חלקים בשורה נפרדת: "פזמון:" / "בית:" / "Chorus:" / "[Intro]".
+  חלק ריק = בלי שירה. מקבלים גם קובץ "section markers" עם סמנים לכל חלק.
+- Remix: גוררים קובץ אודיו לפלאגין, כותבים סגנון חדש, Remix.
+- Hum > Instrument: מיקרופון כקלט של הערוץ + Monitor דולק > Record > מזמזמים > Stop.
+  בוחרים כלי (אפשר בעברית: חצוצרה). גוררים את קובץ ה-MIDI לערוץ אינסטרומנט.
+
+ל-Copilot: vortex-forge-mcp.exe הוא שרת MCP. מוסיפים לקונפיגורציה של ה-Copilot:
+  { "mcpServers": { "vortex-forge": { "command": "C:\\path\\to\\vortex-forge-mcp.exe" } } }

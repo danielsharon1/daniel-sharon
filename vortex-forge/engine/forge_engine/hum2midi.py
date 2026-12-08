@@ -232,6 +232,19 @@ def _merge_repeats(notes: list[Note], gap_s: float = 0.03) -> list[Note]:
     return out
 
 
+def drop_outliers(notes: list[Note], max_interval: int = 12) -> list[Note]:
+    """Keep the melodic line: drop notes more than an octave away from the line's duration-weighted
+    median pitch (stray bass/accompaniment notes, octave errors of the pitch tracker)."""
+    if len(notes) < 4:
+        return notes
+    pitches = np.array([n.pitch for n in notes], float)
+    weights = np.array([n.end_s - n.start_s for n in notes], float)
+    order = np.argsort(pitches)
+    cum = np.cumsum(weights[order])
+    median = pitches[order][np.searchsorted(cum, cum[-1] / 2)]
+    return [n for n in notes if abs(n.pitch - median) <= max_interval]
+
+
 def detect_key(notes: list[Note]) -> tuple[int, str]:
     """Krumhansl-Schmuckler key estimate weighted by note duration. Returns (tonic pc, 'major'|'minor')."""
     hist = np.zeros(12)
@@ -336,7 +349,8 @@ class Hum2MidiResult:
 
 def transcribe(audio_path: str | Path, out_path: str | Path, *, instrument: str = "piano",
                bpm: float = 120.0, quantize_grid: float | None = 0.25, quantize_strength: float = 1.0,
-               snap_key: bool = True, trim_leading_silence: bool = True) -> Hum2MidiResult:
+               snap_key: bool = True, trim_leading_silence: bool = True,
+               melody_only: bool = True) -> Hum2MidiResult:
     x, sr = load_audio(audio_path)
     x = resample(x, sr, SR)
     # Gentle high-pass to drop breath rumble.
@@ -344,6 +358,8 @@ def transcribe(audio_path: str | Path, out_path: str | Path, *, instrument: str 
         x = np.append(x[0], x[1:] - 0.97 * x[:-1]).astype(np.float32)
     f0, ap, rms = yin_track(x)
     notes = segment_notes(f0, ap, rms)
+    if melody_only:
+        notes = _merge_repeats(drop_outliers(notes), gap_s=0.0)
     if trim_leading_silence and notes:
         offset = notes[0].start_s
         if quantize_grid:   # keep the bar phase: trim only whole grid steps
