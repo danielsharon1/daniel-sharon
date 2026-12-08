@@ -1617,7 +1617,12 @@ function effectRequest(text, cat) {
   }
   if (best && best.score >= (cat ? 2.5 : 2)) {
     const top = best.all.filter((x) => x.score === best.score), products = [...new Set(top.map((x) => productKeyOf(x.name)))];
-    if (products.length === 1) return { name: preferVst3(top.map((x) => x.name), best.q), named: true, strong: best.score >= 2.5 };
+    // a loose match whose name has none of a Latin word written ("Wolf Shaper" ~ Supercharger once Wolf Shaper was
+    // deleted: it loaded Supercharger) is asked about, not loaded
+    const nm1 = preferVst3(top.map((x) => x.name), best.q), key1 = nm1.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const typed = words.filter((w) => /^[a-z][a-z0-9]{2,}$/.test(w) && !TRACK_WORDS.test(w) && !P.channels.some((c) => c.title.toLowerCase().includes(w) || nameOf(c).toLowerCase().includes(w)));
+    if (best.score < 2.5 && typed.some((w) => !key1.includes(w.slice(0, 4)))) return { unknown: typed.join(" "), suggestions: [nm1, ...best.all.map((x) => x.name).filter((n) => n !== nm1)].slice(0, 3), cat, ambiguous: true };
+    if (products.length === 1) return { name: nm1, named: true, strong: best.score >= 2.5 };
     return { unknown: best.q, suggestions: products.map((p) => top.find((x) => productKeyOf(x.name) === p).name).slice(0, 4), cat, ambiguous: true };
   }
   // A Latin name Copilot can't check (the Edge app has no installed list): Cubase's own search tries it.
