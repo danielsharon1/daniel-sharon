@@ -1597,6 +1597,50 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const tt = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text).pop());
     if (tt !== "אפשר בבקשה להכין לי קפה") throw new Error("to-teach kept: " + tt);
   });
+  await check("understanding layer: a request the local engine doesn't take goes to the brain; its menu path or command is checked, run and verified; the brain down is 'not learned'", async () => {
+    const S = () => page.evaluate(() => window.__mcu.S);
+    let sent = null, down = false;
+    const answers = {
+      "תעשה וואלה על כל האייטמים": { kind: "menu", command: "", menu_path: "Edit > Select > All", question: "", options: [], say: "מסמן הכול" },
+      "תעשה שהקיק לא יישמע בכלל": { kind: "command", command: "תשתיק את הקיק", menu_path: "", question: "", options: [], say: "" },
+      "תעשה את הקסם של פרויקט": { kind: "menu", command: "", menu_path: "Magic > Make Hit", question: "", options: [], say: "" },
+      "תטפל לי בתוף": { kind: "ask", command: "", menu_path: "", question: "איזה תוף?", options: [{ label: "Kick", command: "סולו לקיק", menu_path: "" }, { label: "Snare", command: "סולו לסנר", menu_path: "" }], say: "" },
+      "תכין לי קפה בבקשה": { kind: "unsupported", command: "", menu_path: "", question: "", options: [], say: "זה לא משהו ש-Cubase עושה." },
+    };
+    await page.route("http://brain.test/**", async (route) => {
+      if (down) return route.abort();
+      sent = JSON.parse(route.request().postData());
+      const a = answers[sent.text] || { kind: "unsupported", command: "", menu_path: "", question: "", options: [], say: "" };
+      await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(a) });
+    });
+    await page.evaluate(() => store.set("copilot.brain", "http://brain.test"));
+    const runs0 = ((await S()).menuRuns || []).length;
+    await sayWait("תעשה וואלה על כל האייטמים", /מסמן הכול/, 30000);
+    await page.waitForFunction((n) => (window.__mcu.S.menuRuns || []).slice(n).includes("Edit > Select > All"), runs0, { timeout: 30000 });
+    // what it was given: Cubase's menu, the plug-ins and the tracks discovered here
+    if (!sent.context.menu.includes("Edit > Select > All") || !sent.context.channels.some((c) => /Kick/.test(c)) || !sent.context.instruments.length) throw new Error("context: " + JSON.stringify(sent.context).slice(0, 300));
+    await sayWait("תעשה שהקיק לא יישמע בכלל", /Kick: mute = On/, 30000);
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    // learned: the same request again runs from memory, with the brain down
+    down = true;
+    await sayWait("תעשה שהקיק לא יישמע בכלל", /Kick: mute = On/, 30000);
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    down = false;
+    // a path Cubase doesn't have is never run
+    const runs1 = ((await S()).menuRuns || []).length;
+    await sayWait("תעשה את הקסם של פרויקט", /עוד לא למדתי/, 30000);
+    if (((await S()).menuRuns || []).length !== runs1) throw new Error("an invented menu path ran");
+    // a question from the brain, answered
+    await sayWait("תטפל לי בתוף", /איזה תוף\?/, 30000);
+    await sayWait("Snare", /Snare: solo = On/);
+    await sayWait("בטל", /ביטלתי/);
+    await sayWait("תכין לי קפה בבקשה", /זה לא משהו ש-Cubase עושה/, 30000);
+    // the brain unreachable: the local answer, nothing else
+    down = true;
+    await sayWait("תעשה לי משהו שאין לו שם", /עוד לא למדתי/, 40000);
+    await page.evaluate(() => store.set("copilot.brain", ""));
+    await page.unroute("http://brain.test/**");
+  });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
     for (const [say, path] of [["שכל הקלטה תחליף את הקודמת", "Audio Record Mode > Replace"], ["תקליט מידי במצב מרג'", "MIDI Record Mode > Merge"],
       ["תתחיל להקליט מהסמן", "Start Recording at Project Cursor"], ["תסגור רווחים בין אירועים", "Close Gaps (Crossfade)"], ["תפתח את הלוג'יקל", "Logical Editor"], ["תמצא קבצים חסרים", "Find Missing Files"], ["שהווידאו יעקוב אחרי העריכה", "Use Video Follows Edit Mode"],

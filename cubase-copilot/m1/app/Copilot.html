@@ -5484,6 +5484,86 @@ function hwStart() {
 }
 setTimeout(hwStart, 4000);
 
+
+/* ==================================================================
+   Understanding layer (Daniel, 2026-12-08: hybrid). The local engine above runs what it understands, offline. A request
+   it didn't understand goes to the Copilot brain (cubase-copilot/server) with what Copilot discovered here: Cubase's
+   menu, the installed plug-ins and the tracks. The brain answers with one action; Copilot checks it (a menu path must
+   be one Cubase has, a command must be one the local engine understands), runs it with the usual verification and
+   undo, and otherwise says it didn't understand. No key is kept here: the brain holds it.
+   ================================================================== */
+const BRAIN_KEY = "copilot.brain";
+const brainUrl = () => String(store.get(BRAIN_KEY, "") || window.__COPILOT_BRAIN || "").replace(/\/+$/, "");
+async function brainContext() {
+  const items = await menuItems().catch(() => []);
+  const names = (xs) => [...new Set((xs || []).map((x) => String(x.name || x).replace(/_x64$/i, "")))].sort();
+  const sel = P.channels.find((c) => c.sel);
+  return {
+    menu: items.map((x) => x.path).filter((p) => !/^File > Recent Projects/i.test(p) && !/^Audio > Plug-ins/i.test(p)),
+    instruments: names(installedInstruments()), effects: names(installedEffects()),
+    channels: P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`), selected: sel ? nameOf(sel) : "",
+  };
+}
+async function askBrain(text) {
+  const url = brainUrl(); if (!url) return null;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(url + "/v1/understand", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, context: await brainContext() }), signal: ctl.signal });
+    if (!r.ok) { logLine("brain", `HTTP ${r.status}`); return null; }
+    const a = await r.json(); logLine("brain", `"${text}" → ${JSON.stringify({ ...a, usage: undefined })}${a.usage ? ` (in ${a.usage.input}, cached ${a.usage.cached}, out ${a.usage.output})` : ""}`);
+    return a && typeof a.kind === "string" ? a : null;
+  } catch (e) { logLine("brain", `unreachable: ${e.name === "AbortError" ? "timeout" : e.message}`); return null; }
+  finally { clearTimeout(timer); }
+}
+// one checked step: a menu path Cubase has, or a command the local engine takes (never sent to the brain again)
+async function brainStep(cmd, path, text, opts) {
+  if (path) {
+    const item = (await menuItems()).find((x) => x.path === path);
+    if (!item) { logLine("brain", `refused: no menu item "${path}"`); return false; }
+    await menuCmd({ path, kind: menuKind(path), danger: MENU_DANGER.test(path) }, text); return true;
+  }
+  if (cmd) {
+    for (const part of String(cmd).split(/\s+ואז\s+/).slice(0, 4)) await runCommand(part.trim(), { ...opts, brain: true, he: text, en: undefined, tr: true });
+    return true;
+  }
+  return false;
+}
+// What the brain taught, kept here: the same request next time runs from this memory, offline and free. Only menu
+// paths and commands that ran are kept; a kept one that no longer works is dropped and the brain asked again.
+const MEMO_KEY = "copilot.brainMemo";
+const memoKey = (text) => norm(text).trim();
+function memoGet(text) { return (store.get(MEMO_KEY, {}) || {})[memoKey(text)] || null; }
+function memoSet(text, a) { const m = store.get(MEMO_KEY, {}) || {}; m[memoKey(text)] = { kind: a.kind, command: a.command || "", menu_path: a.menu_path || "", at: Date.now() };
+  const keys = Object.keys(m); if (keys.length > 500) keys.sort((x, y) => m[x].at - m[y].at).slice(0, keys.length - 500).forEach((k) => delete m[k]); store.set(MEMO_KEY, m); }
+function memoDrop(text) { const m = store.get(MEMO_KEY, {}) || {}; delete m[memoKey(text)]; store.set(MEMO_KEY, m); }
+// true when the brain's answer was used
+async function useBrain(text, opts) {
+  const kept = memoGet(text);
+  if (kept) {
+    logLine("brain", `from memory: "${text}" → ${kept.menu_path || kept.command}`);
+    if (await brainStep(kept.kind === "command" ? kept.command : "", kept.kind === "menu" ? kept.menu_path : "", text, opts)) return true;
+    memoDrop(text);
+  }
+  const a = await askBrain(text); if (!a) return false;
+  const meta = { meta: "הבנה בענן · בוצע ונבדק מקומית" };
+  if (a.kind === "menu" || a.kind === "command") {
+    if (a.say) bot(esc(a.say), meta);
+    const j0 = journal.length, ok = await brainStep(a.kind === "command" ? a.command : "", a.kind === "menu" ? a.menu_path : "", text, opts);
+    if (ok && journal.length > j0 && !journal[journal.length - 1].none) memoSet(text, a);   // it did something
+    return ok;
+  }
+  if (a.kind === "ask" && a.question && (a.options || []).length) {
+    const opt = a.options.slice(0, 5);
+    ask(esc(a.question), opt.map((o, i) => [String(i), esc(o.label || o.command || leafOf(o.menu_path))]), (v) => {
+      const o = opt[+v]; return o ? brainStep(o.command, o.menu_path, text, opts) : bot("לא עשיתי כלום.");
+    });
+    return true;
+  }
+  if (a.kind === "guide" && a.say) { toTeach(text, "guided"); bot(esc(a.say), { meta: "הבנה בענן · Copilot לא שינה כלום" }); return true; }
+  if (a.kind === "unsupported" && a.say) { toTeach(text, "unsupported"); bot(esc(a.say), { meta: "הבנה בענן" }); return true; }
+  return false;
+}
+
 /* ==================================================================
    Router
    ================================================================== */
@@ -6073,6 +6153,7 @@ async function runCommand(text, opts = {}) {
     if (g) { toTeach(text, "guided"); return bot(`את זה Copilot עוד לא עושה לבד. ב-Cubase זה כאן: ${b(g.guide.replace(/ > /g, " ← "))}.`, { meta: "מתוך מפת היכולות של Cubase 11" }); }
     // English the routes didn't take: word by word, once
     if (!opts.tr && isEnglish(opts.en || text)) { const tr = enTranslate(opts.en || text); if (tr && tr !== text) { logLine("en", `"${opts.en || text}" → "${tr}" (word by word)`); return runCommand(tr, { en: opts.en || text, tr: true }); } }
+    if (!opts.brain && (await useBrain(userText || opts.en || text, opts))) return;
     toTeach(opts.en || text, "not-understood");
     bot("את זה עוד לא למדתי. שמרתי את הבקשה, ונלמד אותה בהמשך. בינתיים אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
   } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }

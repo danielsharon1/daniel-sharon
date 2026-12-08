@@ -1,0 +1,8 @@
+{
+  "name": "copilot-brain",
+  "private": true,
+  "type": "module",
+  "description": "Understanding service for Cubase Copilot: maps a free-form request to one action over what the plug-in discovered",
+  "scripts": { "start": "node brain.mjs", "test": "node test/brain.test.mjs" },
+  "dependencies": { "@anthropic-ai/sdk": "^1.18.0" }
+}
