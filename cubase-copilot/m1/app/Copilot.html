@@ -5017,6 +5017,7 @@ async function previewSample(f) {
 }
 async function importSample(f, target) {
   if (!native.available()) return;
+  if (isMidi(f)) return importMidi(f);
   let where = "הערוץ המסומן";
   if (target) {
     const found = findChannels(fixVerbs(norm(target)));
@@ -5064,6 +5065,167 @@ function sampleFollowUp(t, text) {
   if (!f) return null;
   const tm = String(text).match(/(?:^|\s)(?:ל|אל ה?)(?:ערוץ|טרק|טראק)\s+(.+)$/) || String(text).match(/(?:^|\s)ל-?((?:אודיו|audio)\s*-?\s*\d{1,3})\s*$/i);
   return { f, play, target: tm ? tm[1].trim() : lastSamples.target };
+}
+/* ==================================================================
+   Vortex Forge (Daniel, 2026-12-08): AI music made on this computer. Its engine is a separate program that answers on
+   127.0.0.1:7865 (native "forge"). "תעשה לי אינטרו של 30 שניות בפסיטראנס אפל" → the engine makes the audio (minutes on a
+   small GPU; other requests go on meanwhile) → a new audio track, and the file imported there. Named parts ("עם אינטרו,
+   דרופ ואאוטרו") also give a MIDI file with a marker for each part. The engine not running: its Start-menu shortcut.
+   ================================================================== */
+const FORGE_WORD = (re) => new RegExp(`(?:^|\\s)[והבלמש]{0,2}-?(?:${re})(?=\\s|-|$)`);
+const FORGE_GENRES = [
+  ["פסי+ ?-?טרא?נס|פסייטרא?נס|פסיי|פסי|psy ?-?trance|psy", "psytrance"], ["גואה|goa", "goa trance"], ["טכנו|techno", "techno"], ["האוס|house", "house"],
+  ["דראם ?אנד ?בייס|דראמנבייס|drum ?(?:and|n|&) ?bass|dnb", "drum and bass"], ["טרא?נס|trance", "trance"], ["אמביינט|ambient", "ambient"], ["היפ ?-?הופ|hip ?-?hop", "hip hop"],
+  ["דאבסטפ|dubstep", "dubstep"], ["טראפ|trap", "trap"], ["לו ?-?פיי?|lo-?fi", "lo-fi"], ["פופ|pop", "pop"], ["רוק|rock", "rock"], ["מזרחית?|mizrahi", "mizrahi"],
+].map(([re, en]) => [FORGE_WORD(re), en]);
+// the engine's presets are "dark psytrance", "progressive house", …: those words stand last, next to the genre
+const FORGE_MOODS = [
+  ["מהירה?|fast", "fast"], ["איטית?|slow", "slow"], ["אנרגטית?|energetic", "energetic"], ["היפנוטית?|hypnotic", "hypnotic"], ["אסיד|acid", "acid"], ["אווירתית?|atmospheric", "atmospheric"],
+  ["אגרסיבית?|aggressive", "aggressive"], ["שמחה?|happy", "happy"], ["עצובה?|sad", "sad"], ["פול ?-?און|full ?-?on", "full-on"], ["מלודית?|מלודיק|melodic", "melodic"],
+  ["אפליפטינג|מרוממת?|uplifting", "uplifting"], ["פרוגרסיבית?|פרוגרסיב|פרוג|progressive", "progressive"], ["אפלה?|כהה|דארק|dark", "dark"],
+].map(([re, en]) => [FORGE_WORD(re), en]);
+const FORGE_PARTS = [
+  ["אינטרו|פתיחה|intro", "Intro"], ["בילד ?-?אפ|build ?-?up", "Build"], ["דרופ|drop", "Drop"], ["ברייק ?-?דאון|ברייק|breakdown|break", "Breakdown"], ["אאוטרו|outro", "Outro"],
+].map(([re, en]) => [FORGE_WORD(re), en]);
+const FORGE_INSTRUMENTS = [
+  ["חליל|חלילים|flutes?", "flute"], ["פסנתר|piano", "piano"], ["גיטרה|גיטרות|guitars?", "guitar"], ["כינור|כינורות|violins?", "violin"], ["סיטאר|sitar", "sitar"], ["דרבוקה|darbuka", "darbuka"],
+  ["כלי הקשה|percussion", "percussion"], ["מקהלה|choir", "choir"], ["303", "303 acid line"],
+].map(([re, en]) => [FORGE_WORD(re), en]);
+const FORGE_MAKE = / [וה]?(תעשה|תייצר|ייצר|תיצור|צור|תכין|הכן|תלחין|הלחן|תפיק|תגנרט|make|generate|create|compose|produce) /;
+// seconds: "30 שניות", "חצי דקה", "דקה וחצי", "2 דקות", "30-second"
+function forgeDuration(t) {
+  let m;
+  if ((m = t.match(/(\d+(?:\.\d+)?) ?-? ?(?:שניות|שנייה|שניה|שנ|seconds?|secs?|s)(?= |$)/))) return +m[1];
+  if (/ חצי דקה /.test(t)) return 30;
+  const half = / (וחצי|and a half) /.test(t) ? 30 : 0;
+  if ((m = t.match(/(\d+(?:\.\d+)?) ?-? ?(?:דקות|דקה|minutes?|mins?)(?= |$)/))) return +m[1] * 60 + half;
+  if (/ שתי דקות | דקותיים /.test(t)) return 120 + half;
+  if (/ (של )?[ב]?(דקה|a minute|one minute) /.test(t)) return 60 + half;
+  return null;
+}
+function forgeRequest(t, text) {
+  t = norm(text);   // before fixVerbs, which turns "תייצר" into one of Copilot's own verbs
+  if (!FORGE_MAKE.test(t)) return null;
+  const all = (list) => list.filter(([re]) => re.test(t)).map(([, en]) => en);
+  const genre = all(FORGE_GENRES)[0] || null, parts = all(FORGE_PARTS), duration = forgeDuration(t);
+  const named = /(vortex|forge|ווקסטרס|וורטקס|ורטקס|פורג|בינה מלאכותית| ai )/.test(t);
+  const song = / [והבל]?(שיר|מוזיקה|song|music|tune) /.test(t), piece = song || / [והבל]?(טראק|טרק|קטע|ביט|track|piece|beat) /.test(t);
+  // an empty channel, a sound from the library or an edit is another request
+  if (/ [והבל]?(ערוץ|ערוצים|channel|סאמפל|סמפל|sample|פייד|fade|קליפ|clip|אודיו|audio|מידי|midi) /.test(t) && !named) return null;
+  if (!(named && (genre || piece || parts.length)) && !(genre && (piece || parts.length || duration)) && !(song && duration)) return null;
+  const moods = all(FORGE_MOODS), inst = all(FORGE_INSTRUMENTS);
+  const style = [...moods, genre].filter(Boolean).join(" ") || "instrumental music";
+  const bpm = (t.match(/(?:^| )(?:ב-?)?(\d{2,3}) ?(?:bpm|ביפיאם)/) || t.match(/(?:טמפו|tempo) (?:של )?(\d{2,3})/) || [])[1];
+  return { style, parts, inst, duration: Math.min(600, Math.max(10, duration || (parts.length > 1 ? 120 : 60))),
+    bpm: bpm && +bpm >= 40 && +bpm <= 250 ? +bpm : null, projectTempo: /(הטמפו|טמפו|tempo) (של )?(ה)?(פרויקט|project)/.test(t),
+    vocal: / [ועבה]*(שירה|ווקאל|זמר|זמרת|vocals?|singer) /.test(t), text };
+}
+const forgeText = (req) => [req.style, req.parts.length === 1 ? req.parts[0].toLowerCase() : "", req.inst.length ? "with " + req.inst.join(" and ") : ""].filter(Boolean).join(" ");
+async function forgeCall(path, body) {
+  const r = await window.__copilotNative("forge", { path, body: body ? JSON.stringify(body) : "", timeout: 20000 }).catch(() => null);
+  return r || { ok: false, error: "NO_ANSWER" };
+}
+let forgeJob = null;
+const forgeBpm = new Map();   // a marker file → the tempo its bars are counted at
+// the engine up and its music model loaded; started from its Start-menu shortcut when it isn't running
+async function forgeReady() {
+  const ready = async () => {
+    const h = await forgeCall("/health"), up = !!(h.ok && h.body && h.body.ok), ph = (up && h.body.provider_health) || {};
+    return { up, server: !!ph.ok, model: !!ph.ok && ph.models_ready !== false };
+  };
+  let s = await ready();
+  if (s.up && s.model) return true;
+  if (!s.server) {   // the engine, or the model's server behind it; the shortcut starts whichever doesn't run
+    const o = await window.__copilotNative("openApp", { name: "Start Vortex Forge", timeout: 8000 }).catch(() => null);
+    logLine("forge", `engine not running; started: ${JSON.stringify(o)}`);
+    if (!(o && o.ok)) { botErr(`Vortex Forge לא פועל, ולא מצאתי את ${b("Start Vortex Forge")} בתפריט התחל של Windows. צריך להפעיל אותו ולבקש שוב.`); return false; }
+  }
+  bot("מפעיל את Vortex Forge. טעינת מודל המוזיקה לוקחת כמה דקות בפעם הראשונה, ואפשר להמשיך לעבוד בינתיים.");
+  for (const end = now() + 10 * 60000; now() < end; ) { await sleep(4000); s = await ready(); if (s.up && s.model) return true; }
+  botErr(s.up ? "המנוע של Vortex Forge פועל, אבל מודל המוזיקה לא נטען תוך 10 דקות." : "Vortex Forge לא עלה תוך 10 דקות.");
+  return false;
+}
+async function forgeCmd(req) {
+  if (!native.available()) return bot("יצירת מוזיקה עובדת רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
+  if (forgeJob) return bot(`Vortex Forge עדיין עובד על ${b(esc(forgeJob))}. אפשר לבקש שוב כשיסיים.`);
+  if (req.projectTempo && !req.bpm) { const pw = await projectWindow(), rd = pw ? await tempoField(pw, "cancel") : null; if (rd && rd.value) req.bpm = Math.round(rd.value); }
+  forgeJob = forgeText(req);
+  // not awaited: making music takes minutes, and the chat stays free for other requests
+  forgeRun(req).catch((e) => { logLine("!", "forge: " + (e.stack || e)); botErr("יצירת המוזיקה נכשלה."); }).finally(() => { forgeJob = null; });
+}
+async function forgeRun(req) {
+  if (!(await forgeReady())) return;
+  const what = forgeText(req), structured = req.parts.length > 1;
+  const body = { duration_s: req.duration, instrumental: !req.vocal, variations: 1, title: what.replace(/[^a-z0-9]+/gi, "-").slice(0, 36) };
+  if (req.bpm) body.bpm = req.bpm;
+  Object.assign(body, structured ? { mode: "advanced", style: what, lyrics: req.parts.map((p) => p + ":\n").join("\n") } : { mode: "simple", description: what });
+  const job = await forgeCall("/v1/generate", body);
+  logLine("forge", `generate ${JSON.stringify(body)} → ${JSON.stringify(job).slice(0, 200)}`);
+  if (!job.ok || !job.body || !job.body.id) return botErr(`Vortex Forge לא קיבל את הבקשה (${esc((job.body && job.body.detail && JSON.stringify(job.body.detail)) || job.error || job.status || "")}).`);
+  const head = `יוצר ${b(esc(what))}, ${req.duration} שניות${req.bpm ? `, ${req.bpm} BPM` : ""}`;
+  const msg = bot(`${head}…`, { meta: "Vortex Forge · אפשר להמשיך לעבוד, ואייבא לפרויקט כשיהיה מוכן" });
+  let j = null, misses = 0;
+  for (const end = now() + 60 * 60000; now() < end; ) {
+    await sleep(2500);
+    const r = await forgeCall(`/v1/jobs/${job.body.id}`);
+    if (!r.ok) { if (++misses > 8) return botErr("החיבור ל-Vortex Forge נותק באמצע היצירה."); continue; }
+    misses = 0; j = r.body;
+    if (j.status === "done" || j.status === "error") break;
+    const tx = msg.querySelector(".txt"); if (tx) tx.innerHTML = `${head}… ${Math.round((j.progress || 0) * 100)}%`;
+  }
+  if (!j || j.status !== "done") return botErr(`היצירה של ${b(esc(what))} לא הצליחה${j && j.error ? `: ${esc(String(j.error).slice(0, 200))}` : "."}`);
+  { const tx = msg.querySelector(".txt"); if (tx) tx.innerHTML = `${head}. מוכן.`; saveChat(); }
+  const nameIn = (p) => String(p).split(/[\\/]/).pop();
+  const file = (p, folder) => ({ path: p, name: nameIn(p), folder });
+  const files = j.result.tracks.map((x) => file(x.path, "Vortex Forge"));
+  const x0 = j.result.tracks[0];
+  if (j.result.markers_midi) { files.push(file(j.result.markers_midi, "סמנים לכל חלק (MIDI)")); if (x0.bpm) forgeBpm.set(j.result.markers_midi, x0.bpm); }
+  lastSamples = files.slice(); lastSamples.target = null;
+  bot(`${b(esc(what))} מוכן.`, { card: `<div class="card smps">${files.map((f, i) => forgeRow(f, i)).join("")}</div>`,
+    meta: `Vortex Forge${x0.bpm ? ` · ${Math.round(x0.bpm)} BPM` : ""}${x0.key_scale ? ` · ${esc(x0.key_scale)}` : ""}` });
+  // into the project, in turn with whatever else was asked meanwhile
+  busy++;
+  cmdChain = cmdChain.then(() => forgeImport(files[0], what)).catch((e) => logLine("!", "forge import: " + (e.stack || e))).then(afterCommand).finally(() => busy--);
+}
+const forgeRow = (f, i) => `<div class="smp" data-i="${i}" data-path="${esc(f.path)}" data-name="${esc(f.name)}" data-target=""><div class="smp-n"><b>${i + 1}.</b> ${esc(f.name)}<small>${esc(f.folder)}</small></div>` +
+  `${isMidi(f) ? "" : `<button class="chip" data-smp="play">▶</button>`}<button class="chip" data-smp="import">ייבוא</button><span class="chip drag" data-smp="drag" title="לגרור לערוץ ב-Cubase">⇱ גרירה</span></div>`;
+// a track of its own, so nothing lands on a track the user is working on
+async function forgeImport(f, what) {
+  if (!linkedOk()) return bot(`לא ייבאתי לבד, כי אין חיבור Mackie ל-Cubase לפתיחת ערוץ חדש. אפשר ללחוץ ${b("ייבוא")} או לגרור לערוץ.`);
+  await refreshChannels();
+  const n = P.channels.length;
+  await addTrack(" תפתח ערוץ אודיו ", "תפתח ערוץ אודיו בשם AI " + what.slice(0, 24).trim());
+  if (P.channels.length <= n) return botErr(`לא נפתח ערוץ חדש, אז לא ייבאתי. אפשר לסמן ערוץ וללחוץ ${b("ייבוא")}.`);
+  return importSample(f, null);
+}
+const isMidi = (f) => /\.midi?$/i.test(f.path);
+// File > Import > MIDI File: Cubase asks whether to make a new project (no), then for the file (live run 42)
+async function importMidi(f) {
+  if (!native.available()) return;
+  // Cubase keeps the project's tempo, so markers counted in bars at another tempo would miss the audio (live, 2026-12-08)
+  const bpm = !f.asked && forgeBpm.get(f.path), pw = bpm ? await projectWindow() : null, rd = pw ? await tempoField(pw, "cancel") : null;
+  if (rd && rd.value && Math.abs(rd.value - bpm) >= 0.05)
+    return ask(`הסמנים מחושבים ל-${b(fmtBpm(bpm) + " BPM")}, והפרויקט על ${b(fmtBpm(rd.value))}. לשנות את הטמפו של הפרויקט, כדי שייפלו במקום?`,
+      [["y", `לשנות ל-${fmtBpm(bpm)} ולייבא`], ["n", "לייבא בלי לשנות"], ["-", "ביטול"]], async (v) => {
+        if (v === "-") return bot("לא ייבאתי את הסמנים.");
+        if (v === "y") await tempoCmd(" תשנה את הטמפו ", `תשנה את הטמפו ל-${bpm}`);
+        return importMidi({ ...f, asked: true });
+      });
+  const r = await runMenuPath("File > Import > MIDI File...");
+  if (!r.ok) return botErr("לא הצלחתי לפתוח את חלון הייבוא של Cubase (File ← Import ← MIDI File).");
+  const fresh = async (skip) => ((await native.windows()) || []).find((w) => !r.before.includes(w) && w !== skip) || null;
+  const wait = async (skip) => { let w = null; for (const end = now() + 5000; now() < end && !w; ) { await sleep(200); w = await fresh(skip); } return w; };
+  let dlg = await wait(null);
+  if (dlg === "Cubase Pro") { const no = await native.button(dlg, "No"); logLine("samples", `"create a new project?" No → ${JSON.stringify(no)}`); dlg = await wait("Cubase Pro"); }
+  if (!dlg) return botErr("חלון הייבוא של Cubase לא נפתח.");
+  const st = await native.setText(dlg, f.path, true);
+  logLine("samples", `import dialog "${dlg}" ← ${f.path}: ${JSON.stringify(st)}`);
+  if (!(st && st.ok)) { await native.close(dlg); return botErr(`נפתח החלון ${b(esc(dlg))}, אבל לא מצאתי בו את שדה שם הקובץ. סגרתי אותו.`); }
+  let left = null;
+  for (const end = now() + 5000; now() < end; ) { await sleep(250); left = await fresh(null); if (!left) break; }
+  if (left) return botErr(`הייבוא לא הסתיים: נשאר פתוח ${b(esc(left))}. אפשר לסיים בו בעצמך.`);
+  bot(`ייבאתי את ${b(esc(f.name))} לפרויקט.`, { meta: "File ← Import ← MIDI File של Cubase · Copilot לא רואה את התוצאה עצמה" });
+  return rememberCubaseUndo(`ייבוא ${f.name}`);
 }
 // an app named by the user: Splice, Loopcloud, or "תפתח את התוכנה X"
 function appRequest(t, text) {
@@ -5515,6 +5677,8 @@ async function runCommand(text, opts = {}) {
   // a device by name before any scan ("איך אני מחבר את V49?" first thing after loading, live): scan, then look again
   if (!hwReq && !hwSeen.last && HW_ASK.test(t) && native.available()) { const h0 = await hwScan(false); if (h0) { const s0 = hwSort(h0); hwSeen.last = s0; if (hwSeen.snap == null) hwSeen.snap = hwKey(s0); hwReq = hardwareRequest(t); } }
   if (hwReq) return hardwareCmd(hwReq);
+  // music made by Vortex Forge: with or without the Mackie link (only the import needs it)
+  { const fg = forgeRequest(t, text); if (fg) return forgeCmd(fg); }
   // plug-ins come and go: Cubase's list is read again (when its files changed) at most every 30 s, before a request
   if (native.available() && P.installed && now() - installedAt > 30000) await loadInstalled(true).catch(() => {});
   // Without Mackie Control (loopMIDI's ports missing after a restart, live run 42) Cubase's menu, key commands,
