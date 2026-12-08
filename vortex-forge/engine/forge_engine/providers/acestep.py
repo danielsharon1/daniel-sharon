@@ -97,7 +97,7 @@ class AceStepProvider(MusicProvider):
         p["vocal_language"] = req.vocal_language or lyrics_language(req.lyrics or req.description)
         if req.mode == "simple" and not has_llm:
             # Lyrics can't be invented without the LM; singing words needs Advanced mode.
-            p.update(prompt=caption, lyrics="[Instrumental]" if req.instrumental else "")
+            p.update(prompt=caption, lyrics=(req.lyrics or "[Instrumental]") if req.instrumental else "")
             if req.key_scale:
                 p["key_scale"] = req.key_scale
         elif req.mode == "simple":
@@ -106,8 +106,8 @@ class AceStepProvider(MusicProvider):
             query = req.description + (", instrumental, no vocals" if req.instrumental else "")
             p.update(sample_mode=True, sample_query=query, thinking=True)
         else:
-            lyrics = song.to_tagged_lyrics() if song and song.sections else ""
-            if req.instrumental and lyrics:
+            lyrics = song.to_tagged_lyrics() if song else req.lyrics
+            if req.instrumental and song:
                 lyrics = "\n\n".join(s.tag() for s in song.sections)
             p.update(prompt=caption, lyrics=lyrics or "[Instrumental]", thinking=has_llm)
             if req.key_scale:

@@ -303,7 +303,9 @@ def test_a_genre_without_lyrics_gets_none_unless_a_voice_is_asked_for(tmp_path):
     c = make_client(tmp_path, ace(fake))
     for text in ("psytrance", "psytrance with a female vocal", "pop"):
         wait(c, c.post("/v1/generate", json={"description": text, "variations": 1}).json()["id"])
-    assert [r["lyrics"] for r in fake.requests] == ["[Instrumental]", "", ""]
+    assert [r["lyrics"] for r in fake.requests[1:]] == ["", ""]
+    assert fake.requests[0]["lyrics"].startswith("[Intro - ") and all(
+        s.startswith("[") for s in fake.requests[0]["lyrics"].split("\n\n"))   # an arrangement, no words
     assert [r["bpm"] for r in fake.requests] == [145, 145, 118]
 
 

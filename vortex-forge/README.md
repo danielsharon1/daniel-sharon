@@ -18,9 +18,10 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
  Cubase Copilot ── MCP (forge_mcp.py)─┘    (127.0.0.1:7865)  └── hum→MIDI (YIN pitch tracker, CPU)
 ```
 
-- **plugin/** – VST3 insert effect (C++/JUCE 8). Tabs: Create (Simple/Advanced), Remix, Hum > Instrument.
+- **plugin/** – VST3 insert effect (C++/JUCE 8). Tabs: Create (Simple/Advanced), Hum > Instrument; a remix page for each result.
   Reads the project tempo, records the track input for humming, and results are dragged straight onto the timeline.
-- **engine/** – Python service. Lyrics/structure parser (English + Hebrew section names), genre presets,
+- **engine/** – Python service. Lyrics/structure parser (English + Hebrew section names), 311 genres
+  (`genre_data.py`: sound, tempo and arrangement, named in English or Hebrew),
   job queue, ACE-Step client, hum→MIDI transcriber, section-marker MIDI export. `mock` provider for working without a GPU.
 - **copilot-bridge/** – MCP server exposing the engine as tools to an AI assistant.
 
@@ -33,7 +34,7 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 1. **Music model** – run `windows\Setup-ACEStep.ps1` once: it installs
    [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5). Afterwards **Start Vortex Forge** in the Start menu
    starts the model's API and the engine; the models (about 9 GB) download on first run. It goes through
-   `windowscestep_api.py`, which fits ACE-Step to small GPUs (INT8, CPU offload, no language model) and to GPUs
+   `windows\acestep_api.py`, which fits ACE-Step to small GPUs (INT8, CPU offload, no language model) and to GPUs
    without bfloat16 (GTX 16xx), where ACE-Step's own `start_api_server.bat` gives silence or is very slow.
 2. **Engine** – Python 3.11+:
    ```
@@ -64,7 +65,11 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 - **Lyrics format** – a header on its own line, `Chorus:` or `[Chorus]`; Hebrew works (`פזמון:`, `בית:`, `גשר:`).
   An empty section is instrumental. Recognised: Intro, Verse, Pre-Chorus, Chorus, Post-Chorus, Bridge, Build,
   Drop, Breakdown, Instrumental, Outro.
-- **Remix** – drop a WAV/MP3 on the plugin (or Browse), type the new style, choose how much of the original to keep.
+- **Genres** – naming one, in English or Hebrew, is enough: it adds its own description, tempo and arrangement. The plugin
+  shows which one it recognised. With "Project tempo" on, the project's tempo is used if it suits the genre (also at double
+  or half time); a project left at Cubase's 120 gets the genre's.
+- **Remix** – the circular arrows on a finished track open its remix page: a new style (empty = the same), its lyrics to
+  edit, and how close to the original to stay. Dropping a WAV/MP3 on the plugin opens the page for that file.
 - **Hum > Instrument** – put the plugin on a track with your mic as input and monitoring on, Record, hum, Stop.
   You get a MIDI file in the project's key and tempo on the chosen instrument (Hebrew names work: חצוצרה).
   Drag it to an instrument track.
@@ -74,8 +79,10 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 | Method | Path | Body |
 |---|---|---|
 | GET | `/health` | – |
-| POST | `/v1/generate` | `mode` simple/advanced, `description` \| `style`+`lyrics`, `duration_s`, `bpm`, `key_scale`, `instrumental`, `vocal_gender`, `variations` |
-| POST | `/v1/remix` | `source_path`, `style`, `strength` 0–1, `duration_s`, `bpm` |
+| POST | `/v1/generate` | `mode` simple/advanced, `description` \| `style`+`lyrics`, `duration_s`, `bpm` \| `project_bpm`, `key_scale`, `instrumental`, `vocal_gender`, `variations` |
+| POST | `/v1/remix` | `source_path`, `style`, `lyrics`, `strength` (1 = close to the source, 0 = loosely based on it), `duration_s`, `bpm` |
+| POST | `/v1/genre` | `text`, `project_bpm`: the genre a description is taken for |
+| GET | `/v1/presets` | – (all genres) |
 | POST | `/v1/repaint` | `source_path`, `start_s`, `end_s`, `style`, `lyrics` |
 | POST | `/v1/hum2midi` | `audio_path`, `instrument`, `bpm`, `quantize_grid`, `snap_key`, `render_audio` |
 | POST | `/v1/lyrics/parse` | `lyrics`, `bpm`, `duration_s` |
@@ -89,7 +96,7 @@ Each POST that makes audio also takes `sample_rate`: the project's rate, since C
 ```
 cd engine && pip install -e .[dev] && pytest
 ```
-44 tests: lyric parsing, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
+75 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
 the REST API end to end, and the ACE-Step client against a fake server built from ACE-Step's documented API.
 
 ## Status / not yet verified

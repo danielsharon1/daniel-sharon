@@ -111,6 +111,9 @@ class ForgeService:
             vocals = vocals and not req.instrumental
             caption = build_caption(text, vocals, req.vocal_gender)
             effective = req.model_copy(update={"bpm": bpm, "instrumental": not vocals})
+            if genre and not vocals and not song:
+                # Nothing to sing: the genre's own arrangement. Measured, it helps the model as much as the caption does.
+                effective.lyrics = "\n\n".join(f"[{s}]" for s in genre.sections)
             if song and song.sections:
                 plan_timeline(song, bpm or 120, req.duration_s)
             tracks = self.provider.generate(effective, song, caption, out, progress)
