@@ -3911,6 +3911,19 @@ async function runMenuPath(path) {
 const pathHe = (p) => p.split(" > ").map((x) => x.replace(/\.\.\.$/, "")).join(" ← ");
 async function menuCmd(req, text) {
   if (!native.available()) return bot("פקודות מהתפריט של Cubase עובדות רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
+  // Cubase 11 applies these at once with the values left in their window, not the ones asked for (tester: Normalize
+  // was at -50 dB and all but silenced the clip): said, and asked, first
+  if (/^Audio > Processes > (Normalize|Gain|Envelope|Pitch Shift|Time Stretch|Resample)/i.test(req.path || "") && !req.asked) {
+    const leaf = leafOf(req.path), val = (String(text || "").match(/(מינוס ?|-)?\d+(\.\d+)?\s*(db|דציבל|%|אחוז)?/i) || [])[0];
+    return ask(`${b(leaf)} ב-Cubase 11 מוחל מיד על מה שמסומן, עם הערכים שנשארו בחלון שלו מהפעם הקודמת${val ? `, לא עם "${esc(val.trim())}" שכתבת (אותו אני עוד לא מזין)` : ""}. ב-Normalize זה יכול להיות למשל -50 dB, שמשתיק כמעט לגמרי. להריץ בכל זאת? אחר כך אפשר לשנות בחלון, ו"בטל" מחזיר.`,
+      [["y", "להריץ"], ["-", "ביטול"]], (v) => (v === "y" ? menuCmd({ ...req, asked: true }, text) : bot("לא הרצתי כלום.")));
+  }
+  // what acts on the selection goes to the project window first: with the MixConsole in front, Cubase's Edit, Audio
+  // and MIDI commands found nothing selected, yet "בוצע" was said (tester, 2fe8f74)
+  if (/^(Edit|Audio|MIDI|Scores) > /i.test(req.path || "") && !/^Edit > (Preferences|Key Commands|Undo|Redo|History)/i.test(req.path)) {
+    const pw = await projectWindow().catch(() => null);
+    if (pw) { const fg = await native.foreground().catch(() => null); if (!(fg && fg.title === pw.title)) { await native.activate(pw.title); await sleep(250); } }
+  }
   const pk = req.where && /^Preferences > Editing > /i.test(req.where) ? prefKey(req.where) : null;
   if (pk) return prefCheckbox(pk, wantOf(fixVerbs(norm(text || ""))), pk);
   if (req.choose) return ask(req.prompt || "יש כמה פקודות בשם הזה. איזו?", req.choose.map((p) => [p, esc(pathHe(p))]).concat([["-", "ביטול"]]), (v) => (v === "-" ? bot("לא הרצתי כלום.") : menuCmd({ path: v, kind: menuKind(v), danger: MENU_DANGER.test(v) }, text)));
@@ -5217,6 +5230,8 @@ function honestGuard(t, text) {
   const menu = (path) => () => menuCmd({ path, kind: menuKind(path), danger: false }, text);
   const say = (msg) => () => { toTeach(text, "guided"); return bot(msg + " לא שיניתי כלום."); };
   const has = (re) => re.test(t);
+  if (has(/ [וה]?(לך|תלך|תעבור|עבור|תקפוץ|קפוץ|go|jump) (ל|אל |to )?-?(תיבה|בר|bar|מקום|מיקום) ?\d+ /) || has(/ [וה]?(לך|תלך|תעבור|תקפוץ|קפוץ) לתיבה ?\d+ /)) return say(`מעבר לתיבה מסוימת אני עוד לא עושה. ב-Cubase: לחיצה כפולה על שדה המיקום בטרנספורט, להקליד את התיבה ו-Enter, או מרקר (למשל "תלך למרקר 3").`);
+  if (/^ (ביטול|cancel) $/.test(t)) return () => bot(`אין עכשיו שאלה פתוחה לבטל. כדי לבטל את הפעולה האחרונה שעשיתי: "בטל".`);
   // MIDI batch (tester on 32dc40b). A note or CC deletion never becomes a channel's removal; it asks first.
   const askFirst = (path) => () => menuCmd({ path, kind: menuKind(path), danger: true }, text);
   if (has(/ [וה]?(תמחק|מחק|תסיר|הסר|תעיף|העף|delete|remove) /) && has(/(^|[\s-])(cc|סיסי)( |$)|קונטרולר|controller|אוטומציית מידי/)) return askFirst("MIDI > Functions > Delete Continuous Controllers");
@@ -5224,7 +5239,7 @@ function honestGuard(t, text) {
   if (has(/ (פדל|פדלים|pedal|pedals|סוסטיין|sustain) .*(לאורכי|לאורך|length)/)) return menu("MIDI > Functions > Pedals to Note Length");
   if (has(/ (תהפוך|הפוך|reverse|רוורס) (את )?ה?(מלודיה|מנגינה|תווים|מידי|midi|פארט|part|ליין) /)) return menu("MIDI > Functions > Reverse");
   if (has(/ (תצרוב|צרוב|תקפיא|הקפא|freeze|תקבע|קבע) (את )?ה?(מודיפיירים|modifiers|מודיפייר)/)) return menu("MIDI > Freeze MIDI Modifiers");
-  if (has(/ [וה]?(תפתח|פתח|open|תציג|הצג) (את )?ה?(תווים|נוטציה|score|סקור|עורך התווים|עורך תווים|תצוגת תווים) /)) return menu("Scores > Open Score Editor");
+  if (has(/ [וה]?(תפתח|פתח|open|תציג|הצג) (את )?ה?(תווים|נוטציה|score|סקור|עורך התווים|עורך תווים|תצוגת תווים) /)) return () => menuCmd({ path: "Scores > Open Score Editor", kind: "dialog", danger: false }, text);   // "בוצע" with no window (no MIDI part)
   if (has(/ (תסמן|סמן|תבחר|בחר|select) (את )?(כל )?ה?(דו|רה|מי|פה|סול|לה|סי|c|d|e|f|g|a|b)( |$)/)) return say(`סימון של כל התווים בגובה מסוים אני עוד לא עושה. ב-Cubase: בוחרים תו אחד ואז ${b("Edit ← Select ← Equal Pitch - all Octaves")}.`);
   if (has(/(קליק|click) (ימני|right)|right ?click/)) return say(`מה שקליק ימני פותח מוגדר ב-${b("Edit ← Preferences ← Editing ← Tools")} (Pop-up Toolbox on Right Click); את זה אני עוד לא משנה, והמטרונום לא השתנה.`);
   if (has(/(טולבר|toolbar|סרגל הכלים)/) && has(/ (תוסיף|הוסף|add|כפתור|button) /)) return say(`הוספה של כפתור לסרגל הכלים נעשית בקליק ימני על הסרגל (Setup); את זה אני עוד לא עושה, והמטרונום לא השתנה.`);
@@ -5288,6 +5303,9 @@ async function runCommand(text) {
       if (isParam && !effectNamed(obj) && !literalEffect(m[4]) && !CATS_WORD_RE.test(obj)) return runCommand(m[1] + "תשנה" + m[2] + " ל-" + m[5]);
     }
   }
+  // a new request closes the questions left open, so a later "ביטול" can't answer an old one (tester: "לא הרצתי כלום"
+  // after a command that asked nothing)
+  { for (const id of pend.keys()) msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); pend.clear(); pendOpts.clear(); }
   const t = fixVerbs(norm(text));
   { const g = honestGuard(t, text); if (g) return g(); }
   // sound cards and MIDI controllers: Windows' own lists, with or without Cubase's Mackie link

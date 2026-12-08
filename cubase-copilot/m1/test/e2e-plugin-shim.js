@@ -1056,7 +1056,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.removeDelayMs = 1500; window.__mcu.S.staleDelete = true; window.__mcu.S.askOnData = true; });   // live runs 32, 34, 37 (Cubase asks: the FX channel has data)
     await sayWait("תעיף את ערוץ הריוורב", /(למחוק את FX|איזה ערוץ למחוק)/);
     // several reverb FX channels by now: the one just made is the last option
-    if (await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).count()) { await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).last().locator("button.btn").last().click(); await page.locator(".msg.bot", { hasText: "למחוק את FX" }).last().waitFor({ timeout: 10000 }); }
+    if (await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).count()) { await page.locator(".msg.bot", { hasText: "איזה ערוץ למחוק" }).last().locator("button.btn", { hasNotText: "ביטול" }).last().click(); await page.locator(".msg.bot", { hasText: "למחוק את FX" }).last().waitFor({ timeout: 10000 }); }
     await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
     await page.waitForFunction(([k, m]) => window.__mcu.S.tracks.length === k && !window.__mcu.S.tracks.some((t) => t.name === m), [n, made], { timeout: 20000 });
     await page.locator(".msg.bot", { hasText: "נמחק." }).last().waitFor({ timeout: 15000 });
@@ -1442,7 +1442,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const k = (await runs()).length; await sayWait("תשכפל את הטרק", /Duplicate Tracks/); if ((await runs()).slice(k).includes("Edit > Functions > Duplicate")) throw new Error("duplicated events, not the track"); }
     // audio batch: each to its own command; Direct Offline Processing said as applied, a value asked for named as not entered
     for (const [say, path, re] of [["תוריד DC אופסט", "Audio > Processes > Remove DC Offset", /החלתי/], ["תפתח את העורך של האודיו", "Audio > Open Sample Editor", /Sample Editor/],
-      ["תחתוך את השקט מהווקאל", "Audio > Advanced > Detect Silence...", /Detect Silence/], ["תנרמל ל-מינוס 1", "Audio > Processes > Normalize", /החלתי.*"מינוס 1" אני עוד לא מזין/],
+      ["תחתוך את השקט מהווקאל", "Audio > Advanced > Detect Silence...", /Detect Silence/], 
       ["תעשה פייד אאוט קצר", "Audio > Processes > Fade Out", /החלתי.*"קצר"/], ["תנעל את האירוע", "Edit > Lock...", /בוצע/]]) {
       const k = (await runs()).length; await sayWait(say, re);
       const r = (await runs()).slice(k); if (!r.some((x) => x.replace(/\.\.\.$/, "") === path.replace(/\.\.\.$/, ""))) throw new Error(say + " ran " + JSON.stringify(r));
@@ -1454,12 +1454,17 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const m = await st(); if (JSON.stringify(m.m) !== JSON.stringify(s0.m)) throw new Error("a channel muted after ביטול"); }
     for (const [say, path] of [["תהפוך את המלודיה", "MIDI > Functions > Reverse"], ["תהפוך פדל לאורכי תווים", "MIDI > Functions > Pedals to Note Length"],
       ["תצרוב את המודיפיירים לפארט", "MIDI > Freeze MIDI Modifiers"], ["תפתח תווים", "Scores > Open Score Editor"], ["קליק בשמיניות", "Transport > Metronome Setup..."]]) {
-      const k = (await runs()).length; await sayWait(say, /בוצע|פתחתי|כבר פתוח/);
+      const k = (await runs()).length; await sayWait(say, /בוצע|פתחתי|כבר פתוח|שלחתי.*לא נפתח חלון/);
       const r = (await runs()).slice(k); if (!r.some((x) => x.replace(/\.\.\.$/, "") === path.replace(/\.\.\.$/, "")) || r.some((x) => /Audio > Processes/.test(x))) throw new Error(say + " ran " + JSON.stringify(r));
     }
     for (const [say, re] of [["תסמן את כל הדו", /Equal Pitch/], ["שקליק ימני יפתח כלים", /Right Click/], ["תוסיף לטולבר כפתור מטרונום", /סרגל הכלים/],
       ["תזיז פורמנטים למטה", /פורמנטים/], ["תזיז את המרקר לתיבה 49", /מרקר/], ["תוריד את המילה הזאת חצי טון", /VariAudio/], ["תשמור תצוגת מיקסר רק לתופים", /MixConsole/]]) await sayWait(say, re);
     { const k = (await runs()).length; await sayWait("תעתיק את הקליפ", /Edit ← Copy על מה שמסומן/); if ((await runs()).slice(k).includes("Edit > Select > All on Selected Tracks")) throw new Error("'הקליפ' taken for a channel"); }
+    // Normalize (and the processes with values) ask first: Cubase applies the window's last values (-50 dB, tester)
+    { const k = (await runs()).length; await sayWait("תנרמל ל-מינוס 1", /עם הערכים שנשארו בחלון/); await sayWait("ביטול", /לא הרצתי כלום/);
+      if ((await runs()).slice(k).some((x) => /Normalize/.test(x))) throw new Error("Normalize ran before the answer"); }
+    await sayWait("ביטול", /אין עכשיו שאלה פתוחה/);
+    await sayWait("לך לתיבה 2", /מעבר לתיבה/);
     const s2 = await st(); if (s2.tempo !== s0.tempo || s2.met !== s0.met || JSON.stringify(s2.f) !== JSON.stringify(s0.f) || JSON.stringify(s2.m) !== JSON.stringify(s0.m)) throw new Error("state changed: " + JSON.stringify([s0, s2]));
   });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
