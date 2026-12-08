@@ -1447,6 +1447,19 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       const k = (await runs()).length; await sayWait(say, re);
       const r = (await runs()).slice(k); if (!r.some((x) => x.replace(/\.\.\.$/, "") === path.replace(/\.\.\.$/, ""))) throw new Error(say + " ran " + JSON.stringify(r));
     }
+    // MIDI batch: a note or CC deletion asks first and is never a channel's removal; every question has ביטול
+    { const n = (await st()).n; await sayWait("תמחק את כל ה-CC", /Delete Continuous Controllers\?/); await sayWait("ביטול", /לא הרצתי כלום/);
+      await sayWait("תמחק תווים קצרים מדי", /Delete Notes/); if ((await st()).n !== n) throw new Error("a channel was removed"); }
+    await sayWait("תשתיק", /על איזה ערוץ להשתיק/); await sayWait("ביטול", /בסדר, לא שיניתי כלום/);
+    { const m = await st(); if (JSON.stringify(m.m) !== JSON.stringify(s0.m)) throw new Error("a channel muted after ביטול"); }
+    for (const [say, path] of [["תהפוך את המלודיה", "MIDI > Functions > Reverse"], ["תהפוך פדל לאורכי תווים", "MIDI > Functions > Pedals to Note Length"],
+      ["תצרוב את המודיפיירים לפארט", "MIDI > Freeze MIDI Modifiers"], ["תפתח תווים", "Scores > Open Score Editor"], ["קליק בשמיניות", "Transport > Metronome Setup..."]]) {
+      const k = (await runs()).length; await sayWait(say, /בוצע|פתחתי|כבר פתוח/);
+      const r = (await runs()).slice(k); if (!r.some((x) => x.replace(/\.\.\.$/, "") === path.replace(/\.\.\.$/, "")) || r.some((x) => /Audio > Processes/.test(x))) throw new Error(say + " ran " + JSON.stringify(r));
+    }
+    for (const [say, re] of [["תסמן את כל הדו", /Equal Pitch/], ["שקליק ימני יפתח כלים", /Right Click/], ["תוסיף לטולבר כפתור מטרונום", /סרגל הכלים/],
+      ["תזיז פורמנטים למטה", /פורמנטים/], ["תזיז את המרקר לתיבה 49", /מרקר/], ["תוריד את המילה הזאת חצי טון", /VariAudio/], ["תשמור תצוגת מיקסר רק לתופים", /MixConsole/]]) await sayWait(say, re);
+    { const k = (await runs()).length; await sayWait("תעתיק את הקליפ", /Edit ← Copy על מה שמסומן/); if ((await runs()).slice(k).includes("Edit > Select > All on Selected Tracks")) throw new Error("'הקליפ' taken for a channel"); }
     const s2 = await st(); if (s2.tempo !== s0.tempo || s2.met !== s0.met || JSON.stringify(s2.f) !== JSON.stringify(s0.f) || JSON.stringify(s2.m) !== JSON.stringify(s0.m)) throw new Error("state changed: " + JSON.stringify([s0, s2]));
   });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
