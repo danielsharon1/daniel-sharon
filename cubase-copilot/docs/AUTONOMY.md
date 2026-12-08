@@ -38,11 +38,10 @@ The blind set (`m1/test/fixtures/intent-blind.json`) was written by a separate a
 - Phrasings Copilot asked about and the user confirmed are remembered per user; requests answered "לא, משהו אחר" go to
   the to-teach list, which is the source for new bank phrasings in the next version.
 
-## The optional server (not used)
+## No cloud
 
-`server/brain.mjs` (a cloud model behind a server) was built before the local-only decision. The plug-in never calls it
-unless a URL is set (`copilot.brain`, empty by default), so it costs nothing. It stays in the repo, unused, until Daniel
-decides whether to delete it.
+A cloud model behind a server was built before the local-only decision. Daniel asked for it to be removed (2026-12-08:
+"I don't want anything paid"): the server and the plug-in's client for it are deleted. Nothing in Copilot calls a paid service.
 
 ## Speech without a language button
 
