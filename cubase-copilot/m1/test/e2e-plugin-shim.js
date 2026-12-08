@@ -1470,6 +1470,46 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("לך לתיבה 2", /מעבר לתיבה/);
     const s2 = await st(); if (s2.tempo !== s0.tempo || s2.met !== s0.met || s2.f.filter((x) => x !== undefined).length < s0.f.length || s2.m.filter(Boolean).length !== s0.m.filter(Boolean).length || JSON.stringify(s2.f.slice(0, 2)) !== JSON.stringify(s0.f.slice(0, 2))) throw new Error("state changed: " + JSON.stringify([s0, s2]));
   });
+  await check("Daniel 2026-12-08: several channels in one request (delete, mute, add N, add mixed) and English understood like Hebrew", async () => {
+    const st = () => page.evaluate(() => { const S = window.__mcu.S; return { n: S.tracks.length, names: S.tracks.map((t) => t.name), m: S.tracks.map((t) => !!t.mute), f: S.tracks.map((t) => t.fader) }; });
+    const s0 = await st();
+    // two names joined by "ו": both muted, nothing else
+    await sayWait("תשתיק את הקיק והסנר", /Kick: mute = On[\s\S]*Snare: mute = On/);
+    await sayWait("unmute the kick and the snare", /Kick: mute = Off[\s\S]*Snare: mute = Off/);
+    // a delete of two asks once, names both, and ביטול deletes nothing
+    await sayWait("תמחק את הקיק והסנר", /למחוק את Kick, Snare\?/);
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
+    await page.waitForFunction(() => /לא מחקתי כלום/.test([...document.querySelectorAll(".msg.bot")].pop().textContent));
+    await sayWait("תמחק ערוצים 2 עד 4", /למחוק את Bass, .+\?/);
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
+    if ((await st()).n !== s0.n) throw new Error("a channel went: " + JSON.stringify(await st()));
+    // two requests joined are not one target: "תעלה את X ותוריד את Y" never mutes or deletes both
+    // add N: three Add Track runs, one "בטל" for all of them
+    await sayWait("תפתח 3 ערוצי אודיו", /נוספו 3 ערוצים/, 90000);
+    if ((await st()).n !== s0.n + 3) throw new Error("not 3 tracks: " + JSON.stringify((await st()).names));
+    if ((await st()).names.slice(s0.n).some((x) => !/^Audio/i.test(x))) throw new Error("an FX channel was made: " + JSON.stringify((await st()).names));
+    await sayWait("בטל", /ביטלתי: הוספת 3 ערוצים/, 60000);
+    if ((await st()).n !== s0.n) throw new Error("undo left: " + JSON.stringify((await st()).names));
+    await sayWait("add an audio track and a midi track", /נוספו 2 ערוצים/, 90000);
+    { const nm = (await st()).names.slice(-2).join(","); if (!/audio/i.test(nm) || !/midi/i.test(nm)) throw new Error("kinds: " + nm); }
+    // "כל ערוצי המידי": only MIDI tracks, after a question
+    await sayWait("תמחק את כל ערוצי המידי", /למחוק את MIDI 01\?/);
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
+    // English in other word orders, each to its Hebrew route
+    const f0 = (await st()).f[1];
+    await sayWait("turn the bass down 3 db", /Bass: .* → ≈?-?\d/);
+    if (!((await st()).f[1] < f0)) throw new Error("bass not lower");
+    await sayWait("what can you do", /אני מבצע ב-Cubase/);
+    await sayWait("which tracks are there", /ערוצים:/);
+    await sayWait("go to the start", /Go to Project Start/);
+    await sayWait("delete track 3", /למחוק את \S+\?/);
+    await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
+    await sayWait("close the mixer", /MixConsole כבר סגור|סגרתי את ה-MixConsole|MIXER/);
+    // the mic follows the language of the request
+    if ((await page.evaluate(() => [voiceLang, document.querySelector("#langBtn").textContent].join())) !== "en-US,EN") throw new Error("voice language not English");
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off|כבר/);
+    if ((await page.evaluate(() => voiceLang)) !== "he-IL") throw new Error("voice language not back to Hebrew");
+  });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
     for (const [say, path] of [["שכל הקלטה תחליף את הקודמת", "Audio Record Mode > Replace"], ["תקליט מידי במצב מרג'", "MIDI Record Mode > Merge"],
       ["תתחיל להקליט מהסמן", "Start Recording at Project Cursor"], ["תסגור רווחים בין אירועים", "Close Gaps (Crossfade)"], ["תפתח את הלוג'יקל", "Logical Editor"], ["תמצא קבצים חסרים", "Find Missing Files"], ["שהווידאו יעקוב אחרי העריכה", "Use Video Follows Edit Mode"],
