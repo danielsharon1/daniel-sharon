@@ -1552,9 +1552,50 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length); await sayWait(say, /בוצע|החלפתי מצב/);
       const r = await page.evaluate((k) => (window.__mcu.S.menuRuns || []).slice(k), k); if (!r.includes(path)) throw new Error(say + " ran " + JSON.stringify(r));
     }
+    // Hebrew as spoken, numbered channels joined, and a description instead of a command
+    await sayWait("אפשר בבקשה להשתיק את הקיק", /Kick: mute = On/);
+    await sayWait("תשתיק את ערוץ 1 ו-2", /Kick: mute = (On|כבר)[\s\S]*Bass: mute = On|Bass: mute = On/);
+    await sayWait("תבטל מיוט לכל הערוצים", /Kick: mute = Off[\s\S]*Bass: mute = Off/);
+    { const f1 = (await st()).f[0]; await sayWait("הקיק חזק מדי", /Kick: .* → /); if (!((await st()).f[0] < f1)) throw new Error("'הקיק חזק מדי' didn't lower the kick"); }
+    { const f1 = (await st()).f[0]; await sayWait("I can't hear the kick", /Kick: .* → /); if (!((await st()).f[0] > f1)) throw new Error("'I can't hear the kick' didn't raise it"); }
     // spoken numbers become digits (the recognizer writes words)
     const sn = await page.evaluate(() => ["תנמיך את הבס בשלוש", "טמפו מאה עשרים ושמונה", "turn the bass down three db", "set tempo one hundred twenty eight"].map(spokenNumbers));
     if (sn.join("|") !== "תנמיך את הבס ב-3|טמפו 128|turn the bass down 3 db|set tempo 128") throw new Error("spoken numbers: " + sn.join("|"));
+  });
+  await check("QA run 61: yes/cancel as answers, one undo per request, rename to a parameter's name, English UI, plug-in card", async () => {
+    const st = () => page.evaluate(() => { const S = window.__mcu.S; return { n: S.tracks.length, names: S.tracks.map((t) => t.name) }; });
+    const s0 = await st();
+    // "cancel" and "yes" answer the open question
+    await sayWait("תמחק את הקיק והסנר", /למחוק את Kick, Snare\?/);
+    await sayWait("cancel", /לא מחקתי כלום/);
+    if ((await st()).n !== s0.n) throw new Error("a channel went");
+    await sayWait("אילו ערוצים יש", /ערוצים:/);
+    await sayWait("תשים רוורב על הקיק והסנר", /Insert \d של Snare/, 60000);
+    // "לא" and "כן" answer "לבטל את הפעולה שלפניה?"; one undo takes back what the request did on both channels
+    await sayWait("אילו ערוצים יש", /ערוצים:/);
+    await sayWait("בטל", /לבטל את הפעולה שלפניה: .*Kick.*Snare/);
+    await sayWait("לא", /לא ביטלתי כלום/);
+    await sayWait("בטל", /לבטל את הפעולה שלפניה/);
+    await sayWait("כן", /ביטלתי: .*Kick.*Snare/, 60000);
+    const left = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => /^(Kick|Snare)$/.test(t.name) && (t.inserts || []).some((x) => /RoomWorks/.test(x || ""))).length);
+    if (left) throw new Error("an effect stayed: " + left);
+    // a new name that is also a word Copilot knows ("Bass") is still a rename
+    await sayWait("rename the clap to Bass", /השם שונה: Clap → Bass/);
+    await sayWait("בטל", /ביטלתי: שינוי שם/);
+    // the plug-in list is a card of buttons
+    await sayWait("what plugins do I have", /מותקנים \d+ סינתים/);
+    if (!(await page.locator(".msg.bot .card button.chip", { hasText: "Serum" }).count())) throw new Error("no Serum button");
+    // English mode: left-to-right box, English suggestions; Hebrew back
+    await page.evaluate(() => setVoiceLang("en-US", "button"));
+    const en = await page.evaluate(() => [document.querySelector("#input").dir, document.querySelector("#suggest").textContent].join("|"));
+    if (!/^ltr\|.*mute the kick/.test(en)) throw new Error("English UI: " + en);
+    await page.evaluate(() => setVoiceLang("he-IL", "button"));
+    const he = await page.evaluate(() => [document.querySelector("#input").dir, document.querySelector("#suggest").textContent].join("|"));
+    if (!/^rtl\|.*תשתיק את הקיק/.test(he)) throw new Error("Hebrew UI: " + he);
+    // the to-teach list keeps what was typed, not a rewrite of it
+    await sayWait("אפשר בבקשה להכין לי קפה", /עוד לא למדתי/);
+    const tt = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text).pop());
+    if (tt !== "אפשר בבקשה להכין לי קפה") throw new Error("to-teach kept: " + tt);
   });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
     for (const [say, path] of [["שכל הקלטה תחליף את הקודמת", "Audio Record Mode > Replace"], ["תקליט מידי במצב מרג'", "MIDI Record Mode > Merge"],

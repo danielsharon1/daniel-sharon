@@ -1382,7 +1382,10 @@ function followTitles() {
   const where = (idx, title) => { if (P.channels[idx] && P.channels[idx].title === title) return idx; const same = P.channels.filter((c) => c.title === title); return same.length === 1 ? same[0].idx : null; };
   P.placed = P.placed.map((p) => { if (p.idx == null) return p; const i = where(p.idx, p.title); return i == null ? p : { ...p, idx: i }; });
   const alias = {}, aliasTitle = {};
-  for (const k of Object.keys(P.alias)) { const t = P.aliasTitle[k], i = t == null ? null : where(+k, t), at = i == null ? +k : i; if (alias[at] === undefined) { alias[at] = P.alias[k]; aliasTitle[at] = t; } }
+  // names whose channel was found go first: a name left from a removed channel must not take the place of one that
+  // moved there (QA run 61: after undoing a 3-track add, the channels showed "Audi01" again)
+  const keys = Object.keys(P.alias).map((k) => { const t = P.aliasTitle[k]; return { k, t, i: t == null ? null : where(+k, t) }; });
+  for (const { k, t, i } of keys.filter((x) => x.i != null).concat(keys.filter((x) => x.i == null))) { const at = i == null ? +k : i; if (alias[at] === undefined) { alias[at] = P.alias[k]; aliasTitle[at] = t; } }
   P.alias = alias; P.aliasTitle = aliasTitle;
 }
 // Placed effects whose channel still shows the name it had (Stereo Out always), most recent first.
@@ -1717,8 +1720,9 @@ function greet() {
    Kept so they can be taught: in the page (diagnostics tab) and, inside the plugin, appended to
    %APPDATA%\CubaseCopilot\requests-to-teach.jsonl, from where they are brought back to Claude. */
 const TEACH_KEY = "copilot.toTeach";
+let userText = "";   // what the user typed for the command now running: the to-teach list keeps their words, not a rewrite
 function toTeach(text, reason) {
-  const item = { at: new Date().toISOString(), text, reason };
+  const item = { at: new Date().toISOString(), text: userText || text, reason };
   store.set(TEACH_KEY, store.get(TEACH_KEY, []).concat([item]).slice(-300));
   if (native.available()) window.__copilotNative("logRequest", { line: JSON.stringify(item) }).catch(() => {});
   renderTeach();
@@ -1754,6 +1758,19 @@ journal.push = function (e) {
   if (e && !e.none && top && top.none && top.q && !pend.has(top.q)) top.answered = true;
   return Array.prototype.push.call(this, e);
 };
+// The actions one request made undo together (QA run 61: "בטל" after reverb on two channels removed only the second).
+// Each step undone stays undone: if one fails, the next "בטל" goes on from it, never repeats the ones done.
+function mergeSince(j0) {
+  const steps = journal.slice(j0);
+  if (steps.length < 2 || steps.some((e) => e.none || e.confirm || e.choose)) return;
+  journal.splice(j0);
+  const left = [...steps], labels = steps.map((e) => e.label);
+  const label = labels.length > 3 ? `${labels.length} פעולות: ${labels.slice(0, 2).join(", ")}…` : labels.join(", ");
+  journal.push({ label, cards: steps.flatMap((e) => e.cards || []), undo: async () => {
+    while (left.length) { if (!(await left[left.length - 1].undo())) return false; left.pop(); }
+    return true;
+  } });
+}
 async function undoLast() {
   while (journal.length && journal[journal.length - 1].none && journal[journal.length - 1].answered) journal.pop();
   const j = journal.pop();
@@ -1809,6 +1826,17 @@ function typedAnswer(text) {
   if (byNo.length === 1) { const cb = pend.get(id); pend.delete(id); pendOpts.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); return () => cb(byNo[0].val); }
   const byName = opts.filter((o) => (o.also || []).concat([o.text]).some((n) => sameName(n, tn) || sameName(tn, n)));
   if (byName.length === 1) { const cb = pend.get(id); pend.delete(id); pendOpts.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); return () => cb(byName[0].val); }
+  // "כן"/"yes" takes the question's yes, "לא"/"cancel"/"no" its cancel (QA run 61: "כן" and "cancel" were not answers)
+  const said = String(text).trim().toLowerCase().replace(/[.!?,]+$/, "");
+  const YES = /^(כן|כן בבקשה|כן תעשה|כן תמחק|כן תבטל|בטח|נכון|אוקיי|אוקי|יאללה|סבבה|תעשה|תמשיך|yes|yeah|yep|y|ok|okay|sure|do it|go ahead|yes please)$/;
+  const NO = /^(לא|לא תודה|לא משנה|לא צריך|עזוב|עזוב את זה|תעזוב|ביטול|no|nope|n|cancel|never ?mind|forget it|stop|abort)$/;
+  const pick = (o) => { if (!o) return null; const cb = pend.get(id); pend.delete(id); pendOpts.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); return () => cb(o.val); };
+  if (YES.test(said)) {
+    const real = opts.filter((o) => o.val !== "-" && o.val !== "no");
+    const yes = opts.find((o) => o.val === "yes" || o.val === "y") || (real.length === 1 ? real[0] : null);
+    if (yes) return pick(yes);
+  }
+  if (NO.test(said)) { const no = opts.find((o) => o.val === "-" || o.val === "no"); if (no) return pick(no); }
   if (tn.length < 2) return null;
   // The option's whole text, or a part of it ("serum" for "Serum_x64 01"), never a longer sentence that contains it.
   const parts = tn.length >= 3 ? opts.filter((o) => norm(o.text).includes(" " + tn + " ") || norm(o.text).trim().startsWith(tn)) : [];
@@ -1869,11 +1897,17 @@ function multiChannels(t) {
   // a list: "ערוצים 2 4 ו-6" (commas are gone by now), "tracks 2 4 and 6"
   m = t.match(new RegExp(" " + CH + " ((?:(?:ו-?|and )?\\d{1,3} ){2,})"));
   if (m) { const hit = [...new Set(m[1].match(/\d+/g).map(Number))].map((n) => all[n - 1]).filter(Boolean); if (hit.length >= 2) return hit; }
+  // "ערוץ 1 ו-2", "ערוץ 6 וערוץ 7", "track 1 and track 3"
+  m = t.match(/ (?:ה?ערוץ|track|channel) (\d{1,3})((?: (?:ו-?|and )(?:ה?ערוץ |track |channel )?\d{1,3})+) /) || t.match(/ (?:ה?ערוץ|track|channel) (\d{1,3})((?: (?:ו-?|and )?(?:ה?ערוץ |track |channel )?\d{1,3})*(?: (?:ו-?|and )(?:ה?ערוץ |track |channel )?\d{1,3})) /);
+  if (m) { const hit = [...new Set((m[1] + " " + m[2]).match(/\d+/g).map(Number))].map((n) => all[n - 1]).filter(Boolean); if (hit.length >= 2) return hit; }
   // a kind: "כל ערוצי האודיו", "all the midi tracks", "כל הסינתים"
   // a channel word is part of it: "כל האפקטים בבס" is that channel's inserts, not every FX channel (live run 47 check)
-  m = t.match(/ (?:כל) (?:ה?ערוצי |ה?טרקים של |ה?ערוצים של )ה?(\S+) /) || t.match(/ all(?: the| of the)? (\S+) (?:tracks|channels) /);
-  if (m && kindWord(m[1])) { const k = kindWord(m[1]); return all.filter((c) => kindOfCh(c) === k); }
-  if (/ (כל הערוצים|כל הטרקים|כל הטראקים|all(?: the| of the)? (?:tracks|channels)) /.test(t)) return all.filter((c) => !saysMaster(" " + nameOf(c).toLowerCase() + " ") && !saysMaster(" " + c.title.toLowerCase() + " "));
+  m = t.match(/ [לבו]?(?:כל) (?:ה?ערוצי |ה?טרקים של |ה?ערוצים של )ה?(\S+) /) || t.match(/ all(?: the| of the)? (\S+) (?:tracks|channels) /);
+  if (m && kindWord(m[1])) {
+    const k = kindWord(m[1]), syn = k === "instrument" ? findChannels(" סינתים ") : [];
+    return all.filter((c) => kindOfCh(c) === k || (Array.isArray(syn) && syn.includes(c)));
+  }
+  if (/ [לבו]?(כל הערוצים|כל הטרקים|כל הטראקים|all(?: the| of the)? (?:tracks|channels)) /.test(t)) return all.filter((c) => !saysMaster(" " + nameOf(c).toLowerCase() + " ") && !saysMaster(" " + c.title.toLowerCase() + " "));
   // names joined: "הקיק והסנר", "kick and snare", "ערוץ 3 וערוץ 5"; never two requests ("תעלה את הקיק ותוריד את הבס")
   const ws = t.trim().split(/\s+/);
   const isVerb = (w) => VERBS.includes(w) || VERBS.includes(w.replace(/^ו/, "")) || /^ו?(ואז|אחר כך|then)$/.test(w);
@@ -5462,12 +5496,14 @@ function handle(raw) {
   addUser(text);
   clearTimeout(raiseLater);
   busy++;
-  const answer = /^\s*(בטל|תבטל|undo)\s*$/.test(text) ? null : typedAnswer(text);
+  // an answer is matched when its turn comes: a question asked by the request before it is open by then
+  let answer = null;
   const undoing = /^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(text);
   let j0 = 0, q0 = 0;
-  cmdChain = cmdChain.then(() => { j0 = journal.length; q0 = pendId; return answer ? answer() : runCommand(text); })
+  cmdChain = cmdChain.then(() => { j0 = journal.length; q0 = pendId; userText = text; answer = /^\s*(בטל|תבטל|undo)\s*$/.test(text) ? null : typedAnswer(text); return answer ? answer() : runCommand(text); })
     .then(() => {
       // "כבר כבוי" too asks first (live run 49: "בטל" after it removed an effect added two requests earlier)
+      if (!undoing) mergeSince(j0);
       const last = [...msgs.querySelectorAll(".msg.bot")].pop(), already = last && /(^|\s)כבר\s/.test(last.textContent);
       if (!answer && !undoing && journal.length === j0) rememberNothing(text, already ? `"${esc(text)}": זה כבר היה כך, אז לא שיניתי כלום ולא ביטלתי כלום.` : undefined, pendId !== q0 ? pendId : null);
     })
@@ -5611,6 +5647,9 @@ const EN_RULES = [
   [new RegExp("^\\s*turn (up|down) (?:the )?(?:volume (?:of|on) )?(?:the )?(.+?)(?:'s)?(?: volume| level| fader)?(?: by)?(?: " + EN_N + ")? ?(?:db|decibels?)?\\s*$", "i"), (m, d, ch, n) => (/\b(on|in|of|at|inside)\b/i.test(ch) ? m : `${enUpDown(d)} את ${ch}${n ? ` ב-${n}` : ""}`)],
   [new RegExp("^\\s*turn (?:the )?(?:volume (?:of|on) )?(?:the )?(.+?)(?:'s)?(?: volume| level| fader)? (up|down)(?: by)?(?: " + EN_N + ")? ?(?:db|decibels?)?\\s*$", "i"), (m, ch, d, n) => (/\b(on|in|of|at|inside)\b/i.test(ch) ? m : `${enUpDown(d)} את ${ch}${n ? ` ב-${n}` : ""}`)],
   [new RegExp("^\\s*(lower|decrease|reduce|drop|bring down|raise|increase|boost|bring up) (?:the )?(?:volume (?:of|on) )?(?:the )?(.+?)(?:'s)?(?: volume| level| fader)?(?: by)?(?: " + EN_N + ")? ?(?:db|decibels?)?\\s*$", "i"), (m, d, ch, n) => (/\b(on|in|of|at|inside)\b/i.test(ch) ? m : `${enUpDown(d)} את ${ch}${n ? ` ב-${n}` : ""}`)],
+  // a description: "the bass is too loud", "I can't hear the vocal"
+  [/^\s*(?:the )?(.+?) (?:is|sounds|'s) (?:way |much |a bit |a little )?too (loud|hot|quiet|soft|low)\s*$/i, (m, ch, w) => `${/^(loud|hot)$/i.test(w) ? "תנמיך" : "תגביר"} את ${ch}`],
+  [/^\s*i (?:can't|cannot|can not|don't|barely) hear (?:the )?(.+?)\s*$/i, "תגביר את $1"],
   // names
   [/^\s*(?:rename|call) (?:the )?(.+?) (?:to|as) (.+?)\s*$/i, "תשנה את השם של $1 ל-$2"],
   // transport
@@ -5632,12 +5671,15 @@ const EN_RULES = [
 function enRewrite(text) {
   if (!isEnglish(text)) return null;
   let s = " " + String(text).replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ") + " ", changed = false;
+  // "a bit" / "a lot" said anywhere: kept aside as "קצת" / "הרבה" for the volume step
+  let size = "";
+  s = s.replace(/ (a (?:little )?bit|a little|slightly|a touch|a lot|a ton|way|much) (?=\S|$)/gi, (m, w) => { size = /lot|ton|way|much/i.test(w) ? " הרבה" : " קצת"; return " "; });
   for (const [re, to, quiet] of EN_RULES) {
     const s2 = s.replace(re, to);
     if (s2 !== s) { s = s2; if (!quiet) changed = true; }
   }
   s = s.replace(/\s+/g, " ").trim();
-  return changed ? s : null;
+  return changed ? s + (size && /^(תגביר|תנמיך)/.test(s) ? size : "") : null;
 }
 // word by word, for a request the routes didn't take as written
 const EN_WORDS = { open: "תפתח", close: "תסגור", show: "תציג", hide: "תסתיר", add: "תוסיף", insert: "תשים", put: "תשים", load: "תטען", create: "תיצור", make: "תעשה",
@@ -5676,10 +5718,47 @@ async function installedListCmd() {
   if (native.available() && !P.installed) await loadInstalled().catch(() => {});
   const fx = installedEffects(), inst = installedInstruments();
   if (!fx && !inst) return bot("את רשימת הפלאגינים אני קורא מ-Cubase רק בתוך הפלאגין Copilot.");
-  const brief = (xs) => [...new Set(xs.map(productOf))].sort().map((x) => b(x)).join(", ");
-  bot(`סינתים (${(inst || []).length}): ${brief(inst || [])}.<br>אפקטים (${(fx || []).length}): ${brief((fx || []).map((x) => x.name))}.`, { meta: "מהרשימה של Cubase" });
+  // a card, sorted, each name a button that opens it (QA run 61: one long unformatted line)
+  const names = (xs) => { const m = new Map(); for (const x of xs) if (!m.has(productOf(x))) m.set(productOf(x), String(x).replace(/_x64$/i, "")); return [...m.values()].sort((x, y) => x.localeCompare(y)); };
+  const group = (title, xs, verb) => !xs.length ? "" : `<div class="meta" style="margin:6px 0 4px">${title} (${xs.length})</div><div class="row" dir="ltr" style="flex-wrap:wrap;gap:4px;max-height:180px;overflow:auto">${xs.map((x) => `<button class="chip" data-say="${esc(verb + " " + x)}">${esc(x)}</button>`).join("")}</div>`;
+  const si = names(inst || []), sf = names((fx || []).map((x) => x.name));
+  bot(`מותקנים ${b(si.length)} סינתים ו-${b(sf.length)} אפקטים. לחיצה על שם פותחת אותו.`, { card: `<div class="card">${group("סינתים", si, "תפתח")}${group("אפקטים", sf, "תפתח ערוץ אפקט עם")}</div>`, meta: "מהרשימה של Cubase" });
+}
+/* Hebrew as it is spoken (2026-12-08: "אפשר בבקשה להשתיק את הקיק", "תוכל להוריד את הבס", "אני רוצה לפתוח ערוץ",
+   "בוא נשים רוורב", "יאללה תנגן" were not understood): the polite or wishing opening goes, and the verb becomes the
+   command form the routes know ("להשתיק" / "נשתיק" / "שתשתיק" → "תשתיק"). Names and the rest stay as said. */
+const HE_INF = { "להשתיק": "תשתיק", "להוריד": "תוריד", "לפתוח": "תפתח", "למחוק": "תמחק", "לשים": "תשים", "להוסיף": "תוסיף", "להעלות": "תעלה", "להגביר": "תגביר",
+  "להנמיך": "תנמיך", "לטעון": "תטען", "להסיר": "תסיר", "לנגן": "תנגן", "לעצור": "תעצור", "להקליט": "תקליט", "לשלוח": "תשלח", "לשנות": "תשנה", "לסגור": "תסגור",
+  "לבטל": "תבטל", "להזיז": "תזיז", "לכבות": "תכבה", "להדליק": "תדליק", "להפעיל": "תפעיל", "לשכפל": "תשכפל", "לבחור": "תבחר", "לעקוף": "תעקוף", "לצדד": "תצדד",
+  "להעיף": "תעיף", "לייצא": "תייצא", "לייבא": "תייבא", "לשמור": "תשמור", "לעשות": "תעשה", "להראות": "תראה", "להציג": "תציג", "לקבוע": "תקבע", "לחתוך": "תחתוך",
+  "להעביר": "תעביר", "לכוון": "תכוון", "להגדיל": "תגדיל", "להקטין": "תקטין", "לסמן": "תסמן", "לנעול": "תנעל", "להחליף": "תחליף", "להוציא": "תוציא", "לזרוק": "תזרוק",
+  "לחזור": "תחזור", "לעבור": "תעבור", "לנתב": "תנתב", "לחבר": "תחבר", "לנרמל": "תנרמל", "להפוך": "תהפוך", "לקפל": "תקפל", "להעתיק": "תעתיק", "להדביק": "תדביק",
+  "לתת": "תן", "להביא": "תביא", "ליצור": "תיצור", "לבדוק": "תבדוק", "לסדר": "תסדר", "להכין": "תכין", "לסובב": "תסובב", "למתוח": "תמתח", "לזהות": "תזהה" };
+const HE_OPEN = /^\s*(?:(?:היי|הי|אוקיי|אוקי|טוב|רגע|אממ+|אה+|יאללה|קופיילוט|copilot|נו)[\s,]+)*(?:(?:אפשר|תוכל|תוכלי|אתה יכול|את יכולה|אני רוצה|אני צריך|אני צריכה|צריך|בא לי|הייתי רוצה|בוא|בואו|בוא נ?)[\s,]+)?(?:בבקשה[\s,]+)?/;
+function heSpoken(text) {
+  const raw = String(text);
+  if (!/[א-ת]/.test(raw)) return null;
+  let s = raw.replace(HE_OPEN, "");
+  const ws = s.trim().split(/\s+/); if (!ws.length || !ws[0]) return null;
+  const w = ws[0];
+  let v = HE_INF[w] || null;
+  if (!v && /^ש/.test(w) && VERBS.includes(w.slice(1))) v = w.slice(1);   // "שתשתיק"
+  if (!v && /^נ/.test(w) && VERBS.includes("ת" + w.slice(1)) && s !== raw) v = "ת" + w.slice(1);   // "בוא נשים"
+  if (v) ws[0] = v;
+  // "תפתח לי בבקשה את", "תעשה לי ערוץ": the "לי" / "בבקשה" after the verb
+  let out = ws.join(" ").replace(/^(\S+)(?: לי)?(?: בבקשה)?(?= )/, "$1").replace(/ בבקשה(?= |$)/g, "");
+  // a description, not a command: "הבס חזק מדי" lowers it, "הקיק חלש מדי" / "אני לא שומע את הווקאל" raises it
+  { const d = out.match(/^(?:ה?)(.+?) (?:חזק|רועש|דומיננטי|בולט) (?:מדי|מידי|מדיי|יותר מדי)$/); if (d && !VERBS.includes(d[1])) return `תנמיך את ה${d[1].replace(/^ה/, "")}`; }
+  { const d = out.match(/^(?:ה?)(.+?) (?:חלש|שקט|נמוך|קבור) (?:מדי|מידי|מדיי|יותר מדי)$/); if (d && !VERBS.includes(d[1])) return `תגביר את ה${d[1].replace(/^ה/, "")}`; }
+  { const d = out.match(/^(?:אני )?(?:לא שומע|לא שומעת|לא שומעים|בקושי שומעים|בקושי שומע) (?:את )?(.+)$/); if (d) return `תגביר את ${d[1]}`; }
+  // a "טראק" of a style is music to make (Vortex Forge: "תעשה לי טראק פסיטראנס"), not a track to open
+  if (/^תעשה (?:לי )?(?:עוד )?(ערוץ|ערוצי|\d|(?:טרק|טראק)(?= *$| (?:אודיו|מידי|midi|audio|אינסטרומנט|אפקט|גרופ|חדש|ריק|בשם|עם|של)))/.test(out)) out = out.replace(/^תעשה (?:לי )?/, "תפתח ");   // "תעשה לי ערוץ מידי"
+  out = out.trim();
+  return out && out !== raw.trim() ? out : null;
 }
 async function runCommand(text, opts = {}) {
+  // spoken Hebrew ("אפשר להשתיק את הקיק") said the way the routes know it
+  if (!opts.he && !forgeRequest(fixVerbs(norm(text)), text)) { const he = heSpoken(text); if (he) { logLine("he", `"${text}" → "${he}"`); return runCommand(he, { ...opts, he: text }); } }
   // English in another word order: said the Hebrew way first (enRewrite above)
   if (!opts.en && isEnglish(text)) { const he = enRewrite(text); if (he) { logLine("en", `"${text}" → "${he}"`); return runCommand(he, { en: text }); } }
   // "תשים את הקאטאוף ברטרולוג על 50" / "תשים את ה-Mix ב-ValhallaRoom על 5": a parameter of a plug-in set to a value,
@@ -5699,6 +5778,9 @@ async function runCommand(text, opts = {}) {
   { const g = honestGuard(t, text); if (g) return g(); }
   // an English menu item's whole name, before routes that take one of its words ("Use Tempo Track" is no tempo value)
   if (isEnglish(text)) { const ex = await exactMenuItem(text); if (ex) return menuCmd(ex, text); }
+  // "תשנה את השם של Audio 03 ל-Bass" is a rename before anything else: "Bass" is also a synth's parameter (QA run 61)
+  { const rn = text.match(/^\s*(?:תשנה|שנה|תחליף|החלף|לשנות) (?:את )?ה?שם (?:של |ל)?(.+?)\s+ל-?\s*["״']?([^"״']+?)["״']?\s*$/);
+    if (rn && !/^(ערוצים|כל)\b/.test(rn[1])) return withTarget(norm(" " + rn[1] + " "), "לשנות שם", (chs) => rename(chs[0], rn[2].trim())); }
   // sound cards and MIDI controllers: Windows' own lists, with or without Cubase's Mackie link
   let hwReq = hardwareRequest(t);
   // a device by name before any scan ("איך אני מחבר את V49?" first thing after loading, live): scan, then look again
@@ -5947,8 +6029,10 @@ async function runCommand(text, opts = {}) {
     const toValue = /(\sל-?\s*(מינוס\s*)?[-−]?\d|\sעל\s*(מינוס\s*)?[-−]?\d|\sאפס\s)/.test(t);
     if (amountOf(text) != null && (/(תעמיד|קבע|תקבע|set)/.test(t) || (/(פיידר|ווליום|volume|fader|עוצמה)/.test(t) && toValue)))
       return withTarget(t, "לקבוע ווליום", (chs) => changeVolume(chs, 0, amountOf(text)));
-    if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => changeVolume(chs, Math.abs(n ?? 3)));
-    if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => changeVolume(chs, -Math.abs(n ?? 3)));
+    // no amount: "קצת" is a small step, "הרבה" a big one, otherwise 3 dB
+    const step = n != null ? Math.abs(n) : / (קצת|טיפה|מעט|a bit|a little|slightly) /.test(t) ? 1.5 : / (הרבה|מלא|a lot|much) /.test(t) ? 6 : 3;
+    if (/(תגביר|הגבר|תעלה|העלה|louder)/.test(t)) return withTarget(t, "להגביר", (chs) => changeVolume(chs, step));
+    if (/(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t)) return withTarget(t, "להנמיך", (chs) => changeVolume(chs, -step));
     // "ימינה" is spelled with a regular nun, so "ימין" alone would miss it.
     if (/(פאן|\bpan\b|תסובב|תזיז|תצדד|צדד)/.test(t) && saysMaster(t) && drv.panStereoOut) {
       const v = /(שמאל|left)/.test(t) ? -(n ?? 50) : /(ימין|ימינ|right)/.test(t) ? (n ?? 50) : 0;
@@ -5996,7 +6080,15 @@ async function runCommand(text, opts = {}) {
    Shell
    ================================================================== */
 const EXAMPLES = ["אילו ערוצים יש?", "תנמיך את הבס ב-3", "תשתיק את הקיק", "תבטל מיוט לקיק", "סולו לווקאל", "תזיז את הפד שמאלה", "תשים רוורב על הווקאל", "תפתח ערוץ אודיו בשם Vocal 2", "תנגן", "עצור", "בטל"];
-$("#suggest").innerHTML = EXAMPLES.map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("");
+const EXAMPLES_EN = ["list tracks", "turn the bass down 3 db", "mute the kick", "unmute the kick", "solo the vocal", "put reverb on the vocal", "add an audio track", "play", "stop", "undo"];
+// The suggestions follow the chat's language (QA run 61: they stayed Hebrew in English)
+function renderSuggest() {
+  const en = voiceLang === "en-US";
+  $("#suggest").dir = en ? "ltr" : "rtl";
+  $("#suggest").innerHTML = (en ? EXAMPLES_EN : EXAMPLES).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("");
+}
+// what is typed sets the box's direction: a Hebrew request in English mode still reads right to left
+$("#input").addEventListener("input", (e) => { const v = e.target.value.trim(); e.target.dir = !v ? (voiceLang === "en-US" ? "ltr" : "rtl") : /^[^A-Za-z\u05d0-\u05ea]*[\u05d0-\u05ea]/.test(v) ? "rtl" : "ltr"; });
 document.addEventListener("click", (e) => { const c = e.target.closest("[data-say]"); if (c) handle(c.dataset.say); });
 // the sound library's rows: ▶ plays through Cubase, ייבוא imports (in turn with the other commands), ⇱ drags out
 const smpOf = (el) => { const r = el.closest(".smp"); return r ? { path: r.dataset.path, name: r.dataset.name, target: r.dataset.target || null } : null; };
@@ -6039,8 +6131,12 @@ function showVoiceLang() {
   btn.title = en ? "Speech language: English (click for Hebrew)" : "שפת הדיבור: עברית (לחיצה מחליפה לאנגלית)";
   $("#mic").title = en ? "Speak (English)" : "דיבור (עברית)";
   $("#input").placeholder = en ? "What should I do? e.g. turn the bass down 3 db" : "מה לעשות? למשל: תנמיך את הבס ב-3";
+  // English reads left to right: the placeholder was cut off at its start in the right-to-left box (QA run 61)
+  if (!$("#input").value) $("#input").dir = en ? "ltr" : "rtl";
+  if (window.__suggestReady) renderSuggest();
 }
 showVoiceLang();
+window.__suggestReady = true; renderSuggest();
 $("#langBtn").onclick = () => { setVoiceLang(voiceLang === "en-US" ? "he-IL" : "en-US", "button"); bot(voiceLang === "en-US" ? "Listening in English now. Replies stay in Hebrew for now." : "מקשיב בעברית."); };
 /* Numbers said in words (voice: the recognizer writes "בשלוש", "שלושים ימינה", "מאה ארבעים", "three"): digits, with a
    Hebrew prefix kept as "ב-3". Only for what was heard; typed text keeps its words. */
