@@ -1544,7 +1544,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
     await sayWait("close the mixer", /MixConsole כבר סגור|סגרתי את ה-MixConsole|MIXER/);
     // the mic follows the language of the request
-    if ((await page.evaluate(() => [voiceLang, document.querySelector("#langBtn").textContent].join())) !== "en-US,EN") throw new Error("voice language not English");
+    if ((await page.evaluate(() => [voiceLang, !!document.querySelector("#langBtn")].join())) !== "en-US,false") throw new Error("voice language not English, or a language button shown");
     await sayWait("תבטל מיוט לקיק", /Kick: mute = Off|כבר/);
     if ((await page.evaluate(() => voiceLang)) !== "he-IL") throw new Error("voice language not back to Hebrew");
     // a menu item's whole English name is that item, before a route that takes one of its words

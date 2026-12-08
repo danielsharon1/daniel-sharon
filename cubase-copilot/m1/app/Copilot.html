@@ -63,7 +63,6 @@ form#form { display: flex; gap: 6px; padding: 8px 10px 10px; border-top: 1px sol
 form#form input { flex: 1; min-width: 0; height: 40px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; color: var(--fg); font: inherit; }
 .sq { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); }
 .sq svg { width: 18px; height: 18px; }
-.sq.lang { width: 34px; font-size: 12px; font-weight: 600; }
 .sq.rec { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .sq[aria-pressed="true"] { color: var(--accent); }
 .diag { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -91,7 +90,6 @@ form#form input { flex: 1; min-width: 0; height: 40px; background: var(--surface
   <div class="msgs" id="msgs" aria-live="polite"></div>
   <div class="suggest" id="suggest"></div>
   <form id="form" autocomplete="off">
-    <button type="button" class="sq lang" id="langBtn" title="שפת הדיבור: עברית (לחיצה מחליפה לאנגלית)" aria-label="שפת הדיבור">עב</button>
     <button type="button" class="sq" id="mic" title="דיבור (עברית)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <input id="input" placeholder="מה לעשות? למשל: תנמיך את הבס ב-3" aria-label="פקודה">
     <button class="sq" type="submit" aria-label="שליחה"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.6 20.4 3 12l17.6-8.4V10L8 12l12.6 2z"/></svg></button>
@@ -6120,9 +6118,9 @@ document.querySelectorAll(".tab").forEach((tab) => tab.onclick = () => {
 });
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null;
-/* The language Copilot listens in (Daniel, 2026-12-08: English spoken should work like Hebrew). The browser's speech
-   recognition hears one language at a time, so the mic follows the language of the last request (typed or spoken),
-   the "עב / EN" button flips it, and saying "English" / "עברית" switches it too. */
+/* The language Copilot listens in (Daniel, 2026-12-08: English spoken should work like Hebrew, with no button to
+   choose it). The browser's speech recognition hears one language at a time, so the mic follows the language of the
+   last request (typed or spoken); saying "English" / "עברית" switches it too. */
 let voiceLang = store.get("copilot.voiceLang", "he-IL");
 function setVoiceLang(l, why) {
   if (l === voiceLang) return;
@@ -6130,9 +6128,7 @@ function setVoiceLang(l, why) {
   logLine("voice", `language ${l} (${why})`);
 }
 function showVoiceLang() {
-  const en = voiceLang === "en-US", btn = $("#langBtn");
-  btn.textContent = en ? "EN" : "עב";
-  btn.title = en ? "Speech language: English (click for Hebrew)" : "שפת הדיבור: עברית (לחיצה מחליפה לאנגלית)";
+  const en = voiceLang === "en-US";
   $("#mic").title = en ? "Speak (English)" : "דיבור (עברית)";
   $("#input").placeholder = en ? "What should I do? e.g. turn the bass down 3 db" : "מה לעשות? למשל: תנמיך את הבס ב-3";
   // English reads left to right: the placeholder was cut off at its start in the right-to-left box (QA run 61)
@@ -6141,7 +6137,6 @@ function showVoiceLang() {
 }
 showVoiceLang();
 window.__suggestReady = true; renderSuggest();
-$("#langBtn").onclick = () => { setVoiceLang(voiceLang === "en-US" ? "he-IL" : "en-US", "button"); bot(voiceLang === "en-US" ? "Listening in English now. Replies stay in Hebrew for now." : "מקשיב בעברית."); };
 /* Numbers said in words (voice: the recognizer writes "בשלוש", "שלושים ימינה", "מאה ארבעים", "three"): digits, with a
    Hebrew prefix kept as "ב-3". Only for what was heard; typed text keeps its words. */
 const HE_UNITS = { "אפס": 0, "אחד": 1, "אחת": 1, "שניים": 2, "שתיים": 2, "שתים": 2, "שני": 2, "שתי": 2, "שלוש": 3, "שלושה": 3, "ארבע": 4, "ארבעה": 4, "חמש": 5, "חמישה": 5,
