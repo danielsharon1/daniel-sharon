@@ -4,8 +4,11 @@ import sys
 import wave
 from pathlib import Path
 
+import numpy as np
 import pytest
+from scipy.io import wavfile
 
+from forge_engine.audio import trim_end
 from forge_engine.lyrics import parse_lyrics
 from forge_engine.models import GenerateRequest, RemixRequest, RepaintRequest
 from forge_engine.providers import acestep_cpp
@@ -58,7 +61,7 @@ def test_generate_sends_the_song_and_reports_its_progress(ace, tmp_path):
     assert tracks[0].duration_s == 1 and tracks[0].bpm == 118
     first, second = ace.calls()
     assert first["synth_model"] == "acestep-v15-xl-turbo-Q4_K_M.gguf"       # the large one, though the other file is bigger
-    assert (first["caption"], first["duration"], first["bpm"], first["vocal_language"]) == ("pop. A song.", 60, 118, "he")
+    assert (first["caption"], first["duration"], first["bpm"], first["vocal_language"]) == ("pop. A song.", 63, 118, "he")
     assert first["lyrics"] == "[Chorus]\nשיר של אהבה" and second["seed"] == 8
     assert steps == sorted(steps) and steps[-1] == (1.0, "done") and ("generating (2/2)" in [m for _, m in steps])
     assert not list((ace.models.parent / "tmp").iterdir())
@@ -102,3 +105,23 @@ def test_it_is_used_where_it_is_installed(ace, monkeypatch):
     for f in home.glob("models/*turbo*"):
         f.unlink()
     assert not isinstance(make_provider(), AceCppProvider)
+
+
+@pytest.mark.parametrize("channels", [1, 2])
+def test_silence_at_the_end_is_cut(tmp_path, channels):
+    rate, path = 8000, tmp_path / "x.wav"
+    x = np.sin(np.arange(rate * 5) * 0.3) * 20000
+    x[rate * 3:] *= 0.0005                      # the model's silence is a faint noise
+    wavfile.write(path, rate, np.repeat(x[:, None], channels, 1).squeeze().astype(np.int16))
+    trim_end(path)
+    _, y = wavfile.read(path)
+    assert len(y) == rate * 3 and y.ndim == channels and y.dtype == np.int16
+    trim_end(path)
+    assert abs(len(wavfile.read(path)[1]) - rate * 3) <= rate // 10
+
+
+def test_a_silent_file_is_left_alone(tmp_path):
+    path = tmp_path / "x.wav"
+    wavfile.write(path, 8000, np.zeros(8000, np.int16))
+    trim_end(path)
+    assert len(wavfile.read(path)[1]) == 8000

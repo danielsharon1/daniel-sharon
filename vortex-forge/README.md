@@ -101,7 +101,7 @@ Each POST that makes audio also takes `sample_rate`: the project's rate, since C
 ```
 cd engine && pip install -e .[dev] && pytest
 ```
-99 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
+102 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
 the REST API end to end, finding and changing a song's tempo, and both ACE-Step providers against fakes of them.
 
 ## Status / not yet verified

@@ -19,11 +19,13 @@ import uuid
 import wave
 from pathlib import Path
 
+from ..audio import trim_end
 from ..lyrics import ParsedSong
 from ..models import GenerateRequest, RemixRequest, RepaintRequest
 from .acestep import lyrics_language
 from .base import MusicProvider, Progress, ProviderError, Track
 
+ENDING = 3      # the model ends its music 2 to 5 s before the length asked for, and the rest is silence
 CLOSE = 0.6     # a remix strength from which the source's details are kept too
 PROGRAM = "ace-synth.exe" if sys.platform == "win32" else "ace-synth"
 
@@ -71,7 +73,7 @@ class AceCppProvider(MusicProvider):
             lyrics = song.to_tagged_lyrics() if song else req.lyrics
         p = {"caption": caption, "lyrics": lyrics or "[Instrumental]",
              "vocal_language": req.vocal_language or lyrics_language(lyrics or req.description),
-             "duration": req.duration_s or 120, "keyscale": req.key_scale or ""}
+             "duration": (req.duration_s or 120) + ENDING, "keyscale": req.key_scale or ""}
         return self._run(p, req.bpm, None, req, out_dir, progress, req.title or "track")
 
     def remix(self, req: RemixRequest, out_dir: Path, progress: Progress) -> list[Track]:
@@ -128,6 +130,8 @@ class AceCppProvider(MusicProvider):
                 made = list(work.glob("r*.wav"))
                 if not made:
                     raise ProviderError("The music model wrote no audio")
+                if params.get("task_type") != "repaint":
+                    trim_end(made[0])
                 number = f"-{i + 1}" if count > 1 else ""
                 dest = Path(shutil.move(made[0], out_dir / f"{safe}{number}-{uuid.uuid4().hex[:6]}.wav"))
             finally:

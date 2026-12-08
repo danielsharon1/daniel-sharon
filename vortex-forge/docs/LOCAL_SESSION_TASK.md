@@ -127,3 +127,5 @@ real mic, and the Copilot integration.
   - Installed: the engine (00:06) and the VST3 ("Auto" length, "Keep the original's tempo"), which Cubase loads the next time
     the plugin is inserted; not yet seen inside Cubase. Tested through the installed engine: a Hebrew song with Auto length,
     remixes, repaint, a 5-minute track, and one of Daniel's hum recordings.
+  - The model ended its music 2 to 5.5 s before the length asked for and left silence (found by the Copilot session on 20 s
+    clips). It is now asked for 3 s more and the silence is cut, so a track ends within about 2 s of its length.
