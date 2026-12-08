@@ -3916,7 +3916,26 @@ function menuKind(path) {
 const OWN_HE = /^(הגדרות|הגדרה|העדפות|היסטוריה|היסטוריית|הקלטה|הערות|הפוך|הסר|הגבר|הורד|העבר|הדבק|הוסף|הפעל|הרץ|הצג|הסתר|היט|הדלק|הלאה)/;
 const noArticle = (t) => " " + t.trim().split(/\s+/).map((w) => (w.length >= 3 && w[0] === "ה" && !OWN_HE.test(w) ? w.slice(1) : w)).join(" ") + " ";
 const menuHit = (t) => { const t2 = noArticle(t); return MENU_HE.find(([re]) => re.test(t) || re.test(t2)) || null; };
+// A menu item's whole English name (two words or more) is that item, before any phrasing that holds one of its words
+// ("Convert to Real Copy" ran Edit > Copy, "Create Markers from Hitpoints" Calculate Hitpoints, "Use Tempo Track" the
+// tempo value; sweep 2026-12-08). One under File > Export / Import gives way to one elsewhere ("Tempo Track").
+async function exactMenuItem(text) {
+  const raw = String(text).trim().replace(/[?!.]+$/, "");
+  const names = [raw, raw.replace(/^(?:תפעיל|הפעל|תריץ|הרץ|תפתח|פתח|תעשה|עשה|run|open|do|apply|execute|use|show|perform)\s+(?:את\s+|the\s+)?/i, "")];
+  if (!native.available()) return null;
+  const items = await menuItems();
+  for (const name of names) {
+    if (!/^[A-Za-z][A-Za-z0-9 &\-\/\.\(\)']+$/.test(name) || !/\S\s+\S/.test(name)) continue;
+    const want = normPath(name), exact = items.filter((x) => normPath(leafOf(x.path)) === want && !/^audio > plug-ins/i.test(x.path));
+    const main = exact.length > 1 ? exact.filter((x) => !/^file > (export|import) /i.test(normPath(x.path))) : exact;
+    const pick = main.length ? main : exact;
+    if (pick.length === 1) return { path: pick[0].path, kind: menuKind(pick[0].path), danger: MENU_DANGER.test(pick[0].path) };
+    if (pick.length > 1) return { choose: pick.slice(0, 8).map((x) => x.path) };
+  }
+  return null;
+}
 async function menuRequest(t, text) {
+  { const ex = await exactMenuItem(text); if (ex) return ex; }
   const hit = menuHit(t);
   if (hit) { const [, path, kind, danger] = hit; return { path, kind, danger: !!danger }; }
   // "תריץ את המאקרו Zoom to Project" (KEY-08): the user's macros are under Edit > Macros, by their own names; a name
@@ -3930,7 +3949,13 @@ async function menuRequest(t, text) {
     return { choose: (pick.length ? pick : macros).map((x) => x.path), prompt: "איזה מאקרו להריץ? (השמות שלהם ב-Cubase באנגלית)" };
   }
   // "תפעיל Fill Loop" / "תפתח Beat Calculator": an item by its English name
-  const m = String(text).match(/^(?:תפעיל|הפעל|תריץ|הרץ|תפתח|פתח|run|open)\s+(?:את\s+)?([A-Za-z][A-Za-z0-9 &\-\/\.\(\)']{2,})$/);
+  let m = String(text).trim().match(/^(?:תפעיל|הפעל|תריץ|הרץ|תפתח|פתח|תעשה|עשה|run|open|do|apply|execute|use|show|perform|start)\s+(?:את\s+|the\s+)?([A-Za-z][A-Za-z0-9 &\-\/\.\(\)']{2,})$/i);
+  // an item's English name alone, as the menu writes it ("Go to Project End", "Remove DC Offset"; English sweep
+  // 2026-12-08): two words or more, the very name only, so "mute" or "reverse" alone stay with their own routes
+  if (!m && isEnglish(text) && /\S\s+\S/.test(String(text).trim())) {
+    const want0 = normPath(String(text).trim().replace(/[?!.]+$/, ""));
+    if ((await menuItems()).some((x) => normPath(leafOf(x.path)) === want0)) m = [null, String(text).trim().replace(/[?!.]+$/, "")];
+  }
   if (!m) return null;
   const want = normPath(m[1]), items = (await menuItems()).filter((x) => !/^audio > plug-ins/i.test(x.path) || /plug/i.test(want));
   const leaf = (x) => normPath(leafOf(x.path));
@@ -5672,6 +5697,8 @@ async function runCommand(text, opts = {}) {
   { for (const id of pend.keys()) msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); pend.clear(); pendOpts.clear(); }
   const t = fixVerbs(norm(text));
   { const g = honestGuard(t, text); if (g) return g(); }
+  // an English menu item's whole name, before routes that take one of its words ("Use Tempo Track" is no tempo value)
+  if (isEnglish(text)) { const ex = await exactMenuItem(text); if (ex) return menuCmd(ex, text); }
   // sound cards and MIDI controllers: Windows' own lists, with or without Cubase's Mackie link
   let hwReq = hardwareRequest(t);
   // a device by name before any scan ("איך אני מחבר את V49?" first thing after loading, live): scan, then look again

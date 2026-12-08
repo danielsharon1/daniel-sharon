@@ -1547,6 +1547,14 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await page.evaluate(() => [voiceLang, document.querySelector("#langBtn").textContent].join())) !== "en-US,EN") throw new Error("voice language not English");
     await sayWait("תבטל מיוט לקיק", /Kick: mute = Off|כבר/);
     if ((await page.evaluate(() => voiceLang)) !== "he-IL") throw new Error("voice language not back to Hebrew");
+    // a menu item's whole English name is that item, before a route that takes one of its words
+    for (const [say, path] of [["Use Tempo Track", "Transport > Use Tempo Track"], ["Convert to Real Copy", "Edit > Functions > Convert to Real Copy"], ["Go to Project End", "Transport > Transport Commands > Go to Project End"]]) {
+      const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length); await sayWait(say, /בוצע|החלפתי מצב/);
+      const r = await page.evaluate((k) => (window.__mcu.S.menuRuns || []).slice(k), k); if (!r.includes(path)) throw new Error(say + " ran " + JSON.stringify(r));
+    }
+    // spoken numbers become digits (the recognizer writes words)
+    const sn = await page.evaluate(() => ["תנמיך את הבס בשלוש", "טמפו מאה עשרים ושמונה", "turn the bass down three db", "set tempo one hundred twenty eight"].map(spokenNumbers));
+    if (sn.join("|") !== "תנמיך את הבס ב-3|טמפו 128|turn the bass down 3 db|set tempo 128") throw new Error("spoken numbers: " + sn.join("|"));
   });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
     for (const [say, path] of [["שכל הקלטה תחליף את הקודמת", "Audio Record Mode > Replace"], ["תקליט מידי במצב מרג'", "MIDI Record Mode > Merge"],
