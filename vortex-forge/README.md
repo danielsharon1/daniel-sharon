@@ -82,7 +82,7 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 ```
 cd engine && pip install -e .[dev] && pytest
 ```
-32 tests: lyric parsing, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
+40 tests: lyric parsing, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
 the REST API end to end, and the ACE-Step client against a fake server built from ACE-Step's documented API.
 
 ## Status / not yet verified

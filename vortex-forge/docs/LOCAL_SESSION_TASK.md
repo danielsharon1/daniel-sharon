@@ -65,3 +65,13 @@ real mic, and the Copilot integration.
 ## Progress log
 
 - (cloud) Provider aligned with ACE-Step 1.5 source; bundle run 48030778421. PC steps 1–8 pending.
+- (PC, 2026-12-08) **Step 1:** Cubase Pro 11.0.41; GTX 1650 SUPER 4 GB (no bf16); Ryzen 9 5900X; 32 GB RAM; C: (SSD) 120 GB
+  free, D: (HDD) 1.8 TB free; git, Python 3.12/3.11, CMake, VS 2022 Build Tools, uv; no gh.
+- **Step 2:** cloned to `%USERPROFILE%\source\daniel-sharon`.
+- **Step 3:** no gh, so built locally; VST3 installed in `Common Files\VST3`.
+- **Step 4:** installed in `C:\VortexForge` (`ACE-Step-1.5`, `app`) instead of `%LOCALAPPDATA%`: the Hebrew user name broke
+  Python's `.pth` reading, and the Claude app's writes to AppData are hidden from other programs. `windows/acestep_api.py`
+  starts the API with INT8 + CPU offload and no LM on small GPUs (the API server itself never applies INT8). Start menu:
+  "Start Vortex Forge". Weights downloading.
+- **Step 5 (part):** provider works without the LM (`llm_initialized=false`), 40 tests pass. hum2midi on the installed engine:
+  8/8 notes right on a synthetic hum.
