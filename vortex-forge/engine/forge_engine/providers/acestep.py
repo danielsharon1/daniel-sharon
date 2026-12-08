@@ -20,6 +20,7 @@ import httpx
 
 from ..lyrics import ParsedSong
 from ..models import GenerateRequest, RemixRequest, RepaintRequest
+from ..prompts import build_caption
 from .base import MusicProvider, Progress, ProviderError, Track
 
 
@@ -51,15 +52,31 @@ class AceStepProvider(MusicProvider):
                 # The server answers /health while it is still downloading/loading models.
                 out["models_ready"] = bool(data.get("models_initialized"))
                 out["model"] = data.get("loaded_model")
+            if "llm_initialized" in data:
+                # False = DiT-only (<= 6 GB VRAM): no lyric writing in Simple mode.
+                out["llm_ready"] = bool(data.get("llm_initialized"))
             return out
         except httpx.HTTPError as e:
             return {"ok": False, "url": self.base_url,
                     "error": f"ACE-Step server not reachable ({e.__class__.__name__}). Start it with `uv run acestep-api`."}
 
+    def _has_llm(self) -> bool:
+        """Whether the server's 5Hz language model is loaded.
+
+        ACE-Step leaves it out on GPUs with <= 6 GB VRAM, and then fails any request that
+        needs it (`thinking`, `sample_mode`). Only an explicit `llm_initialized: false` counts:
+        if /health can't be read, the request itself reports the problem.
+        """
+        return self.health().get("llm_ready", True)
+
     # ------------------------------------------------------------ requests
 
-    def _common(self, variations: int, seed: int | None, duration: float | None, bpm: float | None) -> dict:
+    def _common(self, variations: int, seed: int | None, duration: float | None, bpm: float | None,
+                has_llm: bool) -> dict:
         p: dict = {"batch_size": variations, "audio_format": self.audio_format}
+        if not has_llm:
+            # The cot flags default to true on the server and would also ask for the LM.
+            p.update(thinking=False, use_cot_caption=False, use_cot_language=False)
         if seed is not None:
             p.update(use_random_seed=False, seed=seed)
         if duration:
@@ -70,9 +87,17 @@ class AceStepProvider(MusicProvider):
 
     def generate(self, req: GenerateRequest, song: ParsedSong | None, caption: str,
                  out_dir: Path, progress: Progress) -> list[Track]:
-        p = self._common(req.variations, req.seed, req.duration_s, req.bpm)
+        has_llm = self._has_llm()
+        p = self._common(req.variations, req.seed, req.duration_s, req.bpm, has_llm)
         p["vocal_language"] = req.vocal_language
-        if req.mode == "simple":
+        if req.mode == "simple" and not has_llm:
+            # Nothing on the server can expand the description, so it becomes the caption itself.
+            # Lyrics can't be invented without the LM; singing needs Advanced mode.
+            p.update(prompt=build_caption(req.description, req.instrumental, req.bpm, req.key_scale, req.vocal_gender),
+                     lyrics="[Instrumental]" if req.instrumental else "")
+            if req.key_scale:
+                p["key_scale"] = req.key_scale
+        elif req.mode == "simple":
             # ACE-Step's LM writes the caption + lyrics from a short description,
             # the same idea as Suno's Simple mode.
             query = req.description + (", instrumental, no vocals" if req.instrumental else "")
@@ -81,28 +106,32 @@ class AceStepProvider(MusicProvider):
             lyrics = song.to_tagged_lyrics() if song and song.sections else ""
             if req.instrumental or not lyrics or (song and song.instrumental):
                 lyrics = lyrics if (song and song.sections) else "[Instrumental]"
-            p.update(prompt=caption, lyrics=lyrics, thinking=True)
+            p.update(prompt=caption, lyrics=lyrics, thinking=has_llm)
             if req.key_scale:
                 p["key_scale"] = req.key_scale
-        return self._run(p, None, out_dir, progress, req.title or "track")
+        return self._run(p, None, out_dir, progress, req.title or "track", one_at_a_time=not has_llm)
 
     def remix(self, req: RemixRequest, out_dir: Path, progress: Progress) -> list[Track]:
-        p = self._common(req.variations, req.seed, req.duration_s, req.bpm)
+        has_llm = self._has_llm()
+        p = self._common(req.variations, req.seed, req.duration_s, req.bpm, has_llm)
         p.update(task_type="cover", prompt=req.style, audio_cover_strength=req.strength,
                  lyrics=req.lyrics or "[Instrumental]")
-        return self._run(p, {"src_audio": req.source_path}, out_dir, progress, req.title or "remix")
+        return self._run(p, {"src_audio": req.source_path}, out_dir, progress, req.title or "remix",
+                         one_at_a_time=not has_llm)
 
     def repaint(self, req: RepaintRequest, out_dir: Path, progress: Progress) -> list[Track]:
-        p = self._common(req.variations, req.seed, None, None)
+        has_llm = self._has_llm()
+        p = self._common(req.variations, req.seed, None, None, has_llm)
         p.update(task_type="repaint", prompt=req.style, lyrics=req.lyrics,
                  repainting_start=req.start_s, repainting_end=req.end_s, chunk_mask_mode="explicit")
-        return self._run(p, {"src_audio": req.source_path}, out_dir, progress, "repaint")
+        return self._run(p, {"src_audio": req.source_path}, out_dir, progress, "repaint",
+                         one_at_a_time=not has_llm)
 
     def render_instrument(self, audio_path: str, instrument: str, style: str, bpm: float,
                           out_dir: Path, progress: Progress) -> list[Track]:
         # A high-strength cover keeps the hummed melody and swaps the timbre.
         caption = f"solo {instrument}, {style}".strip(", ") + ", single melodic line, no vocals"
-        p = self._common(1, None, None, bpm)
+        p = self._common(1, None, None, bpm, self._has_llm())
         p.update(task_type="cover", prompt=caption, audio_cover_strength=0.85, lyrics="[Instrumental]")
         return self._run(p, {"src_audio": audio_path}, out_dir, progress, f"hum-{instrument}")
 
@@ -162,7 +191,25 @@ class AceStepProvider(MusicProvider):
         raise ProviderError(f"ACE-Step did not finish within {self.timeout_s:.0f}s")
 
     def _run(self, params: dict, files: dict[str, str] | None, out_dir: Path,
-             progress: Progress, stem: str) -> list[Track]:
+             progress: Progress, stem: str, one_at_a_time: bool = False) -> list[Track]:
+        count = int(params.get("batch_size") or 1)
+        if not one_at_a_time or count <= 1:
+            return self._run_task(params, files, out_dir, progress, stem)
+        # The GPUs that can't hold the LM can't hold a batch of 2 either: the server would
+        # run out of memory or quietly return a single version.
+        tracks: list[Track] = []
+        for i in range(count):
+            p = {**params, "batch_size": 1}
+            if "seed" in p:
+                p["seed"] += i
+            tracks += self._run_task(p, files, out_dir,
+                                     lambda f, stage, i=i: progress((i + f) / count, f"{stage} ({i + 1}/{count})"),
+                                     f"{stem}-{i + 1}")
+        progress(1.0, "done")
+        return tracks
+
+    def _run_task(self, params: dict, files: dict[str, str] | None, out_dir: Path,
+                  progress: Progress, stem: str) -> list[Track]:
         progress(0.05, "submitting")
         task_id = self._submit(params, files)
         items = self._poll(task_id, progress)

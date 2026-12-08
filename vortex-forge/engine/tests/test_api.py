@@ -113,7 +113,8 @@ class FakeAceStep:
     `result` is always a JSON string, also while running (with progress/stage) and on failure.
     """
 
-    def __init__(self, polls_before_done=2, fail=False):
+    def __init__(self, polls_before_done=2, fail=False, llm=True):
+        self.llm = llm      # False = a <= 6 GB GPU, where ACE-Step runs without its language model
         self.requests = []
         self.polls = 0
         self.polls_before_done = polls_before_done
@@ -123,11 +124,12 @@ class FakeAceStep:
         path = request.url.path
         if path == "/health":
             return httpx.Response(200, json={"data": {"status": "ok", "service": "ACE-Step API",
-                                                      "models_initialized": True, "loaded_model": "acestep-v15-turbo"},
+                                                      "models_initialized": True, "llm_initialized": self.llm,
+                                                      "loaded_model": "acestep-v15-turbo"},
                                              "code": 200, "error": None})
         if path == "/release_task":
             ctype = request.headers.get("content-type", "")
-            body = json.loads(request.content) if ctype.startswith("application/json") else {"_multipart": ctype}
+            body = json.loads(request.content) if ctype.startswith("application/json") else {"_multipart": ctype, "_body": request.content}
             self.requests.append(body)
             return httpx.Response(200, json={"data": {"task_id": "t1", "status": "queued", "queue_position": 1},
                                              "code": 200, "error": None})
@@ -140,10 +142,14 @@ class FakeAceStep:
             if self.fail:
                 failed = [{"file": "", "status": 2, "progress": 0.3, "stage": "failed", "error": "CUDA out of memory"}]
                 return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 2, "result": json.dumps(failed)}]})
+            last = self.requests[-1]
+            if not self.llm and (last.get("thinking") or last.get("sample_mode") or last.get("sample_query")):
+                err = [{"file": "", "status": 2, "error": "5Hz LM init failed: LLM not initialized at startup."}]
+                return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 2, "result": json.dumps(err)}]})
             items = [{"file": "/v1/audio?path=%2Ftmp%2Fapi_audio%2Fa1.wav", "metas": {"bpm": 140, "duration": 30,
                       "keyscale": "F# minor", "genres": "psytrance"}, "seed_value": "11,22", "prompt": "cap", "lyrics": "[Instrumental]"},
                      {"file": "/v1/audio?path=%2Ftmp%2Fapi_audio%2Fa2.wav", "metas": {"bpm": 140, "duration": 30},
-                      "seed_value": "11,22"}]
+                      "seed_value": "11,22"}][:last.get("batch_size", 2)]
             return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 1, "result": json.dumps(items)}]})
         if path == "/v1/audio":
             return httpx.Response(200, content=b"RIFFfake" + request.url.params["path"].encode())
@@ -186,6 +192,54 @@ def test_acestep_remix_uses_multipart_cover(tmp_path):
     src = synth_hum(tmp_path / "src.wav")
     ace(fake).remix(RemixRequest(source_path=str(src), style="house", strength=0.4), tmp_path, lambda *_: None)
     assert fake.requests[0]["_multipart"].startswith("multipart/form-data")
+
+
+def test_acestep_simple_mode_without_llm_builds_the_prompt_locally(tmp_path):
+    fake = FakeAceStep(polls_before_done=0, llm=False)
+    p = ace(fake)
+    assert p.health()["llm_ready"] is False
+    tracks = p.generate(GenerateRequest(description="uplifting psytrance", instrumental=True, duration_s=30, bpm=142),
+                        None, "", tmp_path, lambda *_: None)
+    req = fake.requests[0]
+    assert req["thinking"] is False and req["use_cot_caption"] is False and req["use_cot_language"] is False
+    assert "sample_mode" not in req and "sample_query" not in req
+    assert req["prompt"].startswith("uplifting psytrance") and req["lyrics"] == "[Instrumental]"
+    assert req["audio_duration"] == 30 and req["bpm"] == 142
+    # two versions, generated one at a time: these GPUs can't hold a batch of 2
+    assert [r["batch_size"] for r in fake.requests] == [1, 1]
+    assert len({t.path for t in tracks}) == 2
+
+
+def test_acestep_simple_mode_without_llm_leaves_lyrics_empty_for_vocals(tmp_path):
+    fake = FakeAceStep(polls_before_done=0, llm=False)
+    ace(fake).generate(GenerateRequest(description="pop ballad", variations=1), None, "", tmp_path, lambda *_: None)
+    assert fake.requests[0]["lyrics"] == "" and "instrumental" not in fake.requests[0]["prompt"]
+
+
+def test_acestep_advanced_mode_without_llm(tmp_path):
+    from forge_engine.lyrics import parse_lyrics
+    fake = FakeAceStep(polls_before_done=0, llm=False)
+    seen = []
+    song = parse_lyrics("Intro:\n\nChorus:\nhook line")
+    ace(fake).generate(GenerateRequest(mode="advanced", style="techno", lyrics="x", seed=7), song, "techno",
+                       tmp_path, lambda f, s: seen.append(f))
+    assert [r["thinking"] for r in fake.requests] == [False, False]
+    assert fake.requests[0]["prompt"] == "techno" and fake.requests[0]["lyrics"] == "[Intro]\n\n[Chorus]\nhook line"
+    assert [r["seed"] for r in fake.requests] == [7, 8]
+    assert seen == sorted(seen) and seen[-1] == 1.0
+
+
+def test_acestep_remix_without_llm(tmp_path):
+    fake = FakeAceStep(polls_before_done=0, llm=False)
+    src = synth_hum(tmp_path / "src.wav")
+    ace(fake).remix(RemixRequest(source_path=str(src), style="house", variations=1), tmp_path, lambda *_: None)
+    assert b'name="thinking"\r\n\r\nfalse' in fake.requests[0]["_body"]
+
+
+def test_acestep_llm_is_used_when_loaded(tmp_path):
+    fake = FakeAceStep(polls_before_done=0)
+    ace(fake).generate(GenerateRequest(description="goa trance"), None, "", tmp_path, lambda *_: None)
+    assert len(fake.requests) == 1 and fake.requests[0]["thinking"] is True and "use_cot_caption" not in fake.requests[0]
 
 
 def test_acestep_failure_is_reported(tmp_path):
