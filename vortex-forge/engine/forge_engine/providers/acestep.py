@@ -42,7 +42,16 @@ class AceStepProvider(MusicProvider):
     def health(self) -> dict:
         try:
             r = self.client.get("/health")
-            return {"ok": r.status_code == 200, "url": self.base_url}
+            out = {"ok": r.status_code == 200, "url": self.base_url}
+            try:
+                data = (r.json() or {}).get("data") or {}
+            except ValueError:
+                data = {}
+            if "models_initialized" in data:
+                # The server answers /health while it is still downloading/loading models.
+                out["models_ready"] = bool(data.get("models_initialized"))
+                out["model"] = data.get("loaded_model")
+            return out
         except httpx.HTTPError as e:
             return {"ok": False, "url": self.base_url,
                     "error": f"ACE-Step server not reachable ({e.__class__.__name__}). Start it with `uv run acestep-api`."}
@@ -132,16 +141,23 @@ class AceStepProvider(MusicProvider):
             r.raise_for_status()
             entries = (r.json() or {}).get("data") or []
             entry = next((e for e in entries if e.get("task_id") == task_id), None)
+            server_progress, stage = None, "generating"
             if entry:
                 status = entry.get("status")
+                items = _parse_result(entry.get("result"))
                 if status in (1, "1", "succeeded", "success", "done"):
-                    result = entry.get("result")
-                    items = json.loads(result) if isinstance(result, str) else (result or [])
-                    return items if isinstance(items, list) else [items]
+                    return items
                 if status in (2, "2", "failed", "error"):
-                    raise ProviderError(f"ACE-Step generation failed: {entry.get('result') or entry}")
-            elapsed = time.monotonic() - start
-            progress(min(0.9, 0.1 + elapsed / 60), "generating")
+                    err = next((i.get("error") for i in items if isinstance(i, dict) and i.get("error")), None)
+                    raise ProviderError(f"ACE-Step generation failed: {err or entry.get('result') or entry}")
+                first = items[0] if items and isinstance(items[0], dict) else {}
+                server_progress = _num(first.get("progress"))
+                stage = first.get("stage") or stage
+            if server_progress is not None:
+                progress(0.1 + 0.8 * max(0.0, min(1.0, server_progress)), stage)
+            else:
+                elapsed = time.monotonic() - start
+                progress(min(0.9, 0.1 + elapsed / 60), stage)
             time.sleep(self.poll_s)
         raise ProviderError(f"ACE-Step did not finish within {self.timeout_s:.0f}s")
 
@@ -157,7 +173,8 @@ class AceStepProvider(MusicProvider):
             file_ref = item.get("file") or ""
             if not file_ref:
                 continue
-            r = self.client.get(file_ref if file_ref.startswith("/") else f"/{file_ref}")
+            url = file_ref if file_ref.startswith(("/", "http://", "https://")) else f"/{file_ref}"
+            r = self.client.get(url)
             if r.status_code >= 400:
                 raise ProviderError(f"Could not download result audio ({r.status_code})")
             ext = Path(unquote(file_ref.split("path=")[-1])).suffix or f".{self.audio_format}"
@@ -175,6 +192,18 @@ class AceStepProvider(MusicProvider):
             raise ProviderError("ACE-Step finished but returned no audio files")
         progress(1.0, "done")
         return tracks
+
+
+def _parse_result(result) -> list:
+    """`result` is a JSON-encoded list in ACE-Step's /query_result (also while running)."""
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except ValueError:
+            return []
+    if not result:
+        return []
+    return result if isinstance(result, list) else [result]
 
 
 def _num(v):

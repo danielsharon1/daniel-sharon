@@ -106,7 +106,12 @@ def test_remix_with_mock(tmp_path):
 # ---------------------------------------------------------------- ACE-Step protocol
 
 class FakeAceStep:
-    """Implements the subset of ACE-Step 1.5's REST API that the provider uses."""
+    """Implements the subset of ACE-Step 1.5's REST API that the provider uses.
+
+    Response shapes follow ACE-Step-1.5's source (acestep/api/http/query_result_service.py,
+    model_service_routes.py): every body is wrapped as {"data", "code", "error", ...}, and
+    `result` is always a JSON string, also while running (with progress/stage) and on failure.
+    """
 
     def __init__(self, polls_before_done=2, fail=False):
         self.requests = []
@@ -117,7 +122,9 @@ class FakeAceStep:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/health":
-            return httpx.Response(200, json={"status": "ok"})
+            return httpx.Response(200, json={"data": {"status": "ok", "service": "ACE-Step API",
+                                                      "models_initialized": True, "loaded_model": "acestep-v15-turbo"},
+                                             "code": 200, "error": None})
         if path == "/release_task":
             ctype = request.headers.get("content-type", "")
             body = json.loads(request.content) if ctype.startswith("application/json") else {"_multipart": ctype}
@@ -127,9 +134,12 @@ class FakeAceStep:
         if path == "/query_result":
             self.polls += 1
             if self.polls <= self.polls_before_done:
-                return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 0, "result": None}]})
+                running = [{"file": "", "status": 0, "progress": 0.5, "stage": "diffusion", "metas": {}}]
+                return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 0,
+                                                           "result": json.dumps(running)}]})
             if self.fail:
-                return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 2, "result": "OOM"}]})
+                failed = [{"file": "", "status": 2, "progress": 0.3, "stage": "failed", "error": "CUDA out of memory"}]
+                return httpx.Response(200, json={"data": [{"task_id": "t1", "status": 2, "result": json.dumps(failed)}]})
             items = [{"file": "/v1/audio?path=%2Ftmp%2Fapi_audio%2Fa1.wav", "metas": {"bpm": 140, "duration": 30,
                       "keyscale": "F# minor", "genres": "psytrance"}, "seed_value": "11,22", "prompt": "cap", "lyrics": "[Instrumental]"},
                      {"file": "/v1/audio?path=%2Ftmp%2Fapi_audio%2Fa2.wav", "metas": {"bpm": 140, "duration": 30},
@@ -181,9 +191,35 @@ def test_acestep_remix_uses_multipart_cover(tmp_path):
 def test_acestep_failure_is_reported(tmp_path):
     import pytest
     from forge_engine.providers.base import ProviderError
-    with pytest.raises(ProviderError, match="failed"):
+    with pytest.raises(ProviderError, match="failed: CUDA out of memory"):
         ace(FakeAceStep(polls_before_done=0, fail=True)).generate(
             GenerateRequest(description="x"), None, "", tmp_path, lambda *_: None)
+
+
+def test_acestep_reports_server_progress_and_model_state(tmp_path):
+    fake = FakeAceStep(polls_before_done=1)
+    seen = []
+    ace(fake).generate(GenerateRequest(description="x"), None, "", tmp_path, lambda f, s: seen.append((f, s)))
+    assert (0.5, "diffusion") in seen
+    h = ace(fake).health()
+    assert h["ok"] and h["models_ready"] is True and h["model"] == "acestep-v15-turbo"
+
+
+def test_acestep_downloads_absolute_file_urls(tmp_path):
+    class AbsUrl(FakeAceStep):
+        def __call__(self, request):
+            r = super().__call__(request)
+            if request.url.path == "/query_result" and self.polls > self.polls_before_done:
+                body = r.json()
+                items = json.loads(body["data"][0]["result"])
+                for it in items:
+                    it["file"] = "http://ace" + it["file"]
+                body["data"][0]["result"] = json.dumps(items)
+                return httpx.Response(200, json=body)
+            return r
+    tracks = ace(AbsUrl(polls_before_done=0)).generate(GenerateRequest(description="x"), None, "", tmp_path,
+                                                       lambda *_: None)
+    assert open(tracks[0].path, "rb").read().endswith(b"/tmp/api_audio/a1.wav")
 
 
 def test_acestep_unreachable_health():
