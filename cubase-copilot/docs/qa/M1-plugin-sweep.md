@@ -349,6 +349,10 @@ Effects: add on Audio 01, "מה אפשר לשנות", raise Mix, remove. Instrum
 | 9 | UVIWorkstationVSTx64 | UVI | 129 |  |
 | 10 | Velvet_x64 | AIR Music Technology | 94 |  |
 
+## Newly installed plug-in
+
+On 974c015, Wolf Shaper 1.0.2 (VST3), never seen by Copilot before: after a Cubase restart Copilot added it, listed its 10 settings, changed Wet from 1.0000 to 0.9370, bypassed it and removed it (pass). It was then deleted; after the next restart, asking for it added nothing and offered Chopper and Super VHS as matches for "shaper".
+
 ## Open
 
 - Plug-ins with many parameters (e.g. Zebra2 778, Hybrid 688) read slowly: about half a second per 8 parameters.
