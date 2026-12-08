@@ -15,6 +15,7 @@ DETAILED = 120         # a request this long describes its own sound: the genre 
 
 _VOCALS = re.compile(r"\b(vocals?|vocalist|voices?|sing(s|er|ers|ing)?|sung|rap(s|per|ping)?|chants?|choirs?|choral|lyrics)\b", re.I)
 _SUNG = re.compile(r"\b(vocals?|voices?|singing|sung|rapper|chants?)\b", re.I)     # in a genre's caption
+_SUNG_SECTION = re.compile(r"\b(vocals?|voices?|sing-along|sung|rap(ped)?|chant(ed)?|choir)\b", re.I)
 _NO_VOCALS = re.compile(r"\b(no|without)\s+(any\s+)?(vocals?|singing|voices?|lyrics)\b|\binstrumental\b", re.I)
 
 # The model reads English. A Hebrew word that isn't here is left out of the caption.
@@ -64,6 +65,18 @@ def wants_vocals(text: str) -> bool:
     """Whether a description asks for a voice."""
     text = to_english(text)
     return bool(_VOCALS.search(text)) and not _NO_VOCALS.search(text)
+
+
+def arrangement(genre: Genre, vocals: bool) -> str:
+    """The genre's sections as tags, for a track nobody wrote lyrics for."""
+    tags = []
+    for section in genre.sections:
+        name, _, what = section.partition(" - ")
+        if not vocals and _SUNG_SECTION.search(what):
+            what = ""
+        if vocals or not _SUNG_SECTION.search(name):
+            tags.append(f"[{name} - {what}]" if what else f"[{name}]")
+    return "\n\n".join(tags)
 
 
 def _sentences(text: str) -> list[str]:

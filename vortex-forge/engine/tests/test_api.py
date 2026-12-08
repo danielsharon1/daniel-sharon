@@ -256,7 +256,8 @@ def test_acestep_remix_uses_multipart_cover(tmp_path):
         ace(fake).remix(RemixRequest(source_path=str(src), style="house", strength=strength), tmp_path, lambda *_: None)
     assert fake.requests[0]["_multipart"].startswith("multipart/form-data")
     kept = [float(re.search(rb'name="cover_noise_strength"\r\n\r\n([\d.]+)', r["_body"])[1]) for r in fake.requests]
-    assert kept[0] == 0 and 0.1 < kept[1] < 0.25 and kept[2] == 0.5
+    assert kept[0] == 0 and 0 < kept[1] < 0.1 and kept[2] == 0.5
+    assert all(b"audio_cover_strength" in r["_body"] for r in fake.requests)
 
 
 def test_remix_is_told_about_the_new_style_and_the_edited_lyrics(tmp_path):
@@ -298,14 +299,14 @@ def test_instrumental_drops_the_words_but_keeps_the_structure(tmp_path):
     assert fake.requests[0]["lyrics"] == "[Intro]\n\n[Chorus]"
 
 
-def test_a_genre_without_lyrics_gets_none_unless_a_voice_is_asked_for(tmp_path):
+def test_a_request_without_lyrics_gets_the_genre_s_arrangement(tmp_path):
     fake = FakeAceStep(polls_before_done=0, llm=False)
     c = make_client(tmp_path, ace(fake))
     for text in ("psytrance", "psytrance with a female vocal", "pop"):
         wait(c, c.post("/v1/generate", json={"description": text, "variations": 1}).json()["id"])
-    assert [r["lyrics"] for r in fake.requests[1:]] == ["", ""]
-    assert fake.requests[0]["lyrics"].startswith("[Intro - ") and all(
-        s.startswith("[") for s in fake.requests[0]["lyrics"].split("\n\n"))   # an arrangement, no words
+    for r in fake.requests:
+        assert r["lyrics"].startswith("[Intro") and all(s[0] + s[-1] == "[]" for s in r["lyrics"].split("\n\n"))   # no words
+    assert "vocal" not in fake.requests[0]["prompt"] and "female vocal" in fake.requests[1]["prompt"]
     assert [r["bpm"] for r in fake.requests] == [145, 145, 118]
 
 

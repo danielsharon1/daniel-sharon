@@ -92,3 +92,16 @@ real mic, and the Copilot integration.
   recording now shows why in its row (the plugin part loads when Cubase next starts; not yet seen there). Hebrew lyrics went
   to the model as English; the engine now tells it the language of the lyrics (Hebrew or English), running since 14:27.
 - **Step 8:** reported to Daniel in Hebrew, 2026-12-08, and again after the microphone test.
+- **After the task (2026-12-08):** Daniel asked for the remix to start from a result instead of a tab, and for genres the
+  model gets right.
+  - Remix: circular arrows on each finished row open its remix page (new style, lyrics, "Close to the original / Very
+    different"). Measured through the engine, deep house into drum and bass: the close end is a near copy (onsets .99 alike), the
+    middle is heard as Drum n Bass .80 with part of the source (.20), the far end shares hardly anything (.01).
+  - Genres: 311, from six research passes over written guides and the transcripts of ten YouTube lessons (read, not heard).
+    Many tempos rest on one source, and the Hebrew names and the Mizrahi, Hebrew drill and zenonesque entries are unverified.
+    Before, "trance" reached the model as "trance, 120 bpm". Judged by MAEST's Discogs style classifier on 45 s clips, the right
+    style was in its top 3 for 4 of 12 genres before and 11 of 12 now (seed 3; the 12th, reggae, came first with seed 5).
+    Techno is heard as Tech House first. Section tags in the lyrics matter as much as the caption. Not judged by ear.
+  - The ACE-Step server grew by 6 GB per track, to 103 GB; now flat at 13 GB (`windows/acestep_api.py`).
+  - Installed: the engine (running since 15:48) and the VST3, which Cubase loads when it next starts. The remix page was
+    tested off-screen and pluginval passed in CI; not yet seen inside Cubase, where Daniel had an unsaved project open.

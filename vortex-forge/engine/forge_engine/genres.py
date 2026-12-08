@@ -20,7 +20,14 @@ class Genre:
     instrumental: bool             # usually has no lyrics
     sections: list[str]
 
+    @property
+    def sung(self) -> bool:
+        """Whether to expect a voice if the request doesn't say."""
+        return not (self.instrumental or self.family in _CLUB) or self.id == "israeli-psy-pop"
 
+
+# Measured: without words to sing, asking for a voice turns deep house into hip-hop and trance into dubstep.
+_CLUB = {"trance", "psytrance", "hard-dance", "house", "techno", "garage", "drum-and-bass", "bass"}
 GENRES: dict[str, Genre] = {g["id"]: Genre(**g) for g in _DATA}
 
 # Menu headings, where the id alone doesn't read well.

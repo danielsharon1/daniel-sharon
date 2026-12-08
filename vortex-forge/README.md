@@ -67,7 +67,8 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
   Drop, Breakdown, Instrumental, Outro.
 - **Genres** – naming one, in English or Hebrew, is enough: it adds its own description, tempo and arrangement. The plugin
   shows which one it recognised. With "Project tempo" on, the project's tempo is used if it suits the genre (also at double
-  or half time); a project left at Cubase's 120 gets the genre's.
+  or half time); a project left at Cubase's 120 gets the genre's. Club music comes out instrumental unless a voice is asked
+  for ("trance with a female vocal"); words to sing need Advanced.
 - **Remix** – the circular arrows on a finished track open its remix page: a new style (empty = the same), its lyrics to
   edit, and how close to the original to stay. Dropping a WAV/MP3 on the plugin opens the page for that file.
 - **Hum > Instrument** – put the plugin on a track with your mic as input and monitoring on, Record, hum, Stop.
@@ -96,7 +97,7 @@ Each POST that makes audio also takes `sample_rate`: the project's rate, since C
 ```
 cd engine && pip install -e .[dev] && pytest
 ```
-75 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
+77 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
 the REST API end to end, and the ACE-Step client against a fake server built from ACE-Step's documented API.
 
 ## Status / not yet verified

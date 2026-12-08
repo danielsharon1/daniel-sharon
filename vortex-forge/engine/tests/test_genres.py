@@ -1,7 +1,7 @@
 import pytest
 
 from forge_engine.genres import GENRES, find_genre, fit_tempo
-from forge_engine.prompts import MAX_CAPTION, build_caption, to_english, wants_vocals
+from forge_engine.prompts import MAX_CAPTION, arrangement, build_caption, to_english, wants_vocals
 
 
 @pytest.mark.parametrize("text, genre", [
@@ -49,6 +49,19 @@ def test_caption_agrees_with_the_lyrics():
     assert build_caption("pop", vocals=True, vocal_gender="female").endswith("Female vocal.")
     for g in GENRES.values():
         assert len(build_caption(g.name, vocals=True)) <= MAX_CAPTION, g.name
+
+
+def test_an_instrumental_s_arrangement_mentions_no_voice():
+    house = find_genre("house")
+    assert "[Breakdown - vocal chop]" in arrangement(house, vocals=True)
+    assert "[Breakdown]" in arrangement(house, vocals=False) and "vocal" not in arrangement(house, vocals=False)
+    assert "Vocal" not in arrangement(find_genre("future garage"), vocals=False)
+
+
+def test_only_a_request_for_a_voice_puts_one_in_club_music():
+    assert not any(find_genre(g).sung for g in ("trance", "deep house", "techno", "drum and bass", "psytrance"))
+    assert all(find_genre(g).sung for g in ("rap", "pop", "reggae", "mizrahi", "rock"))
+    assert wants_vocals("vocal trance") and wants_vocals("deep house עם זמרת")
 
 
 def test_hebrew_descriptions_reach_the_model_in_english():

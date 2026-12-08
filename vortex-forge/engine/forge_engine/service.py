@@ -16,7 +16,7 @@ from .instruments import resolve_instrument
 from .lyrics import parse_lyrics, plan_timeline
 from .markers import write_marker_midi
 from .models import AudioRequest, GenerateRequest, Hum2MidiRequest, JobState, RemixRequest, RepaintRequest
-from .prompts import build_caption, wants_vocals
+from .prompts import arrangement, build_caption, wants_vocals
 from .providers.base import MusicProvider, ProviderError, Track
 
 
@@ -107,13 +107,13 @@ class ForgeService:
                 vocals = bool(song and not song.instrumental)
             else:
                 # Nobody wrote lyrics: some genres have none anyway.
-                vocals = wants_vocals(text) or not (genre and genre.instrumental)
+                vocals = wants_vocals(text) or not genre or genre.sung
             vocals = vocals and not req.instrumental
             caption = build_caption(text, vocals, req.vocal_gender)
             effective = req.model_copy(update={"bpm": bpm, "instrumental": not vocals})
-            if genre and not vocals and not song:
-                # Nothing to sing: the genre's own arrangement. Measured, it helps the model as much as the caption does.
-                effective.lyrics = "\n\n".join(f"[{s}]" for s in genre.sections)
+            if genre and not song:
+                # No lyrics: the genre's own arrangement. Measured, it helps the model as much as the caption does.
+                effective.lyrics = arrangement(genre, vocals)
             if song and song.sections:
                 plan_timeline(song, bpm or 120, req.duration_s)
             tracks = self.provider.generate(effective, song, caption, out, progress)

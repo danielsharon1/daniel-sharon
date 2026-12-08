@@ -94,10 +94,10 @@ class AceStepProvider(MusicProvider):
                  out_dir: Path, progress: Progress) -> list[Track]:
         has_llm = self._has_llm()
         p = self._common(req.variations, req.seed, req.duration_s, req.bpm, has_llm)
-        p["vocal_language"] = req.vocal_language or lyrics_language(req.lyrics or req.description)
+        p["vocal_language"] = req.vocal_language or lyrics_language(song.to_tagged_lyrics() if song else req.description)
         if req.mode == "simple" and not has_llm:
             # Lyrics can't be invented without the LM; singing words needs Advanced mode.
-            p.update(prompt=caption, lyrics=(req.lyrics or "[Instrumental]") if req.instrumental else "")
+            p.update(prompt=caption, lyrics=req.lyrics or ("[Instrumental]" if req.instrumental else ""))
             if req.key_scale:
                 p["key_scale"] = req.key_scale
         elif req.mode == "simple":
@@ -117,9 +117,11 @@ class AceStepProvider(MusicProvider):
     def remix(self, req: RemixRequest, out_dir: Path, progress: Progress) -> list[Track]:
         has_llm = self._has_llm()
         p = self._common(req.variations, req.seed, req.duration_s, req.bpm, has_llm)
-        # What decides how much of the source is heard is how much of it the model starts from (measured:
-        # audio_cover_strength hardly changes the result). 0 = melody and structure at most, 0.5 = a near copy.
-        p.update(task_type="cover", prompt=req.style, cover_noise_strength=round(0.5 * req.strength ** 1.6, 3),
+        # Measured, in the model's 8 steps: it follows the source for the first cover_strength of them, and starts from
+        # the source's own sound by noise_strength. (.4, 0) is the new style and hardly the source, (.5, 0) also keeps its
+        # rhythm, (1, .06) its rhythm and harmony, from (1, .17) the old style is back, and (1, .5) is a near copy.
+        p.update(task_type="cover", prompt=req.style, audio_cover_strength=round(0.4 + 0.6 * req.strength, 2),
+                 cover_noise_strength=round(0.5 * req.strength ** 4, 3),
                  lyrics=req.lyrics or "[Instrumental]", vocal_language=lyrics_language(req.lyrics))
         return self._run(p, {"src_audio": req.source_path}, out_dir, progress, req.title or "remix",
                          one_at_a_time=not has_llm)
