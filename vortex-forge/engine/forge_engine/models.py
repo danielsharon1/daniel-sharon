@@ -28,7 +28,7 @@ class GenerateRequest(AudioRequest):
     bpm: float | None = Field(default=None, ge=30, le=300)
     key_scale: str | None = None
     vocal_gender: Literal["male", "female"] | None = None
-    vocal_language: str = "en"
+    vocal_language: str | None = None   # e.g. "he"; None: told from the lyrics
     variations: int = Field(default=2, ge=1, le=4)
     seed: int | None = None
 

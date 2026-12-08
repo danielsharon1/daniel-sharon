@@ -11,6 +11,7 @@ http://127.0.0.1:8001), documented in ACE-Step-1.5/docs/en/API.md:
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from pathlib import Path
@@ -22,6 +23,11 @@ from ..lyrics import ParsedSong
 from ..models import GenerateRequest, RemixRequest, RepaintRequest
 from ..prompts import build_caption
 from .base import MusicProvider, Progress, ProviderError, Track
+
+
+def lyrics_language(text: str) -> str:
+    """ACE-Step takes lyrics for English unless told otherwise."""
+    return "he" if re.search("[א-ת]", text) else "en"
 
 
 class AceStepProvider(MusicProvider):
@@ -89,7 +95,7 @@ class AceStepProvider(MusicProvider):
                  out_dir: Path, progress: Progress) -> list[Track]:
         has_llm = self._has_llm()
         p = self._common(req.variations, req.seed, req.duration_s, req.bpm, has_llm)
-        p["vocal_language"] = req.vocal_language
+        p["vocal_language"] = req.vocal_language or lyrics_language(req.lyrics or req.description)
         if req.mode == "simple" and not has_llm:
             # Nothing on the server can expand the description, so it becomes the caption itself.
             # Lyrics can't be invented without the LM; singing needs Advanced mode.
@@ -115,7 +121,7 @@ class AceStepProvider(MusicProvider):
         has_llm = self._has_llm()
         p = self._common(req.variations, req.seed, req.duration_s, req.bpm, has_llm)
         p.update(task_type="cover", prompt=req.style, audio_cover_strength=req.strength,
-                 lyrics=req.lyrics or "[Instrumental]")
+                 lyrics=req.lyrics or "[Instrumental]", vocal_language=lyrics_language(req.lyrics))
         return self._run(p, {"src_audio": req.source_path}, out_dir, progress, req.title or "remix",
                          one_at_a_time=not has_llm)
 
@@ -123,6 +129,7 @@ class AceStepProvider(MusicProvider):
         has_llm = self._has_llm()
         p = self._common(req.variations, req.seed, None, None, has_llm)
         p.update(task_type="repaint", prompt=req.style, lyrics=req.lyrics,
+                 vocal_language=lyrics_language(req.lyrics),
                  repainting_start=req.start_s, repainting_end=req.end_s, chunk_mask_mode="explicit")
         return self._run(p, {"src_audio": req.source_path}, out_dir, progress, "repaint",
                          one_at_a_time=not has_llm)

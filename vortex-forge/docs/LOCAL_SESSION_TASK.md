@@ -89,5 +89,6 @@ real mic, and the Copilot integration.
   Monitor on): the six notes, G G F# E F# C, match the pitches measured in the recording; a 0.3 s low sound at its start
   was left out. The MIDI is on a trumpet track. Daniel also generated a 180 s track from the window in 75 s. Daniel has yet
   to say whether both sound right. Fixed: two recordings without Monitor were silent and still showed "ready", so an empty
-  recording now shows why in its row; installed, loads when Cubase and Vortex Forge next start (not yet seen in Cubase).
+  recording now shows why in its row (the plugin part loads when Cubase next starts; not yet seen there). Hebrew lyrics went
+  to the model as English; the engine now tells it the language of the lyrics (Hebrew or English), running since 14:27.
 - **Step 8:** reported to Daniel in Hebrew, 2026-12-08, and again after the microphone test.

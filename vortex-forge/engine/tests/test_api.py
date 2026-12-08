@@ -227,6 +227,23 @@ def test_acestep_advanced_mode_sends_tagged_lyrics(tmp_path):
     assert "sample_mode" not in req
 
 
+def test_acestep_is_told_the_language_of_the_lyrics(tmp_path):
+    from forge_engine.lyrics import parse_lyrics
+
+    def language(lyrics, **kw):
+        fake = FakeAceStep(polls_before_done=0)
+        ace(fake).generate(GenerateRequest(mode="advanced", style="drill", lyrics=lyrics, **kw), parse_lyrics(lyrics),
+                           "drill", tmp_path, lambda *_: None)
+        return fake.requests[0]["vocal_language"]
+
+    assert language("[Verse 1]\nשקט ברחוב") == "he"
+    assert language("[Verse 1]\nquiet street") == "en"
+    assert language("[Verse 1]\nquiet street", vocal_language="fr") == "fr"
+    src, fake = synth_hum(tmp_path / "src.wav"), FakeAceStep(polls_before_done=0)
+    ace(fake).remix(RemixRequest(source_path=str(src), style="house", lyrics="שקט ברחוב"), tmp_path, lambda *_: None)
+    assert b'name="vocal_language"\r\n\r\nhe' in fake.requests[0]["_body"]
+
+
 def test_acestep_remix_uses_multipart_cover(tmp_path):
     fake = FakeAceStep(polls_before_done=0)
     src = synth_hum(tmp_path / "src.wav")
