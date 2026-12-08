@@ -1417,6 +1417,25 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעקוף את כל האפקטים בבס", /כל האפקטים ב-.*כבויים/, 60000); if (!(await off())) throw new Error("all off");
     await sayWait("בטל", /ביטלתי/); if (await off()) throw new Error("all undo");
   });
+  await check("🟢 rows (tester on 857143c): a request next to a command Copilot has gets its own command or an honest 'not yet', never the neighbour (tempo, new track, Reverse, metronome, a channel's volume or mute)", async () => {
+    const st = () => page.evaluate(() => { const S = window.__mcu.S; return { tempo: S.tempo, n: S.tracks.length, met: S.metronome, f: S.tracks.map((t) => t.fader), m: S.tracks.map((t) => !!t.mute), runs: (S.menuRuns || []).length }; });
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
+    const s0 = await st();
+    const honest = [["מתיבה 33 טמפו 140", /Tempo Track/], ["תמתח את הקליפ ל-128 BPM", /מתיחה של קליפ/], ["הלופ הזה הוא 124 BPM", /מתיחה של קליפ/],
+      ["תוסיף ערוץ אוזניות", /Control Room/], ["תפתח את הסינת' של הטרק", /Edit Instrument/], ["תהפוך CC לאוטומציה", /CC לאוטומציה/],
+      ["תסמן את זה בחמישה כוכבים", /דירוג בכוכבים/], ["תעלה את הקליפ ב-3 דציבל", /קליפ בודד/], ["תוריד את הווליום של הקליפ", /קליפ בודד/],
+      ["תעלה את Bass מעל Kick", /הסדר של ערוצים/], ["תזיז את הסמן קצת", /הסמן/], ["תזיז את התוכן בתוך האירוע", /התוכן בתוך אירוע/],
+      ["תזיז הקלטות ב-50 דגימות", /Record Shift/], ["תעבור לטמפו קבוע", /Tempo Track/], ["אני אקיש ותמצא את הטמפו", /Tap Tempo/],
+      ["שהטמפו ישתנה בהדרגה", /Tempo Track/], ["תעשה מאקרו: נרמל ואז פייד אאוט", /פקודה אחת בכל פעם/]];
+    for (const [say, re] of honest) await sayWait(say, re);
+    { const s1 = await st(); if (JSON.stringify({ ...s1, runs: 0 }) !== JSON.stringify({ ...s0, runs: 0 }) || s1.runs !== s0.runs) throw new Error("something changed: " + JSON.stringify([s0, s1])); }
+    for (const [say, path] of [["תהפוך את הבחירה", "Edit > Select > Invert"], ["תסמן מהסמן עד הסוף", "Edit > Select > From Cursor to End"],
+      ["תעתיק את הקליפ", "Edit > Copy"], ["תשתיק את הקליפ הזה", "Edit > Mute"], ["תזהה את הטמפו", "Project > Tempo Detection..."], ["תנמיך את הקליק", "Transport > Metronome Setup..."]]) {
+      const k = (await runs()).length; await sayWait(say, /בוצע|פתחתי|כבר פתוח/);
+      const r = (await runs()).slice(k); if (!r.includes(path) || r.some((x) => /Reverse|Processes/.test(x))) throw new Error(say + " ran " + JSON.stringify(r));
+    }
+    const s2 = await st(); if (s2.tempo !== s0.tempo || s2.n !== s0.n || s2.met !== s0.met || JSON.stringify(s2.f) !== JSON.stringify(s0.f) || JSON.stringify(s2.m) !== JSON.stringify(s0.m)) throw new Error("state changed: " + JSON.stringify([s0, s2]));
+  });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
     for (const [say, path] of [["שכל הקלטה תחליף את הקודמת", "Audio Record Mode > Replace"], ["תקליט מידי במצב מרג'", "MIDI Record Mode > Merge"],
       ["תתחיל להקליט מהסמן", "Start Recording at Project Cursor"], ["תסגור רווחים בין אירועים", "Close Gaps (Crossfade)"], ["תפתח את הלוג'יקל", "Logical Editor"], ["תמצא קבצים חסרים", "Find Missing Files"], ["שהווידאו יעקוב אחרי העריכה", "Use Video Follows Edit Mode"],

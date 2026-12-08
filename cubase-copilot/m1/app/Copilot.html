@@ -1537,7 +1537,9 @@ const catOf = (t) => Object.keys(CATS).find((k) => hasAny(t, CATS[k].words)) || 
 // The first words of a request, corrected when one letter is off a known verb ("תוסיך" → "תוסיף", "תצודד" → "תצדד").
 const VERBS = ["תפתח", "תשים", "תוסיף", "תטען", "תמחק", "תעיף", "תוריד", "תעלה", "תגביר", "תנמיך", "תשתיק", "תבטל", "תשלח", "תזיז", "תשנה", "תבחר", "תסיר", "תכבה", "תדליק", "תנגן", "תעצור", "תקליט", "תשמור", "תצדד", "תקבע", "תחליף",
   // real verbs one letter away from those, so never "corrected": "תסתיר" (hide) is not "תסיר" (remove)
-  "תסתיר", "תציג", "תסגור", "תחתוך", "תעביר", "תפעיל", "תייצא", "תייבא", "תשכפל", "תקפל", "תחזור", "תעבור"];
+  "תסתיר", "תציג", "תסגור", "תחתוך", "תעביר", "תפעיל", "תייצא", "תייבא", "תשכפל", "תקפל", "תחזור", "תעבור",
+  // "תעתיק" (copy) became "תשתיק" (mute) and asked which channel to mute (tester, 🟢 rows on 857143c)
+  "תעתיק", "תדביק", "תמתח", "תסמן", "תנעל", "תזהה", "תהפוך", "תמיר", "תחליף"];
 function fixVerbs(t) {
   const words = t.trim().split(/\s+/);
   for (let i = 0; i < Math.min(2, words.length); i++) {
@@ -3681,7 +3683,7 @@ const MENU_HE = [
   // phase before Reverse: "תהפוך פאזה" ran Reverse (capability map MIX-34); the event's phase switch is non-destructive
   [/ (פאזה|פאזות|phase) .*(עיבוד|process|קבוע|לצמיתות)|(עיבוד|process) .*(פאזה|phase) /, "Audio > Processes > Invert Phase", "edit"],
   [/ (תהפוך|הפוך|היפוך|invert|תשנה|תחליף) (את )?(ה)?(פאזה|פאזות|phase) |(פאזה|phase) (הפוכה|הפוך|invert) /, "Audio > Invert Phase On/Off", "edit"],
-  [/ (תהפוך|הפוך|reverse|רוורס) (?!.*(פאזה|phase)).*(אודיו|קטע|סאונד|audio)? /, "Audio > Processes > Reverse", "edit"],
+  [/ (תהפוך|הפוך|reverse|רוורס) (?!.*(פאזה|phase|בחירה|סימון|selection|cc|אוטומציה|automation)).*(אודיו|קטע|סאונד|audio)? /, "Audio > Processes > Reverse", "edit"],
   [/ (פייד אין|fade in) /, "Audio > Processes > Fade In", "dialog"],
   [/ (פייד אאוט|fade out) /, "Audio > Processes > Fade Out", "dialog"],
   [/ (גיין|gain) .*(לקטע|לאירוע|event|process)/, "Audio > Processes > Gain", "dialog"],
@@ -5190,6 +5192,42 @@ function prefRequest(t) {
   if (!hit) { const sr = settingByEnglish(t) || catalogHit(t); if (sr && sr.path && /preferences/i.test(sr.path + (sr.where || ""))) return sr; }
   return { path: "Edit > Preferences...", kind: "dialog", danger: false, where: hit ? hit[1] : null };
 }
+// Requests next to a command Copilot has, that it must not run instead (tester, 🟢 rows of CAPABILITIES.md on 857143c:
+// "מתיבה 33 טמפו 140" set the tempo to 33, "תהפוך את הבחירה" reversed audio, any "קליק" toggled the metronome, a clip's
+// volume asked which channel). Each is mapped to its own menu command, or said honestly as not done yet, with where it
+// is in Cubase; nothing else is changed.
+function honestGuard(t, text) {
+  const menu = (path) => () => menuCmd({ path, kind: menuKind(path), danger: false }, text);
+  const say = (msg) => () => { toTeach(text, "guided"); return bot(msg + " לא שיניתי כלום."); };
+  const has = (re) => re.test(t);
+  if (has(/ (תהפוך|הפוך|invert) (את )?ה?(בחירה|סימון|selection) /)) return menu("Edit > Select > Invert");
+  // "תפתח את ערוץ המיקסר של הטרק": the selected track's Channel Settings, not a new audio track
+  if (has(/ (ערוץ ה?מיקסר|ערוץ במיקסר|channel settings|הגדרות ה?ערוץ) (של|ב) ?ה?(טרק|טראק|track|ערוץ)( ה?נבחר| הזה)? /)) return () => (canAutoInsert() ? withTarget(" הנבחר ", "לפתוח את ההגדרות", (chs) => channelSettingsCmd(chs[0])) : bot("את Channel Settings אני פותח רק כש-Copilot פתוח כפלאגין בתוך Cubase."));
+  if (has(/ (מהסמן|מהקרסר|from (the )?cursor) (עד|to) (ה)?(סוף|end) /)) return menu("Edit > Select > From Cursor to End");
+  if (has(/ (מההתחלה|from (the )?start) (עד|to) (ה)?(סמן|קרסר|cursor) /)) return menu("Edit > Select > From Start to Cursor");
+  if (has(/ (תנעל|נעל|lock|תשחרר|unlock) .*(וורקספייס|ווקספייס|workspace|סביבת עבודה) /)) return menu("Workspaces > Lock Active Workspace");
+  if (has(/(טמפו|tempo|bpm)/) && has(/ (מתיבה|בתיבה|מבר|from bar|at bar|בבר) ?\d+ /)) return say(`טמפו שמשתנה מתיבה מסוימת עובד דרך ה-Tempo Track (${b("Project ← Tempo Track")}), ואת זה אני עוד לא עושה. את הטמפו של כל הפרויקט אפשר לשנות, למשל: "טמפו 140".`);
+  if (has(/(טמפו|tempo)/) && has(/ (קבוע|fixed|בהדרגה|הדרגתי|ramp) /)) return say(`מעבר בין טמפו קבוע ל-Tempo Track, ושינוי טמפו הדרגתי, נעשים ב-${b("Project ← Tempo Track")} (וכפתור Tempo בטרנספורט); את זה אני עוד לא עושה. "מה הטמפו?" ו"טמפו 128" כן עובדים.`);
+  if (has(/ (אקיש|תקיש|הקשה|tap) /) && has(/(טמפו|tempo)/)) return say(`Tap Tempo נמצא בעורך ה-Tempo Track (${b("Project ← Tempo Track")}); אותו אני עוד לא מפעיל.`);
+  if (has(/ (תזהה|זהה|detect) (את )?ה?(טמפו|tempo) /)) return menu("Project > Tempo Detection...");
+  if (has(/ (תמתח|מתח|stretch|טיים ?סטרץ|time ?stretch) /) || (has(/ ה?(לופ|סמפל|סאמפל|קליפ|loop|sample|clip)( הזה)? (הוא |זה |ב-?)?\d+ ?(bpm|בפם|ביפיאם) /))) return say(`מתיחה של קליפ או לופ לטמפו (או הגדרת הטמפו של לופ) אני עוד לא עושה, ואת הטמפו של הפרויקט לא שיניתי. ב-Cubase: ${b("Sample Editor ← Musical Mode")}.`);
+  if (has(/ (cc|סיסי|קונטרולר|controller) .*(לאוטומציה|automation)/)) return say(`המרה של CC לאוטומציה אני עוד לא עושה. ב-Cubase: בעורך ה-MIDI, ${b("MIDI ← Functions")}, או העתקה ידנית לנתיב האוטומציה.`);
+  if (has(/ (כוכבים|כוכב|rating|דירוג|stars?) /)) return say(`דירוג בכוכבים אני עוד לא עושה. ב-Cubase: ב-MediaBay או ב-Info Line של הקליפ.`);
+  if (has(/ (ערוץ|ערוצי|מיקס|cue|קיו|track|channel) (ה)?(אוזניות|headphones?|cue|קיו) | (קונטרול רום|control room) /) && !HW_ASK.test(t)) return say(`יציאה לאוזניות (Cue) מוגדרת ב-Control Room (${b("Studio ← Studio Setup ← Audio Connections ← Control Room")}); את זה אני עוד לא עושה, ולא פתחתי ערוץ אודיו.`);
+  if (has(/ (ה)?(סינת|סינט|כלי|אינסטרומנט|synth|instrument) (של|ב|על) ?(ה)?(טרק|טראק|ערוץ|track)( הנבחר| הזה)? /)) return say(`פתיחה של הסינת' שכבר יושב על ערוץ אני עוד לא עושה בלי שמו, ולא פתחתי ערוץ חדש. ב-Cubase: כפתור Edit Instrument (e) בערוץ.`);
+  if (has(/ (מאקרו|macro) /) || has(/ ואז /)) return say(`אני מבצע פקודה אחת בכל פעם, אז לא הרצתי את הרצף. מאקרו ב-Cubase: ${b("Edit ← Key Commands ← Show Macros")}. אפשר לבקש את הצעדים אחד אחרי השני.`);
+  if (has(/(קליק|מטרונום|click|metronome)/) && !has(/(ספירה|קאונט|count|פרי ?קאונט|precount|setup|הגדרות)/) && has(/ [וה]?(תנמיך|הנמך|תגביר|הגבר|ווליום|עוצמה|צליל|סאונד|קאובל|רק ב|רק כש|בזמן ה?הקלטה|בהקלטה|בהשמעה) /)) return menu("Transport > Metronome Setup...");
+  if (has(/ ה?(קליפ|קליפים|clip|clips)( הזה| הזאת)? /)) {
+    if (has(/ [וה]?(תעתיק|העתק|copy) /)) return menu("Edit > Copy");
+    if (has(/ [וה]?(תשתיק|השתק|מיוט|mute) /)) return menu("Edit > Mute");
+    return say(`ווליום, הזזה או שינוי של קליפ בודד אני עוד לא עושה (Mackie שולט בערוצים, לא בקליפים), ולא נגעתי באף ערוץ. ב-Cubase: הידית בראש הקליפ, או ה-Info Line.`);
+  }
+  if (has(/ (התוכן|תוכן|content) (בתוך|של) ה?(אירוע|קטע|event) /)) return say(`הזזה של התוכן בתוך אירוע אני עוד לא עושה. ב-Cubase: Ctrl+Alt וגרירה בתוך האירוע.`);
+  if (has(/ [וה]?(תזיז|הזז|move) (את )?ה?(סמן|קרסר|cursor) /)) return say(`הזזה של הסמן אני עוד לא עושה.`);
+  if (has(/(דגימות|סמפלים|samples)/) && has(/(הקלטות|הקלטה|recordings?|record)/)) return say(`הזזת הקלטות בכמה דגימות היא Record Shift ב-${b("Studio ← Studio Setup ← Audio System")}; את זה אני עוד לא משנה.`);
+  if (has(/ (מעל|מתחת ל|above|below) /) && has(/ [וה]?(תעלה|העלה|תוריד|הורד|תזיז|הזז|move) /)) return say(`שינוי הסדר של ערוצים אני עוד לא עושה, ולא שיניתי ווליום. ב-Cubase: גרירה של הערוץ ברשימה.`);
+  return null;
+}
 async function runCommand(text) {
   // "תשים את הקאטאוף ברטרולוג על 50" / "תשים את ה-Mix ב-ValhallaRoom על 5": a parameter of a plug-in set to a value,
   // said as "תשנה את … ל-N" says it (tester, build 06d8684: fader level, "לא מצאתי אפקט", "על איזה ערוץ")
@@ -5202,6 +5240,7 @@ async function runCommand(text) {
     }
   }
   const t = fixVerbs(norm(text));
+  { const g = honestGuard(t, text); if (g) return g(); }
   // sound cards and MIDI controllers: Windows' own lists, with or without Cubase's Mackie link
   let hwReq = hardwareRequest(t);
   // a device by name before any scan ("איך אני מחבר את V49?" first thing after loading, live): scan, then look again
