@@ -22,3 +22,23 @@ MIDI functions ran with no MIDI part in the project, so only the command chosen 
 - A duplicated track is listed as "Audio0"; Cubase calls it "Audio 01 (D)".
 - Inconclusive: bounce, split at cursor, region, Fill Loop.
 - Microphone voice input: waiting for a test with Daniel at the PC.
+
+## Several channels, English, עב/EN button (build 6147bca)
+
+| Batch | Pass | Fail or not proven |
+|---|---|---|
+| A: several channels | Mute/unmute two; delete two, delete 2-4 and "all MIDI tracks" ask one question naming all (always cancelled); add 3 audio; audio + MIDI; RoomWorks on two. Volume -2 on two and its undo were reported done; levels after the undo not read back | Issues 1-3 |
+| B: English | Rename track 1 and back; list tracks; go to start; loop on/off; add 2 audio + MIDI and undo; delete track 3 asks; open/close mixer; open Serum and its window; plug-in list | Issues 1, 4-6, 8. Not proven: "turn the bass down 3 db" (no Bass channel), "close the serum window" (test tool had closed it) |
+| C: עב/EN button | Button and placeholder switch both ways | Issue 7 |
+| D: voice | - | Not run: waits for Daniel at the PC |
+
+1. "תשנה את השם של Audio 03 ל-Bass" / "rename Audio 03 to Bass" is read as a synth parameter. Renaming to Kick 2 works.
+2. After "בטל" asks "לבטל את הפעולה שלפניה: הוספת 3 ערוצים?", the answer "כן" is not understood.
+3. "בטל" after adding a reverb to two channels removes it from the second only.
+4. "cancel" on a delete question answers "אין עכשיו שאלה פתוחה לבטל". Nothing is deleted; "ביטול" answers properly.
+5. After undoing a 3-track add, some names show as short MCU names ("Audi01"), also in the delete question.
+6. English requests get Hebrew answers and buttons.
+7. The English placeholder is cut off at its start, and the suggestion chips stay Hebrew.
+8. "what plugins do I have" prints a very long unformatted list.
+
+No wrong change seen, apart from the partial undo in 3. New tracks go after the selected track, so channel numbers shift.
