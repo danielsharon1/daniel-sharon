@@ -83,5 +83,7 @@ real mic, and the Copilot integration.
   in under 90 s; the section markers were imported from its MIDI file after it offered to change the tempo to the track's.
   Found and fixed there: Cubase didn't convert the model's 48 kHz in a 44.1 kHz project (slow and low), so requests now
   carry `sample_rate`. Known: importing the marker MIDI also adds a HALion Sonic SE track.
-- **Step 6 (part):** in Cubase, with the mock engine: the plugin is found, generates, and its result drags onto the timeline.
-  Still open: the same from the plugin window with the real model, and with Daniel: Hum > Instrument with his mic.
+- **Step 6 (all but the mic):** in Cubase with the real model: Generate from the plugin window (two versions of 65 s in
+  111 s), the result dragged onto the timeline at the right length; Hum > Instrument recorded a synthetic hum playing on
+  the track, 8/8 notes right, and its MIDI dragged into the project. Open, with Daniel: the same with his microphone.
+- **Step 8:** reported to Daniel in Hebrew, 2026-12-08. Waiting for his microphone test.
