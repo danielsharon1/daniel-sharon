@@ -3638,7 +3638,7 @@ const MENU_HE = [
   [/ (תבטל|בטל|reset) (את ה)?(קוונטייז|quantize) /, "Edit > Reset Quantize", "edit"],
   [/ (קוונטייז|קוונטיזציה|quantize|תיישר לגריד|יישור לגריד) /, "Edit > Quantize", "edit"],
   [/ (תדביק|גלו|glue|תחבר את הקטעים) /, "Edit > Glue", "edit"],
-  [/ (תנעל|נעל|lock) .*(קטע|אירוע|event)? /, "Edit > Lock...", "dialog"],
+  [/ (תנעל|נעל|lock) .*(קטע|אירוע|event)? /, "Edit > Lock...", "edit"],   // no dialog appears; it locks at once (tester)
   [/ (תשתיק את הקטע|mute event|תשתיק אירוע) /, "Edit > Mute", "edit"],
   [/ (זום אין|תתקרב|zoom in|תגדיל תצוגה) /, "Edit > Zoom > Zoom In", "view"],
   [/ (זום אאוט|תתרחק|zoom out|תקטין תצוגה) /, "Edit > Zoom > Zoom Out", "view"],
@@ -3689,6 +3689,7 @@ const MENU_HE = [
   [/ (גיין|gain) .*(לקטע|לאירוע|event|process)/, "Audio > Processes > Gain", "dialog"],
   [/ (פיץ'? שיפט|pitch shift|תשנה פיץ'?|טרנספוז אודיו) /, "Audio > Processes > Pitch Shift", "dialog"],
   [/ (טיים סטרץ'?|time stretch|למתוח) /, "Audio > Processes > Time Stretch", "dialog"],
+  [/ (תחתוך|חתוך|תוריד|הורד|תסיר|הסר|תמחק|מחק|strip|remove|detect) (את )?ה?(שקט|שקטים|silence) /, "Audio > Advanced > Detect Silence...", "dialog"],   // not Split at Cursor (tester)
   [/ (שקט|silence) .*(לקטע|אירוע|process)? /, "Audio > Processes > Silence", "edit"],
   [/ (עורך סמפל|sample editor|עורך אודיו) /, "Audio > Open Sample Editor", "view"],
   [/ (עיבוד אופליין|direct offline processing|offline processing) /, "Audio > Direct Offline Processing", "view"],
@@ -3941,6 +3942,18 @@ async function menuCmd(req, text) {
     const r = await runMenuPath(req.path);
     if (!r.ok) return botErr(r.error === "NOT_IN_MENU" ? `לא מצאתי בתפריט של Cubase את ${b(pathHe(req.path))}.` : `Cubase לא קיבל את הפקודה ${b(pathHe(req.path))} (${esc(r.error)}).`);
     const label = b(pathHe(r.item.path));
+    // Cubase 11's Audio > Processes is Direct Offline Processing: applied at once to what is selected, its window opened
+    // for the settings. Said as applied, with a value asked for named as not entered (tester, audio batch: a fade said
+    // "פתחתי… ההגדרות נבחרות בו" though it was applied; "קצר" and "-1" ignored; a mono swap said "בוצע")
+    if (/^Audio > Processes > /i.test(r.item.path)) {
+      for (const end = now() + 1500; now() < end; ) { await sleep(200); if (((await native.windows()) || []).some((w) => !r.before.includes(w))) break; }
+      P.leaveFocus = true;
+      const leaf = leafOf(r.item.path).replace(/\.\.\.$/, "");
+      const val = (String(text || "").match(/(מינוס ?|-)?\d+(\.\d+)?\s*(db|דציבל|%|אחוז|ms|שניות)?/i) || [])[0] || (String(text || "").match(/(קצר|ארוך|ארוכה|קצרה|מהיר|איטי)/) || [])[0];
+      const mono = /(flip|swap|stereo|ערוצים|שמאל|ימין)/i.test(leaf + " " + text) ? " בקליפ מונו אין שמאל וימין, אז אין שם מה להחליף." : "";
+      rememberCubaseUndo(leaf);
+      return bot(`החלתי ${label} על מה שמסומן ב-Cubase (Direct Offline Processing מחיל מיד).${val ? ` את "${esc(val.trim())}" אני עוד לא מזין: משנים אותו בחלון Direct Offline Processing שנפתח, והתוצאה מתעדכנת.` : " ההגדרות בחלון Direct Offline Processing שנפתח, ושינוי שם מתעדכן."}${mono} אם לא היה כלום מסומן, לא השתנה כלום.`, { meta: "פקודה מהתפריט של Cubase · \"בטל\" מבטל דרך ה-Undo של Cubase" });
+    }
     if (req.kind === "dialog") {
       const title = leafOf(r.item.path), already = r.before.find((w) => w === title || w.startsWith(title + " "));
       if (already) { await native.activate(already); P.leaveFocus = true; return bot(`החלון ${b(already)} כבר פתוח. הבאתי אותו לפנים.${req.where ? ` ההגדרה נמצאת ב: ${b(req.where.replace(/ > /g, " ← "))}.` : ""}`, { meta: "פקודה מהתפריט של Cubase" }); }
@@ -5201,6 +5214,9 @@ function honestGuard(t, text) {
   const say = (msg) => () => { toTeach(text, "guided"); return bot(msg + " לא שיניתי כלום."); };
   const has = (re) => re.test(t);
   if (has(/ (תהפוך|הפוך|invert) (את )?ה?(בחירה|סימון|selection) /)) return menu("Edit > Select > Invert");
+  if (has(/ (dc|די ?סי) ?(אופסט|offset) /)) return menu("Audio > Processes > Remove DC Offset");   // asked which channel (tester)
+  if (has(/ (העורך|עורך|editor|אדיטור) (של )?ה?(אודיו|audio|סאמפל|סמפל|sample) |(סמפל|סאמפל|sample) ?(אדיטור|editor) /)) return menu("Audio > Open Sample Editor");
+  if (has(/ (תחתוך|חתוך|תוריד|הורד|תסיר|הסר|strip|remove) (את )?ה?(שקט|שקטים|silence) /)) return menu("Audio > Advanced > Detect Silence...");
   // window-only commands said as what they are: the value is chosen in that window (tester: "בוצע" with red and 55 ignored)
   if (has(/ (סווינג|swing) /)) return async () => { await menuCmd({ path: "Edit > Quantize Panel", kind: "view", danger: false }, text); const v = (String(text).match(/\d+/) || [])[0]; bot(`את ה-Swing${v ? ` (${esc(v)}%)` : ""} קובעים בפאנל שנפתח; את הערך עצמו אני עוד לא מזין.`); };
   if (has(/ (תצבע|צבע|colorize) /) && has(/(אדום|כחול|ירוק|צהוב|כתום|סגול|ורוד|לבן|שחור|אפור|תכלת|red|blue|green|yellow|orange|purple|pink)/)) return async () => { await menuCmd({ path: "Project > Colorize", kind: "dialog", danger: false }, text); bot("את הצבע עצמו בוחרים בחלון שנפתח; אותו אני עוד לא בוחר."); };

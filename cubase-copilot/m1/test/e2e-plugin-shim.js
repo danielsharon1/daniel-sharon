@@ -1440,6 +1440,13 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const k = (await runs()).length; await sayWait("פאניק מידי", /בוצע: MIDI ← Reset/); if (!(await runs()).slice(k).includes("MIDI > Reset")) throw new Error("panic not run"); }
     { const k = (await runs()).length; await sayWait("סווינג 55 אחוז", /Swing \(55%\)/); if (!(await runs()).slice(k).includes("Edit > Quantize Panel")) throw new Error("swing: no Quantize Panel"); }
     { const k = (await runs()).length; await sayWait("תשכפל את הטרק", /Duplicate Tracks/); if ((await runs()).slice(k).includes("Edit > Functions > Duplicate")) throw new Error("duplicated events, not the track"); }
+    // audio batch: each to its own command; Direct Offline Processing said as applied, a value asked for named as not entered
+    for (const [say, path, re] of [["תוריד DC אופסט", "Audio > Processes > Remove DC Offset", /החלתי/], ["תפתח את העורך של האודיו", "Audio > Open Sample Editor", /Sample Editor/],
+      ["תחתוך את השקט מהווקאל", "Audio > Advanced > Detect Silence...", /Detect Silence/], ["תנרמל ל-מינוס 1", "Audio > Processes > Normalize", /החלתי.*"מינוס 1" אני עוד לא מזין/],
+      ["תעשה פייד אאוט קצר", "Audio > Processes > Fade Out", /החלתי.*"קצר"/], ["תנעל את האירוע", "Edit > Lock...", /בוצע/]]) {
+      const k = (await runs()).length; await sayWait(say, re);
+      const r = (await runs()).slice(k); if (!r.some((x) => x.replace(/\.\.\.$/, "") === path.replace(/\.\.\.$/, ""))) throw new Error(say + " ran " + JSON.stringify(r));
+    }
     const s2 = await st(); if (s2.tempo !== s0.tempo || s2.met !== s0.met || JSON.stringify(s2.f) !== JSON.stringify(s0.f) || JSON.stringify(s2.m) !== JSON.stringify(s0.m)) throw new Error("state changed: " + JSON.stringify([s0, s2]));
   });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
