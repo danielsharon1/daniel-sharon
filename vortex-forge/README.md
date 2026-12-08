@@ -30,8 +30,11 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
 `VortexForge-Windows`): the VST3, a standalone app, `vortex-forge-engine.exe`, `vortex-forge-mcp.exe` and the
 scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Studio needed. Manual build:
 
-1. **Music model** – install [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (portable package or
-   `uv sync`), then start its API: `start_api_server.bat` (or `uv run acestep-api`). Models download on first run.
+1. **Music model** – run `windows\Setup-ACEStep.ps1` once: it installs
+   [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5). Afterwards **Start Vortex Forge** in the Start menu
+   starts the model's API and the engine; the models (about 9 GB) download on first run. It goes through
+   `windowscestep_api.py`, which fits ACE-Step to small GPUs (INT8, CPU offload, no language model) and to GPUs
+   without bfloat16 (GTX 16xx), where ACE-Step's own `start_api_server.bat` gives silence or is very slow.
 2. **Engine** – Python 3.11+:
    ```
    cd vortex-forge\engine
@@ -47,7 +50,8 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
    ```
    Copy `build\VortexForge_artefacts\Release\VST3\Vortex Forge.vst3` to `C:\Program Files\Common Files\VST3\`,
    then rescan plug-ins in Cubase (Studio > VST Plug-in Manager).
-4. **Copilot** (if it is an MCP client) – add:
+4. **Copilot** – Cubase Copilot calls the REST API itself ("תעשה לי אינטרו של 30 שניות בפסיטראנס אפל"). For a
+   copilot that is an MCP client, add:
    ```json
    { "mcpServers": { "vortex-forge": { "command": "python", "args": ["C:/path/to/vortex-forge/copilot-bridge/forge_mcp.py"] } } }
    ```
@@ -77,19 +81,23 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 | POST | `/v1/lyrics/parse` | `lyrics`, `bpm`, `duration_s` |
 | GET | `/v1/jobs/{id}` | – (poll until `done`/`error`; `result.tracks[].path`) |
 
+Each POST that makes audio also takes `sample_rate`: the project's rate, since Cubase doesn't convert what it imports
+(default: the model's 48 kHz).
+
 ## Tests
 
 ```
 cd engine && pip install -e .[dev] && pytest
 ```
-40 tests: lyric parsing, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
+42 tests: lyric parsing, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
 the REST API end to end, and the ACE-Step client against a fake server built from ACE-Step's documented API.
 
 ## Status / not yet verified
 
-- Not yet run against a real ACE-Step server or inside Cubase on Windows (built and click-tested as a Linux
-  standalone app against the engine).
+- Run on Windows 11 with Cubase Pro 11 and a real ACE-Step server on a 4 GB GTX 1650 SUPER (2026-12-08): generate,
+  remix, repaint, hum→MIDI, dragging a result onto the timeline, and requests through Cubase Copilot. 30 s of music
+  takes about 20 s there. Not yet checked: Hum > Instrument with a real microphone, and vocals by ear.
 - ACE-Step code and model weights are MIT (checked on the Hugging Face model card).
 - Hum→MIDI is tested on synthetic humming and on one real recording (an instrumental Suno take with
   accompaniment, where the melody came through note-for-note); still needs tuning on real hummed takes.
-- Next: ARA2 (remix a clip straight from the timeline), stems, auto-import via the Copilot.
+- Next: ARA2 (remix a clip straight from the timeline), stems.

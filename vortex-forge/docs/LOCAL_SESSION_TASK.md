@@ -71,7 +71,17 @@ real mic, and the Copilot integration.
 - **Step 3:** no gh, so built locally; VST3 installed in `Common Files\VST3`.
 - **Step 4:** installed in `C:\VortexForge` (`ACE-Step-1.5`, `app`) instead of `%LOCALAPPDATA%`: the Hebrew user name broke
   Python's `.pth` reading, and the Claude app's writes to AppData are hidden from other programs. `windows/acestep_api.py`
-  starts the API with INT8 + CPU offload and no LM on small GPUs (the API server itself never applies INT8). Start menu:
-  "Start Vortex Forge". Weights downloading.
-- **Step 5 (part):** provider works without the LM (`llm_initialized=false`), 40 tests pass. hum2midi on the installed engine:
-  8/8 notes right on a synthetic hum.
+  starts the API with INT8 + CPU offload and no LM on small GPUs (the API server itself never applies INT8). float16 gave
+  NaN on this GPU and emulated bf16 was 7 times slower, so it computes in float32 on INT8 weights. Start menu: "Start
+  Vortex Forge" (about 1 minute to load). `/health`: `models_initialized: true`, `llm_initialized: false`.
+- **Step 5:** through the REST API with the real model: simple 30 s of music in 20 s; advanced with lyrics 60 s in 24 s, and
+  `markers.mid`; remix of the first in 48 s; repaint changed only the range asked for; two versions of 180 s in 167 s;
+  hum2midi 8/8 notes right on a synthetic hum. The provider works without the LM; 42 tests pass. Vocals not judged by ear.
+- **Step 7:** Cubase Copilot parses requests by rules and is no MCP client, so it calls the REST API through its plugin
+  (branch `claude/friendly-cannon-frh9gv`, `cubase-copilot/`). In Cubase, with everything stopped, "תעשה לי טראק פסיטראנס אפל
+  עם אינטרו, דרופ ואאוטרו של דקה" started Vortex Forge, generated with the real model and imported the audio on a new track
+  in under 90 s; the section markers were imported from its MIDI file after it offered to change the tempo to the track's.
+  Found and fixed there: Cubase didn't convert the model's 48 kHz in a 44.1 kHz project (slow and low), so requests now
+  carry `sample_rate`. Known: importing the marker MIDI also adds a HALion Sonic SE track.
+- **Step 6 (part):** in Cubase, with the mock engine: the plugin is found, generates, and its result drags onto the timeline.
+  Still open: the same from the plugin window with the real model, and with Daniel: Hum > Instrument with his mic.
