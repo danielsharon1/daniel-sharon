@@ -1589,6 +1589,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => setVoiceLang("en-US", "button"));
     const en = await page.evaluate(() => [document.querySelector("#input").dir, document.querySelector("#suggest").textContent].join("|"));
     if (!/^ltr\|.*mute the kick/.test(en)) throw new Error("English UI: " + en);
+    // after a short Hebrew word sent in English mode the empty box still reads left to right (QA run 61, small)
+    await sayWait("בטל", /./); const dir = await page.evaluate(() => [voiceLang, document.querySelector("#input").dir].join("|"));
+    if (dir !== "en-US|ltr") throw new Error("after בטל: " + dir);
     await page.evaluate(() => setVoiceLang("he-IL", "button"));
     const he = await page.evaluate(() => [document.querySelector("#input").dir, document.querySelector("#suggest").textContent].join("|"));
     if (!/^rtl\|.*תשתיק את הקיק/.test(he)) throw new Error("Hebrew UI: " + he);

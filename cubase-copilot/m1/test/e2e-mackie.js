@@ -80,7 +80,7 @@ const check = async (name, fn) => {
   });
   await check("a request Copilot doesn't understand goes to the to-teach list", async () => {
     await say("תכין לי קפה עם הרבה קצף");
-    await botHas("את זה עוד לא למדתי", 10000);
+    await botHas("מחוץ למה ש-Copilot עושה", 10000);   // out of scope, said as such (local intents)
     const list = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text));
     if (!list.includes("תכין לי קפה עם הרבה קצף")) throw new Error(JSON.stringify(list));
   });

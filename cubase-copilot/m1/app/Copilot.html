@@ -5536,8 +5536,11 @@ const INTENT_BANK = {
 };
 const intentLocal = (() => {
   const PREFIX = /^(וש|כש|ו|ש|ה|ל|ב|מ)(?=[א-ת]{3,})/;
+  // words any request may carry ("תעשה לי משהו מוזר" is not "תעשה לופ")
+  const FILLER = new Set(["תעשה", "תעשי", "לעשות", "לי", "את", "של", "על", "זה", "משהו", "בבקשה", "יאללה", "רגע", "אפשר", "קצת", "פה", "כאן", "עכשיו", "אותו", "אותה",
+    "the", "a", "an", "to", "it", "me", "my", "please", "can", "you", "some", "just", "now", "do", "something"]);
   const grams = (text) => {
-    const out = [], ws = String(text).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+    const out = [], ws = String(text).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w && !FILLER.has(w));
     for (const w of ws) for (const x of new Set([w, w.replace(PREFIX, "")])) {
       out.push("w:" + x); const p = ` ${x} `;
       for (const n of [3, 4]) for (let i = 0; i + n <= p.length; i++) out.push(p.slice(i, i + n));
@@ -6334,7 +6337,7 @@ document.addEventListener("mousedown", (e) => {
   e.preventDefault();
   window.__copilotNative("dragFiles", { paths: [f.path], timeout: 120000 }).then((r) => logLine("samples", `drag ${f.name} → ${JSON.stringify(r)}`)).catch(() => {});
 });
-$("#form").onsubmit = (e) => { e.preventDefault(); const v = $("#input").value; $("#input").value = ""; handle(v); };
+$("#form").onsubmit = (e) => { e.preventDefault(); const v = $("#input").value; $("#input").value = ""; handle(v); showVoiceLang(); };   // an empty box reads in the mic's language (QA run 61: aligned as the last word typed)
 // Support only: Ctrl+Shift+D shows or hides the tabs with the diagnostics view (Daniel: the product is just the chat).
 function toggleSupport(on) {
   const show = on ?? $("#tabs").hidden; $("#tabs").hidden = !show;
