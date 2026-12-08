@@ -942,7 +942,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // a headset plugged in is not said (a Bluetooth name may be a person's); the card back is
     { const k2 = await page.locator(".msg.bot").count();
       await page.evaluate(() => { const h = window.__mcu.S.hw; window.__mcu.S.hw = { ...h, audioOut: ["Headset (BT Hands-Free AG Audio)", "Headphones (WH-1000XM4)", "Speakers (Focusrite USB Audio)"] }; });
-      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /התחבר התקן אודיו: Speakers \(Focusrite USB Audio\)/.test(m.textContent)), k2, { timeout: 15000 });
+      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /כרטיס הקול Focusrite \(Speakers\) התחבר/.test(m.textContent)), k2, { timeout: 15000 });
       const t2 = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" "), k2);
       if (/WH-1000XM4/.test(t2)) throw new Error("a headset was announced: " + t2.slice(0, 200)); }
     await page.evaluate(() => { window.__mcu.S.hw = null; hwSeen.snap = null; });   // back as before, said to no one

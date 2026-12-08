@@ -5094,8 +5094,11 @@ async function hwWatch() {
   const parts = [];
   for (const d of added) parts.push(`זיהיתי שחיברת ${hwControllerAdvice(d)}`);
   for (const d of gone) parts.push(`${b(d.name)} התנתק.`);
-  if (aAdded.length) parts.push(`התחבר התקן אודיו: ${esc(aAdded.join(", "))}. אם זה כרטיס הקול, אפשר לשאול "איזה כרטיס קול מחובר?" ואגיד מה לבחור ב-Cubase.`);
-  if (aGone.length) parts.push(`התנתק התקן אודיו: ${esc(aGone.join(", "))}.${s.cubaseDriver ? "" : " אם Cubase עבד דרכו, הסאונד ייפסק עד שמחברים אותו שוב."}`);
+  // by maker, its Windows endpoints after it, each kept left to right ("Analogue 1 + 2" broke in the Hebrew line; tester)
+  const byMaker = (list) => [...new Set(list.map((n) => HW_INTERFACES.find(([re]) => re.test(n))[1]))]
+    .map((mk) => `${b(mk)} (${list.filter((n) => HW_INTERFACES.find(([re]) => re.test(n))[1] === mk).map((n) => b(n.replace(/\s*\([^)]*\)\s*$/, ""))).join(", ")})`).join(", ");
+  if (aAdded.length) parts.push(`כרטיס הקול ${byMaker(aAdded)} התחבר. אפשר לשאול "איזה כרטיס קול מחובר?" ואגיד מה לבחור ב-Cubase.`);
+  if (aGone.length) parts.push(`כרטיס הקול ${byMaker(aGone)} התנתק.${s.cubaseDriver ? "" : " אם Cubase עבד דרכו, הסאונד ייפסק עד שמחברים אותו שוב."}`);
   logLine("hardware", `changed: +${added.map((d) => d.name)} -${gone.map((d) => d.name)} audio +${aAdded} -${aGone}`);
   if (parts.length) bot(parts.join("<br>"), { meta: "זוהה ב-Windows" });
 }
