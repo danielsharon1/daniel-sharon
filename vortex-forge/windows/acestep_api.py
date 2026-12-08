@@ -69,6 +69,38 @@ if not gpu.init_lm_default and gpu.quantization_default:
         AceStepHandler._get_vae_dtype = lambda self, device=None: torch.float32
         print("[Vortex Forge] No bfloat16 on this GPU: computing in float32")
 
+# ACE-Step runs each generation in a new thread. On Windows, PyTorch never gives back the CPU memory a finished
+# thread allocated, so every model offloaded from the GPU there is lost: 6 GB per track, until the PC is full.
+# One thread for all of them reuses its memory.
+import concurrent.futures  # noqa: E402
+import types  # noqa: E402
+
+from acestep.core.generation.handler import generate_music_execute  # noqa: E402
+
+
+class GenerationThread:
+    _pool = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="service-generate")
+
+    def __init__(self, target, **_):
+        self._target = target
+
+    def start(self):
+        self._future = self._pool.submit(self._target)
+
+    def join(self, timeout=None):
+        concurrent.futures.wait([self._future], timeout)
+
+    def is_alive(self):
+        return not self._future.done()
+
+
+generate_music_execute.threading = types.SimpleNamespace(Thread=GenerationThread)
+
+from acestep.handler import AceStepHandler  # noqa: E402
+
+_load = AceStepHandler.initialize_service   # load the models there too, or what loading them took is lost
+AceStepHandler.initialize_service = lambda *args, **kwargs: GenerationThread._pool.submit(_load, *args, **kwargs).result()
+
 from acestep.api_server import main  # noqa: E402
 
 if __name__ == "__main__":
