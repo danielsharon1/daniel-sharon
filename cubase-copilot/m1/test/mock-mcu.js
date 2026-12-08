@@ -38,6 +38,9 @@
     { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Vocals\\VOX_hey_shout_one_shot.wav" },
     { path: "C:\\Users\\d\\Music\\My Kicks\\kick_808_long.wav" },
   ];
+  // Vortex Forge's engine (127.0.0.1:7865): S.forgeDown: not running (its Start-menu shortcut starts it); S.forgeFail: the job fails
+  var FORGE_OUT = "C:\\Users\\d\\Music\\Vortex Forge\\";
+  S.forge = { jobs: {}, posts: [] };
   var PS_ITEMS = { sampleRate: ["44.100 kHz", "48.000 kHz", "88.200 kHz", "96.000 kHz", "-", "11.025 kHz", "22.050 kHz", "32.000 kHz", "64.000 kHz", "176.400 kHz", "192.000 kHz"],
     bitDepth: ["16 Bit", "24 Bit", "32 Bit", "32 Bit Float", "64 Bit Float"], fileType: ["Wave File", "Wave 64 File", "Broadcast Wave File", "AIFF File", "FLAC File", "MPEG 1 Layer 3 File"] };
   S.ps = { sampleRate: "44.100 kHz", bitDepth: "24 Bit", fileType: "Wave File" };
@@ -571,6 +574,8 @@
     },
     // BM_CLICK on the dialog's real buttons. S.loseFirstPress: the first press after start is lost (live run 9).
     button: function (title, label) {
+      // Import MIDI File asks "create a new project?" first; No goes on to the file (live run 42)
+      if (S.midiAsk && title === "Cubase Pro") { S.midiAsk = false; S.openWindows.splice(S.openWindows.indexOf("Cubase Pro"), 1); if (label === "No") S.openWindows.push("Import MIDI"); return { ok: true, result: "sent" }; }
       if (title === "Import Options" && (S.openWindows || []).indexOf("Import Options") >= 0) {
         S.openWindows.splice(S.openWindows.indexOf("Import Options"), 1);
         if (label === "OK") (S.imported = S.imported || []).push({ path: S.importing, track: (selected() || {}).name || null });
@@ -595,7 +600,12 @@
     setText: function (title, text, enter) {
       if (title === "Audio File" && (S.openWindows || []).indexOf("Audio File") >= 0) {   // File > Import > Audio File's dialog
         S.openWindows.splice(S.openWindows.indexOf("Audio File"), 1);
-        if (enter && SAMPLES.some(function (f) { return f.path === text; })) { S.importing = text; S.openWindows.push("Import Options"); }
+        if (enter && (text.indexOf(FORGE_OUT) === 0 || SAMPLES.some(function (f) { return f.path === text; }))) { S.importing = text; S.openWindows.push("Import Options"); }
+        return { ok: true, result: "sent" };
+      }
+      if (title === "Import MIDI" && (S.openWindows || []).indexOf("Import MIDI") >= 0) {
+        S.openWindows.splice(S.openWindows.indexOf("Import MIDI"), 1);
+        if (enter) (S.importedMidi = S.importedMidi || []).push(text);
         return { ok: true, result: "sent" };
       }
       if (S.dialog && title === S.dialog.title && dlg().name) { if (Date.now() < (S.dialog.readyAt || 0)) return { ok: false, result: "notFound" }; S.dialog.name = text; return { ok: true, result: "sent" }; }
@@ -679,6 +689,7 @@
       (S.menuRuns = S.menuRuns || []).push(it.path);
       if (/^Transport > Pre-roll & Post-roll > Use (Pre|Post)-roll$/.test(it.path)) (S.checks = S.checks || {})[it.path] = !(S.checks || {})[it.path];
       if (it.path === "Transport > Activate Metronome") S.metronome = !S.metronome;
+      if (it.path === "File > Import > MIDI File...") { S.midiAsk = true; (S.openWindows = S.openWindows || []).push("Cubase Pro"); return { ok: true, result: "sent" }; }
       // Duplicate Tracks: "<name> (D)" right below the selected track (tester, Cubase 11)
       if (it.path === "Project > Duplicate Tracks") { var src = selected(); if (src && S.tracks.indexOf(src) >= 0) { var d = mk(src.name + " (D)", src.kind); S.tracks.splice(S.tracks.indexOf(src) + 1, 0, d); S.undo.push({ type: "add", t: d }); } }
       if (/^Project > Add Track > (Folder|Marker|Arranger|Chord|Signature|Tempo|Transpose|Video|Ruler)$/.test(it.path)) S.addTrackMenu = it.path;   // opens the Add Track dialog
@@ -707,7 +718,22 @@
     },
     preview: function (path) { S.previewing = path || null; return { ok: !path || SAMPLES.some(function (f) { return f.path === path; }) }; },
     dragFiles: function (paths) { S.dragged = paths; return { ok: true }; },
-    openApp: function (name) { var apps = /splice/i.test(name) ? [{ name: "Splice", path: "x" }] : []; if (apps.length) S.openedApp = apps[0].name; return { ok: apps.length === 1, apps: apps }; },
+    forge: function (path, body) {
+      var F = S.forge;
+      if (S.forgeDown) return { ok: false, error: "NO_ENGINE" };
+      if (path === "/health") return { ok: true, status: 200, body: { ok: true, provider_health: { ok: true, models_ready: true, llm_ready: false } } };
+      if (path === "/v1/generate") {
+        var b = JSON.parse(body), id = "job" + (F.posts.length + 1); F.posts.push(b); F.jobs[id] = { polls: 0, body: b };
+        return { ok: true, status: 200, body: { id: id, status: "queued", progress: 0 } };
+      }
+      var m = path.match(/^\/v1\/jobs\/(.+)$/), j = m && F.jobs[m[1]];
+      if (!j) return { ok: false, status: 404, body: { detail: "not found" } };
+      if (++j.polls < 2) return { ok: true, status: 200, body: { id: m[1], status: "running", progress: 0.4 } };
+      if (S.forgeFail) return { ok: true, status: 200, body: { id: m[1], status: "error", error: "CUDA out of memory" } };
+      var dir = FORGE_OUT + m[1] + "\\";
+      return { ok: true, status: 200, body: { id: m[1], status: "done", progress: 1, result: { tracks: [{ path: dir + j.body.title + "_v1.wav", bpm: 145, key_scale: "F minor" }], markers_midi: j.body.mode === "advanced" ? dir + "markers.mid" : null } } };
+    },
+    openApp: function (name) { if (/vortex/i.test(name)) { if (S.noForgeApp) return { ok: false, apps: [] }; S.openedApp = name; S.forgeDown = false; return { ok: true, apps: [{ name: name, path: "x" }] }; } var apps = /splice/i.test(name) ? [{ name: "Splice", path: "x" }] : []; if (apps.length) S.openedApp = apps[0].name; return { ok: apps.length === 1, apps: apps }; },
     // Probe P41 found the menu's state stale; S.menuStateStale keeps it so (checked never changes)
     menuState: function (id) {
       var it = (window.__cubaseMenu || []).filter(function (x) { return x.id === id; })[0];

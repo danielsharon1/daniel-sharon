@@ -36,6 +36,7 @@ const fakeBackend = `(function () {
       if (o.type === "preview") fire({ type: "reply", id: o.id, result: U.preview(o.path) });
       if (o.type === "dragFiles") fire({ type: "reply", id: o.id, result: U.dragFiles(o.paths) });
       if (o.type === "openApp" || o.type === "findApp") fire({ type: "reply", id: o.id, result: U.openApp(o.name) });
+      if (o.type === "forge") fire({ type: "reply", id: o.id, result: U.forge(o.path, o.body) });
       if (o.type === "menuState") fire({ type: "reply", id: o.id, result: U.menuState(o.cmd) });
       if (o.type === "menuCommand") fire({ type: "reply", id: o.id, result: U.menuCommand(o.cmd) });
       if (o.type === "pixels") fire({ type: "reply", id: o.id, result: U.pixels(o.title, o.x, o.y, o.w, o.h) });
@@ -630,6 +631,40 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תיקיית הסאמפלים שלי היא D:\\Samples\\Drums", /הוספתי את D:\\Samples\\Drums/);
     await sayWait("תחזיר את המיקס לפרויקט", /Import into Project/);
     await page.evaluate(() => { try { localStorage.removeItem("copilot.sampleFolders"); } catch (e) {} SAMPLE_FOLDERS = null; });
+  });
+  await check("Vortex Forge: music asked for in Hebrew or English is made by the engine and imported onto a new audio track; parts also give a marker MIDI; the engine is started when down; near-misses go elsewhere", async () => {
+    const S = () => page.evaluate(() => window.__mcu.S);
+    const near = await page.evaluate(() => ["תפתח ערוץ אודיו חדש", "תעשה פייד אין לקליפ", "תיצור ערוץ מידי פסי", "תביא לי קיק פסיי 145", "תעשה את הבס יותר חזק", "תכין מרקר באינטרו", "make the kick louder", "תעשה לופ על 8 תיבות", "תעשה סולו לקיק", "create a new audio track", "תעשה טראק חדש", "תיצור רוורב אפל", "תעשה ברייק בתיבה 30"]
+      .filter((x) => forgeRequest(fixVerbs(norm(x)), x)));
+    if (near.length) throw new Error("taken by mistake: " + near.join(" | "));
+    const got = await page.evaluate(() => Object.fromEntries(["תעשה לי אינטרו של 30 שניות בפסיטראנס אפל", "make me a 30-second dark psytrance intro", "תייצר שיר טכנו של דקה וחצי ב-135 bpm עם פסנתר", "תלחין מוזיקה שמחה של חצי דקה", "תעשה לי טראק פסיטראנס פרוגרסיבי עם אינטרו, דרופ ואאוטרו באורך 2 דקות", "תיצור קטע עם vortex forge"]
+      .map((x) => { const r = forgeRequest(fixVerbs(norm(x)), x); return [x, r && [forgeText(r), r.duration, r.bpm, r.parts.length]]; })));
+    const want = [["dark psytrance intro", 30, null, 1], ["dark psytrance intro", 30, null, 1], ["techno with piano", 90, 135, 0], ["happy", 30, null, 0], ["progressive psytrance", 120, null, 3], ["instrumental music", 60, null, 0]];
+    Object.values(got).forEach((g, i) => { if (JSON.stringify(g) !== JSON.stringify(want[i])) throw new Error(Object.keys(got)[i] + " → " + JSON.stringify(g)); });
+    const n = (await S()).tracks.length;
+    await sayWait("תעשה לי אינטרו של 30 שניות בפסיטראנס אפל", /ייבאתי את dark-psytrance-intro_v1\.wav/, 60000);
+    let st = await S();
+    const post = st.forge.posts[0], imp = (st.imported || []).filter((x) => /Vortex Forge/.test(x.path)).pop();
+    if (post.mode !== "simple" || post.description !== "dark psytrance intro" || post.duration_s !== 30 || !post.instrumental) throw new Error(JSON.stringify(post));
+    if (st.tracks.length !== n + 1 || !imp || st.tracks.every((x) => x.name !== imp.track || !/^AI /.test(x.name))) throw new Error("not on its own new track: " + JSON.stringify([n, st.tracks.length, imp]));
+    // parts: their markers are a MIDI file, imported with its button; the engine is started first
+    await page.evaluate(() => { window.__mcu.S.forgeDown = true; });
+    await sayWait("תעשה לי טראק פסיטראנס פרוגרסיבי עם אינטרו, דרופ ואאוטרו באורך 2 דקות", /ייבאתי את progressive-psytrance_v1\.wav/, 60000);
+    st = await S();
+    if (st.openedApp !== "Start Vortex Forge" || st.forge.posts[1].mode !== "advanced" || !/^Intro:/.test(st.forge.posts[1].lyrics)) throw new Error(JSON.stringify([st.openedApp, st.forge.posts[1]]));
+    const k = await page.locator(".msg.bot").count();
+    await page.locator(".smp button[data-smp='import']").last().click();
+    await page.waitForFunction((x) => [...document.querySelectorAll(".msg.bot")].slice(x).some((m) => /ייבאתי את markers\.mid/.test(m.textContent)), k, { timeout: 30000 });
+    st = await S();
+    if (!(st.importedMidi || []).some((p) => /markers\.mid/.test(p)) || (st.openWindows || []).some((w) => /Import MIDI|Cubase Pro/.test(w))) throw new Error(JSON.stringify([st.importedMidi, st.openWindows]));
+    // failures are said, and nothing is imported
+    await page.evaluate(() => { window.__mcu.S.forgeFail = true; });
+    const im = (await S()).imported.length;
+    await sayWait("תעשה לי אינטרו של 20 שניות בטכנו", /לא הצליחה.*CUDA out of memory/, 60000);
+    await page.evaluate(() => { const s = window.__mcu.S; s.forgeFail = false; s.forgeDown = true; s.noForgeApp = true; });
+    await sayWait("תעשה לי אינטרו של 20 שניות בטכנו", /Vortex Forge לא פועל/);
+    await page.evaluate(() => { const s = window.__mcu.S; s.forgeDown = false; s.noForgeApp = false; });
+    if ((await S()).imported.length !== im) throw new Error("imported after a failure");
   });
   await check("smart plug-in parameters: any effect's own names, in English or Hebrew letters, listed and learned; an amount never removes; an instrument's Quick Controls by their labels", async () => {
     await sayWait("תשים ולהאלה דיליי על הבס", /פתחתי ValhallaDelay/);

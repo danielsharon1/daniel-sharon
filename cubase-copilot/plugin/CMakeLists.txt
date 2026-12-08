@@ -39,7 +39,8 @@ target_sources(CopilotPlugin PRIVATE
     Source/HostWindows.cpp
     Source/PluginCache.cpp
     Source/SampleLibrary.cpp
-    Source/HardwareInfo.cpp)
+    Source/HardwareInfo.cpp
+    Source/ForgeCall.cpp)
 
 target_compile_definitions(CopilotPlugin PUBLIC
     JUCE_WEB_BROWSER=1

@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "BinaryData.h"
+#include "ForgeCall.h"
 #include "HostWindows.h"
 #include "PluginCache.h"
 #include "HardwareInfo.h"
@@ -175,6 +176,27 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         std::thread ([safe, roots, words, max, id]
         {
             auto result = copilot::findSamples (roots, words, max);
+            juce::MessageManager::callAsync ([safe, result, id]
+            {
+                if (safe == nullptr)
+                    return;
+                auto* reply = new juce::DynamicObject();
+                reply->setProperty ("type", "reply");
+                reply->setProperty ("id", id);
+                reply->setProperty ("result", result);
+                safe->emitToPage (juce::var (reply));
+            });
+        }).detach();
+    }
+    else if (type == "forge")
+    {
+        // Vortex Forge's engine (ForgeCall.h); off the message thread, since it can take seconds to answer
+        const auto path = message["path"].toString(), body = message["body"].toString();
+        const auto id = message["id"];
+        juce::Component::SafePointer<CopilotEditor> safe (this);
+        std::thread ([safe, path, body, id]
+        {
+            auto result = copilot::forgeCall (path, body);
             juce::MessageManager::callAsync ([safe, result, id]
             {
                 if (safe == nullptr)
