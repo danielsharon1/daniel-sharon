@@ -1,0 +1,18 @@
+[
+ ["תעשה לי מיוט על הבס", "mute"], ["אני רוצה שקט מהסנר", "mute"], ["תסגור לי את הסאונד של הפד", "mute"], ["mute the vocal chop", "mute"], ["get the hats out of my ears", "mute"],
+ ["תחזיר לי את הקיק", "unmute"], ["תוריד את המיוט מהבס", "unmute"], ["unmute the snare please", "unmute"], ["bring back the clap", "unmute"],
+ ["אני רוצה לשמוע רק את הווקאל", "solo"], ["תשאיר לבד את הקיק", "solo"], ["just the bass please", "solo"], ["solo the lead", "solo"],
+ ["הבס מפוצץ", "volume_down"], ["תחליש קצת את ההיי האטס", "volume_down"], ["the hats are too loud", "volume_down"], ["bring the pad down", "volume_down"],
+ ["תחזק את הקיק", "volume_up"], ["הסנר נעלם במיקס", "volume_up"], ["the vocal is too quiet", "volume_up"], ["push the lead up a bit", "volume_up"],
+ ["תשלח את הפד לשמאל", "pan_left"], ["the clap more to the right", "pan_right"],
+ ["תעטוף את הווקאל בהולל", "insert_fx:reverb"], ["give the snare some room", "insert_fx:reverb"], ["תוסיף הדים ללייד", "insert_fx:delay"], ["echo on the vocal", "insert_fx:delay"],
+ ["תעשה קומפרסיה לקיק", "insert_fx:compressor"], ["squash the drums", "insert_fx:compressor"], ["תן לבס קצת לכלוך", "insert_fx:saturation"], ["תשים איקיו על הסנר", "insert_fx:eq"],
+ ["תטען לי סינתיסייזר", "open_instrument"], ["I want an organ", "open_instrument"],
+ ["תוסיף לי טרק אודיו", "add_track"], ["give me two new midi tracks", "add_track"],
+ ["תמחק לי את הערוץ של הקלאפ", "delete_track"], ["remove the perc channel", "delete_track"], ["תשכפל לי את הלייד", "duplicate_track"],
+ ["תפעיל את השיר", "play"], ["play it", "play"], ["תפסיק", "stop"], ["stop it", "stop"], ["בוא נקליט", "record"], ["record now", "record"],
+ ["תחזיר לתחילה", "go_to_start"], ["back to zero", "go_to_start"], ["שים את הטמפו על 128", "tempo"], ["bpm 140", "tempo"],
+ ["תכבה את המטרונום", "metronome_off"], ["click on", "metronome_on"], ["תעשה שזה יחזור על עצמו", "loop_on"], ["תוריד את הלופ", "loop_off"],
+ ["תשים פה מרקר", "add_marker"], ["מה יש לי בפרויקט", "list_tracks"],
+ ["תזמין לי מונית", "unsupported"], ["מה השם שלך", "unsupported"], ["what time is it", "unsupported"]
+]

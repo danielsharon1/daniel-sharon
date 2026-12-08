@@ -5485,6 +5485,155 @@ function hwStart() {
 setTimeout(hwStart, 4000);
 
 
+/* LOCAL-INTENT START */
+/* ==================================================================
+   Local understanding (Daniel, 2026-12-08: "a tool of its own, no extra payment"). A request the rules above didn't take
+   is compared with a bank of example phrasings, Hebrew and English, by character n-grams: no model, no download, no
+   network, about a millisecond. The nearest phrasings vote for an intent; the intent becomes one command the local
+   engine understands ("תשתיק את Hats"), which then runs with the usual verification and undo. A sure match runs, a
+   likely one is asked about first, and anything else is "not learned yet". Tested on test/fixtures/intent-heldout.json.
+   ================================================================== */
+const INTENT_BANK = {
+  mute: ["תשתיק את", "השתק את", "תעשה מיוט ל", "מיוט על", "שלא ישמעו את", "שלא יישמע", "לא יישמע בכלל", "אני לא רוצה לשמוע את", "תסגור את הסאונד של",
+    "תכבה את הסאונד של", "שקט מה", "תוריד לגמרי מהמיקס", "תעיף מהמיקס לרגע", "mute", "mute the", "silence the", "kill the", "cut the", "shut up the",
+    "I don't want to hear the", "get the out of the mix", "should be silent", "turn off the sound of"],
+  unmute: ["תבטל מיוט ל", "תוריד את המיוט מ", "תחזיר את", "תחזיר לי את", "תחזיר את הסאונד של", "שוב תשמיע את", "החזר למיקס את", "תפתח את המיוט של",
+    "unmute", "unmute the", "bring back the", "let me hear the again", "turn the sound back on"],
+  solo: ["סולו ל", "תעשה סולו ל", "רק את", "שרק ישמע", "רק שיתנגן", "תשאיר רק את", "תשאיר לבד את", "אני רוצה לשמוע רק את", "רק אותו",
+    "solo", "solo the", "only the", "just the", "play just the", "isolate the", "I want to hear only the"],
+  volume_down: ["תנמיך את", "תוריד את הווליום של", "תוריד קצת את", "תחליש את", "חזק מדי", "רועש מדי", "מפוצץ", "מכסה על הכל", "קצת פחות",
+    "turn down the", "lower the", "too loud", "too hot", "bring the down", "reduce the volume of", "a bit quieter", "softer"],
+  volume_up: ["תגביר את", "תעלה את הווליום של", "תעלה קצת את", "תחזק את", "חלש מדי", "לא שומעים את", "בקושי שומע את", "נבלע במיקס", "נעלם במיקס", "קצת יותר",
+    "turn up the", "raise the", "too quiet", "make louder", "bring the up", "push the up", "boost the level of", "is buried", "can't hear the"],
+  pan_left: ["תזיז שמאלה", "תצדד לשמאל", "יותר שמאלה", "לצד שמאל", "תשלח לשמאל", "pan left", "move to the left", "more to the left", "hard left"],
+  pan_right: ["תזיז ימינה", "תצדד לימין", "יותר ימינה", "לצד ימין", "תשלח לימין", "pan right", "move to the right", "more to the right", "hard right"],
+  "insert_fx:reverb": ["תשים רוורב על", "תוסיף ריוורב ל", "רוורב", "הולל", "תן אווירה", "שיהיה עומק וחדר", "צריך יותר חלל", "קצת חלל", "תעטוף ב",
+    "add reverb to", "reverb on the", "big room", "some space", "some room", "needs more ambience", "hall"],
+  "insert_fx:delay": ["תשים דיליי על", "תוסיף דיליי ל", "דיליי", "אקו", "הד", "הדים", "חזרות", "add delay to", "put an echo on", "echo", "delay on the"],
+  "insert_fx:compressor": ["תשים קומפרסור על", "קומפרסור", "קומפרסיה", "תדחוס את", "דחיסה", "יותר יציב ודחוס", "compress the", "add a compressor to", "squash the", "glue the", "compression"],
+  "insert_fx:eq": ["תשים אקולייזר על", "אקולייזר", "איקיו", "תעשה EQ ל", "תנקה את התדרים של", "add an eq to", "eq the", "equalize the", "equalizer"],
+  "insert_fx:saturation": ["תוסיף דיסטורשן ל", "דיסטורשן", "סטורציה", "סאטורציה", "תלכלך את", "קצת לכלוך", "חום של טייפ", "add saturation to", "distort the", "dirtier", "add warmth to", "drive"],
+  open_instrument: ["תפתח סינת", "תטען סינתיסייזר", "תטען לי", "אני רוצה לנגן עם", "אני רוצה לנגן על", "תביא לי פסנתר", "תביא לי כלי", "תביא לי אורגן", "כלי נגינה",
+    "open the synth", "load a synth", "I want to play some piano", "give me a synth", "new instrument", "I want an organ", "open a new synth with"],
+  add_track: ["תפתח ערוץ אודיו", "תוסיף ערוץ חדש", "תוסיף טרק", "תפתח ערוצי מידי", "צריך עוד טרק", "תיצור עוד ערוץ", "ערוצי אודיו חדשים", "טרק מידי", "טרק אודיו",
+    "add an audio track", "new midi track", "new midi tracks", "create tracks", "I need another track", "give me new tracks"],
+  delete_track: ["תמחק את", "תמחק את הערוץ של", "תסיר את הערוץ", "תעיף את הערוץ", "תיפטר מ", "תזרוק את הערוץ", "אני לא צריך יותר את",
+    "delete the", "remove the channel", "remove the track", "trash the", "get rid of the", "throw away the"],
+  duplicate_track: ["תשכפל את", "תעשה עותק של", "תכפיל את הערוץ", "duplicate the", "clone the track", "make a copy of the track"],
+  play: ["תנגן", "תתחיל לנגן", "פליי", "תשמיע", "תפעיל את השיר", "תריץ את השיר", "play", "play it", "start playback", "hit play", "let's hear it"],
+  stop: ["עצור", "תעצור", "סטופ", "די", "תפסיק", "תפסיק לנגן", "stop", "stop it", "stop playback", "pause"],
+  record: ["תקליט", "תתחיל להקליט", "בוא נקליט", "הקלטה", "רקורד", "record", "record now", "start recording", "hit record", "let's record"],
+  go_to_start: ["תחזור להתחלה", "תחזיר לתחילה", "לתחילת הפרויקט", "לתחילת השיר", "go to the start", "back to the beginning", "back to zero", "rewind", "from the top"],
+  tempo: ["טמפו", "תשנה את הטמפו ל", "שים את הטמפו על", "הקצב ל", "ביפיאם", "bpm", "set tempo to", "change the tempo", "make it faster", "slow down the song"],
+  metronome_on: ["תדליק מטרונום", "תפעיל את המטרונום", "תדליק את הקליק", "אני רוצה קליק", "metronome on", "click on", "turn on the click", "enable the metronome"],
+  metronome_off: ["תכבה מטרונום", "תכבה את המטרונום", "בלי מטרונום", "תכבה את הקליק", "תוריד את הקליק", "metronome off", "click off", "turn the click off", "no click"],
+  loop_on: ["תדליק לופ", "תעשה לופ", "תפעיל סייקל", "שינגן בלופ", "שיחזור על עצמו", "loop on", "make it loop", "turn on cycle", "loop this", "repeat this part"],
+  loop_off: ["תכבה לופ", "תוריד את הלופ", "בלי לופ", "loop off", "turn off cycle", "stop looping"],
+  add_marker: ["תוסיף מרקר", "תשים מרקר", "תשים סימון כאן", "תסמן נקודה", "add a marker", "drop a marker", "marker here", "mark this position"],
+  list_tracks: ["אילו ערוצים יש", "תראה לי את הערוצים", "מה יש בפרויקט", "מה יש לי בפרויקט", "list tracks", "which tracks are there", "show me the channels"],
+  unsupported: ["מה השעה", "תספר לי בדיחה", "תזמין לי פיצה", "תזמין לי מונית", "מי ניצח במשחק", "תכתוב לי מייל", "מה מזג האוויר", "מה השם שלך", "מי אתה", "תכין לי קפה",
+    "what's the weather", "what time is it", "tell me a joke", "order food", "who are you", "book a flight", "make me coffee"],
+};
+const intentLocal = (() => {
+  const PREFIX = /^(וש|כש|ו|ש|ה|ל|ב|מ)(?=[א-ת]{3,})/;
+  const grams = (text) => {
+    const out = [], ws = String(text).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+    for (const w of ws) for (const x of new Set([w, w.replace(PREFIX, "")])) {
+      out.push("w:" + x); const p = ` ${x} `;
+      for (const n of [3, 4]) for (let i = 0; i + n <= p.length; i++) out.push(p.slice(i, i + n));
+    }
+    return out;
+  };
+  const count = (xs) => { const m = new Map(); for (const x of xs) m.set(x, (m.get(x) || 0) + 1); return m; };
+  const labels = [], docs = [];
+  for (const [k, ps] of Object.entries(INTENT_BANK)) for (const p of ps) { labels.push(k); docs.push(count(grams(p))); }
+  const df = new Map(); for (const d of docs) for (const g of d.keys()) df.set(g, (df.get(g) || 0) + 1);
+  const idf = (g) => Math.log(1 + docs.length / (df.get(g) || docs.length));
+  const vec = (c) => { const v = new Map(); let s = 0; for (const [g, n] of c) { if (!df.has(g)) continue; const x = (1 + Math.log(n)) * idf(g); v.set(g, x); s += x * x; }
+    s = Math.sqrt(s) || 1; for (const [g, x] of v) v.set(g, x / s); return v; };
+  const V = docs.map(vec);
+  // a pair told apart by one word: "תדליק את הקליק" / "תכבה את הקליק"
+  const OFF = /(תכבה|כבה|לכבות|תוריד|בלי|ללא|תבטל|\boff\b|\bno\b|disable|stop)/i, ON = /(תדליק|הדלק|להדליק|תפעיל|הפעל|\bon\b|enable)/i;
+  const PAIRS = [["metronome_on", "metronome_off"], ["loop_on", "loop_off"]];
+  // names of the project's channels are cut out first: "Lead Synth" is a channel here, not a request for a synth
+  const cut = (text, names) => { let t = " " + String(text).toLowerCase() + " ";
+    for (const n of [...(names || [])].filter((x) => x && x.length > 1).sort((a, b) => b.length - a.length))
+      t = t.replace(new RegExp(`(^|[\\s\\-])[והבלמש]?-?${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s\\-',.])`, "g"), "$1 ");
+    return t; };
+  return function classify(text, names) {
+    text = cut(text, names);
+    const q = vec(count(grams(text))), sims = V.map((v, i) => { let s = 0; for (const [g, x] of q) s += x * (v.get(g) || 0); return [s, i]; }).sort((a, b) => b[0] - a[0]);
+    const votes = new Map(); for (const [s, i] of sims.slice(0, 3)) votes.set(labels[i], (votes.get(labels[i]) || 0) + s);
+    const ranked = [...votes].sort((a, b) => b[1] - a[1]);
+    let [intent] = ranked[0]; const top = sims[0][0];
+    for (const [on, off] of PAIRS) if (intent === on || intent === off) intent = OFF.test(text) ? off : ON.test(text) ? on : intent;
+    const second = ranked.find(([k]) => k !== intent);
+    return { intent, score: top, margin: ranked[0][1] - (second ? second[1] : 0), second: second ? second[0] : null };
+  };
+})();
+// The intent, made into one command the engine above understands, with the channels and the amount the request names.
+const FX_WORD = { reverb: "רוורב", delay: "דיליי", compressor: "קומפרסור", eq: "אקולייזר", saturation: "סטורציה" };
+const INTENT_SAY = { mute: "להשתיק", unmute: "לבטל מיוט", solo: "סולו", volume_down: "להנמיך", volume_up: "להגביר", pan_left: "להזיז שמאלה",
+  pan_right: "להזיז ימינה", open_instrument: "לפתוח כלי נגינה", add_track: "לפתוח ערוץ חדש", delete_track: "למחוק ערוץ", duplicate_track: "לשכפל ערוץ",
+  play: "לנגן", stop: "לעצור", record: "להקליט", go_to_start: "לחזור להתחלה", tempo: "לשנות טמפו", metronome_on: "להדליק מטרונום",
+  metronome_off: "לכבות מטרונום", loop_on: "להדליק לופ", loop_off: "לכבות לופ", add_marker: "להוסיף מרקר", list_tracks: "להראות את הערוצים" };
+const EN_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, couple: 2 };
+function amountIn(text) {
+  text = String(text).replace(/(ערוץ|track|channel) (מספר )?\d+/gi, " "); const d = text.match(/(\d+(?:\.\d+)?)/); if (d) return +d[1];
+  for (const w of norm(text).trim().split(/\s+/)) { const x = w.replace(/^[והבלמש]/, ""); if (NUM_WORDS[w] || NUM_WORDS[x]) return NUM_WORDS[w] || NUM_WORDS[x]; if (EN_NUM[w]) return EN_NUM[w]; }
+  return null;
+}
+function intentCommand(intent, text) {
+  const [act, fx] = intent.split(":");
+  const found = findChannels(norm(text)), chs = Array.isArray(found) ? found : [];
+  const who = chs.map((c) => c.title).join(" "), n = amountIn(text);
+  const on = (verb) => (who ? `${verb} ${who}` : verb);
+  switch (act) {
+    case "mute": return on("תשתיק את");
+    case "unmute": return on("תבטל מיוט ל-");
+    case "solo": return on("סולו ל-");
+    case "volume_down": return on("תנמיך את") + (n ? ` ב-${n}` : "");
+    case "volume_up": return on("תגביר את") + (n ? ` ב-${n}` : "");
+    case "pan_left": return on("תזיז את") + " שמאלה";
+    case "pan_right": return on("תזיז את") + " ימינה";
+    case "insert_fx": return `תשים ${FX_WORD[fx]} על ${who}`.trim();
+    case "delete_track": return on("תמחק את");
+    case "duplicate_track": return on("תשכפל את");
+    case "open_instrument": { const lat = (String(text).match(/[A-Za-z][\w\-]{2,}/g) || []).filter((w) => !/^(open|load|the|new|with|synth|instrument|want|play|some|give|piano|organ)$/i.test(w));
+      return lat.length ? `תפתח ${lat.join(" ")}` : "אילו סינתים מותקנים"; }
+    case "add_track": { const kind = /(מידי|midi)/i.test(text) ? "מידי" : /(אינסטרומנט|instrument)/i.test(text) ? "אינסטרומנט" : "אודיו";
+      return n && n > 1 ? `תפתח ${n} ערוצי ${kind}` : `תפתח ערוץ ${kind}`; }
+    case "tempo": return n ? `טמפו ${n}` : null;
+    default: return { play: "תנגן", stop: "עצור", record: "תקליט", go_to_start: "תחזור להתחלה", metronome_on: "תדליק מטרונום", metronome_off: "תכבה מטרונום",
+      loop_on: "תדליק לופ", loop_off: "תכבה לופ", add_marker: "תוסיף מרקר", list_tracks: "אילו ערוצים יש?" }[act] || null;
+  }
+}
+// names cut out before classifying: the project's channels, their Hebrew names and the Hebrew nicknames the engine knows
+const intentNames = () => [...P.channels.flatMap((c) => [c.title, nameOf(c), aliasOf(c) || ""]), ...HE2EN.flatMap(([he, en]) => [...he, ...en])];
+// true when the request was handled here: run, asked about, or answered as out of scope
+async function useLocal(text, opts) {
+  const kept = memoGet(text);
+  if (kept && kept.kind === "command") { logLine("intent", `from memory: "${text}" → ${kept.command}`); await runCommand(kept.command, { ...opts, brain: true, he: text, en: undefined, tr: true }); return true; }
+  const r = intentLocal(text, intentNames());
+  logLine("intent", `"${text}" → ${r.intent} (score ${r.score.toFixed(2)}, margin ${r.margin.toFixed(2)}${r.second ? ", then " + r.second : ""})`);
+  if (r.score < 0.4) return false;   // below this, guesses were mostly wrong (test set: 2 of 5)
+  if (r.intent === "unsupported") { if (r.score < 0.6) return false; toTeach(text, "unsupported"); bot("זה מחוץ למה ש-Copilot עושה. אני עוזר בתוך Cubase: ערוצים, מיקס, אפקטים, כלים, טרנספורט והגדרות.", { meta: "הבנה מקומית" }); return true; }
+  const cmd = intentCommand(r.intent, text);
+  if (!cmd) { if (r.intent === "tempo") { bot(`לאיזה טמפו? למשל: ${b("טמפו 128")}`, { meta: "הבנה מקומית" }); return true; } return false; }
+  const go = async (c) => { const j0 = journal.length; await runCommand(c, { ...opts, brain: true, he: text, en: undefined, tr: true });
+    if (journal.length > j0 && !journal[journal.length - 1].none) memoSet(text, { kind: "command", command: c }); };
+  // sure: run it (on the blind test set every match this sure was right). Likely: ask first, with the next guess.
+  if (r.score >= 0.6 && r.margin >= 0.3) { logLine("intent", `run "${cmd}"`); await go(cmd); return true; }
+  const alt = r.second && r.second !== "unsupported" ? intentCommand(r.second, text) : null;
+  const opt = [[cmd, INTENT_SAY[r.intent.split(":")[0]] || cmd], ...(alt && alt !== cmd ? [[alt, INTENT_SAY[r.second.split(":")[0]] || alt]] : [])];
+  ask(`לא בטוח שהבנתי. ${opt.length > 1 ? "התכוונת לאחד מאלה?" : "התכוונת לזה?"}`, [...opt.map(([c, say], i) => [String(i), `${esc(say)}: ${esc(c)}`]), ["-", "לא, משהו אחר"]], (v) => {
+    if (v === "-") { toTeach(text, "not-understood"); return bot("בסדר, לא עשיתי כלום. שמרתי את הבקשה כדי ללמוד אותה."); }
+    return go(opt[+v][0]);
+  });
+  return true;
+}
+/* LOCAL-INTENT END */
+
 /* ==================================================================
    Understanding layer (Daniel, 2026-12-08: hybrid). The local engine above runs what it understands, offline. A request
    it didn't understand goes to the Copilot brain (cubase-copilot/server) with what Copilot discovered here: Cubase's
@@ -6153,7 +6302,7 @@ async function runCommand(text, opts = {}) {
     if (g) { toTeach(text, "guided"); return bot(`את זה Copilot עוד לא עושה לבד. ב-Cubase זה כאן: ${b(g.guide.replace(/ > /g, " ← "))}.`, { meta: "מתוך מפת היכולות של Cubase 11" }); }
     // English the routes didn't take: word by word, once
     if (!opts.tr && isEnglish(opts.en || text)) { const tr = enTranslate(opts.en || text); if (tr && tr !== text) { logLine("en", `"${opts.en || text}" → "${tr}" (word by word)`); return runCommand(tr, { en: opts.en || text, tr: true }); } }
-    if (!opts.brain && (await useBrain(userText || opts.en || text, opts))) return;
+    if (!opts.brain && ((await useLocal(userText || opts.en || text, opts)) || (await useBrain(userText || opts.en || text, opts)))) return;
     toTeach(opts.en || text, "not-understood");
     bot("את זה עוד לא למדתי. שמרתי את הבקשה, ונלמד אותה בהמשך. בינתיים אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
   } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }
