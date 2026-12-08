@@ -5123,9 +5123,12 @@ function forgeRequest(t, text) {
 const forgeText = (req) => [req.style, req.parts.length === 1 ? req.parts[0].toLowerCase() : "", req.inst.length ? "with " + req.inst.join(" and ") : ""].filter(Boolean).join(" ");
 async function forgeCall(path, body) {
   const r = await window.__copilotNative("forge", { path, body: body ? JSON.stringify(body) : "", timeout: 20000 }).catch(() => null);
+  if (r && r.rate > 0) forgeRate = Math.round(r.rate);
   return r || { ok: false, error: "NO_ANSWER" };
 }
 let forgeJob = null;
+// the project's sample rate: Cubase imported the engine's 48 kHz into a 44.1 kHz project as it is, so slow and low (2026-12-08)
+let forgeRate = 0;
 const forgeBpm = new Map();   // a marker file → the tempo its bars are counted at
 // the engine up and its music model loaded; started from its Start-menu shortcut when it isn't running
 async function forgeReady() {
@@ -5158,6 +5161,7 @@ async function forgeRun(req) {
   const what = forgeText(req), structured = req.parts.length > 1;
   const body = { duration_s: req.duration, instrumental: !req.vocal, variations: 1, title: what.replace(/[^a-z0-9]+/gi, "-").slice(0, 36) };
   if (req.bpm) body.bpm = req.bpm;
+  if (forgeRate) body.sample_rate = forgeRate;
   Object.assign(body, structured ? { mode: "advanced", style: what, lyrics: req.parts.map((p) => p + ":\n").join("\n") } : { mode: "simple", description: what });
   const job = await forgeCall("/v1/generate", body);
   logLine("forge", `generate ${JSON.stringify(body)} → ${JSON.stringify(job).slice(0, 200)}`);

@@ -201,6 +201,8 @@ void CopilotEditor::onPageMessage (const juce::var& message)
             {
                 if (safe == nullptr)
                     return;
+                // the project's sample rate, which the page asks the engine to write its audio at
+                result.getDynamicObject()->setProperty ("rate", safe->processor.getSampleRate());
                 auto* reply = new juce::DynamicObject();
                 reply->setProperty ("type", "reply");
                 reply->setProperty ("id", id);

@@ -36,7 +36,7 @@ const fakeBackend = `(function () {
       if (o.type === "preview") fire({ type: "reply", id: o.id, result: U.preview(o.path) });
       if (o.type === "dragFiles") fire({ type: "reply", id: o.id, result: U.dragFiles(o.paths) });
       if (o.type === "openApp" || o.type === "findApp") fire({ type: "reply", id: o.id, result: U.openApp(o.name) });
-      if (o.type === "forge") fire({ type: "reply", id: o.id, result: U.forge(o.path, o.body) });
+      if (o.type === "forge") fire({ type: "reply", id: o.id, result: Object.assign({ rate: 44100 }, U.forge(o.path, o.body)) });
       if (o.type === "menuState") fire({ type: "reply", id: o.id, result: U.menuState(o.cmd) });
       if (o.type === "menuCommand") fire({ type: "reply", id: o.id, result: U.menuCommand(o.cmd) });
       if (o.type === "pixels") fire({ type: "reply", id: o.id, result: U.pixels(o.title, o.x, o.y, o.w, o.h) });
@@ -645,7 +645,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעשה לי אינטרו של 30 שניות בפסיטראנס אפל", /ייבאתי את dark-psytrance-intro_v1\.wav/, 60000);
     let st = await S();
     const post = st.forge.posts[0], imp = (st.imported || []).filter((x) => /Vortex Forge/.test(x.path)).pop();
-    if (post.mode !== "simple" || post.description !== "dark psytrance intro" || post.duration_s !== 30 || !post.instrumental) throw new Error(JSON.stringify(post));
+    if (post.mode !== "simple" || post.description !== "dark psytrance intro" || post.duration_s !== 30 || !post.instrumental || post.sample_rate !== 44100) throw new Error(JSON.stringify(post));
     if (st.tracks.length !== n + 1 || !imp || st.tracks.every((x) => x.name !== imp.track || !/^AI /.test(x.name))) throw new Error("not on its own new track: " + JSON.stringify([n, st.tracks.length, imp]));
     // parts: their markers are a MIDI file, imported with its button; the engine is started first
     await page.evaluate(() => { window.__mcu.S.forgeDown = true; });
