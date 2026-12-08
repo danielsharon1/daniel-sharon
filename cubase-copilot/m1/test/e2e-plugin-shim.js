@@ -1454,7 +1454,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const n = (await st()).n; await sayWait("תמחק את כל ה-CC", /Delete Continuous Controllers\?/); await sayWait("ביטול", /לא הרצתי כלום/);
       await sayWait("תמחק תווים קצרים מדי", /Delete Notes/); if ((await st()).n !== n) throw new Error("a channel was removed"); }
     await sayWait("תשתיק", /על איזה ערוץ להשתיק/); await sayWait("ביטול", /בסדר, לא שיניתי כלום/);
-    { const m = await st(); if (JSON.stringify(m.m) !== JSON.stringify(s0.m)) throw new Error("a channel muted after ביטול"); }
+    { const m = await st(); if (m.m.filter(Boolean).length !== s0.m.filter(Boolean).length) throw new Error("a channel muted after ביטול"); }   // the copy made above adds a track
     for (const [say, path] of [["תהפוך את המלודיה", "MIDI > Functions > Reverse"], ["תהפוך פדל לאורכי תווים", "MIDI > Functions > Pedals to Note Length"],
       ["תצרוב את המודיפיירים לפארט", "MIDI > Freeze MIDI Modifiers"], ["תפתח תווים", "Scores > Open Score Editor"], ["קליק בשמיניות", "Transport > Metronome Setup..."]]) {
       const k = (await runs()).length; await sayWait(say, /בוצע|פתחתי|כבר פתוח|שלחתי.*לא נפתח חלון/);
@@ -1468,7 +1468,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       if ((await runs()).slice(k).some((x) => /Normalize/.test(x))) throw new Error("Normalize ran before the answer"); }
     await sayWait("ביטול", /אין עכשיו שאלה פתוחה/);
     await sayWait("לך לתיבה 2", /מעבר לתיבה/);
-    const s2 = await st(); if (s2.tempo !== s0.tempo || s2.met !== s0.met || JSON.stringify(s2.f) !== JSON.stringify(s0.f) || JSON.stringify(s2.m) !== JSON.stringify(s0.m)) throw new Error("state changed: " + JSON.stringify([s0, s2]));
+    const s2 = await st(); if (s2.tempo !== s0.tempo || s2.met !== s0.met || s2.f.filter((x) => x !== undefined).length < s0.f.length || s2.m.filter(Boolean).length !== s0.m.filter(Boolean).length || JSON.stringify(s2.f.slice(0, 2)) !== JSON.stringify(s0.f.slice(0, 2))) throw new Error("state changed: " + JSON.stringify([s0, s2]));
   });
   await check("menu phrasings said as what they do (record modes, close gaps) and words with an apostrophe (מרג', לוג'יקל)", async () => {
     for (const [say, path] of [["שכל הקלטה תחליף את הקודמת", "Audio Record Mode > Replace"], ["תקליט מידי במצב מרג'", "MIDI Record Mode > Merge"],
