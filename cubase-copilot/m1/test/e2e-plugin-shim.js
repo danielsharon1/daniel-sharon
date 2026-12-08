@@ -1540,7 +1540,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("what can you do", /אני מבצע ב-Cubase/);
     await sayWait("which tracks are there", /ערוצים:/);
     await sayWait("go to the start", /Go to Project Start/);
-    await sayWait("delete track 3", /למחוק את \S+\?/);
+    await sayWait("delete track 3", /למחוק את [^,]+\?/);
     await page.locator(".msg.bot button:not([disabled])", { hasText: "ביטול" }).last().click();
     await sayWait("close the mixer", /MixConsole כבר סגור|סגרתי את ה-MixConsole|MIXER/);
     // the mic follows the language of the request
