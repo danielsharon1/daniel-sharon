@@ -12,9 +12,9 @@ Vortex Forge - התחלה מהירה
 - Create > Simple: כותבים ז'אנר ("dark psytrance"), בוחרים אורך, Generate, וגוררים את התוצאה לערוץ.
 - Create > Advanced: סגנון + מילים. כותבים חלקים בשורה נפרדת: "פזמון:" / "בית:" / "Chorus:" / "[Intro]".
   חלק ריק = בלי שירה. מקבלים גם קובץ "section markers" עם סמנים לכל חלק.
-- Remix: גוררים קובץ אודיו לפלאגין, כותבים סגנון חדש, Remix.
+- Remix: החיצים העגולים ליד תוצאה (או גוררים קובץ אודיו לפלאגין), כותבים סגנון חדש, Remix.
 - Hum > Instrument: מיקרופון כקלט של הערוץ + Monitor דולק > Record > מזמזמים > Stop.
-  בוחרים כלי (אפשר בעברית: חצוצרה). גוררים את קובץ ה-MIDI לערוץ אינסטרומנט.
+  בוחרים כלי (אפשר בעברית: חצוצרה). גוררים MIDI לערוץ אינסטרומנט, או WAV (הכלי או הקול שלך) לערוץ אודיו.
 
 ל-Copilot: vortex-forge-mcp.exe הוא שרת MCP. מוסיפים לקונפיגורציה של ה-Copilot:
   { "mcpServers": { "vortex-forge": { "command": "C:\\path\\to\\vortex-forge-mcp.exe" } } }

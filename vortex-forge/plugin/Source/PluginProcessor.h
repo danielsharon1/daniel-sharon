@@ -48,6 +48,8 @@ public:
     juce::File stopRecording();
     bool isRecording() const noexcept { return recording.load(); }
     double recordedSeconds() const noexcept;
+    /** The song position, in beats, where the take began; negative if the project wasn't playing. */
+    double recordedFromBeat() const noexcept { return recordBeat.load(); }
     float inputLevel() const noexcept { return level.load(); }
 
     double hostBpm() const noexcept { return bpm.load(); }
@@ -63,6 +65,7 @@ private:
 
     juce::AudioBuffer<float> recordBuffer;     // mono, preallocated in prepareToPlay
     std::atomic<int> recordPos { 0 };
+    std::atomic<double> recordBeat { -1.0 };
     std::atomic<bool> recording { false };
     std::atomic<float> level { 0.0f };
     std::atomic<double> bpm { 120.0 };

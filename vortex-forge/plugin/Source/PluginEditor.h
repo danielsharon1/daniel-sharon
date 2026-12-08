@@ -97,7 +97,7 @@ private:
     void addGenreTo (juce::ComboBox&, juce::TextEditor&);
     void showGenreOf (const juce::String& text);
     void onRecordToggle();
-    void onConvertHum (const juce::File& wav);
+    void onConvertHum (const juce::File& wav, double fromBeat = -1.0);
     void startJob (const juce::String& endpoint, const juce::var& body, const juce::String& title);
     void watchJob (const juce::String& jobId);
     void finishJob (const juce::String& jobId, const ForgeClient::Response&);
@@ -143,7 +143,7 @@ private:
     juce::Label recordInfo { {}, "Put Vortex Forge on an audio track with your mic as input, enable monitoring, then Record." };
     juce::Label instrumentLabel { {}, "Instrument" };
     juce::ComboBox instrument;
-    juce::ToggleButton quantize { "Quantise to 1/16" }, renderAudio { "Also render audio with AI" };
+    juce::ToggleButton quantize { "Fit to the project's tempo (1/16)" }, renderAudio { "Also render audio with AI" };
     LevelMeter meter;
 
     // --- shared

@@ -25,6 +25,28 @@ foreach ($f in "vortex-forge-engine.exe", "vortex-forge-mcp.exe", "acestep_api.p
     $p = Join-Path $here $f
     if ((Test-Path $p) -and $here -ne $app) { Copy-Item -Force $p $app }
 }
+# What hum-to-MIDI hears with (GAME, MIT licence) and plays on (GeneralUser GS): 75 MB, too big for the repository.
+$assets = Join-Path $app "assets"
+New-Item -ItemType Directory -Force $assets | Out-Null
+$ProgressPreference = "SilentlyContinue"    # drawing the progress bar makes downloads ten times slower
+[Net.ServicePointManager]::SecurityProtocol = "Tls12"
+try {
+    if (-not (Test-Path "$assets\GeneralUser-GS.sf2")) {
+        Write-Host "Downloading the instrument sounds..."
+        Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/684543d5e5efaef08d02be50dcda8d552478fa60/GeneralUser-GS.sf2" -OutFile "$assets\sf2.part"
+        Move-Item "$assets\sf2.part" "$assets\GeneralUser-GS.sf2"
+    }
+    if (-not (Test-Path "$assets\notes\encoder.onnx")) {
+        Write-Host "Downloading the model that turns humming into notes..."
+        Invoke-WebRequest -UseBasicParsing "https://github.com/openvpi/GAME/releases/download/v1.0.3/GAME-1.0.3-small-onnx.zip" -OutFile "$assets\notes.zip"
+        Expand-Archive -Force "$assets\notes.zip" "$assets\unpacked"
+        New-Item -ItemType Directory -Force "$assets\notes" | Out-Null
+        Get-ChildItem -Recurse -File "$assets\unpacked" | Sort-Object { $_.Name -eq "encoder.onnx" } | Move-Item -Force -Destination "$assets\notes"
+        Remove-Item -Recurse -Force "$assets\notes.zip", "$assets\unpacked"
+    }
+} catch {
+    Write-Warning "Couldn't download them ($_). Hum-to-MIDI works without, less exactly; run this again to retry."
+}
 $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath("Programs")) "Start Vortex Forge.lnk"))
 $lnk.TargetPath = Join-Path $app "Start-VortexForge.bat"
 $lnk.WorkingDirectory = $app

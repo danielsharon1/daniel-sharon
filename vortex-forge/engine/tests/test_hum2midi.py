@@ -4,7 +4,8 @@ import mido
 import numpy as np
 import pytest
 
-from forge_engine.hum2midi import transcribe
+from forge_engine import hum2midi, performance, voice_notes
+from forge_engine.hum2midi import load_audio, transcribe
 from forge_engine.instruments import resolve_instrument
 
 MELODY = [(69, 1), (72, 1), (76, 1), (74, .5), (72, .5), (71, 1), (69, 1), (67, 1), (69, 2)]
@@ -80,6 +81,69 @@ def test_instrument_range_shift_and_midi_file(tmp_path):
     assert sum(1 for m in msgs if m.type == "note_on") == len(MELODY)
     tempo = next(m.tempo for m in msgs if m.type == "set_tempo")
     assert mido.tempo2bpm(tempo) == pytest.approx(100)
+
+
+def rhythm(res):
+    return [round(n["start_s"] * res.bpm / 60, 3) for n in res.notes]
+
+
+@pytest.mark.parametrize("project", [88, 100, 112])
+def test_the_rhythm_survives_humming_at_another_tempo(tmp_path, project):
+    res = transcribe(synth_hum(tmp_path / "h.wav", bpm=100), tmp_path / "o.mid", bpm=project)
+    assert rhythm(res) == [0, 1, 2, 3, 3.5, 4, 5, 6, 7]
+    assert res.hummed_bpm == pytest.approx(100, rel=0.03)
+
+
+def test_the_timing_is_kept_when_asked(tmp_path):
+    res = transcribe(synth_hum(tmp_path / "h.wav", bpm=100), tmp_path / "o.mid", bpm=112, quantize_grid=None)
+    assert [n["start_s"] for n in res.notes] == pytest.approx([0, .6, 1.2, 1.8, 2.1, 2.4, 3, 3.6, 4.2], abs=0.05)
+    assert res.hummed_bpm is None
+
+
+def sung(monkeypatch, notes):
+    """As if the neural model had heard these (start, end, pitch)."""
+    monkeypatch.setattr(voice_notes, "available", lambda: True)
+    monkeypatch.setattr(voice_notes, "voice_notes", lambda x: notes)
+
+
+def test_hummed_to_the_playing_project_keeps_its_place_in_the_bar(tmp_path, monkeypatch):
+    wav = synth_hum(tmp_path / "h.wav", bpm=120)
+    sung(monkeypatch, [(0.5 + i * 0.5, 0.95 + i * 0.5, 60.0 + i) for i in range(4)])
+    assert rhythm(transcribe(wav, tmp_path / "o.mid", bpm=120, start_beat=32.0)) == [1, 2, 3, 4]
+    assert rhythm(transcribe(wav, tmp_path / "o.mid", bpm=120)) == [0, 1, 2, 3]
+    assert rhythm(transcribe(wav, tmp_path / "o.mid", bpm=100, start_beat=32.0)) == [0, 1, 2, 3]   # not in its time after all
+
+
+def test_repeated_notes_and_a_flat_singer(tmp_path, monkeypatch):
+    wav = synth_hum(tmp_path / "h.wav", bpm=120)
+    tune = [60, 60, 60, 61, 60, 58, 60]         # phrygian: the semitone is meant
+    sung(monkeypatch, [(0.5 + i * 0.25, 0.75 + i * 0.25, p - 0.4) for i, p in enumerate(tune)])
+    assert pitches(transcribe(wav, tmp_path / "o.mid", bpm=120)) == tune
+
+
+def test_a_close_call_goes_to_the_scale(tmp_path, monkeypatch):
+    wav = synth_hum(tmp_path / "h.wav", bpm=120)
+    heard = [60, 62, 64, 65, 67, 69, 71, 72, 64.0, 65.6, 64.0]
+    sung(monkeypatch, [(0.5 + i * 0.25, 0.75 + i * 0.25, p) for i, p in enumerate(heard)])
+    assert pitches(transcribe(wav, tmp_path / "o.mid", bpm=120))[9] == 65
+    assert pitches(transcribe(wav, tmp_path / "o.mid", bpm=120, snap_key=False))[9] == 66
+
+
+def test_the_recording_comes_as_a_wav_that_starts_with_the_midi(tmp_path):
+    res = transcribe(synth_hum(tmp_path / "h.wav"), tmp_path / "o.mid", bpm=100, sample_rate=48000)
+    voice = next(w["path"] for w in res.wavs if w["label"] == "your voice")
+    x, sr = load_audio(voice)
+    assert sr == 48000 and len(x) / sr == pytest.approx(0.6 * 9 + 0.5, abs=0.06)     # the half second before it is gone
+    assert np.abs(x).max() == pytest.approx(0.89, abs=0.01)
+
+
+@pytest.mark.skipif(not performance.available(), reason="needs the instrument sounds")
+def test_the_melody_played_on_the_instrument(tmp_path):
+    res = transcribe(synth_hum(tmp_path / "h.wav"), tmp_path / "o.mid", bpm=100, instrument="trumpet")
+    x, sr = load_audio(res.wavs[0]["path"])
+    assert res.wavs[0]["label"] == "trumpet" and len(x) / sr == pytest.approx(0.6 * 9 + performance.TAIL_S, abs=0.05)
+    again = transcribe(res.wavs[0]["path"], tmp_path / "p.mid", bpm=100)
+    assert pitches(again)[:4] == [m for m, _ in MELODY][:4]
 
 
 def test_silence_gives_no_notes(tmp_path):

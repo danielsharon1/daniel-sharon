@@ -162,7 +162,7 @@ class ForgeService:
             canonical = resolve_instrument(req.instrument)[0].replace(" ", "_")
             res = transcribe(req.audio_path, out / f"{Path(req.audio_path).stem}-{canonical}.mid",
                              instrument=req.instrument, bpm=req.bpm, quantize_grid=req.quantize_grid,
-                             quantize_strength=req.quantize_strength, snap_key=req.snap_key)
+                             snap_key=req.snap_key, start_beat=req.start_beat, sample_rate=req.sample_rate)
         except Exception as e:  # noqa: BLE001
             self._update(job.id, status="error", error=str(e), finished_at=time.time())
             return self.get(job.id)

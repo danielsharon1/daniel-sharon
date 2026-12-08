@@ -601,12 +601,14 @@ void VortexForgeEditor::finishJob (const juce::String& jobId, const ForgeClient:
             const auto& t = (*tracks)[i];
             const auto trackBpm = (double) t.getProperty ("bpm", 0.0);
             files.add ({ juce::File (t.getProperty ("path", "").toString()),
-                         "v" + juce::String (i + 1) + (trackBpm > 0 ? "  " + juce::String (trackBpm, 0) + " bpm" : juce::String()),
+                         (result.hasProperty ("midi_path") ? "WAV  AI " : "v") + juce::String (i + 1) + (trackBpm > 0 ? "  " + juce::String (trackBpm, 0) + " bpm" : juce::String()),
                          trackBpm });
         }
     if (result.hasProperty ("midi_path"))
-        files.add ({ juce::File (result.getProperty ("midi_path", "").toString()),
-                     "MIDI " + result.getProperty ("instrument", "").toString() + "  " + result.getProperty ("key", "").toString() });
+        files.add ({ juce::File (result.getProperty ("midi_path", "").toString()), "MIDI  " + result.getProperty ("key", "").toString() });
+    if (auto* wavs = result.getProperty ("wavs", {}).getArray())
+        for (const auto& w : *wavs)
+            files.add ({ juce::File (w["path"].toString()), "WAV  " + w["label"].toString() });
     if (result.hasProperty ("markers_midi"))
         files.add ({ juce::File (result.getProperty ("markers_midi", "").toString()), "section markers (MIDI)" });
     results.completeJob (jobId, files);
@@ -752,16 +754,18 @@ void VortexForgeEditor::onRecordToggle()
     auto wav = processor.stopRecording();
     if (wav == juce::File())
         return setStatus ("Nothing recorded. Check the track input and monitoring.", true);
-    onConvertHum (wav);
+    onConvertHum (wav, processor.recordedFromBeat());
 }
 
-void VortexForgeEditor::onConvertHum (const juce::File& wav)
+void VortexForgeEditor::onConvertHum (const juce::File& wav, double fromBeat)
 {
     auto* body = new juce::DynamicObject();
     body->setProperty ("audio_path", wav.getFullPathName());
     body->setProperty ("instrument", instrument.getText());
     body->setProperty ("bpm", effectiveBpm());
     body->setProperty ("quantize_grid", quantize.getToggleState() ? juce::var (0.25) : juce::var());
+    if (fromBeat >= 0.0)
+        body->setProperty ("start_beat", fromBeat);   // hummed to the playing project: its tempo and bars are the melody's
     body->setProperty ("render_audio", renderAudio.getToggleState());
     startJob ("/v1/hum2midi", juce::var (body), jobTitle ("Hum > " + instrument.getText()));
 }

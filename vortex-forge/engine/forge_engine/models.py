@@ -71,7 +71,7 @@ class Hum2MidiRequest(AudioRequest):
     instrument: str = "piano"
     bpm: float = Field(default=120, ge=30, le=300)
     quantize_grid: float | None = 0.25       # in beats; None = no quantise
-    quantize_strength: float = Field(default=1.0, ge=0, le=1)
+    start_beat: float | None = None          # the song position where the recording began, if the project was playing
     snap_key: bool = True
     # Optional: also ask the music model for an audio performance on that instrument.
     render_audio: bool = False

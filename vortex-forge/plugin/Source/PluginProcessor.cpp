@@ -28,10 +28,15 @@ void VortexForgeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 {
     juce::ScopedNoDenormals noDenormals;
 
+    double beat = -1.0;
     if (auto* head = getPlayHead())
         if (auto pos = head->getPosition())
+        {
             if (auto hostTempo = pos->getBpm())
                 bpm.store (*hostTempo);
+            if (auto ppq = pos->getPpqPosition(); ppq && pos->getIsPlaying())
+                beat = *ppq;
+        }
 
     const int numSamples = buffer.getNumSamples();
     const int numCh = juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels());
@@ -44,6 +49,8 @@ void VortexForgeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     if (recording.load() && numCh > 0)
     {
         const int start = recordPos.load();
+        if (start == 0)
+            recordBeat.store (beat);
         const int n = juce::jmin (numSamples, recordBuffer.getNumSamples() - start);
         if (n > 0)
         {

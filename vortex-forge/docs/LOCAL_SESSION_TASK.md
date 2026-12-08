@@ -105,3 +105,11 @@ real mic, and the Copilot integration.
   - The ACE-Step server grew by 6 GB per track, to 103 GB; now flat at 13 GB (`windows/acestep_api.py`).
   - Installed: the engine (running since 15:48) and the VST3, which Cubase loads when it next starts. The remix page was
     tested off-screen and pluginval passed in CI; not yet seen inside Cubase, where Daniel had an unsaved project open.
+- **Humming (2026-12-08):** Daniel's recordings came out with wrong notes and rhythm. Three causes: the pitch tracker lost a
+  low voice and merged repeated notes, the key snap moved right notes, and the hum was put on the project's grid although
+  it was hummed at 118–134 bpm against the project's 143. Now a neural singing transcriber (GAME small, MIT, on the CPU)
+  hears the notes and the hum's own tempo sets the rhythm. On 90 HumTrans recordings with known notes, the whole pipeline went from 64%
+  of the pitches and 53% of the rhythm right (45% when the tempo was 12% off) to 82% and 84% (84–86% at any tempo).
+  Daniel's four recordings give steady patterns, but there is no written melody to check them against. The result is now draggable
+  as MIDI, as a WAV on the chosen instrument, and as a WAV of the voice. Installed: engine 16:46; the VST3 loads when
+  Cubase next starts.

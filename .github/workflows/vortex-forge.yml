@@ -44,7 +44,7 @@ jobs:
       - name: Build engine and bridge executables
         shell: pwsh
         run: |
-          pip install ./vortex-forge/engine -r vortex-forge/copilot-bridge/requirements.txt pyinstaller
+          pip install "./vortex-forge/engine[voice]" -r vortex-forge/copilot-bridge/requirements.txt pyinstaller
           pyinstaller --noconfirm --onefile --name vortex-forge-engine --collect-submodules uvicorn --collect-submodules forge_engine vortex-forge/engine/run_engine.py
           pyinstaller --noconfirm --onefile --name vortex-forge-mcp --paths vortex-forge/copilot-bridge --collect-submodules mcp.server --collect-submodules mcp.shared vortex-forge/copilot-bridge/run_bridge.py
       - name: Smoke-test the engine executable

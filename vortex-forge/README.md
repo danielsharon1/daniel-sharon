@@ -15,7 +15,7 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
 ```
  Cubase ── Vortex Forge VST3 (JUCE) ──┐                      ┌── ACE-Step 1.5 API (127.0.0.1:8001, GPU)
                                       ├─ HTTP ─ Forge Engine ┤
- Cubase Copilot ── MCP (forge_mcp.py)─┘    (127.0.0.1:7865)  └── hum→MIDI (YIN pitch tracker, CPU)
+ Cubase Copilot ── MCP (forge_mcp.py)─┘    (127.0.0.1:7865)  └── hum→MIDI (GAME singing transcriber, CPU)
 ```
 
 - **plugin/** – VST3 insert effect (C++/JUCE 8). Tabs: Create (Simple/Advanced), Hum > Instrument; a remix page for each result.
@@ -72,8 +72,9 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 - **Remix** – the circular arrows on a finished track open its remix page: a new style (empty = the same), its lyrics to
   edit, and how close to the original to stay. Dropping a WAV/MP3 on the plugin opens the page for that file.
 - **Hum > Instrument** – put the plugin on a track with your mic as input and monitoring on, Record, hum, Stop.
-  You get a MIDI file in the project's key and tempo on the chosen instrument (Hebrew names work: חצוצרה).
-  Drag it to an instrument track.
+  You get the melody to drag into the project as MIDI, as a WAV played on the chosen instrument (Hebrew names work: חצוצרה),
+  or as a WAV of your own voice. Hum at any tempo: your quarter note becomes the project's. Humming while the project plays
+  also keeps the melody's place in the bar.
 
 ## REST API (127.0.0.1:7865)
 
@@ -85,7 +86,7 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 | POST | `/v1/genre` | `text`, `project_bpm`: the genre a description is taken for |
 | GET | `/v1/presets` | – (all genres) |
 | POST | `/v1/repaint` | `source_path`, `start_s`, `end_s`, `style`, `lyrics` |
-| POST | `/v1/hum2midi` | `audio_path`, `instrument`, `bpm`, `quantize_grid`, `snap_key`, `render_audio` |
+| POST | `/v1/hum2midi` | `audio_path`, `instrument`, `bpm`, `quantize_grid`, `start_beat`, `snap_key`, `render_audio` |
 | POST | `/v1/lyrics/parse` | `lyrics`, `bpm`, `duration_s` |
 | GET | `/v1/jobs/{id}` | – (poll until `done`/`error`; `result.tracks[].path`) |
 
@@ -97,7 +98,7 @@ Each POST that makes audio also takes `sample_rate`: the project's rate, since C
 ```
 cd engine && pip install -e .[dev] && pytest
 ```
-77 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
+86 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
 the REST API end to end, and the ACE-Step client against a fake server built from ACE-Step's documented API.
 
 ## Status / not yet verified
@@ -106,6 +107,7 @@ the REST API end to end, and the ACE-Step client against a fake server built fro
   remix, repaint, hum→MIDI, dragging a result onto the timeline, and requests through Cubase Copilot. 30 s of music
   takes about 20 s there. Not yet checked: vocals by ear.
 - ACE-Step code and model weights are MIT (checked on the Hugging Face model card).
-- Hum→MIDI is tested on synthetic humming and on one real recording (an instrumental Suno take with
-  accompaniment, where the melody came through note-for-note); still needs tuning on real hummed takes.
+- Hum→MIDI, measured on 90 recordings of people humming known melodies (HumTrans): 82% of the notes right and 84% of the
+  rhythm, whatever the project's tempo (the pitch tracker before it, which still runs where the model isn't installed: 64%, and
+  53% falling to 45% at other tempos).
 - Next: ARA2 (remix a clip straight from the timeline), stems.

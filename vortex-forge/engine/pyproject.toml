@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 copilot = ["mcp>=1.2"]
+voice = ["onnxruntime>=1.18", "tinysoundfont>=0.3.6"]   # hum-to-MIDI's note model and instrument sounds (see assets.py)
 dev = ["pytest>=8"]
 
 [project.scripts]
