@@ -129,3 +129,10 @@ real mic, and the Copilot integration.
     remixes, repaint, a 5-minute track, and one of Daniel's hum recordings.
   - The model ended its music 2 to 5.5 s before the length asked for and left silence (found by the Copilot session on 20 s
     clips). It is now asked for 3 s more and the silence is cut, so a track ends within about 2 s of its length.
+  - Remixes into club genres (drum and bass, house, techno, psytrance), two seeds each: with the words placed as club tracks place
+    them (a verse after the intro, the chorus in the breakdown and the last drop) the genre came through a little more (style 4.2
+    instead of 3.5) but half the words were lost (4.1 instead of 7.0); the chorus alone, 4.1 and 2.1. Left as it was.
+- **2026-12-09:** three songs per genre, made as the engine now makes them (3 s longer, silence cut): every genre averages 8.2 or
+  more (techno 8.3, drum and bass 8.4, trance 8.5 the lowest; 9.2 over all 78). Drill had two songs under 8 and heard as pop; a plainer
+  description (sliding 808s, skippy hi-hats, cold street rap) took it from 8.2 to 8.65, none under 8.2. A liquid drum and bass
+  description did worse (7.8) and was left out. Installed: engine 09:30.

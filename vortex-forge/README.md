@@ -110,8 +110,8 @@ the REST API end to end, finding and changing a song's tempo, and both ACE-Step 
   dragging a result onto the timeline, and requests through Cubase Copilot. With acestep.cpp, two minutes of music take about
   45 s there, four about 90 s, and five over 6 minutes: past four, the model no longer fits in 4 GB.
 - Songs, scored by programs against real songs of each genre (how alike they sound, the music, the sound, the mix, and which of the
-  words a speech recogniser hears): one song in each of 26 genres got 8.0 to 9.8 out of 10, 9.0 on average. Techno and drum and
-  bass fall to 7.8 with some seeds. Nobody has judged them by ear yet.
+  words a speech recogniser hears): three songs in each of 26 genres, made as the engine makes them, average 8.3 to 9.8 out of 10
+  per genre, 9.2 in all. Single songs range from 7.4 (drum and bass) to 9.9. Nobody has judged them by ear yet.
 - Remixes, scored the same way on 8 pairs of genres, slider in the middle: music 9.4, sound 9.7, mix 9.1, words 7.2, and 4.5 for sounding like
   the new genre, where released remixes by artists get 6.3. Before the tempo was changed that was about 1. A new song in the
   genre with the same words also gets about 4.6, so the rest is in the words' structure: verses written for pop, in techno.
