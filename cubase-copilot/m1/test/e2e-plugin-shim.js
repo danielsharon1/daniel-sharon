@@ -1780,6 +1780,18 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
     if ((await runs()).slice(k2).some((x) => /Enlarge Selected Track/.test(x))) throw new Error("Enlarge Selected Track was run");
   });
+  await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
+    await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
+    const nm = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => /^FX \d+-StereoDelay$/.test(t.name)).map((t) => t.name).pop());
+    if (!nm) throw new Error("no FX n-StereoDelay channel");
+    const ins = () => page.evaluate((n) => window.__mcu.S.tracks.find((t) => t.name === n).inserts.filter(Boolean), nm);
+    await sayWait(`תוסיף קומפרסור ל-${nm}`, /Compressor/);
+    if (!(await ins()).includes("Compressor")) throw new Error("no Compressor: " + (await ins()));
+    await sayWait(`תמחק את הקומפרסור מ-${nm}`, /הסרתי את Compressor/);
+    if (!(await ins()).includes("StereoDelay")) throw new Error("StereoDelay was removed: " + (await ins()));
+    await sayWait(`תמחק את הערוץ ${nm}`, new RegExp("למחוק את " + nm.replace(/[-]/g, "\\-") + "\\?"));
+    await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
+  });
   await check("local intents (no model, no network): loose phrasings run, a likely one is asked first and then remembered, out of scope is said; nothing leaves the machine", async () => {
     const net = []; const onReq = (r) => { if (/^https?:/.test(r.url())) net.push(r.url()); }; page.on("request", onReq);
     await sayWait("תעשה שהקיק לא יישמע בכלל", /Kick: mute = On/);

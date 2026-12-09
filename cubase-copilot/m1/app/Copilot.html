@@ -1459,13 +1459,20 @@ function numberedTrack(t) {
   if (!hit.length) { const miss = []; miss.missing = `${m[1]} ${m[2]}`; return miss; }
   return hit;
 }
+function fullNameHit(t) {
+  const lt = String(t).toLowerCase();
+  const full = P.channels.filter((c) => { const n = String(nameOf(c) || "").toLowerCase(); if (n.length < 4 || !/[\s\-]/.test(n)) return false;
+    // " FX 2-StereoDelay ", also after a prefix: "ל-FX 2-StereoDelay", "מFX 2-StereoDelay"
+    return new RegExp("(^|\\s)[והבלמש]{0,2}-?" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=\\s|$|[.,?!])").test(lt); });
+  return full.length === 1 ? full : null;
+}
 function findChannels(t) {
   const L = (c) => c.title.toLowerCase();
   // a Hebrew name Copilot set counts by any of its words too: "בס עמוק" is "הבס" (Mackie shows it as "???")
   const heWords = (c) => (aliasOf(c) || "").split(/\s+/).filter((w) => w.length >= 2 && /[\u05d0-\u05ea]/.test(w));
   // a channel's whole name as written wins over every partial match ("תמחק את הערוץ FX 1-Compressor" offered FX 2-RoomWorks
   // too, overnight sweep 2026-12-09)
-  { const full = P.channels.filter((c) => { const n = String(nameOf(c) || "").toLowerCase(); return n.length >= 4 && /[\s\-]/.test(n) && t.includes(" " + n + " "); }); if (full.length === 1) return full; }
+  { const full = fullNameHit(t); if (full) return full; }
   const byTitle = P.channels.filter((c) => (c.title.length > 1 && t.includes(" " + L(c) + " ")) || (aliasOf(c) && word(aliasOf(c).toLowerCase()).test(t)) || heWords(c).some((w) => word(w).test(t)));
   if (byTitle.length) return byTitle;
   const nt = numberedTrack(t); if (nt.length || nt.missing) return nt;
@@ -1584,13 +1591,20 @@ const FX_FILLER = /^(ה?חלון|ה?חלונות|ה?עורך|ה?ממשק|editor|
 // ("על הבס", "בשם Big Verb") is left out first; any run of the remaining words may be the name ("תשים את הסאטורן לבס").
 // a plug-in's name inside a text, whatever its spaces and signs ("BC Chorus 4 VST(Mono)" is "bc chorus 4 vst mono" once normalised)
 const nameRe = (name) => new RegExp(String(name).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(reEsc).join("[^a-z0-9]*"), "i");
+// "FX 2-StereoDelay" names a channel, not the effect: an effect is looked for in the words around a channel's whole name
+function withoutChannelName(x) {
+  const full = typeof P !== "undefined" && P.channels ? fullNameHit(x) : null;
+  return full ? String(x).toLowerCase().split(String(nameOf(full[0])).toLowerCase()).join(" ") : x;
+}
 function literalEffect(text) {
   if (!installedEffects()) return null;
+  text = withoutChannelName(text);
   const sp = (x) => " " + String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ", tl = sp(text);
   const lit = installedEffects().map((x) => x.name).filter((n) => sp(n).replace(/ /g, "").length >= 4 && tl.includes(sp(n))).sort((x, y) => sp(y).length - sp(x).length);
   return lit[0] || null;
 }
 function effectRequest(text, cat) {
+  text = withoutChannelName(text);
   const low = String(text).toLowerCase();
   const pool = installedEffects() ? installedEffects().map((x) => x.name) : KNOWN_EFFECTS();
   // An installed name written out whole wins, the longest one: "Ozone 9 Elements" isn't "ozone" (its 9 is a filler
@@ -1955,6 +1969,8 @@ async function withTarget(t, verb, cont) {
     return ask(hit.length > 1 ? `יש ${hit.length} ערוצים בשם ${b(name)}. על איזה ${verb}?` : `לא זיהיתי איזה ערוץ נבחר ב-Cubase. על איזה ערוץ ${verb}?`,
       pick.map((c) => [c.idx, chLabel(c, pick)]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
   }
+  // a channel's whole name as written comes before kinds and lists ("תמחק את ערוץ FX 1-RoomWorks" offered both FX channels)
+  { const full = fullNameHit(t); if (full) return cont(full); }
   const many = multiChannels(t);
   if (many && many.length) return cont(many);
   if (many) return bot(`אין בפרויקט ערוצים מהסוג הזה, אז לא שיניתי כלום.`);
@@ -3364,6 +3380,8 @@ function effectWordsHit(text, fx) {
 }
 // The words that name the effect, left out so the rest names the channel ("תעיף את הדיליי מהזברה": the channel is זברה).
 function channelPart(t, r, cat) {
+  // a channel's whole name as written ("מ-FX 2-StereoDelay"): it alone, before effect words inside it are taken out
+  { const full = fullNameHit(t); if (full) return " " + String(nameOf(full[0])).toLowerCase() + " "; }
   const catWord = cat ? new RegExp("^[והבלמש]{0,2}(" + CATS[cat].words.map(reEsc).join("|") + ")$", "i") : null;
   const names = [r.name, r.unknown].filter(Boolean);
   // a whole installed name, as written: take out just it (fuzzy matching read "לערוץ" as "RareSE", VST2 sweep)
@@ -6193,7 +6211,7 @@ async function runCommand(text, opts = {}) {
     if (sreq) return menuCmd(sreq, text);
     const mreq = await menuRequest(t, text);
     if (mreq) return menuCmd(mreq, text);
-    const cat0 = catOf(t);
+    const cat0 = catOf(withoutChannelName(t));
     if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { const r = await drv.command("play"); return bot(r.ok === false ? "שלחתי ניגון, אבל Cubase לא אישר." : "ניגון."); }
     if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { if (native.available()) window.__copilotNative("preview", { path: "" }).catch(() => null); await drv.command("stop"); return bot("עצרתי."); }
     if (/^\s*(תשמור|שמור|save)\s*$/.test(t)) { await drv.command("save"); return bot("שמרתי את הפרויקט."); }
@@ -6238,6 +6256,11 @@ async function runCommand(text, opts = {}) {
     // "תוריד את הוולהאלה מ-Serum_x64 01": an effect named by the verb's object, taken off the channel, before any synth
     // parameter its words sound like (live: it lowered Serum's "A Vol", and asked between ArpVelo/MainVol on Sylenth1)
     // "תמחק את הקיק והסנר", "תמחק ערוצים 3 עד 5", "delete all midi tracks": those channels, after one question
+    // "תמחק את הערוץ FX 2-RoomWorks": a channel's whole name, the effect in it only part of the name (live: asked between FX channels)
+    if (REMOVE_RE.test(t) && /(ערוץ|טרק|track|channel)/i.test(t) && !/(סנד|\bsend\b)/.test(t)) {
+      const full = fullNameHit(t);
+      if (full) { const rest = text.toLowerCase().split(String(nameOf(full[0])).toLowerCase()).join(" "); if (!effectNamed(rest) && !catOf(norm(rest))) return deleteTracks(full); }
+    }
     if (REMOVE_RE.test(t) && !/ [וה]?(תוריד|הורד) /.test(t) && !/(סנד|\bsend\b)/.test(t) && !cat0 && !effectNamed(text) && !placedHit(text)) {
       const many = multiChannels(t);
       if (many) return many.length ? deleteTracks(many) : bot("אין בפרויקט ערוצים מהסוג הזה, אז לא מחקתי כלום.");
@@ -6294,7 +6317,7 @@ async function runCommand(text, opts = {}) {
       if (!m) return bot('מה השם החדש? למשל: תשנה את השם של הבס ל-Sub Bass');
       return withTarget(norm(text.replace(m[0], " ")), "לשנות שם", (chs) => rename(chs[0], m[1].trim()));
     }
-    const cat = catOf(t);
+    const cat = catOf(withoutChannelName(t));
     const verb = /(תפתח|פתח|תטען|טען|תוסיף|הוסף|תשים|שים|open|load)/.test(t);
     if (!cat && verb && INST_KEYWORD.test(t) && !/(ערוץ|טראק)/.test(t)) {
       const r = instrumentRequest(t);
