@@ -151,3 +151,8 @@ real mic, and the Copilot integration.
     limiter that holds its gain around peaks: mix 9.4, Hebrew as before (4 songs lower, 5 higher). On by default, not for repaint.
   - Installed: engine 14:45 with the new model (the old one moved to `D:\vf-build\models`). Through it: Hebrew rap 93% of the
     letters, mizrahi 81%, all at -1 dBFS peak, 40–55 s a song.
+- **Training feasibility (2026-12-09):** Daniel wants the model itself improved, for free, on his own music only. Training from
+  scratch is out of reach. A LoRA on ACE-Step XL looks feasible: ACE-Step's trainer handles XL and fp16, the installed runner
+  loads LoRAs, and a free Kaggle T4 (16 GB) should fit with 30–45 s clips. Not yet tried. Plan in `docs/TRAINING_PLAN.md`:
+  first clearer Hebrew, from the model's own clearest clips, then Daniel's sound from his tracks. Needs a Kaggle account
+  that Daniel opens himself.
