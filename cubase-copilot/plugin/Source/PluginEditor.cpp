@@ -513,7 +513,7 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
     }
     else if (message["type"].toString() == "logRequest")
     {
-        // Requests Copilot didn't understand, one JSON object per line, brought back to Claude to be taught.
+        // Requests Copilot didn't understand, one JSON object per line: what the developers teach next.
         const auto file = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                               .getChildFile ("CubaseCopilot").getChildFile ("requests-to-teach.jsonl");
         file.getParentDirectory().createDirectory();

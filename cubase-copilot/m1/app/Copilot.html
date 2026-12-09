@@ -99,7 +99,7 @@ form#form input { flex: 1; min-width: 0; height: 40px; background: var(--surface
 
 <section class="view" id="diag" hidden>
   <div class="diag">
-    <p class="help">הבדיקה האוטומטית רק קוראת מ-Cubase ולא משנה את הפרויקט. בסוף אפשר להעתיק את הדו"ח ולהדביק אותו בשיחה עם Claude.</p>
+    <p class="help">הבדיקה האוטומטית רק קוראת מ-Cubase ולא משנה את הפרויקט. בסוף אפשר להעתיק את הדו"ח ולשלוח אותו לתמיכה.</p>
     <div class="row">
       <button class="btn primary" id="runChecks">הרצת בדיקה אוטומטית</button>
       <button class="btn" id="copyLog">העתקת הדו"ח</button>
@@ -1693,7 +1693,7 @@ function greet() {
   if (msgs.dataset.restored) return bot("", { meta: `מחובר שוב ל-${esc(drv && drv.label ? (drv.kind === "mackie" ? cubaseLabel() : drv.label()) : "Cubase")} · ${P.channels.length} ערוצים` });
   if (drv.kind === "mackie") {
     bot(native.available()
-      ? `מחובר ל-${b(cubaseLabel())}. מצאתי ${P.channels.length} ערוצים. אני מבצע לבד: פתיחת סינת' (למשל "תפתח סינת סרום"), ריוורב או כל אפקט בערוץ אפקט ("תפתח ריוורב"), ערוצי אודיו, שינוי שם, Sends, ווליום ופאן, Mute ו-Solo, ניגון ו-Undo. מה שעוד לא למדתי נשמר ברשימה, ו-Claude ילמד אותי.`
+      ? `מחובר ל-${b(cubaseLabel())}. מצאתי ${P.channels.length} ערוצים. אני מבצע לבד: פתיחת סינת' (למשל "תפתח סינת סרום"), ריוורב או כל אפקט בערוץ אפקט ("תפתח ריוורב"), ערוצי אודיו, שינוי שם, Sends, ווליום ופאן, Mute ו-Solo, ניגון ו-Undo. מה שעוד לא למדתי אפשר ללמד אותי ישר בצ'אט.`
       : `מחובר ל-${b(cubaseLabel())} דרך Mackie Control. מצאתי ${P.channels.length} ערוצים. אני מבצע לבד: פתיחת ערוצים, Sends, ווליום, פאן, Mute, ‏Solo, הקלטה, בחירה, ניגון, שמירה ו-Undo. בחלון הזה (מחוץ ל-Cubase) טעינת פלאגינים ושינוי שם נעשים ביד; בפלאגין Copilot שבתוך Cubase הם אוטומטיים.`,
       { meta: lawPoints().calibrated ? "ווליום מכויל" : "ווליום לפי עקומת הפיידר של Cubase 11 (Cubase לא מחזיר את הערך)" });
   } else {
@@ -1703,7 +1703,7 @@ function greet() {
 
 /* ---- Requests Copilot didn't understand ----
    Kept so they can be taught: in the page (diagnostics tab) and, inside the plugin, appended to
-   %APPDATA%\CubaseCopilot\requests-to-teach.jsonl, from where they are brought back to Claude. */
+   %APPDATA%\CubaseCopilot\requests-to-teach.jsonl: what the developers teach next. The user teaches Copilot in the chat. */
 const TEACH_KEY = "copilot.toTeach";
 let userText = "";   // what the user typed for the command now running: the to-teach list keeps their words, not a rewrite
 function toTeach(text, reason) {
@@ -5624,7 +5624,7 @@ async function useLocal(text, opts) {
   const alt = r.second && r.second !== "unsupported" ? intentCommand(r.second, text) : null;
   const opt = [[cmd, INTENT_SAY[r.intent.split(":")[0]] || cmd], ...(alt && alt !== cmd ? [[alt, INTENT_SAY[r.second.split(":")[0]] || alt]] : [])];
   ask(`לא בטוח שהבנתי. ${opt.length > 1 ? "התכוונת לאחד מאלה?" : "התכוונת לזה?"}`, [...opt.map(([c, say], i) => [String(i), `${esc(say)}: ${esc(c)}`]), ["-", "לא, משהו אחר"]], (v) => {
-    if (v === "-") { toTeach(text, "not-understood"); return bot("בסדר, לא עשיתי כלום. שמרתי את הבקשה כדי ללמוד אותה."); }
+    if (v === "-") { toTeach(text, "not-understood"); lastUnknown = { text, at: now() }; return bot("בסדר, לא עשיתי כלום. אפשר לנסח אחרת, ואם זה יעבוד אשאל אם ללמוד את הניסוח הזה."); }
     return go(opt[+v][0]);
   });
   return true;
@@ -5635,9 +5635,37 @@ async function useLocal(text, opts) {
 const MEMO_KEY = "copilot.intentMemo", MEMO_MAX = 500;
 const memoKey = (text) => norm(text).trim();
 const memoGet = (text) => (store.get(MEMO_KEY, {}) || {})[memoKey(text)] || null;
-function memoSet(text, command) {
-  const m = store.get(MEMO_KEY, {}) || {}; m[memoKey(text)] = { command, at: Date.now() };
-  const keys = Object.keys(m); if (keys.length > MEMO_MAX) keys.sort((x, y) => m[x].at - m[y].at).slice(0, keys.length - MEMO_MAX).forEach((k) => delete m[k]);
+// "כשאני אומר 'הכנה לווקאל' תעשה 'תפתח ערוץ אודיו בשם Vocal ואז תשים רוורב על Vocal'": steps joined by "ואז"
+const STEPS = /\s+(?:ואז|and then)\s+/i;
+async function runTaught(text, command, opts = {}) {
+  logLine("teach", `"${text}" → ${command}`);
+  for (const step of command.split(STEPS)) await runCommand(step, { ...opts, intent: true, taught: true, he: text, en: undefined, tr: true });
+}
+function teach(phrase, command) {
+  phrase = phrase.trim(); command = command.trim();
+  if (!phrase || !command || memoKey(phrase) === memoKey(command)) return bot("לא הבנתי מה ללמוד. למשל: " + b(`כשאני אומר "תהרוג את הקיק" תעשה "תשתיק את הקיק"`));
+  memoSet(phrase, command, true);
+  const steps = command.split(STEPS);
+  return bot(`למדתי: כשתגיד ${b(phrase)} אעשה ${steps.map((x) => b(x)).join(" ואז ")}. לשכוח: ${b(`תשכח את "${phrase}"`)}.`, { meta: "נשמר אצלך במחשב" });
+}
+function forgetTaught(phrase) {
+  const m = store.get(MEMO_KEY, {}) || {}, k = memoKey(phrase);
+  if (!m[k]) return bot(`לא למדתי משהו בשם ${b(phrase)}.`);
+  delete m[k]; store.set(MEMO_KEY, m);
+  return bot(`שכחתי את ${b(phrase)}.`);
+}
+// After a request Copilot didn't understand, the next one that works may be the same request said another way: offer to learn it
+let lastUnknown = null;
+function offerToLearn(text, changed) {
+  const u = lastUnknown; if (!u) return;
+  if (memoKey(text) === memoKey(u.text)) return;
+  lastUnknown = null;
+  if (!changed || now() - u.at > 120000) return;
+  ask(`ללמוד ש-${b(u.text)} זה כמו ${b(text)}?`, [["y", "כן, ללמוד"], ["-", "לא"]], (v) => (v === "-" ? bot("בסדר, לא למדתי.") : teach(u.text, text)));
+}
+function memoSet(text, command, taught = false) {
+  const m = store.get(MEMO_KEY, {}) || {}; m[memoKey(text)] = { command, at: Date.now(), ...(taught ? { taught: true } : {}) };
+  const keys = Object.keys(m); if (keys.length > MEMO_MAX) keys.filter((x) => !m[x].taught).sort((x, y) => m[x].at - m[y].at).slice(0, keys.length - MEMO_MAX).forEach((k) => delete m[k]);
   store.set(MEMO_KEY, m);
 }
 
@@ -5663,6 +5691,7 @@ function handle(raw) {
     .then(() => {
       // "כבר כבוי" too asks first (live run 49: "בטל" after it removed an effect added two requests earlier)
       if (!undoing) mergeSince(j0);
+      if (!answer && !undoing) offerToLearn(text, journal.length > j0);
       const last = [...msgs.querySelectorAll(".msg.bot")].pop(), already = last && /(^|\s)כבר\s/.test(last.textContent);
       if (!answer && !undoing && journal.length === j0) rememberNothing(text, already ? `"${esc(text)}": זה כבר היה כך, אז לא שיניתי כלום ולא ביטלתי כלום.` : undefined, pendId !== q0 ? pendId : null);
     })
@@ -5916,6 +5945,16 @@ function heSpoken(text) {
   return out && out !== raw.trim() ? out : null;
 }
 async function runCommand(text, opts = {}) {
+  // taught by the user in the chat (no one else teaches Copilot): their words run what they said they mean
+  if (!opts.taught) {
+    // quotes optional: by voice there are none ("כשאני אומר תהרוג את הקיק תעשה תשתיק את הקיק")
+    const tm = String(text).match(/^\s*(?:כשאני אומר|כשאומרים|כשאני כותב|when i say)\s+["״'“]?(.+?)["״'”]?\s*,?\s+(?:תעשה|הכוונה ל|הכוונה|זה אומר|do|it means|means)\s*:?\s+["״'“]?(.+?)["״'”]?\s*\.?\s*$/i);
+    if (tm) return teach(tm[1], tm[2]);
+    const fm = String(text).match(/^\s*(?:תשכח|שכח|forget)\s+(?:את\s+)?["״'“]([^"״'”]+)["״'”]\s*$/i);   // quoted only: "תשכח את הקיק" is no such request
+    if (fm) return forgetTaught(fm[1]);
+    const k = !opts.intent && memoGet(text);
+    if (k && k.taught) return runTaught(text, k.command, opts);
+  }
   // spoken Hebrew ("אפשר להשתיק את הקיק") said the way the routes know it
   if (!opts.he && !forgeRequest(fixVerbs(norm(text)), text)) { const he = heSpoken(text); if (he) { logLine("he", `"${text}" → "${he}"`); return runCommand(he, { ...opts, he: text }); } }
   // English in another word order: said the Hebrew way first (enRewrite above)
@@ -6234,7 +6273,8 @@ async function runCommand(text, opts = {}) {
     if (!opts.tr && isEnglish(opts.en || text)) { const tr = enTranslate(opts.en || text); if (tr && tr !== text) { logLine("en", `"${opts.en || text}" → "${tr}" (word by word)`); return runCommand(tr, { en: opts.en || text, tr: true }); } }
     if (!opts.intent && (await useLocal(userText || opts.en || text, opts))) return;
     toTeach(opts.en || text, "not-understood");
-    bot("את זה עוד לא למדתי. שמרתי את הבקשה, ונלמד אותה בהמשך. בינתיים אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
+    lastUnknown = { text: userText || opts.en || text, at: now() };
+    bot(`את זה עוד לא למדתי. אפשר לנסח אחרת, ואז אשאל אם ללמוד את זה. או ללמד אותי ישר: ${b(`כשאני אומר "${userText || text}" תעשה "..."`)}. למשל:`, { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
   } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }
 }
 
@@ -6481,7 +6521,7 @@ $("#clearTeach").onclick = () => { store.set(TEACH_KEY, []); renderTeach(); };
 renderTeach();
 $("#copyLog").onclick = async () => {
   const text = [`Cubase Copilot diagnostics ${new Date().toISOString()}`, `env: ${JSON.stringify(ENV)}`, `driver: ${drv ? drv.kind : "none"}`, `channels: ${JSON.stringify(P.channels.slice(0, 60).map((c) => c.title))}`, `calib: ${JSON.stringify(store.get("copilot.calib", []))}`, ...LOG].join("\n");
-  try { await navigator.clipboard.writeText(text); bot("הדו\"ח הועתק. אפשר להדביק אותו בשיחה עם Claude."); }
+  try { await navigator.clipboard.writeText(text); bot("הדו\"ח הועתק. אפשר לשלוח אותו לתמיכה."); }
   catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
 };
 $("#lcdModes").onclick = async () => {

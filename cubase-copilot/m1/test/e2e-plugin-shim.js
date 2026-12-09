@@ -1606,6 +1606,27 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const tt = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text).pop());
     if (tt !== "אפשר בבקשה להכין לי קפה") throw new Error("to-teach kept: " + tt);
   });
+  await check("the user teaches Copilot in the chat: a phrase for a request, steps joined by 'ואז' (said with no quotes), forgetting it, and learning a rephrasing", async () => {
+    await sayWait('כשאני אומר "תהרוג את הקיק" תעשה "תשתיק את הקיק"', /למדתי/);
+    await sayWait("תהרוג את הקיק", /Kick: mute = On/);
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    await sayWait("כשאני אומר שקט בבס תעשה תשתיק את הבס ואז סולו לקיק", /למדתי/);
+    await sayWait("שקט בבס", /Kick: solo = On/);
+    await until(`T("Bass").mute === true && T("Kick").solo === true`);
+    await sayWait('תשכח את "תהרוג את הקיק"', /שכחתי/);
+    if (!(await page.evaluate(() => !JSON.parse(localStorage.getItem("copilot.intentMemo") || "{}")["תהרוג את הקיק"]))) throw new Error("not forgotten");
+    await sayWait("תבטל מיוט לבס", /Bass: mute = Off/);
+    await sayWait("תבטל סולו לקיק", /Kick: solo = Off/);
+    // not understood, then said another way that works: asked once whether to learn it, and then it runs
+    await sayWait("זרבובית פלמינגו לקיק", /עוד לא למדתי|לא בטוח שהבנתי/);
+    if (await page.locator(".msg.bot button", { hasText: "לא, משהו אחר" }).count()) { const b = page.locator(".msg.bot button", { hasText: "לא, משהו אחר" }).last(); if (await b.isEnabled()) await b.click(); }
+    await sayWait("תשתיק את הקיק", /ללמוד ש-/);
+    await page.locator(".msg.bot button", { hasText: "כן, ללמוד" }).last().click();
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    await sayWait("זרבובית פלמינגו לקיק", /Kick: mute = On/);
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    await page.evaluate(() => localStorage.removeItem("copilot.intentMemo"));
+  });
   await check("local voice: the model comes in the background with nothing asked, then the mic records here, whisper says Hebrew or English, and the request runs", async () => {
     await page.evaluate(() => {
       const M = window.__speechState = { ready: false, downloads: 0, said: [], prompts: [] };
