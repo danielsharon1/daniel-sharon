@@ -1711,12 +1711,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__speechMock = null; });
   });
   await check("Daniel's mic test 2026-12-09: two requests in one sentence run in order (with the wait said), 'תחזיר … למה שהיה לפני כן' undoes, a menu item said in Hebrew letters is offered", async () => {
-    await sayWait("תשתיק את הקיק ואז סולו לבס", /Bass: solo = On/);
-    await until(`T("Kick").mute === true && T("Bass").solo === true`);
+    await sayWait("תשתיק את הקיק ואז סולו לסנר", /Snare: solo = On/);
+    await until(`T("Kick").mute === true && T("Snare").solo === true`);
     const t0 = Date.now();
-    await sayWait("תבטל מיוט לקיק ואחרי שתי שניות תבטל סולו לבס", /Bass: solo = Off/);
+    await sayWait("תבטל מיוט לקיק ואחרי שתי שניות תבטל סולו לסנר", /Snare: solo = Off/);
     if (Date.now() - t0 < 2000) throw new Error("no wait between the two");
-    await until(`T("Kick").mute === false && T("Bass").solo === false`);
+    await until(`T("Kick").mute === false && T("Snare").solo === false`);
     await sayWait("תשנה את הטמפו ל-128", /→ 128 BPM/);
     await sayWait("תחזיר את ה-BPM למשהו שהיה לפני כן.", /ביטלתי/);
     if ((await page.evaluate(() => window.__mcu.S.tempo)) !== 120) throw new Error("tempo not back: " + (await page.evaluate(() => window.__mcu.S.tempo)));
@@ -1728,6 +1728,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תפתח את החלון Xport", /התכוונת/);
     if (!(await page.locator(".msg.bot").last().locator("button", { hasText: /Audio Mixdown/ }).count())) throw new Error("Export's items not offered");
     await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
+    // a test sweep left Enlarge Selected Track on (2026-12-09): "תגדיל את הטרק" says how, and the mode itself is asked first
+    const k2 = (await runs()).length;
+    await sayWait("תגדיל את הטרק", /גוררים את הקצה התחתון/);
+    await sayWait("תפעיל Enlarge Selected Track", /מצב כללי של Cubase/);
+    await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
+    if ((await runs()).slice(k2).some((x) => /Enlarge Selected Track/.test(x))) throw new Error("Enlarge Selected Track was run");
   });
   await check("local intents (no model, no network): loose phrasings run, a likely one is asked first and then remembered, out of scope is said; nothing leaves the machine", async () => {
     const net = []; const onReq = (r) => { if (/^https?:/.test(r.url())) net.push(r.url()); }; page.on("request", onReq);

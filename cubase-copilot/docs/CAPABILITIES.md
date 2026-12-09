@@ -93,7 +93,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | 📖 | TRK-34 | Disable / enable track (frees resources) | "תכבה את הטרק לגמרי" | Copilot מסביר איפה: Right-click track > Disable Track / Enable Track |
 | 📖 | TRK-35 | Hide / show tracks (Visibility) | "תסתיר את כל טרקי ה-FX" | Copilot מסביר איפה: Left zone > Visibility tab; right-click > Hide Selected Tracks |
 | ✅ | TRK-36 | Fold / unfold folder track | "תסגור את התיקייה" | תפריט: Project > Add Track > Folder · נבדק ב-Cubase האמיתי |
-| 🟢 | TRK-37 | Set track height / enlarge selected track | "תגדיל את הטרק" | תפריט: Edit > Enlarge Selected Track |
+| 🟢 | TRK-37 | Set track height / enlarge selected track | "תגדיל את הטרק" | הנחיה: גרירת הקצה התחתון של הטרק. המצב Edit > Enlarge Selected Track (כללי לכל הפרויקטים) רק בשמו ובאישור |
 | 📖 | TRK-38 | Change track time base (musical / linear) | "תעביר את הטרק לבסיס זמן מוזיקלי" | Copilot מסביר איפה: Track list / Inspector: Toggle Time Base button |
 | 📖 | TRK-39 | Show lanes (takes) on audio track | "תציג לי את הטייקים בליינים" | Copilot מסביר איפה: Track Show Lanes button |
 | 📖 | TRK-40 | Track versions: new / duplicate / next / previous | "תעשה גרסה חדשה לטרק" | Copilot מסביר איפה: Right-click track > Track Versions; Ctrl+Shift+N / D / H / G |
@@ -657,7 +657,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | WIN-08 | Zoom in/out horizontally | "זום אין" | תפריט: Edit > Zoom > Zoom In · נבדק ב-Cubase האמיתי |
 | 🟢 | WIN-09 | Zoom full | "תראה את כל השיר" | תפריט: Edit > Zoom > Zoom Full |
 | 📖 | WIN-10 | Zoom to selection | "תזמזם על הבחירה" | Copilot מסביר איפה: Alt+S |
-| 🟢 | WIN-11 | Zoom tracks exclusive | "תגדיל רק את הטרק הזה" | תפריט: Edit > Enlarge Selected Track |
+| 🟢 | WIN-11 | Zoom tracks exclusive | "תגדיל רק את הטרק הזה" | המצב Edit > Enlarge Selected Track (כללי לכל הפרויקטים): רק בשמו ובאישור |
 | 📖 | WIN-12 | Zoom vertically | "תגדיל גובה טרקים" | Copilot מסביר איפה: Shift+H / Shift+G |
 | 🟢 | WIN-13 | Create workspace | "תשמור את סידור החלונות" | תפריט: Workspaces > Add Workspace |
 | 📖 | WIN-14 | Switch workspace N | "תעבור לוורקספייס 2" | Copilot מסביר איפה: Alt+Num 1…9 |
