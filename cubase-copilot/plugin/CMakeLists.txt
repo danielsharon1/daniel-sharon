@@ -2,7 +2,7 @@
 # Audio passes through untouched. The plugin talks to Cubase over the same loopMIDI
 # Mackie Control ports the standalone app uses (opened from inside the plugin with JUCE).
 cmake_minimum_required(VERSION 3.22)
-project(CubaseCopilot VERSION 0.8.0)
+project(CubaseCopilot VERSION 0.9.0)
 
 set(CMAKE_CXX_STANDARD 20)
 
@@ -12,6 +12,24 @@ FetchContent_Declare(JUCE
     GIT_TAG 8.0.4
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
+
+# Speech on this computer (Source/Speech.h): whisper.cpp, CPU only, static. Built for AVX2 + FMA, not for the build
+# machine's own CPU; the plug-in checks the user's CPU before loading the model.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_AVX ON CACHE BOOL "" FORCE)
+set(GGML_AVX2 ON CACHE BOOL "" FORCE)
+set(GGML_FMA ON CACHE BOOL "" FORCE)
+set(GGML_F16C ON CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(whisper
+    GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
+    GIT_TAG v1.9.6
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(whisper)
 
 juce_add_plugin(CopilotPlugin
     COMPANY_NAME "Cubase Copilot"
@@ -40,7 +58,9 @@ target_sources(CopilotPlugin PRIVATE
     Source/PluginCache.cpp
     Source/SampleLibrary.cpp
     Source/HardwareInfo.cpp
-    Source/ForgeCall.cpp)
+    Source/ForgeCall.cpp
+    Source/Speech.cpp
+    Source/SpeechService.cpp)
 
 target_compile_definitions(CopilotPlugin PUBLIC
     JUCE_WEB_BROWSER=1
@@ -52,7 +72,9 @@ target_compile_definitions(CopilotPlugin PUBLIC
 target_link_libraries(CopilotPlugin
     PRIVATE
         CopilotAssets
+        whisper
         juce::juce_audio_utils
+        juce::juce_cryptography
         juce::juce_gui_extra
     PUBLIC
         juce::juce_recommended_config_flags

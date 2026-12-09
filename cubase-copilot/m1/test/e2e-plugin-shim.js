@@ -36,6 +36,9 @@ const fakeBackend = `(function () {
       if (o.type === "preview") fire({ type: "reply", id: o.id, result: U.preview(o.path) });
       if (o.type === "dragFiles") fire({ type: "reply", id: o.id, result: U.dragFiles(o.paths) });
       if (o.type === "openApp") fire({ type: "reply", id: o.id, result: U.openApp(o.name) });
+      // local speech: a check sets window.__speechMock(o, reply, fire); without one the plug-in answers as on a CPU without AVX2
+      if (o.type === "speech") { var rep = function (r) { fire({ type: "reply", id: o.id, result: r }); };
+        if (window.__speechMock) window.__speechMock(o, rep, fire); else rep(o.action === "status" ? { ok: true, ready: false, cpu: false } : { ok: false, error: "no model" }); }
       if (o.type === "forge") fire({ type: "reply", id: o.id, result: Object.assign({ rate: 44100 }, U.forge(o.path, o.body)) });
       if (o.type === "menuState") fire({ type: "reply", id: o.id, result: U.menuState(o.cmd) });
       if (o.type === "menuCommand") fire({ type: "reply", id: o.id, result: U.menuCommand(o.cmd) });
@@ -1602,6 +1605,48 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("אפשר בבקשה להכין לי קפה", /מחוץ למה ש-Copilot עושה/);
     const tt = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text).pop());
     if (tt !== "אפשר בבקשה להכין לי קפה") throw new Error("to-teach kept: " + tt);
+  });
+  await check("local voice: a one-time download on yes, then the mic records here, whisper says Hebrew or English, and the request runs", async () => {
+    await page.evaluate(() => {
+      const M = window.__speechState = { ready: false, said: [], prompts: [] };
+      window.__speechMock = (o, reply, fire) => {
+        if (o.action === "status") return reply({ ok: true, ready: M.ready, downloading: false, progress: 0, cpu: true, mb: 252 });
+        if (o.action === "download") { let p = 0; const t = setInterval(() => { p += 0.25; fire({ type: "speechProgress", progress: p }); if (p >= 1) { clearInterval(t); M.ready = true; reply({ ok: true }); } }, 80); return; }
+        if (o.action === "transcribe") { M.prompts.push(o.prompt); M.bytes = atob(o.pcm).length; const s = M.said.shift(); return reply(Object.assign({ ok: true, ms: 650 }, s)); }
+      };
+      // a mic that plays a tone for half a second, then silence: recording stops by itself after the pause
+      navigator.mediaDevices.getUserMedia = async () => {
+        const ctx = new AudioContext(), osc = ctx.createOscillator(), g = ctx.createGain(), dst = ctx.createMediaStreamDestination();
+        g.gain.value = 0.5; osc.connect(g); g.connect(dst); osc.start(); g.gain.setValueAtTime(0, ctx.currentTime + 0.5);
+        return dst.stream;
+      };
+      localStorage.removeItem("copilot.localSpeech");
+    });
+    const m0 = await page.locator(".msg.bot").count();
+    await page.click("#mic");
+    await page.locator("button", { hasText: "להוריד" }).last().waitFor({ timeout: 8000 });
+    await page.locator("button", { hasText: "להוריד" }).last().click();
+    await page.waitForFunction((m) => [...document.querySelectorAll(".msg.bot")].slice(m).some((x) => /מודל הדיבור מוכן/.test(x.textContent)), m0, { timeout: 10000 });
+    if (!(await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].some((x) => /100%/.test(x.textContent))))) throw new Error("download progress not shown");
+    // English, detected from the speech: runs, and the mic language follows
+    await page.evaluate(() => window.__speechState.said.push({ text: "mute the kick", lang: "en", he: 0.08, en: 0.9 }));
+    await page.click("#mic");
+    await until(`T("Kick").mute === true`, 12000);
+    const st = await page.evaluate(() => ({ lang: localStorage.getItem("copilot.voiceLang"), prompt: window.__speechState.prompts[0], bytes: window.__speechState.bytes }));
+    if (!/en-US/.test(st.lang || "")) throw new Error("voice language not English: " + st.lang);
+    if (!/Kick/.test(st.prompt || "")) throw new Error("prompt lacks track names: " + st.prompt);
+    if (!(st.bytes > 16000 * 2 * 0.5)) throw new Error("too little audio sent: " + st.bytes);
+    // Hebrew next, with no button pressed in between
+    await page.evaluate(() => window.__speechState.said.push({ text: "תבטל את המיוט של הקיק", lang: "he", he: 0.93, en: 0.04 }));
+    await page.click("#mic");
+    await until(`T("Kick").mute === false`, 12000);
+    if (!/he-IL/.test(await page.evaluate(() => localStorage.getItem("copilot.voiceLang")) || "")) throw new Error("voice language not Hebrew");
+    // nothing heard: said so, nothing runs
+    await page.evaluate(() => window.__speechState.said.push({ text: "", lang: "he", he: 0.5, en: 0.5 }));
+    const m1 = await page.locator(".msg.bot").count();
+    await page.click("#mic");
+    await page.waitForFunction((m) => [...document.querySelectorAll(".msg.bot")].slice(m).some((x) => /לא שמעתי/.test(x.textContent)), m1, { timeout: 10000 });
+    await page.evaluate(() => { window.__speechMock = null; });
   });
   await check("local intents (no model, no network): loose phrasings run, a likely one is asked first and then remembered, out of scope is said; nothing leaves the machine", async () => {
     const net = []; const onReq = (r) => { if (/^https?:/.test(r.url())) net.push(r.url()); }; page.on("request", onReq);

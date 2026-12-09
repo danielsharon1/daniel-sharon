@@ -5,6 +5,7 @@
 #include "PluginCache.h"
 #include "HardwareInfo.h"
 #include "SampleLibrary.h"
+#include "SpeechService.h"
 #include <thread>
 
 namespace
@@ -42,6 +43,8 @@ namespace
     } else if (m.type === "reply") {
       var f = pending[m.id];
       if (f) { delete pending[m.id]; f(m.result || {}); }
+    } else if (m.type === "speechProgress") {
+      if (window.__copilotSpeechProgress) window.__copilotSpeechProgress(m.progress);
     }
   });
   // Host features of the plugin: windows, windowInfo {title}, foreground, confirmDialog {title}, button {title, label},
@@ -210,6 +213,54 @@ void CopilotEditor::onPageMessage (const juce::var& message)
                 safe->emitToPage (juce::var (reply));
             });
         }).detach();
+    }
+    else if (type == "speech")
+    {
+        // voice on this computer (SpeechService.h): status, the one-time model download, and a request to transcribe
+        const auto action = message["action"].toString();
+        const auto id = message["id"];
+        juce::Component::SafePointer<CopilotEditor> safe (this);
+        auto send = [safe] (juce::var v) { juce::MessageManager::callAsync ([safe, v] { if (safe != nullptr) safe->emitToPage (v); }); };
+        auto replyTo = [id] (juce::var result)
+        {
+            auto* reply = new juce::DynamicObject();
+            reply->setProperty ("type", "reply");
+            reply->setProperty ("id", id);
+            reply->setProperty ("result", result);
+            return juce::var (reply);
+        };
+        if (action == "status")
+            emitToPage (replyTo (copilot::speechStatus()));
+        else if (action == "download")
+        {
+            const bool started = copilot::downloadSpeechModel (
+                [send] (double p)
+                {
+                    auto* e = new juce::DynamicObject();
+                    e->setProperty ("type", "speechProgress");
+                    e->setProperty ("progress", p);
+                    send (juce::var (e));
+                },
+                [send, replyTo] (bool ok, juce::String error)
+                {
+                    auto* o = new juce::DynamicObject();
+                    o->setProperty ("ok", ok);
+                    o->setProperty ("error", error);
+                    send (replyTo (juce::var (o)));
+                });
+            if (! started)
+            {
+                auto* o = new juce::DynamicObject();
+                o->setProperty ("ok", false);
+                o->setProperty ("error", "already downloading");
+                emitToPage (replyTo (juce::var (o)));
+            }
+        }
+        else if (action == "transcribe")
+        {
+            const auto pcm = message["pcm"].toString(), prompt = message["prompt"].toString(), lang = message["lang"].toString();
+            std::thread ([send, replyTo, pcm, prompt, lang] { send (replyTo (copilot::transcribeSpeech (pcm, prompt, lang))); }).detach();
+        }
     }
     else if (type == "dragFiles")
     {

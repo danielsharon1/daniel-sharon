@@ -64,6 +64,7 @@ form#form input { flex: 1; min-width: 0; height: 40px; background: var(--surface
 .sq { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); }
 .sq svg { width: 18px; height: 18px; }
 .sq.rec { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.sq.busy { opacity: .6; cursor: progress; }
 .sq[aria-pressed="true"] { color: var(--accent); }
 .diag { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -5934,6 +5935,15 @@ async function runCommand(text, opts = {}) {
   { for (const id of pend.keys()) msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); pend.clear(); pendOpts.clear(); }
   const t = fixVerbs(norm(text));
   { const g = honestGuard(t, text); if (g) return g(); }
+  // the local speech model, on request (also after a "no" to the mic's offer)
+  if (/(תוריד|להוריד|הורד|תתקין|להתקין).*מודל (ה)?דיבור|download (the )?speech model/i.test(text)) {
+    if (!native.available()) return bot("זיהוי הדיבור המקומי עובד רק בתוך הפלאגין ב-Cubase.");
+    const st = await speech.status();
+    if (st && st.ok && !st.cpu) return bot("המעבד במחשב הזה לא מריץ את מודל הדיבור (חסר AVX2). המיקרופון ממשיך עם הזיהוי של Windows.");
+    if (st && st.ready) { store.set(SPEECH_OPT, ""); return bot("מודל הדיבור כבר מותקן. אפשר ללחוץ על המיקרופון ולדבר."); }
+    if (st && st.downloading) return bot(`מודל הדיבור כבר יורד (${Math.round((st.progress || 0) * 100)}%).`);
+    return downloadSpeech();
+  }
   // an English menu item's whole name, before routes that take one of its words ("Use Tempo Track" is no tempo value)
   if (isEnglish(text)) { const ex = await exactMenuItem(text); if (ex) return menuCmd(ex, text); }
   // "תשנה את השם של Audio 03 ל-Bass" is a rename before anything else: "Bass" is also a synth's parameter (QA run 61)
@@ -6174,9 +6184,11 @@ async function runCommand(text, opts = {}) {
     if (/(תוסיף|הוסף|תשים|שים|תטען|טען|\badd\b|\bput\b|\bload\b)/.test(t) && pluginObject(t, text)) return insertRequest(t, text, cat);
     if (/(תפתח|פתח|תוסיף|הוסף|תיצור| צור |\bnew\b|\badd\b)/.test(t) && (/(ערוץ|טראק|\btrack\b)/.test(t) || (!cat && / (גרופ|group|קבוצה|מידי|midi|אודיו|audio) /.test(t)))) return addTrack(t, text);   // "תפתח גרופ" (live run 22)
     if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text) || effectNamed(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return insertRequest(t, text, cat);
-    if (/(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
+    // "תבטל את המיוט של הקיק" / "תוריד את הסולו מהבס" switch it off, though the word "מיוט" is in them (local voice check)
+    const OFF = "(?:ת?בטל|לבטל|תוריד|הורד|להוריד|תסיר|הסר|תכבה|כבה|לכבות) (?:את )?(?:ה-?)?";
+    if (new RegExp(OFF + "(?:מיוט|השתקה|mute)").test(t) || /(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
     if (/(תשתיק|השתק|מיוט|\bmute\b)/.test(t)) return withTarget(t, "להשתיק", (chs) => switchOn(chs, "mute", true));
-    if (/(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => switchOn(chs, "solo", false));
+    if (new RegExp(OFF + "(?:סולו|solo)").test(t) || /(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => switchOn(chs, "solo", false));
     if (/(סולו|\bsolo\b)/.test(t)) return withTarget(t, "לעשות סולו", (chs) => switchOn(chs, "solo", true));
     if (/(בטל הקלטה על|\bdisarm\b)/.test(t)) return withTarget(t, "לבטל הקלטה", (chs) => switchOn(chs, "rec", false));
     if (/(תכין להקלטה|דרוך|\barm\b)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
@@ -6347,24 +6359,109 @@ function bestHeard(alts) {
   for (const a of alts) { const k = score(a); if (k > top) { top = k; best = a; } }
   return best;
 }
-$("#mic").onclick = () => {
+// What was heard, by either recognizer: numbers said in words, "English" / "עברית" alone, else a request.
+function heard(text) {
+  const said = spokenNumbers(text);
+  if (said !== text) logLine("voice", `numbers: "${said}"`);
+  if (/^(english|in english|אנגלית|אינגליש|באנגלית)$/i.test(said)) { setVoiceLang("en-US", "said"); return bot("Listening in English now. Replies stay in Hebrew for now."); }
+  if (/^(hebrew|ivrit|in hebrew|עברית|בעברית)$/i.test(said)) { setVoiceLang("he-IL", "said"); return bot("מקשיב בעברית."); }
+  handle(said);
+}
+// The browser's recognizer: one language at a time, the language of the last request.
+function micBrowser() {
   if (!SR) return botErr("הדפדפן הזה לא תומך בזיהוי דיבור. ב-Edge זה אמור לעבוד.");
-  if (rec) { rec.stop(); return; }
   rec = new SR(); rec.lang = voiceLang; rec.interimResults = false; rec.maxAlternatives = 4;
   $("#mic").classList.add("rec");
   rec.onresult = (e) => {
     const alts = [...e.results[0]].map((x) => String(x.transcript || "").trim()).filter(Boolean);
     logLine("voice", `${voiceLang} heard: ${alts.map((a) => JSON.stringify(a)).join(" | ")}`);
-    const said = spokenNumbers(bestHeard(alts));
-    if (said !== bestHeard(alts)) logLine("voice", `numbers: "${said}"`);
-    // "English" / "אנגלית" / "עברית" / "Hebrew" alone switches the language
-    if (/^(english|in english|אנגלית|אינגליש|באנגלית)$/i.test(said)) { setVoiceLang("en-US", "said"); return bot("Listening in English now. Replies stay in Hebrew for now."); }
-    if (/^(hebrew|ivrit|in hebrew|עברית|בעברית)$/i.test(said)) { setVoiceLang("he-IL", "said"); return bot("מקשיב בעברית."); }
-    handle(said);
+    heard(bestHeard(alts));
   };
   rec.onerror = (e) => botErr(`זיהוי הדיבור נכשל: ${esc(e.error)}`);
   rec.onend = () => { $("#mic").classList.remove("rec"); rec = null; };
   rec.start();
+}
+
+/* Voice on this computer (Daniel, 2026-12-08: "it should understand by itself whether I speak Hebrew or English", and
+   nothing paid). Inside the plug-in the mic records here and whisper (plugin/Source/Speech.h) tells Hebrew from English
+   by the speech itself, then writes what was said; no button, no cloud. Its model (264 MB, free) is downloaded once, on
+   the user's yes. Without the plug-in, on an older CPU, or until then: the browser's recognizer, as before. */
+const SPEECH_OPT = "copilot.localSpeech";   // "no" once the user declined the download
+const speech = {
+  status: () => window.__copilotNative("speech", { action: "status" }),
+  download: () => window.__copilotNative("speech", { action: "download", timeout: 3600000 }),
+  transcribe: (pcm, prompt) => window.__copilotNative("speech", { action: "transcribe", pcm, prompt, timeout: 60000 }),
+};
+let recording = null;   // { stop() } while the local mic records
+// 16 kHz mono from the mic; stops by itself 1.2 s after speech ends (or at 15 s), or on stop()
+async function recordSpeech() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  const ctx = new AudioContext({ sampleRate: 16000 }), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1);
+  const chunks = []; let spoke = false, quiet = 0, done = null;
+  const finished = new Promise((r) => { done = r; });
+  const stop = () => { if (!done) return; const d = done; done = null; proc.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); ctx.close(); d(); };
+  proc.onaudioprocess = (e) => {
+    const x = new Float32Array(e.inputBuffer.getChannelData(0)); chunks.push(x);
+    let sum = 0; for (const v of x) sum += v * v;
+    const loud = Math.sqrt(sum / x.length) > 0.015, sec = x.length / 16000;
+    if (loud) { spoke = true; quiet = 0; } else if (spoke) quiet += sec;
+    if ((spoke && quiet > 1.2) || chunks.length * sec > 15) stop();
+  };
+  src.connect(proc); proc.connect(ctx.destination);
+  return { stop, finished: finished.then(() => { const n = chunks.reduce((a, c) => a + c.length, 0), pcm = new Int16Array(n); let i = 0;
+    for (const c of chunks) for (const v of c) pcm[i++] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+    return pcm; }) };
+}
+const pcmBase64 = (pcm) => { const u = new Uint8Array(pcm.buffer); let bin = ""; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(bin); };
+// names whisper should expect in this project: tracks and installed plug-ins, then studio words
+function speechPrompt() {
+  const names = [...P.channels.map(nameOf), ...(installedInstruments() || []), ...(installedEffects() || []).map((x) => x.name || x)]
+    .map((x) => String(x).replace(/_x64$/i, "")).filter((x, i, a) => x && a.indexOf(x) === i);
+  return (names.join(", ") + ". רוורב, דיליי, קומפרסור, אקולייזר, מיוט, סולו, ערוץ, ווליום, פאן.").slice(0, 600);
+}
+async function downloadSpeech() {
+  const msg = bot("מוריד את מודל הדיבור (264MB, פעם אחת)… 0%", { meta: "whisper, קוד פתוח וחינמי · אחרי ההורדה הכול רץ אצלך במחשב" });
+  window.__copilotSpeechProgress = (p) => { const tx = msg.querySelector(".txt"); if (tx) tx.textContent = `מוריד את מודל הדיבור (264MB, פעם אחת)… ${Math.round(p * 100)}%`; };
+  const r = await speech.download();
+  window.__copilotSpeechProgress = null;
+  if (!r || !r.ok) return botErr(`ההורדה לא הצליחה${r && r.error ? `: ${esc(r.error)}` : ""}. אפשר לנסות שוב עם ${b("תוריד את מודל הדיבור")}.`);
+  store.set(SPEECH_OPT, "");
+  bot("מודל הדיבור מוכן. מעכשיו אפשר ללחוץ על המיקרופון ולדבר בעברית או באנגלית, ואזהה לבד באיזו שפה.");
+}
+// true when the local recognizer took the mic click (recording, asking to download, or downloading)
+async function micLocal() {
+  if (!native.available() || store.get(SPEECH_OPT, "") === "no") return false;
+  const st = await speech.status();
+  if (!st || !st.ok || !st.cpu) { if (st && st.ok && !st.cpu) logLine("voice", "this CPU can't run the local model (needs AVX2)"); return false; }
+  if (st.downloading) { bot(`מודל הדיבור עדיין יורד (${Math.round((st.progress || 0) * 100)}%).`); return true; }
+  if (!st.ready) {
+    ask(`כדי שאזהה לבד אם אתה מדבר עברית או אנגלית, צריך להוריד פעם אחת מודל דיבור חינמי (${st.mb}MB). אחרי ההורדה הוא רץ אצלך במחשב, בלי אינטרנט ובלי תשלום. להוריד עכשיו?`,
+      [["y", "להוריד"], ["-", "לא, להמשיך כמו היום"]], (v) => {
+        if (v === "-") { store.set(SPEECH_OPT, "no"); bot(`בסדר. המיקרופון ממשיך כמו היום, בשפה של הבקשה האחרונה. אפשר להוריד מתי שתרצה: ${b("תוריד את מודל הדיבור")}.`); return micBrowser(); }
+        return downloadSpeech();
+      });
+    return true;
+  }
+  try { recording = await recordSpeech(); }
+  catch (e) { logLine("voice", "mic: " + e.message); botErr("אין גישה למיקרופון. צריך לאשר אותה בחלון ש-Windows פותח."); return true; }
+  $("#mic").classList.add("rec");
+  const pcm = await recording.finished;
+  recording = null; $("#mic").classList.remove("rec");
+  if (pcm.length < 16000 * 0.3) return true;
+  $("#mic").classList.add("busy");
+  const r = await speech.transcribe(pcmBase64(pcm), speechPrompt());
+  $("#mic").classList.remove("busy");
+  logLine("voice", `local ${r && r.lang} (he ${r && r.he != null ? (+r.he).toFixed(2) : "?"}, en ${r && r.en != null ? (+r.en).toFixed(2) : "?"}, ${r && Math.round(r.ms)} ms): ${JSON.stringify(r && r.text)}`);
+  if (!r || !r.ok) return botErr(`זיהוי הדיבור נכשל${r && r.error ? `: ${esc(r.error)}` : ""}.`), true;
+  if (!r.text) return bot("לא שמעתי מה נאמר. אפשר לנסות שוב, קרוב יותר למיקרופון."), true;
+  setVoiceLang(r.lang === "en" ? "en-US" : "he-IL", "heard");
+  heard(r.text);
+  return true;
+}
+$("#mic").onclick = async () => {
+  if (rec) return rec.stop();
+  if (recording) return recording.stop();
+  if (!(await micLocal())) micBrowser();
 };
 let tts = false, heVoice = null;
 $("#ttsBtn").onclick = () => { tts = !tts; $("#ttsBtn").setAttribute("aria-pressed", String(tts)); };
