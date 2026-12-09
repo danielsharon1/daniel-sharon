@@ -136,3 +136,18 @@ real mic, and the Copilot integration.
   more (techno 8.3, drum and bass 8.4, trance 8.5 the lowest; 9.2 over all 78). Drill had two songs under 8 and heard as pop; a plainer
   description (sliding 808s, skippy hi-hats, cold street rap) took it from 8.2 to 8.65, none under 8.2. A liquid drum and bass
   description did worse (7.8) and was left out. Installed: engine 09:30.
+- **Sound and Hebrew (2026-12-09):** Daniel: better sound, and Hebrew lyrics sung more clearly. Measured, not heard.
+  - Hebrew is now measured on its own (`hejudge.py`): the vocals are separated (HDemucs), transcribed by a Hebrew speech
+    recogniser (ivrit-ai whisper-large-v3-turbo) and compared with the lyrics, as the share of words and of letters heard.
+  - Music model: XL "sftturbo50" (turbo merged half and half with the fine-tuned model) instead of XL turbo, same size and speed.
+    Hebrew letters heard 80% → 88% (18 songs in six Israeli styles), production quality higher in 24 of 26 genres, songs 9.05 →
+    9.19 (one per genre); remixes keep more words (7.2 → 8.6), style 4.1 instead of 4.5 (within the noise of 8 pairs). The less
+    compressed turbo (Q5) needs over 4 GB: 10 minutes a song.
+  - Tried for Hebrew and dropped: lyrics with niqqud (words 33%) or in Latin letters, "clear diction" or "sung in Hebrew" in the
+    description, language "unknown", singing 25% slower, long lines split in two, 12 steps instead of 8, another solver.
+  - Finishing step (`master.py`): our mixes have 1.5–2.5 dB too much 250–500 Hz, 2.4 dB too little 6–11 kHz, are wider and a
+    little quieter than released songs. Matched fully, the mix score rose 9.1 → 9.7, but 3–4% fewer Hebrew letters were heard
+    (the EQ and the fast limiter each took some). Installed lighter: a third of each band's difference, at most 1.5 dB louder, a
+    limiter that holds its gain around peaks: mix 9.4, Hebrew as before (4 songs lower, 5 higher). On by default, not for repaint.
+  - Installed: engine 14:45 with the new model (the old one moved to `D:\vf-build\models`). Through it: Hebrew rap 93% of the
+    letters, mizrahi 81%, all at -1 dBFS peak, 40–55 s a song.

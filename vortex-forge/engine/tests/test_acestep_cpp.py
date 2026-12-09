@@ -42,7 +42,7 @@ with wave.open(str(request.with_name("r0.wav")), "wb") as w:
 def ace(tmp_path):
     models = tmp_path / "home" / "models"
     models.mkdir(parents=True)
-    for name, size in {"acestep-v15-turbo-Q8_0": 9, "acestep-v15-xl-turbo-Q4_K_M": 5, "vae-BF16": 1}.items():
+    for name, size in {"acestep-v15-turbo-Q8_0": 9, "acestep-v15-xl-turbo-Q4_K_M": 5, "acestep-v15-xl-sftturbo50-Q4_K_M": 5, "vae-BF16": 1}.items():
         (models / f"{name}.gguf").write_bytes(bytes(size))
     (tmp_path / "program.py").write_text(PROGRAM, encoding="utf-8")
     provider = AceCppProvider([sys.executable, str(tmp_path / "program.py")], models)
@@ -60,7 +60,7 @@ def test_generate_sends_the_song_and_reports_its_progress(ace, tmp_path):
     assert [t.seed for t in tracks] == [7, 8] and all(Path(t.path).parent == out for t in tracks)
     assert tracks[0].duration_s == 1 and tracks[0].bpm == 118
     first, second = ace.calls()
-    assert first["synth_model"] == "acestep-v15-xl-turbo-Q4_K_M.gguf"       # the large one, though the other file is bigger
+    assert first["synth_model"] == "acestep-v15-xl-sftturbo50-Q4_K_M.gguf"  # the large one, though the other file is bigger
     assert (first["caption"], first["duration"], first["bpm"], first["vocal_language"]) == ("pop. A song.", 63, 118, "he")
     assert first["lyrics"] == "[Chorus]\nשיר של אהבה" and second["seed"] == 8
     assert steps == sorted(steps) and steps[-1] == (1.0, "done") and ("generating (2/2)" in [m for _, m in steps])
@@ -100,7 +100,7 @@ def test_it_is_used_where_it_is_installed(ace, monkeypatch):
     assert not isinstance(make_provider(), AceCppProvider)
     (home / "acestep.cpp").mkdir()
     (home / "acestep.cpp" / acestep_cpp.PROGRAM).touch()
-    assert isinstance(make_provider(), AceCppProvider) and make_provider().health()["model"] == "acestep-v15-xl-turbo-Q4_K_M"
+    assert isinstance(make_provider(), AceCppProvider) and make_provider().health()["model"] == "acestep-v15-xl-sftturbo50-Q4_K_M"
     assert not isinstance(make_provider("acestep-api"), AceCppProvider)
     for f in home.glob("models/*turbo*"):
         f.unlink()

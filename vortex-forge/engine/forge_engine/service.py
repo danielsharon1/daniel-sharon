@@ -10,7 +10,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import tempo
+from . import master, tempo
 from .audio import convert_rate
 from .genres import find_genre, fit_tempo
 from .hum2midi import transcribe
@@ -48,7 +48,10 @@ def make_provider(name: str | None = None) -> MusicProvider:
     raise ValueError(f"Unknown provider '{name}' (use 'acestep', 'acestep-api' or 'mock')")
 
 
-def _tracks(tracks: list[Track], req: AudioRequest) -> list[dict]:
+def _tracks(tracks: list[Track], req: AudioRequest, genre=None) -> list[dict]:
+    if req.finish and genre:
+        for t in tracks:
+            master.finish_file(t.path, genre)
     if req.sample_rate:
         for t in tracks:
             convert_rate(t.path, req.sample_rate)
@@ -127,7 +130,7 @@ class ForgeService:
                 effective.duration_s = req.duration_s or natural_length(song, bpm or 120)
                 plan_timeline(song, bpm or 120, effective.duration_s)
             tracks = self.provider.generate(effective, song, caption, out, progress)
-            result: dict = {"tracks": _tracks(tracks, req), "caption": caption, "output_dir": str(out),
+            result: dict = {"tracks": _tracks(tracks, req, genre), "caption": caption, "output_dir": str(out),
                             "genre": genre.name if genre else None}
             if song and song.sections:
                 # Re-plan on the tempo/length the model actually produced.
@@ -160,7 +163,7 @@ class ForgeService:
                 if ratio != 1.0 and tempo.stretch_file(req.source_path, Path(tmp) / "source.wav", ratio):
                     effective.source_path = str(Path(tmp) / "source.wav")
                 tracks = self.provider.remix(effective, self._job_dir(job), progress)
-            return {"tracks": _tracks(tracks, req), "caption": caption, "genre": genre.name if genre else None,
+            return {"tracks": _tracks(tracks, req, genre), "caption": caption, "genre": genre.name if genre else None,
                     "tempo_ratio": round(ratio, 3)}
 
         self._spawn(job, work)

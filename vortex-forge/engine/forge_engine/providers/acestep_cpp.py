@@ -40,8 +40,9 @@ def installed() -> AceCppProvider | None:
 
 
 def _music_model(models: Path) -> Path | None:
-    """The best turbo model there: XL if installed, then the least compressed."""
-    found = sorted(models.glob("acestep-v15-*turbo*.gguf"), key=lambda p: ("-xl-" in p.name, p.stat().st_size))
+    """The best turbo model there: XL if installed, the one merged with the fine-tuned model (sftturbo50) before the plain one,
+    then the least compressed. Measured on 26 genres, sftturbo50 sounds better than turbo (production quality higher in 24)."""
+    found = sorted(models.glob("acestep-v15-*turbo*.gguf"), key=lambda p: ("-xl-" in p.name, "sftturbo" in p.name, p.stat().st_size))
     return found[-1] if found else None
 
 

@@ -22,7 +22,8 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
   Reads the project tempo, records the track input for humming, and results are dragged straight onto the timeline.
 - **engine/** – Python service. Lyrics/structure parser (English + Hebrew section names), 311 genres
   (`genre_data.py`: sound, tempo and arrangement, named in English or Hebrew),
-  job queue, hum→MIDI transcriber, section-marker MIDI export. Providers: `acestep_cpp.py` (used when installed), `acestep.py`
+  job queue, hum→MIDI transcriber, section-marker MIDI export, and a finishing step (`master.py`) that moves each track's
+  tonal balance, width and loudness toward released songs of its genre. Providers: `acestep_cpp.py` (used when installed), `acestep.py`
   (a running ACE-Step API server) and `mock.py` for working without a GPU.
 - **copilot-bridge/** – MCP server exposing the engine as tools to an AI assistant.
 
@@ -33,7 +34,7 @@ Research and design decisions (Hebrew): [docs/RESEARCH_HE.md](docs/RESEARCH_HE.m
 scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Studio needed. Manual build:
 
 1. **Music model** – run `windows\Setup-ACEStep.ps1` once: it downloads [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5)
-   XL turbo, compressed (4.1 GB), for [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp), which is in the bundle
+   XL, the turbo version merged with the fine-tuned one (sftturbo50), compressed (4.1 GB), for [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp), which is in the bundle
    (built from source by the workflow). A graphics card with 4 GB and Vulkan is enough. Afterwards **Start Vortex Forge** in
    the Start menu starts the engine, which runs the model only while it makes a track. (An ACE-Step server installed by an
    older version, with `windows\acestep_api.py`, still works where these models aren't installed.)
@@ -94,15 +95,15 @@ scripts in `windows/` (see `התחלה-מהירה.txt`). No Python or Visual Stu
 | GET | `/v1/jobs/{id}` | – (poll until `done`/`error`; `result.tracks[].path`) |
 
 Each POST that makes audio also takes `sample_rate`: the project's rate, since Cubase doesn't convert what it imports
-(default: the model's 48 kHz).
+(default: the model's 48 kHz), and `finish` (default on; not for repaint): the finishing step above.
 
 ## Tests
 
 ```
 cd engine && pip install -e .[dev] && pytest
 ```
-102 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
-the REST API end to end, finding and changing a song's tempo, and both ACE-Step providers against fakes of them.
+105 tests: lyric parsing, recognising genres, timeline planning, hum→MIDI accuracy (detuned, noisy, 24-bit, repeated notes),
+the REST API end to end, finding and changing a song's tempo, both ACE-Step providers against fakes of them, and the finishing step.
 
 ## Status / not yet verified
 
@@ -111,10 +112,14 @@ the REST API end to end, finding and changing a song's tempo, and both ACE-Step 
   45 s there, four about 90 s, and five over 6 minutes: past four, the model no longer fits in 4 GB.
 - Songs, scored by programs against real songs of each genre (how alike they sound, the music, the sound, the mix, and which of the
   words a speech recogniser hears): three songs in each of 26 genres, made as the engine makes them, average 8.3 to 9.8 out of 10
-  per genre, 9.2 in all. Single songs range from 7.4 (drum and bass) to 9.9. Nobody has judged them by ear yet.
+  per genre, 9.2 in all. Single songs range from 7.4 (drum and bass) to 9.9. Nobody has judged them by ear yet. With the model
+  and finishing step installed on 2026-12-09, one song per genre: 9.3 in all, none under 8.5 (the same songs before: 9.05).
+- Hebrew lyrics, transcribed by a Hebrew speech recogniser from the separated vocals: 88% of the letters sung are heard (18 songs
+  in six Israeli styles; 80% with the model before). Niqqud, Latin letters and slower singing were tried and did worse.
 - Remixes, scored the same way on 8 pairs of genres, slider in the middle: music 9.4, sound 9.7, mix 9.1, words 7.2, and 4.5 for sounding like
   the new genre, where released remixes by artists get 6.3. Before the tempo was changed that was about 1. A new song in the
   genre with the same words also gets about 4.6, so the rest is in the words' structure: verses written for pop, in techno.
+  With the model installed on 2026-12-09: words 8.6, style 4.1.
 - ACE-Step code and model weights are MIT (checked on the Hugging Face model card).
 - Hum→MIDI, measured on 90 recordings of people humming known melodies (HumTrans): 82% of the notes right and 84% of the
   rhythm, whatever the project's tempo (the pitch tracker before it, which still runs where the model isn't installed: 64%, and

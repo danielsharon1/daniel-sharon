@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field, model_validator
 class AudioRequest(BaseModel):
     # The Cubase project's rate: the audio is converted to it. None = as the model wrote it (48 kHz).
     sample_rate: int | None = Field(default=None, ge=8000, le=384000)
+    # Tonal balance, width and loudness moved toward released songs of the genre (master.py). Not for repaint.
+    finish: bool = True
 
 
 class GenerateRequest(AudioRequest):

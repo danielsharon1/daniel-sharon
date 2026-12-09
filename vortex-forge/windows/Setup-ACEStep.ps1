@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $root = if ($env:LOCALAPPDATA -match "[^\x00-\x7F]") { "$env:SystemDrive\VortexForge" } else { Join-Path $env:LOCALAPPDATA "VortexForge" }
 $models = Join-Path $root "models"
 New-Item -ItemType Directory -Force $models | Out-Null
-foreach ($f in "vae-BF16.gguf", "Qwen3-Embedding-0.6B-Q8_0.gguf", "acestep-v15-xl-turbo-Q4_K_M.gguf") {
+foreach ($f in "vae-BF16.gguf", "Qwen3-Embedding-0.6B-Q8_0.gguf", "acestep-v15-xl-sftturbo50-Q4_K_M.gguf") {
     if (Test-Path "$models\$f") { continue }
     Write-Host "Downloading $f..."
     # -C - carries on where a broken download stopped
