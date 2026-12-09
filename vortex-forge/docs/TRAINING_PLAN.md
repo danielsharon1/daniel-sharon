@@ -86,6 +86,18 @@ with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tenso
   training stopped at once: Kaggle's image has torchao 0.10, and peft refuses to build a LoRA next to a torchao older than
   0.16. Version 2 pins peft 0.18.1 (as on this PC) and uninstalls torchao, which nothing here uses. The result is
   `hebrew-lora.zip` in the run's Output.
+- **Kaggle version 2 ran clean** (2026-12-09, 2 h 13 min in all): pass 2 on the T4 with the encoder in fp32, then 80
+  rounds of 90 s (1.5 s a clip, 8.9 GB peak). Loss of each saved layer:
+
+  | Round | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Loss | 0.949 | 0.936 | 0.934 | 0.934 | 0.908 | 0.912 | 0.915 | 0.904 |
+
+  The loss flattens after about round 45; the held-out songs decide which layer is best, not the loss.
+  Version 2 kept the layers only inside one 615 MB zip, so a single layer could not be downloaded alone, and Chrome held
+  the zip for a confirmation click. `make_notebook.py` now also leaves each layer as its own files in the Output
+  (`hebrew-lora/epoch_*/`, 84 MB each). `real\kaggle_test.py` waits for the zip in Downloads, takes out rounds 20, 40, 60
+  and 80, and judges each.
 - Then each layer is judged on the held-out songs (`compare.py after <adapters> <name>`) against 45.4% (the model now) and
   86.4% (Daniel).
 - **This PC, paused after round 10** (Kaggle does the 80 rounds in about 2 hours; `--resume` carries on from round 10).

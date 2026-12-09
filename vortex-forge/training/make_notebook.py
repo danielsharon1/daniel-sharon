@@ -198,8 +198,7 @@ for f in (LOG, PREP_LOG):
         shutil.copy(f, dest)
 shutil.make_archive('/kaggle/working/hebrew-lora', 'zip', dest)
 shutil.rmtree(OUT, ignore_errors=True)                   # keep the output small
-shutil.rmtree(T, ignore_errors=True)
-shutil.rmtree(dest, ignore_errors=True)
+shutil.rmtree(T, ignore_errors=True)                     # dest stays: one layer can be downloaded alone (84 MB)
 print('layers:', [os.path.basename(c) for c in cands])
 subprocess.run(['ls', '-la', '/kaggle/working'])"""),
     ]
