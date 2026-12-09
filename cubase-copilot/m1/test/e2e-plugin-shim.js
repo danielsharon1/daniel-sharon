@@ -1641,12 +1641,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait('כשאני אומר "תהרוג את הקיק" תעשה "תשתיק את הקיק"', /למדתי/);
     await sayWait("תהרוג את הקיק", /Kick: mute = On/);
     await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
-    await sayWait("כשאני אומר שקט בבס תעשה תשתיק את הבס ואז סולו לקיק", /למדתי/);
-    await sayWait("שקט בבס", /Kick: solo = On/);
-    await until(`T("Bass").mute === true && T("Kick").solo === true`);
+    await sayWait("כשאני אומר שקט בסנר תעשה תשתיק את הסנר ואז סולו לקיק", /למדתי/);
+    await sayWait("שקט בסנר", /Kick: solo = On/);
+    await until(`T("Snare").mute === true && T("Kick").solo === true`);
     await sayWait('תשכח את "תהרוג את הקיק"', /שכחתי/);
     if (!(await page.evaluate(() => !JSON.parse(localStorage.getItem("copilot.intentMemo") || "{}")["תהרוג את הקיק"]))) throw new Error("not forgotten");
-    await sayWait("תבטל מיוט לבס", /Bass: mute = Off/);
+    await sayWait("תבטל מיוט לסנר", /Snare: mute = Off/);
     await sayWait("תבטל סולו לקיק", /Kick: solo = Off/);
     // not understood, then said another way that works: asked once whether to learn it, and then it runs
     await sayWait("זרבובית פלמינגו לקיק", /עוד לא למדתי|לא בטוח שהבנתי/);
