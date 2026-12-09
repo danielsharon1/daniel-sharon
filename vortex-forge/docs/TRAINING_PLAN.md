@@ -52,3 +52,30 @@ cannot do at all.
 - A free Kaggle account, phone-verified. He signs in himself. For the CLI he puts the API token file in place himself
   (`%USERPROFILE%\.kaggle\kaggle.json`).
 - The PC's GPU for one night of making clips, with Cubase closed.
+
+## Status: first layer ready to train (2026-12-09)
+
+- **Lyrics:** Daniel's own Hebrew songs, read from his Suno library (9 songs; his YouTube channel is not visible without his
+  sign-in). The song that names him is left out. Two songs (בונה חלון, צעד קטן) are held out: the layer never hears them,
+  they measure it afterwards.
+- **Clips** (`D:\vf-build\train\heclips.py`): the songs are cut into 35 pieces of 4 to 12 lines. Each training piece is sung 8
+  times by the installed model (sftturbo50 Q4_K_M) in the six Israeli styles, 30 to 60 s each; the held-out pieces 3 times.
+  `hejudge` scores each take. A take is kept if 92% of its letters are heard, or if it is one of its piece's two best and
+  at least 85% are heard. Of 240 training takes (70.5% of letters heard on average), 54 were kept: 91.1% on average, 22 at
+  92% or more, 28 of the 30 training pieces, 36 minutes in all. Pop, boom bap, psytrance and rock make up most of them; the
+  model sings drill and ballads less clearly (5 and 1 kept). The held-out takes average 65.4%: the number the layer must raise.
+  Upload: `Documents\VortexForge\אימון\vf-hebrew-clips.zip` (187 MB, FLAC).
+- **Notebook** (`training/kaggle_hebrew_lora.ipynb`, written by `training/make_notebook.py`):
+  - builds sftturbo50 from the official MIT weights (`ACE-Music/acestep-v15-xl-turbo` and `-xl-sft`, averaged 50/50 shard by
+    shard: the rule of the published merge);
+  - turns the clips into tensors, trains a rank-32 LoRA (fp16, AdamW8bit, encoder offloaded, gradient checkpointing) for up to
+    120 rounds (10 hours at most) with a checkpoint every 20, stops at once if the loss turns NaN, retries once smaller if
+    memory runs out;
+  - leaves `hebrew-lora.zip` (the last layer, the checkpoints, the log) in the run's Output. The checkpoint chosen is the one
+    that does best on the held-out songs: with about 50 clips, later rounds may learn the clips by heart.
+- **Checked here** (`D:\vf-build\train\nbtest.py`): every cell runs end to end on this PC with the 2B model on the CPU. That run
+  caught two faults that would have cost a Kaggle evening: the trainer reads tensors only from under the folder it runs in, and
+  it exits with success even when training fails. The installed runner loads the layer it writes (192 of 192 pairs merged).
+- **Not checked:** that XL fits a T4's 16 GB in fp16, and that fp16 doesn't overflow. Only a Kaggle run can tell.
+- **Daniel's part:** `Documents\VortexForge\אימון\הוראות.txt` (account with phone check, upload the clips, import the notebook,
+  Save & Run All). Then the layer is judged on the held-out songs, with and without it, before it goes into the app.

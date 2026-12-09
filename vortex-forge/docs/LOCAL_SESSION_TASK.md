@@ -156,3 +156,14 @@ real mic, and the Copilot integration.
   loads LoRAs, and a free Kaggle T4 (16 GB) should fit with 30–45 s clips. Not yet tried. Plan in `docs/TRAINING_PLAN.md`:
   first clearer Hebrew, from the model's own clearest clips, then Daniel's sound from his tracks. Needs a Kaggle account
   that Daniel opens himself.
+- **Hebrew training set and Kaggle notebook (2026-12-09):** Daniel opens Kaggle himself; lyrics from his own songs.
+  - Lyrics: 9 of his Hebrew songs from his Suno library (his YouTube channel isn't visible without his sign-in); the song
+    that names him is left out, two are held out to measure the layer.
+  - 255 takes sung by the installed model in six Israeli styles and scored by `hejudge`; the 54 clearest kept (91% of
+    letters heard on average, 36 minutes). The held-out songs average 65%.
+  - `training/kaggle_hebrew_lora.ipynb` (written by `training/make_notebook.py`) builds sftturbo50 from the official weights
+    and trains a LoRA on a free T4. Dry-run end to end here on the small model (`D:\vf-build\train\nbtest.py`); that found
+    and fixed two faults (tensor folder outside the trainer's root; failed training reported as success). The installed
+    runner loads the layer it writes. Whether XL fits the T4 is known only after the Kaggle run.
+  - For Daniel: `Documents\VortexForge\אימון` (zip of the clips, the notebook, Hebrew steps). The engine gets adapter
+    support only after a layer proves clearer on the held-out songs.
