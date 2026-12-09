@@ -6228,9 +6228,10 @@ async function runCommand(text, opts = {}) {
     const editorVerb = / [וה]?(תפתח|פתח|תראה לי|תציג|open|show) /.test(t) ? true : / [וה]?(תסגור|סגור|close|hide) /.test(t) ? false : null;
     // not "תפתח ערוץ אפקט עם ולהאלה" (a new FX channel) or "תפתח רוורב עם …"
     const newChannel = / (ערוץ|ערוצי|טרק|track|channel) /.test(t) || / עם /.test(t);
-    if (editorVerb != null && !newChannel && canAutoInsert() && !instrumentInText(t) && (cat0 || effectNamed(text) || placedHit(text))) {
-      const er = effectRequest(text, cat0 || null);
-      const chNamed = (() => { const f = findChannels(channelPart(t, er, cat0)); return Array.isArray(f) && f.length > 0; })();
+    // a channel named like an installed synth ("בבס" with MODO BASS installed, overnight sweep 2026-12-09) is still the channel
+    const edNamed = editorVerb != null && !newChannel && (cat0 || effectNamed(text) || placedHit(text)) ? (() => { const f = findChannels(channelPart(t, effectRequest(text, cat0 || null), cat0)); return Array.isArray(f) && f.length > 0; })() : false;
+    if (editorVerb != null && !newChannel && canAutoInsert() && (!instrumentInText(t) || edNamed) && (cat0 || effectNamed(text) || placedHit(text))) {
+      const chNamed = edNamed;
       if (chNamed || placedHit(text) || / (החלון|חלון|העורך|עורך|הממשק|ממשק|editor|window) /.test(t) || editorVerb === false || saysMaster(t))
         return removeEffect(t, text, cat0, null, false, editorVerb);
     }
@@ -6277,6 +6278,8 @@ async function runCommand(text, opts = {}) {
     // "תפתח ריוורב" / "תפתח ולהאלה רום": an FX channel with that effect.
     if ((cat || effectNamed(text)) && /(תפתח|פתח|open)/.test(t) && !/ (על|ערוץ|לערוץ) /.test(t)) {
       const r = effectRequest(text, cat || null);
+      // "תפתח את החלון של הקומפרסור בבס": an existing channel named is that channel's insert, never a new FX channel
+      { const f = findChannels(channelPart(t, r, cat)); if (Array.isArray(f) && f.length && canAutoInsert()) { logLine("route", `"${text}": an effect on ${f.map(nameOf).join(", ")}, not a new FX channel`); return removeEffect(t, text, cat || null, null, false, true); } }
       if (r.unknown) return askEffect(r, text, (v) => addTrack(" ערוץ אפקט ", text, { effect: v }));
       return addTrack(" ערוץ אפקט ", text, { effect: guessPluginName(text, cat) });
     }
