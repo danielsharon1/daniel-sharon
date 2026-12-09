@@ -1697,10 +1697,23 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (!/he-IL/.test(await page.evaluate(() => localStorage.getItem("copilot.voiceLang")) || "")) throw new Error("voice language not Hebrew");
     // Daniel's mic test 2026-12-09: a short English clip whisper took for Hebrew, decoded both ways, runs in English;
     // Hebrew misheard as sound-alikes ("תוותלת המיוח שלקיק") is put right before it runs
-    await page.evaluate(() => window.__speechState.said.push({ text: "ומוט קיקה", lang: "he", he: 0.04, en: 0.02, alt: "mute the kick", altLang: "en" }));
+    await page.evaluate(() => window.__speechState.said.push({ text: "מוט קיק", lang: "he", he: 0.04, en: 0.02, alt: "mute the kick", altLang: "en" }));
     await page.click("#mic");
     await until(`T("Kick").mute === true`, 12000);
     await page.evaluate(() => window.__speechState.said.push({ text: "תוותלת המיוח שלקיק.", lang: "he", he: 0.9, en: 0.02 }));
+    await page.click("#mic");
+    await until(`T("Kick").mute === false`, 12000);
+    // second mic run: numbers made up before short English, "un" heard only in the Hebrew decode, כ for ק, "עמיות"
+    await page.evaluate(() => window.__speechState.said.push({ text: "6, Kick", lang: "en", he: 0.01, en: 0.06, alt: "תשתיק את הכיק", altLang: "he" }));
+    await page.click("#mic");
+    await until(`T("Kick").mute === true`, 12000);
+    await page.evaluate(() => window.__speechState.said.push({ text: "64, Mute the Kick, Mute the", lang: "en", he: 0.03, en: 0.11, alt: "ומוטו קיקה", altLang: "he" }));
+    await page.click("#mic");
+    await until(`T("Kick").mute === false`, 12000);
+    await page.evaluate(() => window.__speechState.said.push({ text: "Mute the kick.", lang: "en", he: 0.0, en: 0.02, alt: "מוטו קיקה", altLang: "he" }));
+    await page.click("#mic");
+    await until(`T("Kick").mute === true`, 12000);
+    await page.evaluate(() => window.__speechState.said.push({ text: "תבטל את עמיות של הכיק.", lang: "he", he: 1.0, en: 0.0 }));
     await page.click("#mic");
     await until(`T("Kick").mute === false`, 12000);
     // nothing heard: said so, nothing runs
@@ -1731,6 +1744,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // a test sweep left Enlarge Selected Track on (2026-12-09): "תגדיל את הטרק" says how, and the mode itself is asked first
     const k2 = (await runs()).length;
     await sayWait("תגדיל את הטרק", /גוררים את הקצה התחתון/);
+    // the toolbar's Snap Type and quantize grid are Cubase key commands, never Edit > Quantize
+    const k3 = (await runs()).length;
+    await sayWait("תשנה את הקוונטייז לרבעיים", /Set Quantize to 4th/);
+    await sayWait("תשנה את הסנפטייפ לאיבנטס", /Snap Type: Events/);
+    if ((await runs()).slice(k3).length) throw new Error("a menu item ran: " + (await runs()).slice(k3));
     await sayWait("תפעיל Enlarge Selected Track", /מצב כללי של Cubase/);
     await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
     if ((await runs()).slice(k2).some((x) => /Enlarge Selected Track/.test(x))) throw new Error("Enlarge Selected Track was run");

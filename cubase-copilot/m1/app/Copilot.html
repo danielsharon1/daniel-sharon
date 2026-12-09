@@ -4362,7 +4362,14 @@ function nativeKey(k) {
   const r = rest.trim().toLowerCase().replace(/\s+arrow$/, "").replace(/^pad\s*/, "pad").replace(/^page ?up$/, "pgup").replace(/^page ?down$/, "pgdown").replace(/^delete$/, "del");
   return mods + r;
 }
+const SNAP_TYPES = [["events", "אירועים|איבנטס|איבנץ|איוונטס|events", "Events"], ["grid", "גריד|grid", "Grid"], ["shuffle", "שאפל|shuffle", "Shuffle"], ["magnetic", "מגנטי|magnetic", "Magnetic Cursor"]];
+const Q_GRID = [["1/4", "רבע|רבעים|רבעיים|1/4|quarter|4th", "4th"], ["1/8", "שמינית|שמיניות|1/8|8th|eighth", "8th"], ["1/16", "שש ?עשרה|שישית עשרה|1/16|16th|sixteenth", "16th"], ["1/32", "1/32|32th|32nd", "32th"], ["1/2", "חצי|חצאים|1/2|half", "2th"]];
 const KEY_HE = [
+  // "תשנה את הסנפטייפ לאיבנץ", "תשנה את הקוונטייז לרבעיים" (Daniel's mic test 2026-12-09): the toolbar's Snap Type and
+  // Quantize Presets, set by Cubase's own key commands (no menu item; with no key set, said so)
+  ...SNAP_TYPES.map(([, he, en]) => [new RegExp(` (ה?סנא?פ ?-?טייפ|snap type|סוג (ה)?(הצמדה|סנאפ|סנפ)) .*(${he}) `), "Edit", `Snap Type: ${en}`, "view", `Snap Type: ${en}`]),
+  ...Q_GRID.map(([q, he, en]) => [new RegExp(` (ה?קוונטייז|ה?קוונטיזציה|quantize|ה?גריד של ה?קוונטייז) .*(${he.replace(/\//g, "\\/")})( |$)`), "Quantize Category", `Set Quantize to ${en}`, "view", `Quantize ${q}`]),
+  [/ (ה?ריד|ה?ראית|read|קריאת אוטומציה|ה?אוטומציה) .*(לכל ה?(ערוצים|טרקים)|all tracks|לכולם) /, "Automation", "Read Automation for All Tracks On/Off", "toggle", "Read של האוטומציה בכל הערוצים"],
   [/ (כלי (ה)?עיפרון|כלי (ה)?ציור|draw tool|עיפרון) /, "Tool", "Draw Tool", "view", "כלי העיפרון (Draw)"],
   [/ (כלי (ה)?בחירה|select tool|object selection|החץ) /, "Tool", "Select Tool", "view", "כלי הבחירה"],
   [/ (כלי (ה)?טווח|range tool) /, "Tool", "Range Tool", "view", "כלי הטווח (Range)"],
@@ -6486,6 +6493,18 @@ const VOICE_WORDS = ["תבטל את", "תבטל", "תשתיק את", "תשתיק
   "תעצור", "תחזיר", "תוריד את", "המיוט", "מיוט", "הסולו", "ערוץ", "הערוץ", "אודיו", "רוורב", "דיליי", "קומפרסור", "ווליום", "אקולייזר"];
 const VOICE_HEARD = { "הרוץ": "ערוץ", "ארוץ": "ערוץ", "הארוץ": "ערוץ", "ריבר": "רוורב", "ריברב": "רוורב", "ריוורב": "רוורב",
   "המיוח": "המיוט", "המיוך": "המיוט", "מיוח": "מיוט", "ביפים": "BPM", "ביפיאם": "BPM", "ביפיאמ": "BPM", "תבטן": "תבטל", "תפטל": "תבטל" };
+// Hebrew letters whisper swaps for one another: כ/ח/ק, ת/ט, ע/א; a first ע/א may stand for ה ("עמיות" is "המיוט")
+const heSound = (w) => w.replace(/[כךחק]/g, "ק").replace(/[תט]/g, "ט").replace(/[עא]/g, "א");
+function soundsLike(w, names) {
+  const targets = [...VOICE_WORDS.filter((x) => !x.includes(" ")), ...names].filter((x) => x.length >= 3);
+  const m = w.match(/^([והבלמש]{0,2})(.+)$/);
+  for (const [pre, stem] of [["", w], [m[1], m[2]], ["ה", w.replace(/^[עא]/, "")]]) {
+    if (stem.length < 3) continue;
+    const hit = targets.find((x) => x !== stem && heSound(x) === heSound(stem));
+    if (hit) return (pre && !hit.startsWith(pre) ? pre : "") + hit;
+  }
+  return null;
+}
 function voiceFix(text) {
   const heNames = [...HE2EN.flatMap(([he]) => he), ...P.channels.map((c) => aliasOf(c) || "").filter((x) => /^[\u05d0-\u05ea]+$/.test(x))];
   const isName = (w) => heNames.includes(w) || heNames.some((n) => word(n).test(" " + w + " "));
@@ -6505,6 +6524,7 @@ function voiceFix(text) {
     else if (/^[\u05d0-\u05ea]+$/.test(w)) {
       if (/^[עא]/.test(w) && w.length >= 3 && isName(w.slice(1))) fixed = "ה" + w.slice(1);        // "עקיק" → "הקיק"
       else if (/[הא]$/.test(w) && w.length >= 4 && !isName(w) && isName(w.slice(0, -1))) fixed = w.slice(0, -1);   // "קיקה" → "קיק"
+      else if (!VOICE_WORDS.includes(w) && !isName(w) && soundsLike(w, heNames)) fixed = soundsLike(w, heNames);   // "הכיק" → "הקיק", "עמיות" → "המיוט"
       else if (!VOICE_WORDS.includes(w) && !isName(w)) {
         const k = skelHe(w);
         if (k.length >= 4) { const v = VOICE_WORDS.find((x) => skelHe(x.replace(/ /g, "")) === k) || VOICE_WORDS.find((x) => skelHe(x) .length >= 4 && !x.includes(" ") && lev(skelHe(x), k) === 1); if (v) fixed = v; }
@@ -6518,7 +6538,17 @@ function voiceFix(text) {
 }
 // Two recognitions when the language was unclear (Speech.cpp): an English request in English letters wins, else Hebrew
 function pickHeard(r) {
-  const c = [{ text: r.text || "", lang: r.lang }]; if (r.altLang) c.push({ text: r.alt || "", lang: r.altLang });
+  // English from a short clip may start with numbers whisper made up ("64, Mute the Kick, Mute the"): dropped, and so
+  // is a second start of the same words after a comma
+  const cleanEn = (t) => { const p = String(t).replace(/^[\d\s,.]+(?=[a-z])/i, "").split(/,\s*/); const f = (x) => (x || "").trim().split(/\s+/)[0].toLowerCase(); return (p.length > 1 && f(p[1]) === f(p[0]) ? p[0] : p.join(", ")).trim(); };
+  const c = [{ text: r.lang === "en" ? cleanEn(r.text || "") : r.text || "", lang: r.lang }]; if (r.altLang) c.push({ text: r.altLang === "en" ? cleanEn(r.alt || "") : r.alt || "", lang: r.altLang });
+  // "unmute the kick" came back as "Mute the kick" in English and "ומוטו קיקה" in Hebrew: the Hebrew keeps the "un"
+  const he = c.find((x) => x.lang === "he"), en = c.find((x) => x.lang === "en" && EN_START.test(x.text));
+  if (he && en && /^(ו|אנ|אן)מי?ו?טו?\s/.test(he.text.trim()) && /^mute\b/i.test(en.text)) en.text = "unmute" + en.text.slice(4);
+  if (r.altLang && he && !en && /^(ו|אנ|אן)?מי?ו?טו?\s+\S/.test(he.text.trim())) {   // "מוטו קיקה": English said in Hebrew letters
+    const un = /^(ו|אנ|אן)/.test(he.text.trim()), name = he.text.trim().split(/\s+/).slice(1).join(" ");
+    return { lang: "he", text: un ? `תבטל מיוט ל${name}` : `תשתיק את ${name}` };
+  }
   return c.find((x) => x.lang === "en" && EN_START.test(x.text)) || c.find((x) => x.lang === "he" && /[\u05d0-\u05ea]{2}/.test(x.text)) || c[0];
 }
 // What was heard, by either recognizer: numbers said in words, "English" / "עברית" alone, else a request.
