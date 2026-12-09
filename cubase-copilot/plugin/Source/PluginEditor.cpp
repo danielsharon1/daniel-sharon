@@ -6,10 +6,18 @@
 #include "HardwareInfo.h"
 #include "SampleLibrary.h"
 #include "SpeechService.h"
+#include <atomic>
 #include <thread>
 
 namespace
 {
+    // A file or folder the page names must be on this computer's own drives: no network share (\\host\…, which would
+    // send the user's Windows login hash to that host) and no device path (security review 2026-12-09).
+    bool isLocalPath (const juce::String& p)
+    {
+        return p.length() >= 3 && juce::CharacterFunctions::isLetter (p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/')
+            && ! p.contains ("\\\\") && ! p.contains ("//");
+    }
     // MENUITEMINFO fState bits (windows.h isn't included here).
     constexpr int MFS_CHECKED_BIT = 0x8, MFS_DISABLED_BITS = 0x3;
     // Runs before the page's own scripts. Provides navigator.requestMIDIAccess backed by the
@@ -45,9 +53,8 @@ namespace
       if (f) { delete pending[m.id]; f(m.result || {}); }
     }
   });
-  // Host features of the plugin: windows, windowInfo {title}, foreground, confirmDialog {title}, button {title, label},
-  // setText {title, text, enter}, close {title}, children {title}, raise, click {title, x, y, real, double},
-  // type {text}, key {key}, logRequest {line}. Input goes only to Cubase's own windows (see HostWindows.h).
+  // Host features of the plugin: window.__copilotNative(type, payload) -> Promise of the reply. The types are handled in
+  // CopilotEditor::onPageMessage and hostReply. Input goes only to Cubase's own windows (see HostWindows.h).
   var pending = {}, nextId = 1;
   window.__copilotNative = function (type, payload) {
     return new Promise(function (resolve) {
@@ -167,15 +174,16 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     {
         // a large library takes seconds to index: off the message thread, answered when done
         juce::StringArray roots, words;
-        if (auto* a = message["roots"].getArray()) for (const auto& r : *a) roots.add (r.toString());
+        if (auto* a = message["roots"].getArray()) for (const auto& r : *a) if (isLocalPath (r.toString())) roots.add (r.toString());
         if (auto* a = message["words"].getArray()) for (const auto& w : *a) words.add (w.toString());
         const auto id = message["id"];
         const int max = (int) message.getProperty ("max", 40);
-        if ((bool) message.getProperty ("fresh", false))
-            copilot::forgetSampleIndex();
+        const bool fresh = (bool) message.getProperty ("fresh", false);
         juce::Component::SafePointer<CopilotEditor> safe (this);
-        std::thread ([safe, roots, words, max, id]
+        std::thread ([safe, roots, words, max, id, fresh]
         {
+            if (fresh)
+                copilot::forgetSampleIndex();   // waits for a scan in progress: never on the message thread (Cubase's UI)
             auto result = copilot::findSamples (roots, words, max);
             juce::MessageManager::callAsync ([safe, result, id]
             {
@@ -251,8 +259,21 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         }
         else if (action == "transcribe")
         {
-            const auto pcm = message["pcm"].toString(), prompt = message["prompt"].toString(), lang = message["lang"].toString();
-            std::thread ([send, replyTo, pcm, prompt, lang] { send (replyTo (copilot::transcribeSpeech (pcm, prompt, lang))); }).detach();
+            // at most 60 s of 16 kHz 16-bit audio (base64), and two requests waiting at a time
+            static std::atomic<int> waiting { 0 };
+            const auto pcm = message["pcm"].toString(), prompt = message["prompt"].toString().substring (0, 1000);
+            if (pcm.length() > 60 * 32000 * 4 / 3 + 8 || waiting.load() >= 2)
+            {
+                auto* o = new juce::DynamicObject();
+                o->setProperty ("ok", false);
+                o->setProperty ("error", pcm.length() > 60 * 32000 * 4 / 3 + 8 ? "too long" : "busy");
+                emitToPage (replyTo (juce::var (o)));
+            }
+            else
+            {
+                ++waiting;
+                std::thread ([send, replyTo, pcm, prompt] { auto r = copilot::transcribeSpeech (pcm, prompt, {}); --waiting; send (replyTo (r)); }).detach();
+            }
         }
     }
     else if (type == "dragFiles")
@@ -260,7 +281,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         // started from a mouse-down in the chat: the drag goes on with the button still held (Windows DoDragDrop),
         // so the user drops the sound on a track in Cubase
         juce::StringArray files;
-        if (auto* a = message["paths"].getArray()) for (const auto& p : *a) if (juce::File (p.toString()).existsAsFile()) files.add (p.toString());
+        if (auto* a = message["paths"].getArray()) for (const auto& p : *a) if (isLocalPath (p.toString()) && juce::File (p.toString()).existsAsFile()) files.add (p.toString());
         auto* result = new juce::DynamicObject();
         result->setProperty ("ok", ! files.isEmpty() && juce::DragAndDropContainer::performExternalDragDropOfFiles (files, false, this));
         auto* reply = new juce::DynamicObject();
@@ -274,7 +295,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         auto* result = new juce::DynamicObject();
         const auto path = message["path"].toString();
         if (path.isEmpty()) { processor.stopPreview(); result->setProperty ("ok", true); }
-        else result->setProperty ("ok", processor.startPreview (juce::File (path)));
+        else result->setProperty ("ok", isLocalPath (path) && processor.startPreview (juce::File (path)));
         auto* reply = new juce::DynamicObject();
         reply->setProperty ("type", "reply");
         reply->setProperty ("id", message["id"]);
@@ -517,7 +538,7 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         const auto file = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                               .getChildFile ("CubaseCopilot").getChildFile ("requests-to-teach.jsonl");
         file.getParentDirectory().createDirectory();
-        result->setProperty ("ok", file.appendText (message["line"].toString().replaceCharacters ("\r\n", "  ") + "\n", false, false, "\n"));
+        result->setProperty ("ok", file.appendText (message["line"].toString().substring (0, 4000).replaceCharacters ("\r\n", "  ") + "\n", false, false, "\n"));
         result->setProperty ("path", file.getFullPathName());
     }
     else

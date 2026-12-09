@@ -18,7 +18,9 @@ const check = async (name, fn) => {
 
 (async () => {
   const browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 420, height: 780 } });
+  // bypassCSP: the checks' own helpers evaluate strings, which the page's CSP forbids; the app itself is run under it by
+  // the "content security policy" check in e2e-plugin-shim.js
+  page = await browser.newPage({ bypassCSP: true, viewport: { width: 420, height: 780 } });
   const errors = [];
   page.on("pageerror", (e) => { errors.push(e.message); if (process.env.STACK) console.log("PAGEERR", e.stack); });
   await page.addInitScript({ content: (process.env.DEBUG ? "window.__copilotDebug=1;" : "") + mockSrc });
@@ -207,7 +209,7 @@ const check = async (name, fn) => {
     if (await M(`T("Kick").mute`)) throw new Error("mute left on");
   });
   await check("joining a running project: already-muted kick stays muted, faders known (MOTORS resync)", async () => {
-    const p3 = await browser.newPage();
+    const p3 = await browser.newPage({ bypassCSP: true });
     p3.on("pageerror", (e) => errors.push("p3: " + e.message));
     await p3.addInitScript({ content: 'window.__MCU_PRESET = function (S) { S.tracks[0].mute = true; S.tracks[1].fader = 9000; };' + mockSrc });
     await p3.goto("file://" + path.join(ROOT, "app/Copilot.html"));
@@ -220,7 +222,7 @@ const check = async (name, fn) => {
     await p3.close();
   });
   await check("custom port names (Windows MIDI Services loopback) via the port picker", async () => {
-    const p2 = await browser.newPage();
+    const p2 = await browser.newPage({ bypassCSP: true });
     p2.on("pageerror", (e) => errors.push("p2: " + e.message));
     await p2.addInitScript({ content: 'window.__MCU_PORT_NAMES = { in: "Default App Loopback (A)", out: "Default App Loopback (A)" };' + mockSrc });
     await p2.goto("file://" + path.join(ROOT, "app/Copilot.html"));

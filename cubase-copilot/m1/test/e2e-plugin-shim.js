@@ -74,7 +74,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
 
 (async () => {
   const browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 440, height: 760 } });
+  // bypassCSP: the checks' own helpers evaluate strings, which the page's CSP forbids; the app itself is run under it by
+  // the "content security policy" check in e2e-plugin-shim.js
+  page = await browser.newPage({ bypassCSP: true, viewport: { width: 440, height: 760 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript({ content: "window.__keyCommands = " + fs.readFileSync(path.join(ROOT, "test/fixtures/key-commands.json"), "utf8") + ";" });
@@ -1605,6 +1607,35 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("אפשר בבקשה להכין לי קפה", /מחוץ למה ש-Copilot עושה/);
     const tt = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text).pop());
     if (tt !== "אפשר בבקשה להכין לי קפה") throw new Error("to-teach kept: " + tt);
+  });
+  await check("names that carry markup stay text: no script from a track, plug-in or file name runs in the chat, now or after a restart", async () => {
+    const out = await page.evaluate(() => window.__copilot.safeHtml('<b>ok</b><img src=x onerror="window.__pwned=1"><svg onload="window.__pwned=2"></svg><a href="javascript:window.__pwned=3">x</a><button data-pend="1" onclick="window.__pwned=4">y</button><script>window.__pwned=5<\/script>'));
+    if (/onerror|onload|onclick|javascript:|<img|<svg|<script/i.test(out) || !/<b>ok<\/b>/.test(out) || !/data-pend="1"/.test(out)) throw new Error("not cleaned: " + out);
+    await sayWait('<img src=x onerror="window.__pwned=6">', /עוד לא למדתי|לא בטוח|מחוץ/);
+    await page.waitForTimeout(300);
+    if (await page.evaluate(() => window.__pwned)) throw new Error("script ran: " + (await page.evaluate(() => window.__pwned)));
+    const csp = await page.evaluate(() => (document.querySelector('meta[http-equiv="Content-Security-Policy"]') || {}).content || "");
+    if (!/connect-src 'none'/.test(csp)) throw new Error("no CSP: " + csp);
+  });
+  await check("content security policy: the app runs under it in the plug-in (connects, lists tracks, mutes), with no violation", async () => {
+    const p2 = await browser.newPage();   // no bypassCSP: the page's own rules apply
+    const errs = [];
+    p2.on("pageerror", (e) => errs.push(e.message));
+    p2.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) errs.push(m.text()); });
+    await p2.addInitScript({ content: "document.addEventListener('securitypolicyviolation', (e) => (window.__cspv = window.__cspv || []).push(e.violatedDirective + ' ' + e.blockedURI));" });
+    await p2.addInitScript({ content: "window.__keyCommands = " + fs.readFileSync(path.join(ROOT, "test/fixtures/key-commands.json"), "utf8") + ";" });
+    await p2.addInitScript({ content: "window.__cubaseMenu = " + fs.readFileSync(path.join(ROOT, "test/fixtures/cubase-menu.json"), "utf8") + ";" });
+    await p2.addInitScript({ content: mockSrc + "\n" + fakeBackend + "\n" + shim });
+    await p2.goto("file://" + path.join(ROOT, "app/Copilot.html"));
+    const poll = async (fn, arg, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await p2.waitForTimeout(200)) if (await p2.evaluate(fn, arg)) return; throw new Error("timed out: " + fn); };
+    await poll(() => window.__copilot && window.__copilot.P.channels.length === 13);
+    await p2.fill("#input", "תשתיק את הקיק"); await p2.press("#input", "Enter");
+    await poll(() => window.__mcu.byName("Kick").mute === true);
+    await p2.fill("#input", "תבטל מיוט לקיק"); await p2.press("#input", "Enter");
+    await poll(() => window.__mcu.byName("Kick").mute === false);
+    const v = await p2.evaluate(() => window.__cspv || []);
+    await p2.close();
+    if (v.length || errs.length) throw new Error("CSP: " + [...v, ...errs].join(" | ").slice(0, 300));
   });
   await check("the user teaches Copilot in the chat: a phrase for a request, steps joined by 'ואז' (said with no quotes), forgetting it, and learning a rephrasing", async () => {
     await sayWait('כשאני אומר "תהרוג את הקיק" תעשה "תשתיק את הקיק"', /למדתי/);

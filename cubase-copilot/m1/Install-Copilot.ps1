@@ -90,7 +90,8 @@ if ($vstZip) {
   # Many studio PCs already allow writing there; only ask Windows for permission when needed.
   try { Expand-Archive -LiteralPath $vstZip -DestinationPath $vstDir -Force -ErrorAction Stop; $installed = $true } catch { }
   if (-not $installed) {
-    $cmd = "Expand-Archive -LiteralPath '$vstZip' -DestinationPath '$vstDir' -Force"
+    # quotes doubled: a ' in a folder name must not end the string in this elevated command
+    $cmd = "Expand-Archive -LiteralPath '$($vstZip -replace "'", "''")' -DestinationPath '$($vstDir -replace "'", "''")' -Force"
     try {
       $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd)
     } catch { Say "Plugin install was cancelled or failed: $($_.Exception.Message)" 'Red' }

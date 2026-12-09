@@ -32,7 +32,7 @@ namespace copilot
         bool loaded() const { return ctx != nullptr; }
 
         // 16 kHz mono samples in [-1, 1]. `prompt` biases the words toward this project's names (tracks, plug-ins);
-        // `lang` "he" or "en" skips detection (the user's own choice), empty detects it.
+        // `lang` "he" or "en" skips detection (used by the native tests), empty detects it.
         SpeechResult transcribe (const std::vector<float>& pcm, const std::string& prompt = {}, const std::string& lang = {});
 
     private:

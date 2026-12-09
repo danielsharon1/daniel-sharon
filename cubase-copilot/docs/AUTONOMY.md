@@ -14,7 +14,7 @@ that depends on nothing." No cloud API, no per-request cost, works offline. Ever
 | Local engine | plug-in | The routes in `m1/app/Copilot.html`: exact phrasings, channel names, amounts, menu phrasings | Done, grows from QA |
 | Local intents | plug-in | A request the routes didn't take is compared with a bank of example phrasings (Hebrew and English) by character n-grams: no model, no download, under 2 ms. The intent becomes one command the engine understands | Done (`INTENT_BANK`, `intentLocal`, `useLocal`) |
 | Check and run | plug-in | Sure matches run; likely ones are asked first with the next guess; deletes and recording keep their own confirmation; everything has undo | Done |
-| Memory | plug-in | An answer that ran is kept per request (`copilot.brainMemo`); the same words next time run without asking | Done |
+| Memory | plug-in | An answer that ran is kept per request (`copilot.intentMemo`); the same words next time run without asking. The user also teaches phrases in the chat ("כשאני אומר X תעשה Y") | Done |
 | Speech | plug-in | Language detected automatically, Hebrew or English | whisper.cpp in the plug-in (see below); live mic test pending |
 
 New plug-ins need no code: discovery lists them and their parameters, "תפתח X" and "תשים X על Y" find them by name,

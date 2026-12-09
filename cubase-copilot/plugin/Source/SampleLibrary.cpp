@@ -151,6 +151,21 @@ juce::Array<juce::File> startMenuFolders()
     return dirs;
 }
 
+static bool isSystemShortcut (const juce::File& lnk)
+{
+    const auto path = lnk.getFullPathName().toLowerCase();
+    for (const auto* dir : { "\\windows powershell\\", "\\system tools\\", "\\administrative tools\\", "\\windows tools\\",
+                             "\\windows system\\", "\\accessibility\\", "\\accessories\\", "\\windows terminal" })
+        if (path.contains (dir))
+            return true;
+    const auto flat = lnk.getFileNameWithoutExtension().toLowerCase().removeCharacters (" -_.");
+    for (const auto* word : { "powershell", "commandprompt", "cmd", "terminal", "regedit", "registry", "run", "wscript", "cscript",
+                              "mshta", "taskscheduler", "computermanagement", "services", "policy", "controlpanel", "bash", "wsl" })
+        if (flat == word || flat.startsWith (word))
+            return true;
+    return false;
+}
+
 juce::var findAppShortcuts (const juce::Array<juce::File>& dirs, const juce::String& want)
 {
     const auto key = want.toLowerCase().removeCharacters (" -_.");
@@ -165,8 +180,10 @@ juce::var findAppShortcuts (const juce::Array<juce::File>& dirs, const juce::Str
         {
             const auto name = f.getFile().getFileNameWithoutExtension();
             const auto flat = name.toLowerCase().removeCharacters (" -_.");
-            // the app itself, not its uninstaller or help
-            if (flat.contains (key) && ! flat.contains ("uninstall") && ! flat.contains ("help") && ! flat.contains ("readme"))
+            // the app itself, not its uninstaller or help; never a shell or a system tool, whatever the page asks for
+            // (security review 2026-12-09: a name injected into the page could otherwise start PowerShell)
+            if (flat.contains (key) && ! flat.contains ("uninstall") && ! flat.contains ("help") && ! flat.contains ("readme")
+                && ! isSystemShortcut (f.getFile()))
             {
                 auto* o = new juce::DynamicObject();
                 o->setProperty ("name", name);

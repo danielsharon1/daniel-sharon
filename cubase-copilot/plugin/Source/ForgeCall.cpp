@@ -34,7 +34,18 @@ juce::var forgeCall (const juce::String& path, const juce::String& jsonBody)
         return reply;
     }
 
-    result->setProperty ("body", juce::JSON::parse (stream->readEntireStreamAsString()));
+    // the engine's answers are small JSON: read at most 4 MB, so another program on that port can't exhaust memory
+    juce::MemoryBlock body;
+    constexpr size_t limit = 4 * 1024 * 1024;
+    char chunk[16384];
+    for (int n; body.getSize() <= limit && (n = stream->read (chunk, (int) sizeof (chunk))) > 0;)
+        body.append (chunk, (size_t) n);
+    if (body.getSize() > limit)
+    {
+        result->setProperty ("error", "TOO_LARGE");
+        return reply;
+    }
+    result->setProperty ("body", juce::JSON::parse (body.toString()));
     result->setProperty ("status", status);
     result->setProperty ("ok", status >= 200 && status < 300);
     return reply;

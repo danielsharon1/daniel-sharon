@@ -2,6 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cubase Copilot</title>
 <script src="config.js" onerror="window.COPILOT_ENV = window.COPILOT_ENV || {}"></script>
@@ -1673,8 +1674,18 @@ function saveChat() {
 function restoreChat() {
   let html = ""; try { html = localStorage.getItem("copilot.chat") || ""; } catch (e) {}
   if (!html) return false;
-  msgs.innerHTML = html; msgs.querySelectorAll("button[data-pend]").forEach((x) => (x.disabled = true));
+  msgs.innerHTML = safeHtml(html); msgs.querySelectorAll("button[data-pend]").forEach((x) => (x.disabled = true));
   msgs.scrollTop = msgs.scrollHeight; return true;
+}
+// Everything the chat shows passes here: names come from Cubase, plug-ins, files and devices, and a name like
+// <img onerror=…> must stay text (security review 2026-12-09). Elements that run or load anything go, and so do event
+// attributes and javascript: links; the chat's own markup (div, span, b, bdi, button, input…) stays.
+const UNSAFE_TAGS = "script,style,iframe,frame,frameset,object,embed,link,meta,base,img,video,audio,source,track,svg,math,template,form,portal";
+function safeHtml(html) {
+  const t = document.createElement("template"); t.innerHTML = String(html);
+  t.content.querySelectorAll(UNSAFE_TAGS).forEach((x) => x.remove());
+  t.content.querySelectorAll("*").forEach((x) => { for (const a of [...x.attributes]) if (/^on/i.test(a.name) || /^\s*(javascript|data|vbscript):/i.test(a.value) && /^(href|src|action|formaction|xlink:href)$/i.test(a.name)) x.removeAttribute(a.name); });
+  return t.innerHTML;
 }
 function addUser(text) { const el = document.createElement("div"); el.className = "msg user"; el.textContent = text; msgs.append(el); msgs.scrollTop = msgs.scrollHeight; saveChat(); }
 function bot(html, { card = "", meta = "", err = false } = {}) {
@@ -1683,7 +1694,7 @@ function bot(html, { card = "", meta = "", err = false } = {}) {
   // a side is a value as b() writes it (<bdi>…</bdi>, spaces and all) or a bare token with its unit (tester, live: "<bdi>" didn't match)
   if (html) { const side = "(?:<(?:bdi|b)>[^<]*</(?:bdi|b)>|≈?[^\\s<>]+(?:\\s(?:dB|ms|%|Hz|st))?)";
     html = String(html).replace(new RegExp(`(${side}) → (${side})`, "g"), '<span dir="ltr" class="chg">$1 → $2</span>'); }
-  el.innerHTML = (html ? `<div class="txt">${html}</div>` : "") + card + (meta ? `<div class="meta">${meta}</div>` : "");
+  el.innerHTML = safeHtml((html ? `<div class="txt">${html}</div>` : "") + card + (meta ? `<div class="meta">${meta}</div>` : ""));
   msgs.append(el); msgs.scrollTop = msgs.scrollHeight; if (html) speak(html); saveChat(); return el;
 }
 const botErr = (html) => bot(html, { err: true });
@@ -1782,7 +1793,7 @@ async function undoLast() {
   const ok = await j.undo();
   if (ok) for (const id of j.cards || []) { pend.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); }   // its question is moot (live run 20)
   if (!ok) journal.push(j);   // still the last action: the next "בטל" tries it again, never an earlier one (live run 17)
-  bot(ok ? `ביטלתי: ${j.label}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase. "בטל" ינסה שוב את אותה פעולה.`, { err: !ok, meta: "Undo של Copilot" });
+  bot(ok ? `ביטלתי: ${esc(j.label)}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase. "בטל" ינסה שוב את אותה פעולה.`, { err: !ok, meta: "Undo של Copilot" });
 }
 
 /* ---- Pending questions ---- */
@@ -4560,7 +4571,7 @@ async function stripCmd(req, t, text) {
       if (req.param) {
         const r = await drv.strip(ch, req.cat, { param: req.param, ...req.want });
         logLine("mcu", `strip ${req.cat} ${req.pname} ${ch.title}: ${JSON.stringify(r)}`);
-        if (r.error === "NOT_LOADED") { bot(`אין ${req.he} ב-Channel Strip של ${where}. אפשר להוסיף: "תשים ${req.he} בסטריפ של ${nameOf(ch)}".`, { err: true }); continue; }
+        if (r.error === "NOT_LOADED") { bot(`אין ${req.he} ב-Channel Strip של ${where}. אפשר להוסיף: "תשים ${esc(req.he)} בסטריפ של ${esc(nameOf(ch))}".`, { err: true }); continue; }
         if (r.error === "NO_PAGE") {
           const opened = native.available() ? await openChannelSettings(ch) : { ok: false };
           if (opened.ok) P.leaveFocus = true;
@@ -4626,7 +4637,7 @@ async function eqCmd(req, t, text) {
         bot(`${opened.ok ? `פתחתי את ${b("Channel Settings")} של ${where}. ` : ""}לואו-קאט, היי-קאט וסוג הבנד (שלף, פילטר) לא נגישים דרך Mackie Control: הם ב-Channel Settings, באזור ${b("Pre")} (Low Cut / High Cut) או בתפריט הסוג של כל בנד ב-${b("Equalizer")}.`);
         continue;
       }
-      if (req.ask) { bot(`כמה לשנות, ובאיזה תדר או בנד? למשל: "תוריד 3 דציבל ב-800 הרץ ב${nameOf(ch)}" או "תעלה את הבנד השני ב-2 דציבל".`); return; }
+      if (req.ask) { bot(`כמה לשנות, ובאיזה תדר או בנד? למשל: "תוריד 3 דציבל ב-800 הרץ ב${esc(nameOf(ch))}" או "תעלה את הבנד השני ב-2 דציבל".`); return; }
       if (req.read) {
         const r = await drv.eq(ch, {}); logLine("mcu", `eq read ${ch.title}: ${JSON.stringify(r)}`);
         if (!r.ok) { botErr(`לא הצלחתי לקרוא את ה-EQ של ${where} (${esc(r.error)}).`); continue; }
@@ -5218,10 +5229,10 @@ async function forgeRun(req) {
     if (!r.ok) { if (++misses > 8) return botErr("החיבור ל-Vortex Forge נותק באמצע היצירה."); continue; }
     misses = 0; j = r.body;
     if (j.status === "done" || j.status === "error") break;
-    const tx = msg.querySelector(".txt"); if (tx) tx.innerHTML = `${head}… ${Math.round((j.progress || 0) * 100)}%`;
+    const tx = msg.querySelector(".txt"); if (tx) tx.innerHTML = safeHtml(`${head}… ${Math.round((j.progress || 0) * 100)}%`);
   }
   if (!j || j.status !== "done") return botErr(`היצירה של ${b(esc(what))} לא הצליחה${j && j.error ? `: ${esc(String(j.error).slice(0, 200))}` : "."}`);
-  { const tx = msg.querySelector(".txt"); if (tx) tx.innerHTML = `${head}. מוכן.`; saveChat(); }
+  { const tx = msg.querySelector(".txt"); if (tx) tx.innerHTML = safeHtml(`${head}. מוכן.`); saveChat(); }
   const nameIn = (p) => String(p).split(/[\\/]/).pop();
   const file = (p, folder) => ({ path: p, name: nameIn(p), folder });
   const files = j.result.tracks.map((x) => file(x.path, "Vortex Forge"));
@@ -6451,7 +6462,9 @@ function speechPrompt() {
   return (names.join(", ") + ". רוורב, דיליי, קומפרסור, אקולייזר, מיוט, סולו, ערוץ, ווליום, פאן.").slice(0, 600);
 }
 // the model in the background when it's missing: nothing is shown or asked; tried again on the next load if it failed
-async function ensureSpeechModel() {
+let speechFetch = null;   // one fetch at a time: the call at load and a later one share it
+function ensureSpeechModel() { return speechFetch || (speechFetch = fetchSpeechModel().finally(() => { speechFetch = null; })); }
+async function fetchSpeechModel() {
   if (!native.available()) return;
   const st = await speech.status();
   if (!st || !st.ok || !st.cpu || st.ready || st.downloading) return;
@@ -6498,7 +6511,7 @@ function speak(html) {
 /* ---- Diagnostics ---- */
 function marker() {
   const ul = $("#checks"); ul.innerHTML = "";
-  return (ok, text) => { const li = document.createElement("li"); li.className = ok === null ? "" : ok ? "ok" : "bad"; li.innerHTML = text; ul.append(li); logLine("#", `${ok} ${li.textContent}`); };
+  return (ok, text) => { const li = document.createElement("li"); li.className = ok === null ? "" : ok ? "ok" : "bad"; li.innerHTML = safeHtml(text); ul.append(li); logLine("#", `${ok} ${li.textContent}`); };
 }
 $("#runChecks").onclick = async () => {
   const mark = marker();
@@ -6574,7 +6587,7 @@ $("#savePorts").onclick = async () => {
 };
 $("#resetPorts").onclick = () => { store.set("copilot.ports", null); fillPortPickers(); };
 
-window.__copilot = { get drv() { return drv; }, TRANSPORT, P, handle, posToDb, dbToPos, LOG, toggleSupport, ensureSpeechModel };
+window.__copilot = { get drv() { return drv; }, TRANSPORT, P, handle, posToDb, dbToPos, LOG, toggleSupport, ensureSpeechModel, safeHtml };
 boot();
 </script>
 </body>

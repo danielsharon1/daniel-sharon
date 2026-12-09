@@ -51,9 +51,14 @@ bool CopilotProcessor::startPreview (const juce::File& file)
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-    if (reader == nullptr || reader->sampleRate <= 0)
+    // a sample's header is not trusted: a tiny file can claim 2^31 frames at any rate, and JUCE allocates what it says
+    // (security review 2026-12-09). Real rates only, at most 30 s, and an uncompressed file no longer than it is.
+    if (reader == nullptr || reader->sampleRate < 8000 || reader->sampleRate > 384000 || reader->lengthInSamples <= 1)
         return false;
-    const auto frames = (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 30));
+    auto most = (juce::int64) (reader->sampleRate * 30);
+    if (! reader->usesFloatingPointData && reader->bitsPerSample >= 8 && (file.hasFileExtension ("wav;aif;aiff")))
+        most = juce::jmin (most, file.getSize() / (juce::int64) (juce::jmax (1u, reader->numChannels) * (reader->bitsPerSample / 8)));
+    const auto frames = (int) juce::jmin<juce::int64> (reader->lengthInSamples, most);
     juce::AudioBuffer<float> buf ((int) juce::jlimit (1u, 2u, reader->numChannels), frames);
     if (frames <= 1 || ! reader->read (&buf, 0, frames, 0, true, buf.getNumChannels() > 1))
         return false;

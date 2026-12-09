@@ -39,7 +39,6 @@ public:
     // insert's output (Stereo Out) at -6 dB, so the user hears it through Cubase. Returns false if it can't be read.
     bool startPreview (const juce::File& file);
     void stopPreview();
-    bool isPreviewing() const { return previewOn.load(); }
 
     MidiBridge bridge;   // lives as long as the plugin, so ports stay open while the window is closed
 

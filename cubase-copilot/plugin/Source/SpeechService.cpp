@@ -86,7 +86,9 @@ namespace copilot
         auto* o = new juce::DynamicObject();
         juce::var result (o);
         static std::mutex lock;   // one request at a time; the model is loaded once and kept
-        static std::unique_ptr<Speech> speech;
+        // never destroyed: on Cubase's exit a transcription may still run on its thread, and a static destructor
+        // freeing the model under it would crash Cubase (the OS frees the memory anyway)
+        static Speech* speech = nullptr;
         const std::lock_guard<std::mutex> guard (lock);
 
         if (! cpuCanRun()) { o->setProperty ("error", "cpu"); return result; }
@@ -95,8 +97,8 @@ namespace copilot
         if (speech == nullptr)
         {
             const int threads = juce::jlimit (1, 8, juce::SystemStats::getNumCpus() - 1);
-            speech = std::make_unique<Speech> (f.getFullPathName().toStdString(), threads);
-            if (! speech->loaded()) { speech.reset(); o->setProperty ("error", "model failed to load"); return result; }
+            speech = new Speech (f.getFullPathName().toStdString(), threads);
+            if (! speech->loaded()) { delete speech; speech = nullptr; o->setProperty ("error", "model failed to load"); return result; }
         }
 
         juce::MemoryOutputStream raw;

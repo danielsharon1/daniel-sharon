@@ -16,7 +16,9 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
   });
 
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 420, height: 760 } });
+  // bypassCSP: the checks' own helpers evaluate strings, which the page's CSP forbids; the app itself is run under it by
+  // the "content security policy" check in e2e-plugin-shim.js
+  const page = await browser.newPage({ bypassCSP: true, viewport: { width: 420, height: 760 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript({ content: mockSrc + `\nwindow.addEventListener("DOMContentLoaded", () => window.__mockCubase.boot(${JSON.stringify(scriptSrc)}));` });

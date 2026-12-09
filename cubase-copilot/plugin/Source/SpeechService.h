@@ -4,7 +4,7 @@
 #include <functional>
 
 // Voice on this computer for the chat (Speech.h does the recognition). The model is an open whisper model
-// (ggml-small-q8_0, 264 MB, MIT), downloaded once from Hugging Face on the user's yes and checked by its SHA-256;
+// (ggml-small-q8_0, 264 MB, MIT), installed by the installer, or fetched by the plug-in in the background when missing, and checked by its SHA-256;
 // it stays loaded between requests, and editors (a closed and reopened Copilot window) share it.
 namespace copilot
 {

@@ -23,7 +23,14 @@ private:
     static std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& url);
 
     CopilotProcessor& processor;
-    juce::WebBrowserComponent web;
+    // The view only ever shows Copilot's own page: native features are offered to every page it loads, so a link,
+    // a dropped file or injected script must not take it elsewhere (security review 2026-12-09).
+    struct CopilotWeb : juce::WebBrowserComponent
+    {
+        using juce::WebBrowserComponent::WebBrowserComponent;
+        bool pageAboutToLoad (const juce::String& url) override { return url.startsWith (getResourceProviderRoot()); }
+    };
+    CopilotWeb web;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CopilotEditor)
 };
