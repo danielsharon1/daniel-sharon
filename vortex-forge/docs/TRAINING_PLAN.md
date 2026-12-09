@@ -131,7 +131,32 @@ with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tenso
   (`%USERPROFILE%\.kaggle\kaggle.json`).
 - His approval to use his own songs from his channel (given 2026-12-09), and his lyrics where a description lacks them.
 
-## Status: first layer ready to train (2026-12-09)
+## Status: first layer trained and measured (2026-12-10)
+
+The Kaggle layers make the model sing Daniel's held-out Hebrew lines much more clearly. Letters the recogniser hears, the
+same captions, lyrics and seeds with and without the layer (`real\compare.py`; the two held-out songs are in no training
+clip):
+
+| Layer | 12 takes (seeds 11, 22, 33) | 24 takes (seeds 11 to 66) |
+| --- | --- | --- |
+| none (the model now) | 45.4% | 44.3% |
+| this PC, round 10 | 49.2% (better in 8 of 12) | 47.6% (16 of 24, +3.3, standard error 1.2) |
+| Kaggle round 20 | 54.9% (12 of 12) | |
+| Kaggle round 40 | 58.1% (11 of 12) | |
+| Kaggle round 60 | 59.8% (11 of 12) | 57.1% (19 of 24, +12.8, standard error 2.8) |
+| Kaggle round 80 | 59.6% (12 of 12) | 57.4% (20 of 24, +13.1, standard error 2.8) |
+| Daniel | 86.4% | |
+
+- Rounds 60 and 80 are the same within noise (take by take: 0.3 points apart, standard error 0.4); round 80 is kept,
+  at `D:f-build	rain\kaggle\epoch_80_loss_0.9044` (fp16, 84 MB). The zip and the other layers were deleted after the
+  test, as agreed with Daniel.
+- Most of the gain is in dense lines: on צבא העם, seed 11, the model without the layer sings only the opening chorus
+  (24% heard); with round 60 it sings the verse too (62%).
+- **Not checked yet:** whether the music and the voice still sound right; that is Daniel's ear, on a before and after pair.
+  Then the layer goes into the app: the patched `ace-synth` (`training/local/acestep-cpp-adapter-vulkan.patch`) into
+  `C:\VortexForgecestep.cpp`, and the adapter passed from `engine/forge_engine/providers/acestep_cpp.py`.
+
+## Status before training (2026-12-09)
 
 - **Songs** (`D:\vf-build\train\real\realsongs.py`): 33 videos on his channel are not VORTEX tracks; 8 of them are
   instrumental. Of the other 25: 21 have the lyrics in the description (all written by him), 4 do not, and their lyrics are
