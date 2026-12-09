@@ -115,6 +115,16 @@ namespace copilot
                         changed = true;
                     }
         }
+        // "תגמיר את הבאה סבשלוש. תגמיר את הבאה ס": the text starting over at the end, cut short, is dropped too
+        for (size_t i = 2; i < keys.size(); ++i)
+        {
+            const size_t n = keys.size() - i;
+            if (n < 2 || n > i) continue;
+            bool same = true;
+            for (size_t k = 0; k < n && same; ++k)
+                same = k + 1 < n ? keys[i + k] == keys[k] : keys[k].rfind (keys[i + k], 0) == 0;
+            if (same) { words.resize (i); keys.resize (i); break; }
+        }
         std::string out;
         for (const auto& w : words) out += (out.empty() ? "" : " ") + w;
         while (! out.empty() && (out.back() == ',' || out.back() == ' ')) out.pop_back();
@@ -164,8 +174,24 @@ namespace copilot
             r.text = dropRepeats (r.text);
             return true;
         };
-        if (! decode (r.lang == "en" ? prompt : std::string())) { r.error = "transcription failed"; return r; }
-        if (r.lang == "he" && ! hasHebrew (r.text) && ! decode (hebrewPrompt)) { r.error = "transcription failed"; return r; }
+        auto decodeAs = [&] (const std::string& lang) -> bool
+        {
+            r.lang = lang;
+            if (! decode (lang == "en" ? prompt : std::string())) return false;
+            return lang != "he" || hasHebrew (r.text) || decode (hebrewPrompt);
+        };
+        const std::string first = r.lang;
+        if (! decodeAs (first)) { r.error = "transcription failed"; return r; }
+        // A short request often leaves both languages unlikely (live: "mute the kick" he 0.00 en 0.00, heard as "מוט קיק";
+        // "סולו לבס" he 0.02 en 0.24, heard as "SoloLaBass"): then the other language too, and the page keeps the one
+        // it understands.
+        const bool forced = lang == "he" || lang == "en";
+        if (! forced && std::max (r.he, r.en) < 0.3f)
+        {
+            const auto text = r.text;
+            if (decodeAs (first == "he" ? "en" : "he")) { r.alt = r.text; r.altLang = r.lang; }
+            r.text = text; r.lang = first;
+        }
         r.ok = true;
         r.ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
         return r;

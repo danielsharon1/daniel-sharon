@@ -33,6 +33,8 @@ int main (int argc, char** argv)
     check (copilot::dropRepeats ("Tadleek, Tadleek, Tadleek, Tadleek,") == "Tadleek", "a repeated word is kept once");
     check (copilot::dropRepeats ("Open Audio Track Open Audio Track") == "Open Audio Track", "a repeated phrase is kept once");
     check (copilot::dropRepeats ("תשתיק את הקיק") == "תשתיק את הקיק", "a request without repeats stays as it is");
+    check (copilot::dropRepeats ("תגמיר את הבאה סבשלוש. תגמיר את הבאה ס") == "תגמיר את הבאה סבשלוש.", "a repeat cut short at the end is dropped");
+    check (copilot::dropRepeats ("תנגן את הקיק ואת הבס") == "תנגן את הקיק ואת הבס", "words used twice apart stay");
     if (std::getenv ("DOWNLOAD") != nullptr)
     {
         // the one-time download, from Hugging Face, checked by SHA-256 (DOWNLOAD=1, with no model in place)

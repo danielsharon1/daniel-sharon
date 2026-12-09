@@ -20,6 +20,7 @@ namespace copilot
         std::string text;           // UTF-8, trimmed
         std::string lang;           // "he" or "en"
         float he = 0, en = 0;       // the model's probabilities for the two languages
+        std::string alt, altLang;   // when the language was unclear: the same audio in the other language, for the page to pick
         double ms = 0;              // time spent, model already loaded
         std::string error;
     };

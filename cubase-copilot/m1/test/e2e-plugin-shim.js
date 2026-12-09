@@ -1695,12 +1695,39 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.click("#mic");
     await until(`T("Kick").mute === false`, 12000);
     if (!/he-IL/.test(await page.evaluate(() => localStorage.getItem("copilot.voiceLang")) || "")) throw new Error("voice language not Hebrew");
+    // Daniel's mic test 2026-12-09: a short English clip whisper took for Hebrew, decoded both ways, runs in English;
+    // Hebrew misheard as sound-alikes ("תוותלת המיוח שלקיק") is put right before it runs
+    await page.evaluate(() => window.__speechState.said.push({ text: "ומוט קיקה", lang: "he", he: 0.04, en: 0.02, alt: "mute the kick", altLang: "en" }));
+    await page.click("#mic");
+    await until(`T("Kick").mute === true`, 12000);
+    await page.evaluate(() => window.__speechState.said.push({ text: "תוותלת המיוח שלקיק.", lang: "he", he: 0.9, en: 0.02 }));
+    await page.click("#mic");
+    await until(`T("Kick").mute === false`, 12000);
     // nothing heard: said so, nothing runs
     await page.evaluate(() => window.__speechState.said.push({ text: "", lang: "he", he: 0.5, en: 0.5 }));
     const m1 = await page.locator(".msg.bot").count();
     await page.click("#mic");
     await page.waitForFunction((m) => [...document.querySelectorAll(".msg.bot")].slice(m).some((x) => /לא שמעתי/.test(x.textContent)), m1, { timeout: 10000 });
     await page.evaluate(() => { window.__speechMock = null; });
+  });
+  await check("Daniel's mic test 2026-12-09: two requests in one sentence run in order (with the wait said), 'תחזיר … למה שהיה לפני כן' undoes, a menu item said in Hebrew letters is offered", async () => {
+    await sayWait("תשתיק את הקיק ואז סולו לבס", /Bass: solo = On/);
+    await until(`T("Kick").mute === true && T("Bass").solo === true`);
+    const t0 = Date.now();
+    await sayWait("תבטל מיוט לקיק ואחרי שתי שניות תבטל סולו לבס", /Bass: solo = Off/);
+    if (Date.now() - t0 < 2000) throw new Error("no wait between the two");
+    await until(`T("Kick").mute === false && T("Bass").solo === false`);
+    await sayWait("תשנה את הטמפו ל-128", /→ 128 BPM/);
+    await sayWait("תחזיר את ה-BPM למשהו שהיה לפני כן.", /ביטלתי/);
+    if ((await page.evaluate(() => window.__mcu.S.tempo)) !== 120) throw new Error("tempo not back: " + (await page.evaluate(() => window.__mcu.S.tempo)));
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
+    await sayWait("תפתח לי את הביט קלקיולטר", /התכוונת/);
+    const k = (await runs()).length;
+    await page.locator(".msg.bot button", { hasText: /Beat Calculator/ }).last().click();
+    await page.waitForFunction((k) => (window.__mcu.S.menuRuns || []).slice(k).includes("Project > Beat Calculator..."), k, { timeout: 15000 });
+    await sayWait("תפתח את החלון Xport", /התכוונת/);
+    if (!(await page.locator(".msg.bot").last().locator("button", { hasText: /Audio Mixdown/ }).count())) throw new Error("Export's items not offered");
+    await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
   });
   await check("local intents (no model, no network): loose phrasings run, a likely one is asked first and then remembered, out of scope is said; nothing leaves the machine", async () => {
     const net = []; const onReq = (r) => { if (/^https?:/.test(r.url())) net.push(r.url()); }; page.on("request", onReq);

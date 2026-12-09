@@ -114,6 +114,11 @@ namespace copilot
         o->setProperty ("lang", juce::String (r.lang));
         o->setProperty ("he", r.he);
         o->setProperty ("en", r.en);
+        if (! r.altLang.empty())
+        {
+            o->setProperty ("alt", juce::String::fromUTF8 (r.alt.c_str()));
+            o->setProperty ("altLang", juce::String (r.altLang));
+        }
         o->setProperty ("ms", r.ms);
         if (! r.ok) o->setProperty ("error", juce::String (r.error));
         return result;
