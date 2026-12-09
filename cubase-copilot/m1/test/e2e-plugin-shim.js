@@ -1756,6 +1756,16 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תדליק את הריד לכל הערוצים", /Read/);
     if (!(await page.evaluate(() => window.__mcu.S.tracks.every((x) => x.autoRead)))) throw new Error("Read not on for all");
     await sayWait("תכבה את הריד לכל הערוצים", /Read/);
+    // overnight sweep 2026-12-09: a question reads and changes nothing; arm words arm; "תבטל X" for an unknown X never unmutes
+    await sayWait("תשתיק את הקיק", /Kick: mute = On/);
+    await sayWait("האם הקיק מושתק?", /Kick: מושתק/);
+    await sayWait("האם הקיק בסולו?", /Kick: (לא בסולו|לא ידוע)/);
+    if (!(await page.evaluate(() => window.__mcu.byName("Kick").mute)) || (await page.evaluate(() => window.__mcu.byName("Kick").solo))) throw new Error("a question changed the Kick");
+    await sayWait("תחזיר את ה-EQ של הקיק לאפס", /איפסתי את ה-EQ של Kick/);
+    if (!(await page.evaluate(() => window.__mcu.byName("Kick").mute))) throw new Error("the EQ request unmuted the Kick");
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    await sayWait("תחמש את הקיק להקלטה", /Kick: rec = On/);
+    await sayWait("תבטל חימוש לקיק", /Kick: rec = Off/);
     // the toolbar's Snap Type and quantize grid are Cubase key commands, never Edit > Quantize
     const k3 = (await runs()).length;
     await sayWait("תשנה את הקוונטייז לרבעיים", /Set Quantize to 4th/);

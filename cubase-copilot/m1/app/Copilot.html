@@ -233,6 +233,11 @@ function makeBridgeDriver(inp, out) {
       if (!r.ok) return r;
       return { ok: true, before: cur.disp, after: r.disp, approx: false, restore: () => request("set", { id: ch.key, tag, v: cur.v }) };
     },
+    async readSwitch(ch, kind) {
+      const tag = await tagOf(ch, kind); if (tag == null) return null;
+      const cur = await request("get", { id: ch.key, tag });
+      return cur && cur.ok !== false && cur.v != null ? cur.v >= 0.5 : null;
+    },
     async setSwitch(ch, kind, on) {
       const tag = await tagOf(ch, kind); if (tag == null) return { ok: false, error: "NO_" + kind.toUpperCase() };
       const cur = await request("get", { id: ch.key, tag });
@@ -638,6 +643,10 @@ function makeMackieDriver(inp, out) {
         return { ok: true, before: before == null ? "?" : fmt(posToDb(before / 16383)), after: r.shown != null ? fmt(r.shown) : fmt(posToDb(r.v14 / 16383)), approx: r.shown == null,
           restore: before == null ? null : () => run(async () => { const s2 = await moveTo(ch.idx); if (s2 == null) return false; send([0x90, MCU.touch + s2, 0x7F]); await writeFader(s2, before); await sleep(30); send([0x90, MCU.touch + s2, 0]); return true; }) };
       });
+    },
+    // a channel's mute / solo / rec as its LED last showed it; null when Cubase hasn't sent that LED yet
+    readSwitch(ch, kind) {
+      return run(async () => { const s = await moveTo(ch.idx); if (s == null) return null; return M.ledSeen[MCU[kind] + s] ? !!M.strips[s][kind] : null; });
     },
     setSwitch(ch, kind, on) {
       const self = this;
@@ -1454,6 +1463,9 @@ function findChannels(t) {
   const L = (c) => c.title.toLowerCase();
   // a Hebrew name Copilot set counts by any of its words too: "בס עמוק" is "הבס" (Mackie shows it as "???")
   const heWords = (c) => (aliasOf(c) || "").split(/\s+/).filter((w) => w.length >= 2 && /[\u05d0-\u05ea]/.test(w));
+  // a channel's whole name as written wins over every partial match ("תמחק את הערוץ FX 1-Compressor" offered FX 2-RoomWorks
+  // too, overnight sweep 2026-12-09)
+  { const full = P.channels.filter((c) => { const n = String(nameOf(c) || "").toLowerCase(); return n.length >= 4 && /[\s\-]/.test(n) && t.includes(" " + n + " "); }); if (full.length === 1) return full; }
   const byTitle = P.channels.filter((c) => (c.title.length > 1 && t.includes(" " + L(c) + " ")) || (aliasOf(c) && word(aliasOf(c).toLowerCase()).test(t)) || heWords(c).some((w) => word(w).test(t)));
   if (byTitle.length) return byTitle;
   const nt = numberedTrack(t); if (nt.length || nt.missing) return nt;
@@ -1982,6 +1994,20 @@ async function changeVolume(chs, delta, absolute) {
   }
   bot("", { card: rbCard(lines), meta: approx ? "Volume · לפי עקומת הפיידר של Cubase 11 (Cubase לא מחזיר את הערך)" : "Volume · נקרא בחזרה מ-Cubase" });
   remember("שינוי ווליום", restores);
+}
+const STATE_WORDS = [["mute", /(מושתק|מושתקים|במיוט|על מיוט|muted)/], ["solo", /(בסולו|על סולו|soloed|in solo)/], ["rec", /(מוכן להקלטה|מוכנים להקלטה|חמוש|חמושים|armed)/]];
+function stateQuestion(text) {
+  const s = String(text).trim();
+  const q = /^(האם|האם ה|is |are |was )/i.test(s) || (/\?\s*$/.test(s) && !/^(אפשר|תוכל|תוכלי|can you|could you|please)/i.test(s) && !/(תשתיק|תבטל|תעשה|תכין|תחמש|תוריד|תדליק|תכבה|mute |unmute|solo |unsolo|arm )/i.test(s));
+  if (!q) return null;
+  const hit = STATE_WORDS.find(([, re]) => re.test(s));
+  return hit ? hit[0] : null;
+}
+async function switchStateCmd(chs, kind) {
+  const SAY = { mute: ["מושתק", "לא מושתק"], solo: ["בסולו", "לא בסולו"], rec: ["מוכן להקלטה", "לא מוכן להקלטה"] };
+  const lines = [];
+  for (const ch of chs) { const v = drv.readSwitch ? await drv.readSwitch(ch, kind) : null; lines.push(`${b(nameOf(ch))}: ${v == null ? "לא ידוע (Cubase עוד לא הראה)" : SAY[kind][v ? 0 : 1]}`); }
+  return bot(lines.join("<br>"), { meta: "נקרא מ-Cubase, בלי לשנות כלום" });
 }
 async function switchOn(chs, kind, on) {
   const lines = [], restores = []; let allAlready = true;
@@ -4658,7 +4684,7 @@ function eqRequest(t, text) {
   if (/ [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען) /.test(t) && !dbM && !band) return null;   // "תשים EQ על הבס": an EQ plug-in
   if (/(לואו ?קאט|לו ?קאט|low ?cut|היי ?קאט|high ?cut|שלף|shelf|היי ?פאס|high ?pass|לואו ?פאס|low ?pass|פילטר)/.test(t)) return { filter: true };
   if (/ (מה|תראה|תציג|תקרא) /.test(t) && !dbM && !band && !freq) return { read: true };
-  if (/ [וה]?(תאפס|אפס|reset|flat|תיישר) /.test(t)) return { reset: true };
+  if (/ [וה]?(תאפס|אפס|reset|flat|תיישר) |(תחזיר|תחזור|החזר|להחזיר) .*(לאפס|ל-?0|לשטוח|למצב (ה)?התחלתי|למצב (ה)?רגיל) /.test(t)) return { reset: true };
   const up = / [וה]?(תעלה|העלה|תגביר|הגבר|בוסט|boost|תוסיף) /.test(t), down = / [וה]?(תוריד|הורד|תחתוך|חתוך|קאט|cut|תנמיך|הנמך) /.test(t);
   if (!dbM && (band || freq) && / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t)) return { band, freq, on: true };
   if (!dbM && / [וה]?(תכבה|כבה|תעקוף|עקוף|bypass) /.test(t)) return band || freq ? { band, freq, on: false } : { allOff: true };
@@ -5668,6 +5694,11 @@ async function useLocal(text, opts) {
   const r = intentLocal(text, intentNames());
   logLine("intent", `"${text}" → ${r.intent} (score ${r.score.toFixed(2)}, margin ${r.margin.toFixed(2)}${r.second ? ", then " + r.second : ""})`);
   if (r.score < 0.4) return false;   // below this, guesses were mostly wrong (test set: 2 of 5)
+  // overnight sweep 2026-12-09: "תבטל חימוש" / "תחזיר את ה-EQ לאפס" were taken for unmute (0.63–0.79), "האם הבס מושתק?" muted
+  const SWITCH_WORD = { mute: /(מיוט|השתק|שקט|mute)/i, unmute: /(מיוט|השתק|מושתק|קול|mute)/i, solo: /(סולו|solo)/i, unsolo: /(סולו|solo)/i };
+  const base = r.intent.split(":")[0];
+  if (SWITCH_WORD[base] && !SWITCH_WORD[base].test(text)) { logLine("intent", `${base} without its word: not run`); return false; }
+  if (/^(האם|is |are |does |do )/i.test(String(text).trim()) && !/^(list|status|what|tempo_read)/.test(base)) { logLine("intent", "a question: not run"); return false; }
   if (r.intent === "unsupported") { if (r.score < 0.6) return false; toTeach(text, "unsupported"); bot("זה מחוץ למה ש-Copilot עושה. אני עוזר בתוך Cubase: ערוצים, מיקס, אפקטים, כלים, טרנספורט והגדרות.", { meta: "הבנה מקומית" }); return true; }
   const cmd = intentCommand(r.intent, text);
   if (!cmd) { if (r.intent === "tempo") { bot(`לאיזה טמפו? למשל: ${b("טמפו 128")}`, { meta: "הבנה מקומית" }); return true; } return false; }
@@ -6307,14 +6338,16 @@ async function runCommand(text, opts = {}) {
     if (/(תוסיף|הוסף|תשים|שים|תטען|טען|\badd\b|\bput\b|\bload\b)/.test(t) && pluginObject(t, text)) return insertRequest(t, text, cat);
     if (/(תפתח|פתח|תוסיף|הוסף|תיצור| צור |\bnew\b|\badd\b)/.test(t) && (/(ערוץ|טראק|\btrack\b)/.test(t) || (!cat && / (גרופ|group|קבוצה|מידי|midi|אודיו|audio) /.test(t)))) return addTrack(t, text);   // "תפתח גרופ" (live run 22)
     if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text) || effectNamed(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return insertRequest(t, text, cat);
+    // "האם הקיק מושתק?" (overnight sweep 2026-12-09: it muted the Kick): a question reads the state and changes nothing
+    { const kind = stateQuestion(text); if (kind) return withTarget(t, "לבדוק", (chs) => switchStateCmd(chs, kind)); }
     // "תבטל את המיוט של הקיק" / "תוריד את הסולו מהבס" switch it off, though the word "מיוט" is in them (local voice check)
     const OFF = "(?:ת?בטל|לבטל|תוריד|הורד|להוריד|תסיר|הסר|תכבה|כבה|לכבות) (?:את )?(?:ה-?)?";
     if (new RegExp(OFF + "(?:מיוט|השתקה|mute)").test(t) || /(תבטל מיוט|בטל השתקה|unmute|תחזיר את הקול)/.test(t)) return withTarget(t, "לבטל השתקה", (chs) => switchOn(chs, "mute", false));
     if (/(תשתיק|השתק|מיוט|\bmute\b)/.test(t)) return withTarget(t, "להשתיק", (chs) => switchOn(chs, "mute", true));
     if (new RegExp(OFF + "(?:סולו|solo)").test(t) || /(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => switchOn(chs, "solo", false));
     if (/(סולו|\bsolo\b)/.test(t)) return withTarget(t, "לעשות סולו", (chs) => switchOn(chs, "solo", true));
-    if (/(בטל הקלטה על|\bdisarm\b)/.test(t)) return withTarget(t, "לבטל הקלטה", (chs) => switchOn(chs, "rec", false));
-    if (/(תכין להקלטה|דרוך|\barm\b)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
+    if (/(בטל הקלטה על|\bdisarm\b|(ת?בטל|לבטל|תוריד|הורד|תכבה) (את )?(ה)?(חימוש|הכנה להקלטה|ארם|arm))/.test(t)) return withTarget(t, "לבטל הקלטה", (chs) => switchOn(chs, "rec", false));
+    if (/(תכין להקלטה|דרוך|\barm\b| [וה]?(תחמש|חמש|לחמש) |חימוש)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
     if (/ [וה]?(תבחר|בחר) |\bselect\b/.test(t)) return withTarget(t, "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true));
     // the amount, not the channel number ("ערוץ 1 ב-3") or a name's digits ("T-Fo01 ב-2" raised 1 dB, "TB-301": live)
     const n0 = amountOf(text), n = n0 != null ? Math.abs(n0) : null;
