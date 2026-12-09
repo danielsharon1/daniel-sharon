@@ -646,6 +646,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const post = st.forge.posts[0], imp = (st.imported || []).filter((x) => /Vortex Forge/.test(x.path)).pop();
     if (post.mode !== "simple" || post.description !== "dark psytrance intro" || post.duration_s !== 30 || !post.instrumental || post.sample_rate !== 44100) throw new Error(JSON.stringify(post));
     if (st.tracks.length !== n + 1 || !imp || st.tracks.every((x) => x.name !== imp.track || !/^AI /.test(x.name))) throw new Error("not on its own new track: " + JSON.stringify([n, st.tracks.length, imp]));
+    // the engine chose its own tempo: offered for the project, kept when declined (live run 61)
+    await page.waitForFunction(() => /המוזיקה ב-145 BPM, והפרויקט על 120/.test([...document.querySelectorAll(".msg.bot")].pop().textContent), null, { timeout: 30000 });
+    await sayWait("לא", /השארתי 120 BPM/);
+    if ((await S()).tempo !== 120) throw new Error("tempo changed: " + (await S()).tempo);
     // parts: their markers are a MIDI file, imported with its button; the engine is started first
     await page.evaluate(() => { window.__mcu.S.forgeDown = true; });
     await sayWait("תעשה לי טראק פסיטראנס פרוגרסיבי עם אינטרו, דרופ ואאוטרו באורך 2 דקות", /ייבאתי את progressive-psytrance_v1\.wav/, 60000);

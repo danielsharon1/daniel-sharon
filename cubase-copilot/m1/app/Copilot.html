@@ -5231,18 +5231,26 @@ async function forgeRun(req) {
     meta: `Vortex Forge${x0.bpm ? ` · ${Math.round(x0.bpm)} BPM` : ""}${x0.key_scale ? ` · ${esc(x0.key_scale)}` : ""}` });
   // into the project, in turn with whatever else was asked meanwhile
   busy++;
-  cmdChain = cmdChain.then(() => forgeImport(files[0], what)).catch((e) => logLine("!", "forge import: " + (e.stack || e))).then(afterCommand).finally(() => busy--);
+  cmdChain = cmdChain.then(() => forgeImport(files[0], what, x0.bpm)).catch((e) => logLine("!", "forge import: " + (e.stack || e))).then(afterCommand).finally(() => busy--);
 }
 const forgeRow = (f, i) => `<div class="smp" data-i="${i}" data-path="${esc(f.path)}" data-name="${esc(f.name)}" data-target=""><div class="smp-n"><b>${i + 1}.</b> ${esc(f.name)}<small>${esc(f.folder)}</small></div>` +
   `${isMidi(f) ? "" : `<button class="chip" data-smp="play">▶</button>`}<button class="chip" data-smp="import">ייבוא</button><span class="chip drag" data-smp="drag" title="לגרור לערוץ ב-Cubase">⇱ גרירה</span></div>`;
 // a track of its own, so nothing lands on a track the user is working on
-async function forgeImport(f, what) {
+async function forgeImport(f, what, bpm) {
   if (!linkedOk()) return bot(`לא ייבאתי לבד, כי אין חיבור Mackie ל-Cubase לפתיחת ערוץ חדש. אפשר ללחוץ ${b("ייבוא")} או לגרור לערוץ.`);
   await refreshChannels();
   const n = P.channels.length;
   await addTrack(" תפתח ערוץ אודיו ", "תפתח ערוץ אודיו בשם AI " + what.slice(0, 24).trim());
   if (P.channels.length <= n) return botErr(`לא נפתח ערוץ חדש, אז לא ייבאתי. אפשר לסמן ערוץ וללחוץ ${b("ייבוא")}.`);
-  return importSample(f, null);
+  await importSample(f, null);
+  if (bpm) await offerProjectTempo(bpm);
+}
+// The engine picks its own tempo (live run 61: 152 and 130 BPM in a 120 BPM project), so the grid wouldn't fit the music.
+async function offerProjectTempo(bpm) {
+  const pw = await projectWindow(), rd = pw ? await tempoField(pw, "cancel") : null;
+  if (!rd || !rd.value || Math.abs(rd.value - bpm) < 0.5) return;
+  return ask(`המוזיקה ב-${b(fmtBpm(bpm) + " BPM")}, והפרויקט על ${b(fmtBpm(rd.value))}, אז הגריד של Cubase לא יתאים לה. לשנות את הטמפו של הפרויקט ל-${fmtBpm(bpm)}?`,
+    [["y", `לשנות ל-${fmtBpm(bpm)}`], ["-", "להשאיר כך"]], (v) => (v === "y" ? tempoCmd(" תשנה את הטמפו ", `תשנה את הטמפו ל-${bpm}`) : bot(`השארתי ${fmtBpm(rd.value)} BPM.`)));
 }
 const isMidi = (f) => /\.midi?$/i.test(f.path);
 // File > Import > MIDI File: Cubase asks whether to make a new project (no), then for the file (live run 42)
