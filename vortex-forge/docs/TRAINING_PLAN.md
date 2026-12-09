@@ -15,7 +15,8 @@ Daniel wants the model itself to get better, for free, and is fine with training
 
 ## Where to train for free
 
-- This PC's GTX 1650 SUPER (4 GB) can run the model but not train it.
+- **This PC** (GTX 1650 SUPER, 4 GB): it does train XL after all, by streaming (see "Training on this PC" below). It is
+  the route in use: it needs no account and nothing from Daniel.
 - **Kaggle notebooks:** about 30 GPU hours a week, sessions of up to 12 hours, two T4 cards of 16 GB each for
   phone-verified accounts (not in Kaggle's own docs; check in the account). Internet in a notebook needs the same verification.
 - **Fit:** ACE-Step's tutorial calls 16 GB the minimum (2B model, full songs); XL is larger. Training should fit on one T4
@@ -41,6 +42,31 @@ clearest takes; it was dropped for that reason.
 5. On Kaggle, the LoRA trains on sftturbo50, the model the app runs.
 6. Judge it on two of his songs it never heard: the model sings their lines with and without the layer (same captions,
    lyrics and seeds), next to Daniel singing the same lines.
+
+## Training on this PC (2026-12-09)
+
+Kaggle needs Daniel's account and a phone check, so the layer trains here instead. Scripts in `D:\vf-build\train\xl`, run
+with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tensors only from under the working folder).
+
+- **Model** (`fromgguf.py`): built from the GGUF the app runs (`acestep-v15-xl-sftturbo50-Q4_K_M`): every tensor dequantized
+  under its official name (all 829 are there; GGUF lists dimensions in reverse). 9.3 GB, 3 minutes, no download. The layer
+  learns on exactly the weights it will play with: the QLoRA idea. (Downloading the official fp32 weights would have taken
+  about 3 hours at this PC's 4 MB/s.) Code, config and silence latent come from `ACE-Music/acestep-v15-xl-turbo`.
+- **Data** (`prep.py`): Side-Step's own two passes, split by device: the VAE and text encoder on the GPU in **fp32**, the
+  model's condition encoder on the CPU in bf16.
+- **Training** (`streamtrain.py`): Side-Step's own training step (same loss, timestep sampling and CFG dropout), in a loop
+  that keeps the 4.07B frozen decoder weights in pinned CPU memory and copies each layer to the GPU only while it runs
+  (forward, and again for the backward pass via gradient checkpointing). The LoRA (rank 32, alpha 64, attention q/k/v/o,
+  42M parameters), AdamW and the decoder's small parts stay on the GPU: 1.5 GB at the peak. fp32 compute: 9.5 s a clip.
+  Saves the layer every 5 rounds plus a resume state (`--resume`).
+- **What broke on the way, and matters for any fp16 run (the Kaggle notebook included):**
+  - the VAE in fp16 returns NaN latents: the data is prepared in fp32;
+  - XL's residual stream passes fp16's limit (about 24,000 by layer 14, against 65,504): in fp16 the loss is NaN at the first
+    step. Keeping the residual and the timestep gates in fp32 fixes it (same first loss as fp32: 1.2353 against 1.2352),
+    but on this card fp16 is 3.5 times slower than fp32 (33 s a clip), so training runs in fp32.
+  - So the first Kaggle notebook (fp16 through Side-Step's CLI) would have stopped at the first step. The notebook now embeds
+    `prep.py` and `streamtrain.py` (`training/local/`) and runs them with `--resident` (the frozen weights stay on the T4),
+    fp16 with the fp32 residual, falling back to fp32 from the last save if the loss still turns NaN.
 
 ## Second layer: Daniel's sound
 
