@@ -1766,6 +1766,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
     await sayWait("תחמש את הקיק להקלטה", /Kick: rec = On/);
     await sayWait("תבטל חימוש לקיק", /Kick: rec = Off/);
+    // overnight sweep E22/E23: the start of the loop is a place, not the Cycle switch; a cycle marker opens Markers
+    const cyc0 = await page.evaluate(() => window.__mcu.S.cycle);
+    await sayWait("תקפוץ לתחילת הלופ", /תחילת הלופ/);
+    if ((await page.evaluate(() => window.__mcu.S.cycle)) !== cyc0) throw new Error("the Cycle was switched");
+    { const k = (await runs()).length; await sayWait("תוסיף מרקר מחזור", /Add Cycle Marker/); if (!(await runs()).slice(k).includes("Project > Markers")) throw new Error("Markers not opened"); }
     // the toolbar's Snap Type and quantize grid are Cubase key commands, never Edit > Quantize
     const k3 = (await runs()).length;
     await sayWait("תשנה את הקוונטייז לרבעיים", /Set Quantize to 4th/);

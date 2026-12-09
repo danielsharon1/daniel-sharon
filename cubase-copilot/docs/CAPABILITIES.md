@@ -197,7 +197,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | ✅ | TRN-06 | Loop selection (play looped) | "תנגן את הבחירה בלופ" | Mackie: ה-Cycle (לופ): דלוק. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
 | 🟢 | TRN-07 | Play selection | "תנגן רק את הבחירה" | תפריט: Transport > Play Project Range > Play Selection Range |
 | ✅ | TRN-08 | Set left/right locator to cursor | "תשים את תחילת הלופ פה" | Mackie: ה-Cycle (לופ) כבר דלוק. נקרא מהנורית ב-Mackie · נבדק ב-Cubase האמיתי |
-| ✅ | TRN-09 | Go to left / right locator | "תקפוץ לתחילת הלופ" | Mackie: ה-Cycle (לופ): כבוי. אומת בנורית ב-Mackie · נבדק ב-Cubase האמיתי |
+| 🟢 | TRN-09 | Go to left / right locator | "תקפוץ לתחילת הלופ" | Mackie: הלוקייטור השמאלי (בלי לגעת ב-Cycle). הסימון הקודם (✅) אישר בטעות החלפה של ה-Cycle; תוקן 2026-12-09 |
 | ✅ | TRN-10 | Go to project start / end | "תחזור להתחלה" | תפריט: Transport > Transport Commands > Go to Project Start · נבדק ב-Cubase האמיתי |
 | 📖 | TRN-11 | Move cursor to bar N | "תקפוץ לתיבה 17" | Copilot מסביר איפה: Click ruler; type position in the Transport primary time display |
 | 📖 | TRN-12 | Rewind / forward / fast | "תריץ אחורה" | Copilot מסביר איפה: Num - / Num +; Shift+Num -/+ (fast) |
@@ -525,7 +525,7 @@ Built 2026-12-01 from `docs/research/cubase11-feature-inventory.md` (765 rows: 5
 | | ID | What | Hebrew | How |
 |---|---|---|---|---|
 | ✅ | MRK-01 | Add position marker at cursor | "תוסיף מרקר פה" | Mackie: הוספתי מרקר במקום הסמן. Mackie Control · נבדק ב-Cubase האמיתי |
-| ✅ | MRK-02 | Add cycle marker | "תוסיף מרקר מחזור לפזמון" | Mackie: הוספתי מרקר במקום הסמן. Mackie Control · נבדק ב-Cubase האמיתי |
+| 🟢 | MRK-02 | Add cycle marker | "תוסיף מרקר מחזור לפזמון" | תפריט: Project > Markers, ושם Add Cycle Marker (בין הלוקייטורים). הסימון הקודם (✅) אישר בטעות מרקר רגיל; תוקן 2026-12-09 |
 | 📖 | MRK-03 | Rename marker | "תקרא למרקר 'דרופ'" | Copilot מסביר איפה: Markers window Description; double-click on marker track |
 | 🟢 | MRK-04 | Open Markers window | "תפתח את רשימת המרקרים" | תפריט: Project > Markers |
 | 🟢 | MRK-05 | Go to marker N | "תקפוץ למרקר 3" | Copilot: שלחתי ל-Cubase: עברתי למרקר 3 (Pad3). קיצור מקלדת של Cubase · Cubase ל |

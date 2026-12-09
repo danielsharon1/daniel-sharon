@@ -3833,6 +3833,7 @@ const MENU_HE = [
   [/ (גרסה חדשה של ערוץ|track version|גרסת ערוץ) /, "Project > Track Versions > New Version", "edit"],
   [/ (פול|pool|מאגר הקבצים) /, "Project > Pool", "view"],
   [/ (חלון מרקרים|רשימת מרקרים|markers window|תפתח מרקרים) /, "Project > Markers", "view"],
+  [/ (מרקר (מחזור|סייקל|לופ)|מרקרי (מחזור|סייקל)|cycle markers?) /, "Project > Markers", "view", false, "Markers > Add Cycle Marker (בין הלוקייטורים)"],
   [/ (תוסיף|הוסף|add|תפתח|פתח) .*(טרק|ערוץ|track) (טמפו|tempo) /, "Project > Add Track > Tempo", "edit"],
   [/ (טמפו טראק|tempo track|עורך טמפו|עורך הטמפו|tempo track editor) /, "Project > Tempo Track", "view"],
   [/ (בראוזר|browser|דפדפן הפרויקט) /, "Project > Browser", "view"],
@@ -3996,7 +3997,7 @@ async function exactMenuItem(text) {
 async function menuRequest(t, text) {
   { const ex = await exactMenuItem(text); if (ex) return ex; }
   const hit = menuHit(t);
-  if (hit) { const [, path, kind, danger] = hit; return { path, kind, danger: !!danger }; }
+  if (hit) { const [, path, kind, danger, where] = hit; return { path, kind, danger: !!danger, ...(where ? { where } : {}) }; }
   // "תריץ את המאקרו Zoom to Project" (KEY-08): the user's macros are under Edit > Macros, by their own names; a name
   // in Hebrew letters can't be matched to them, so the list is offered
   if (/(מאקרו|\bmacro)/.test(t)) {
@@ -4238,7 +4239,7 @@ async function menuCmd(req, text) {
       bot(`בוצע: ${label}${scope}.`, { meta: "נקרא בחזרה מרשימת הערוצים" });
       return remember(leafOf(r.item.path), [async () => { const u = await runMenuPath("Edit > Undo"); await sleep(600); await refreshChannels(); return u.ok && P.channels.length === n0; }]);
     }
-    bot(`בוצע: ${label}${scope}.`, { meta: "פקודה מהתפריט של Cubase" });
+    bot(`בוצע: ${label}${scope}.${req.where ? ` משם: ${b(req.where.replace(/ > /g, " ← "))}.` : ""}`, { meta: "פקודה מהתפריט של Cubase" });
     if (req.kind === "edit") return rememberCubaseUndo(leafOf(r.item.path));
     // a mode ("Transport > Audio Record Mode > Replace"): "בטל" asks which mode to go back to; Cubase's menu doesn't
     // say which one was on before (live run 47: "בטל" removed older inserts instead)
@@ -4756,10 +4757,13 @@ async function routingCmd(req, t) {
 const ON_RE = / [וה]?(תדליק|הדלק|תפעיל|הפעל|תשים|on) /, OFF_RE = / [וה]?(תכבה|כבה|תבטל|תוריד|off) /;
 function transportRequest(t) {
   const want = OFF_RE.test(t) ? false : ON_RE.test(t) ? true : null;
+  // "תקפוץ לתחילת הלופ" moves the cursor to the left locator; it never switches the Cycle (overnight sweep E22)
+  { const go = / [וה]?(תקפוץ|קפוץ|תלך|לך|תעבור|עבור|תזיז את הסמן|go|jump|move) /.test(t), start = /(לתחילת|להתחלת|לתחילה של|start of)/.test(t), end = /(לסוף|לסיום|end of)/.test(t);
+    if (go && (start || end) && /(לופ|סייקל|\bcycle\b|loop)/.test(t)) return { name: start ? "left" : "right", once: true, label: `הסמן עבר ל${start ? "תחילת" : "סוף"} הלופ (הלוקייטור ה${start ? "שמאלי" : "ימני"})` }; }
   if (/(לופ|סייקל|\bcycle\b)/.test(t) && !/\d/.test(t) && !/(תמלא|fill|בראוזר|browser|תחפש|חפש|תמצא|מצא|search|find|מדיה ?ביי|mediabay|העדפות|preferences|יעקוב|עוקב|follows)/.test(t)) return { name: "cycle", want, label: "ה-Cycle (לופ)" };
   if (/(פאנץ'?|פאנץ׳?|\bpunch\b) ?(אין|in)/.test(t)) return { name: "punch", want, label: "ה-Punch In" };
   // "תשים מרקר 2" too: Cubase's Set Marker N key did nothing live (runs 42–43), so it is Add Marker; Cubase numbers it
-  if (/(תוסיף|הוסף|תשים|שים|\badd\b|תיצור) .*(מרקר|marker)/.test(t) && !/(ערוץ|טרק|טראק|track|חלון)/.test(t)) return { name: "markerAdd", once: true, label: "מרקר", undo: true };
+  if (/(תוסיף|הוסף|תשים|שים|\badd\b|תיצור) .*(מרקר|marker)/.test(t) && !/(ערוץ|טרק|טראק|track|חלון)/.test(t) && !/((מרקר|marker) (מחזור|סייקל|לופ|cycle)|cycle marker)/.test(t)) return { name: "markerAdd", once: true, label: "מרקר", undo: true };
   if (/(תבטל|בטל|תכבה|כבה) (את )?כל ה?(סולו|סולואים|solo)/.test(t)) return { name: "soloDefeat", once: true, label: "ביטלתי את כל הסולואים" };
   if (/(תבטל|בטל|תכבה|כבה) (את )?כל ה?(מיוט|מיוטים|השתקות|mute)/.test(t)) return { name: "soloDefeat", shift: true, once: true, label: "ביטלתי את כל ההשתקות" };
   if (/(למרקר הבא|next marker)/.test(t)) return { name: "markerNext", once: true, label: "עברתי למרקר הבא" };
