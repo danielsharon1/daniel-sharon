@@ -2,7 +2,7 @@
 
 A Hebrew-first voice/text assistant that controls Cubase: a floating bubble docked to the Cubase window that opens a chat, takes commands ("open an audio track and put a reverb on it") and executes them through Steinberg's MIDI Remote API.
 
-**Status: 0.2 test build: Cubase 11 (Mackie Control) and Cubase 13.0.50+ (MIDI Remote). Install guide `m1/README.he.md`, package `m1/dist/CubaseCopilot-0.2.zip`. Tested against simulated Cubase only.**
+**Status: VST3 plug-in for Cubase 11 (Mackie Control, opened from an insert slot), built by `.github/workflows/copilot-vst3.yml` into `m1/dist/Copilot-VST3.zip` with `m1/app/Copilot.html` inside. Install: `m1/Install.cmd` (guide `m1/README.he.md`). Understanding is fully local and free: the rule engine plus local intents (`docs/AUTONOMY.md`). Cubase 13.0.50+ MIDI Remote bridge: `m1/cubase-script/`. Tested against simulated Cubase and in live runs on Daniel's PC (`docs/qa/`).**
 
 | Path | What |
 |---|---|
@@ -14,8 +14,10 @@ A Hebrew-first voice/text assistant that controls Cubase: a floating bubble dock
 | `bridge/PROTOCOL.md` | App ↔ MIDI Remote script protocol (draft) |
 | `prototype/index.html` | Clickable prototype (simulated Cubase, example data) |
 | `reports/ממשקי השליטה של Cubase לעוזר AI.md` | Deep research: Cubase control interfaces and staying current (Hebrew) |
-| `m1/` | Installable build: app, bridge script, installer, tests (`m1/test/e2e.js`, `m1/test/e2e-mackie.js`) |
+| `m1/` | App (`app/Copilot.html`), MIDI Remote bridge, installer, tests: `test/e2e-plugin-shim.js` (plug-in), `test/e2e-mackie.js` (Mackie), `test/e2e.js` (bridge), `test/intent-eval.js` (local intents) |
+| `plugin/` | JUCE VST3 host for the app (native window, MIDI and file access) |
+| `docs/AUTONOMY.md` | How Copilot understands requests without any cloud service |
 | `prototype/test-scenarios.js` | Playwright scenario run: `node prototype/test-scenarios.js [screenshotDir]` |
 
 ## Milestones
-M0 prototype → **M1 bridge spike on real Cubase (go/no-go)** → M2 text MVP (Tauri app) → M3 Hebrew voice → M4 Sound Map → M5 guide and diagnostics → M6 commercial (proxy, licensing, signed installer, closed beta).
+M0 prototype → M1 bridge on real Cubase → VST3 plug-in with text and voice (now) → **automatic Hebrew/English speech, on the computer** → Sound Map → guide and diagnostics → commercial (licensing, signed installer, closed beta). No paid services at any stage (Daniel, 2026-12-08).

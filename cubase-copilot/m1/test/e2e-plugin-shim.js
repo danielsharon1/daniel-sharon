@@ -35,7 +35,7 @@ const fakeBackend = `(function () {
       if (o.type === "findSamples") fire({ type: "reply", id: o.id, result: U.findSamples(o.roots, o.words) });
       if (o.type === "preview") fire({ type: "reply", id: o.id, result: U.preview(o.path) });
       if (o.type === "dragFiles") fire({ type: "reply", id: o.id, result: U.dragFiles(o.paths) });
-      if (o.type === "openApp" || o.type === "findApp") fire({ type: "reply", id: o.id, result: U.openApp(o.name) });
+      if (o.type === "openApp") fire({ type: "reply", id: o.id, result: U.openApp(o.name) });
       if (o.type === "forge") fire({ type: "reply", id: o.id, result: Object.assign({ rate: 44100 }, U.forge(o.path, o.body)) });
       if (o.type === "menuState") fire({ type: "reply", id: o.id, result: U.menuState(o.cmd) });
       if (o.type === "menuCommand") fire({ type: "reply", id: o.id, result: U.menuCommand(o.cmd) });
@@ -501,7 +501,6 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await say("תעיף את הולהאלה מערוץ 5"); await until(`!S.tracks[4].inserts.includes("ValhallaDelay")`, 30000);
   });
   // Daniel's own session (2026-12-01, build f4eea27), request by request.
-  const lastBot = () => page.locator(".msg.bot").last().innerText();
   const sayWait = async (text, re, ms = 30000) => {
     const k = await page.locator(".msg.bot").count(); await say(text);
     // "בטל" after a request that changed nothing asks first (live runs 47, 49): the checks that undo past one answer yes

@@ -1,27 +1,23 @@
 # Architecture
 
-## Why not a VST plugin
-A VST3 plugin runs inside the host's plugin sandbox. VST3 has no host-control API: a plugin cannot create tracks, load other plugins, change routing or trigger commands. It would be the wrong container.
+## Shape (since 0.4)
+Copilot is a VST3 plug-in opened from an insert slot in Cubase. The plug-in (`plugin/`, JUCE 8 + WebView2) hosts the app
+(`m1/app/Copilot.html`) and gives it what a web page can't have: native Win32 access to Cubase's windows and menus,
+the MIDI ports that drive Cubase as a Mackie Control surface, and local files (plug-in caches, settings, samples).
+A plug-in can't control its host through VST3, so control goes through Mackie Control, Cubase's own menus and windows,
+and on Cubase 13.0.50+ the MIDI Remote bridge.
 
-## Components
 ```
-┌────────────── Windows ───────────────────────────────────────────┐
-│  Cubase                                                          │
-│   └─ MIDI Remote script (ES5 JS, official Steinberg API)         │
-│        ▲  SysEx (JSON chunks)                                     │
-│        │  virtual MIDI port pair                                  │
-│        ▼                                                          │
-│  Copilot desktop app (Tauri 2: Rust core + React/TS UI)          │
-│   ├─ Overlay bubble + chat panel (docked to Cubase window)       │
-│   ├─ Bridge client (midir) · Action executor · Undo/log          │
-│   ├─ Fast-path intent parser (local, no LLM)                     │
-│   ├─ Voice: push-to-talk capture → STT; TTS playback             │
-│   └─ Sound Map sidecar (Python: pedalboard + features + CLAP)    │
-└──────────────────────────────┬───────────────────────────────────┘
-                               │ HTTPS
-                     Copilot cloud (M6): LLM proxy, licensing, usage
-                               │
-                          Claude API (tool use)
+┌────────────── Windows (everything runs here; no cloud) ──────────────┐
+│  Cubase                                                               │
+│   ├─ Copilot.vst3 (insert slot) ── WebView2: Copilot.html             │
+│   │     ├─ chat + voice (Web Speech today; local whisper next)        │
+│   │     ├─ rule engine → local intents → ask / to-teach list          │
+│   │     ├─ executor: verify by read-back, undo journal                │
+│   │     └─ native: windows, menus, keys, files, hardware              │
+│   ├─ Mackie Control (loopMIDI pair) ◄── Copilot emulates an MCU       │
+│   └─ MIDI Remote script (13.0.50+) ◄── SysEx bridge                   │
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Capability matrix (what is done how)
@@ -68,40 +64,40 @@ Cubase MIDI Remote scripts can only talk MIDI, so the bridge is a virtual MIDI p
 Virtual ports on Windows: Cubase 16 moved to **Windows MIDI Services**, whose built-in loopback endpoints are preferred. Users report virtual-port problems around this change, so SysEx integrity is an M1 test. The fallback is the teVirtualMIDI SDK (loopMIDI's driver), which needs a commercial license. Community bridges use 7-bit packed chunks of about 2 KB under manufacturer ID `0x7D`.
 
 ## Conversation layer
-- **LLM:** Claude with tool use. Tools are a closed, typed action catalog: `add_track`, `delete_track`, `load_plugin`, `set_volume`, `set_pan`, `set_mute`, `set_solo`, `transport`, `set_tempo`, `route_io`, `run_key_command`, `guide_user`, `diagnose`, `find_sound`, `undo`.
-- **Context per request:** a compact project snapshot from the script (tracks, selection, inserts, transport), cached with prompt caching. The system prompt and tool definitions stay static and cached.
-- **Fast path:** a local rule-based parser handles about 70% of frequent commands (transport, mute/solo, ± dB, undo) with no LLM call. This keeps them near-instant and free.
-- **Safety:** the executor validates every tool call against the catalog, asks for confirmation on destructive actions, snapshots before each action and writes an action log.
-- **Prompt-injection hygiene:** plugin names, track names and preset names are data. They never become instructions.
+Fully local and free (Daniel, 2026-12-08: no paid services). Details and measurements: `AUTONOMY.md`.
+- **Rule engine:** the routes in `Copilot.html` (channel names, amounts, plug-in names, menu phrasings from the capability map).
+- **Local intents:** what the rules didn't take is matched against a Hebrew/English phrase bank by character n-grams; a sure match runs, a likely one is asked first, and confirmed answers are remembered per user.
+- **Safety:** destructive actions ask first, every write is read back, every action enters the undo journal.
+- **Prompt-injection hygiene:** plug-in, track and preset names are data and never become instructions.
 
 ## Sound Map (plugin understanding)
 1. Scan VST3 folders; read `moduleinfo.json` / factory info: vendor, category (`Fx|Reverb`, `Instrument|Synth`), UID.
-2. LLM knowledge enrichment for known products (cached, offline after first run).
+2. A shipped table of known products (vendor and category), offline.
 3. Listening analysis in an isolated sidecar process per plugin, with a timeout. Test signals are an impulse, a log sweep, pink noise and a drum loop. Features are frequency-response delta, harmonic distortion, RT60 tail, echo periodicity, gain reduction, stereo width and modulation depth, then rule-based plus small-model classification. For instruments: render notes, compute a CLAP audio embedding, and search by text embedding ("dark pad").
 4. Store everything in SQLite (`plugins`, `features`, `embeddings`) and rescan incrementally by file hash.
 Known failures (iLok dialogs, WaveShell, crashes) fall back to layers 1–2 and are flagged `analysis: failed`.
 
 ## Voice
-Push-to-talk on a global hotkey (default) and the bubble button. TTS is suppressed while transport is recording or playing (configurable). The STT/TTS provider is chosen in M3 by benchmark on a Hebrew/English music-jargon test set. Candidates: ivrit.ai Whisper (local) against a cloud STT; Azure he-IL against ElevenLabs for TTS.
+Push-to-talk from the chat's mic button. Today: the browser's speech recognition, following the language of the last request.
+Next: a local multilingual whisper model in the plug-in, so Hebrew or English is detected from the speech itself, with no button and no cloud.
 
 ## Data and privacy
-- Projects stay local. The LLM receives only the project snapshot (names, values), never audio.
-- Voice audio goes to the STT provider only while push-to-talk is held. A local STT option is kept for privacy-sensitive users.
-- API keys live in the cloud proxy (M6), never in the client.
+Nothing leaves the computer: no account, no API key, no telemetry. Projects, voice and the to-teach list stay local.
 
 ## Staying current with Cubase releases
 Steinberg ships a major version every early November and 4–8 maintenance updates per major, some of which add features, commands and API levels. The assistant must never depend on one hard-coded version.
 1. **Runtime handshake:** on connect, the script reports `mDefaults.mAppVersion.getVersionString()`, which API methods exist (feature probing; there is no API-version call), and `canPerform()` results for key commands. Features the host lacks are disabled.
 2. **Local scanners:** read the user's own `Key Commands.xml` (written only when Cubase exits) to build the command catalog, and `vst3plugins.xml` for the plugin catalog. Rescan on version change or file change.
 3. **Versioned capability manifest:** one JSON file per Cubase version/edition with features (`added_in`/`removed_in`), command names, UI paths (for example "Edit > Key Commands" up to 15, "Edit > Settings > Key Commands" in 16), API level and preference-file formats. It ships over the air, separately from the app.
-4. **Monitoring pipeline (daily):** release-notes JSON at `steinberg.net/cubase/release-notes/<N>/`, forum RSS (`/c/announcements/5.rss`, `/tag/cubase-16.rss`), steinberg.help manual metadata, and the MIDI Remote docs, plus a diff of the `Driver Scripts/.api` typings shipped with each Cubase build. An LLM drafts the manifest change; a person reviews it before release.
+4. **Monitoring pipeline (daily):** release-notes JSON at `steinberg.net/cubase/release-notes/<N>/`, forum RSS (`/c/announcements/5.rss`, `/tag/cubase-16.rss`), steinberg.help manual metadata, and the MIDI Remote docs, plus a diff of the `Driver Scripts/.api` typings shipped with each Cubase build. A person writes the manifest change and reviews it before release.
 5. **Regression lab:** each new Cubase version is tested on the 30-day trial installed side by side, against the M1 checklist. Apply to the NDA beta program for early access.
 6. **Documentation:** no embedding of Steinberg manuals (the EULA covers them, and robots.txt rules limit crawling). The assistant uses its own written summaries plus deep links to steinberg.help. Ask Steinberg for permission before doing more. Legal points need a lawyer's confirmation.
 
 ## Testing strategy
-- Unit: fast-path parser (Hebrew phrase corpus), action validation, SysEx chunking/reassembly.
-- Integration: a bridge simulator (a fake Cubase that speaks the protocol) for CI.
-- E2E on real Cubase: a manual checklist on Daniel's machine per milestone, with screenshots and logs.
+- Plug-in end to end against simulated Cubase (Mackie, windows, menus): `m1/test/e2e-plugin-shim.js`, `m1/test/e2e-mackie.js`; MIDI Remote bridge: `m1/test/e2e.js`.
+- Local intents on phrasings they were not written from: `m1/test/intent-eval.js`.
+- Native helpers: `plugin/tests/`.
+- Live runs on Daniel's Cubase 11 by the tester session, written up in `docs/qa/`.
 - Prototype: Playwright scenario run (`prototype/test-scenarios.js`).
 
 ## Top risks
@@ -111,7 +107,7 @@ Steinberg ships a major version every early November and 4–8 maintenance updat
 | Track creation needs a modal dialog | Tier 3 (keystroke + read-back), curated track presets, DAWproject import |
 | Free open-source Cubase MCP servers already exist | Differentiate on Hebrew voice, consumer UX, guide/diagnostics, safety, no setup |
 | Steinberg changes or limits the API | Thin script layer; version guards; follow API releases |
-| LLM/STT cost per user | Fast path, prompt caching, small model for simple turns, usage caps |
+| Understanding limited to the phrase bank | Ask instead of guess, remember confirmed answers, grow the bank from the to-teach list; measured on a blind set (`m1/test/intent-eval.js`) |
 | Hebrew STT on music jargon | Benchmark set, custom vocabulary/prompting, fallback to text |
 | Virtual MIDI driver licensing | Windows MIDI Services first |
 | Steinberg platform risk | Speed to market, multi-DAW option later |

@@ -90,7 +90,6 @@
   var OUTPUTS = [{ name: "Stereo Out", type: "output" }, { name: "Left-Stereo Out", type: "output" }];
   // "No Bus", then FX channels and groups, then the outputs; turning past either end stays there.
   function busList() { return [null].concat(S.tracks.filter(function (t) { return t.type === "fx" || t.type === "group"; }), OUTPUTS); }
-  var ROUTE = { out: ["Stereo Out", "Left-Stereo Out", "Group 1"], inAudio: ["No Bus", "Stereo In"], inMidi: ["Not Connected", "All MIDI Inputs", "ChordPads", "   V49", "MIDIIN2", "Focusrite USB MIDI"] };
   function routeValue(t, page) {
     if (page === 1) return t.out || "Stereo";
     if (page === 2) return t.monitor ? "On" : "Off";

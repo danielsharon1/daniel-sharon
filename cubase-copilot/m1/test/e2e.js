@@ -22,10 +22,8 @@ const check = async (name, fn) => { try { await fn(); results.push(["PASS", name
   await page.addInitScript({ content: mockSrc + `\nwindow.addEventListener("DOMContentLoaded", () => window.__mockCubase.boot(${JSON.stringify(scriptSrc)}));` });
   await page.goto("file://" + path.join(ROOT, "app/Copilot.html"));
 
-  const M = (expr) => page.evaluate(`(() => { const S = window.__mockCubase.state; const ch = (t) => S.root.children.find(c => c.title === t); return ${expr}; })()`);
   const until = (expr, ms = 5000) => page.waitForFunction(`(() => { const S = window.__mockCubase.state; const ch = (t) => S.root.children.find(c => c.title === t); return ${expr}; })()`, null, { timeout: ms });
   const say = async (text) => { await page.fill("#input", text); await page.press("#input", "Enter"); };
-  const lastBot = () => page.locator(".msg.bot").last().innerText();
 
   await check("connects: hello with host 16.0.5 and API 1.3", async () => {
     await page.waitForFunction(() => document.querySelector("#status").textContent.includes("16.0.5"), null, { timeout: 8000 });

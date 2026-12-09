@@ -254,7 +254,7 @@ void CopilotEditor::onPageMessage (const juce::var& message)
     else if (type == "windows" || type == "confirmDialog" || type == "logRequest"
              || type == "windowInfo" || type == "foreground" || type == "click" || type == "type" || type == "key" || type == "button"
              || type == "setText" || type == "close" || type == "children" || type == "popup" || type == "activate" || type == "plugins" || type == "presetField" || type == "pixels" || type == "focusedEdit" || type == "menu" || type == "menuCommand" || type == "menuState" || type == "keyCommands" || type == "popupMenu"
-             || type == "sampleFolders" || type == "findApp" || type == "openApp" || type == "hardware")
+             || type == "sampleFolders" || type == "openApp" || type == "hardware")
         emitToPage (hostReply (message));
 }
 
@@ -393,23 +393,17 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         result->setProperty ("ok", true);
         result->setProperty ("folders", copilot::knownSampleFolders());
     }
-    else if (message["type"].toString() == "findApp" || message["type"].toString() == "openApp")
+    else if (message["type"].toString() == "openApp")
     {
-        // an app the user named, by its Start-menu shortcut; opened only on "openApp" and only when one matches
+        // an app the user named, by its Start-menu shortcut: one match, or the one whose name is exactly what was
+        // asked ("Splice" beside "Splice Bridge")
         const auto apps = copilot::findAppShortcuts (copilot::startMenuFolders(), message["name"].toString());
-        bool opened = false;
-        if (message["type"].toString() == "openApp")
-        {
-            // one match, or the one whose name is exactly what was asked ("Splice" beside "Splice Bridge")
-            juce::var pick;
-            const auto key = message["name"].toString().toLowerCase().removeCharacters (" -_.");
-            for (int i = 0; i < apps.size(); ++i)
-                if (apps.size() == 1 || apps[i]["name"].toString().toLowerCase().removeCharacters (" -_.") == key)
-                    pick = apps[i];
-            if (pick.isObject())
-                opened = juce::File (pick["path"].toString()).startAsProcess();
-        }
-        result->setProperty ("ok", message["type"].toString() == "openApp" ? opened : apps.size() > 0);
+        juce::var pick;
+        const auto key = message["name"].toString().toLowerCase().removeCharacters (" -_.");
+        for (int i = 0; i < apps.size(); ++i)
+            if (apps.size() == 1 || apps[i]["name"].toString().toLowerCase().removeCharacters (" -_.") == key)
+                pick = apps[i];
+        result->setProperty ("ok", pick.isObject() && juce::File (pick["path"].toString()).startAsProcess());
         result->setProperty ("apps", apps);
     }
     else if (message["type"].toString() == "menuState")

@@ -513,7 +513,6 @@ function makeMackieDriver(inp, out) {
     send([0x90, MCU.touch + s, 0x00]);
     return { v14, shown };
   }
-  const chOf = (idx) => M.all[idx] || { idx, title: `#${idx + 1}` };
 
   /* ---- Insert slots (PLUG-INS), master inserts (MASTER), the channel's instrument (INSTRUMENT) ----
      Page 01: V-Pot 1 = slot, V-Pot 2 = on/off, V-Pot 3 = effect. Upper row "IFX 1   On   Timeless 3"
@@ -522,10 +521,6 @@ function makeMackieDriver(inp, out) {
      plugin licenses) that freeze the Mackie link, so on Cubase 11 the user loads plugins and Copilot verifies. */
   const EMPTY_RE = /^(|no\s*(eff|vst|ins|plu).*|none|empty|-+)$/i;
   const keyOf = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
-  const flat = (x) => keyOf(x).replace(/ /g, "");
-  // Exact name, a longer name that starts with what the user typed ("Valhalla" -> "ValhallaRoom"), or a name the display cut short.
-  const nameMatch = (shown, target) => { const a = flat(shown), t = flat(target); if (a.length < 3 || EMPTY_RE.test(shown || "")) return false; return a === t || a.startsWith(t) || (a.length >= 8 && t.startsWith(a)); };
-  const findIn = (list, target) => { let i = list.findIndex((n, k) => k > 0 && n && flat(n) === flat(target)); if (i < 0) i = list.findIndex((n, k) => k > 0 && n && nameMatch(n, target)); return i; };
   function slotInfo() {
     const toks = row(0).split(/\s{2,}/).map((x) => x.trim()).filter(Boolean);
     if (!toks.length) return null;
@@ -543,15 +538,6 @@ function makeMackieDriver(inp, out) {
   // the PAN page, whose header would otherwise read as a slot (live run 23).
   const slotLine = () => { const a = slotInfo(); return a && /^[IM]FX\s*\d+$/i.test(a.slot) ? a : null; };
   async function slotsToStart() { for (let k = 0; k < 20; k++) { const b = slotLine(); if (!b) return; await turn(0, -63); const a = slotLine(); if (!a || a.slot === b.slot) return; } }
-  async function firstEmptySlot(max = 16) {
-    await slotsToStart();
-    for (let k = 0; k < max; k++) {
-      const s = slotLine(); if (!s) return null;
-      if (s.empty) return s.slot;
-      await turn(0, 1); const n = slotLine(); if (!n || n.slot === s.slot) return null;
-    }
-    return null;
-  }
   const enterInserts = (s) => async () => { await ensurePan(); await selectStrip(s); await enterMode(MCU.plugins); };
   const enterMaster = () => enterMode(MCU.master);
   // The names in every slot of the current mode, read by stepping V-Pot 1 only (V-Pot 3 would load plugins).
@@ -1959,7 +1945,6 @@ async function withTarget(t, verb, cont) {
   return cont(r);
 }
 const paramNumber = (x) => { const s = String(x || "").trim(); if (/^-oo/.test(s)) return -Infinity; const m = s.match(/^[-+]?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : null; };
-const fmtDb = (x) => (x == null ? "?" : x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));
 
 /* ==================================================================
    Actions
@@ -5615,16 +5600,16 @@ function intentCommand(intent, text) {
 const intentNames = () => [...P.channels.flatMap((c) => [c.title, nameOf(c), aliasOf(c) || ""]), ...HE2EN.flatMap(([he, en]) => [...he, ...en])];
 // true when the request was handled here: run, asked about, or answered as out of scope
 async function useLocal(text, opts) {
+  const run = (c) => runCommand(c, { ...opts, intent: true, he: text, en: undefined, tr: true });
   const kept = memoGet(text);
-  if (kept && kept.kind === "command") { logLine("intent", `from memory: "${text}" → ${kept.command}`); await runCommand(kept.command, { ...opts, brain: true, he: text, en: undefined, tr: true }); return true; }
+  if (kept && kept.command) { logLine("intent", `from memory: "${text}" → ${kept.command}`); await run(kept.command); return true; }
   const r = intentLocal(text, intentNames());
   logLine("intent", `"${text}" → ${r.intent} (score ${r.score.toFixed(2)}, margin ${r.margin.toFixed(2)}${r.second ? ", then " + r.second : ""})`);
   if (r.score < 0.4) return false;   // below this, guesses were mostly wrong (test set: 2 of 5)
   if (r.intent === "unsupported") { if (r.score < 0.6) return false; toTeach(text, "unsupported"); bot("זה מחוץ למה ש-Copilot עושה. אני עוזר בתוך Cubase: ערוצים, מיקס, אפקטים, כלים, טרנספורט והגדרות.", { meta: "הבנה מקומית" }); return true; }
   const cmd = intentCommand(r.intent, text);
   if (!cmd) { if (r.intent === "tempo") { bot(`לאיזה טמפו? למשל: ${b("טמפו 128")}`, { meta: "הבנה מקומית" }); return true; } return false; }
-  const go = async (c) => { const j0 = journal.length; await runCommand(c, { ...opts, brain: true, he: text, en: undefined, tr: true });
-    if (journal.length > j0 && !journal[journal.length - 1].none) memoSet(text, { kind: "command", command: c }); };
+  const go = async (c) => { const j0 = journal.length; await run(c); if (journal.length > j0 && !journal[journal.length - 1].none) memoSet(text, c); };
   // sure: run it (on the blind test set every match this sure was right). Likely: ask first, with the next guess.
   if (r.score >= 0.6 && r.margin >= 0.3) { logLine("intent", `run "${cmd}"`); await go(cmd); return true; }
   const alt = r.second && r.second !== "unsupported" ? intentCommand(r.second, text) : null;
@@ -5637,13 +5622,15 @@ async function useLocal(text, opts) {
 }
 /* LOCAL-INTENT END */
 
-// What a confirmed request ran, kept here: the same words next time run it without asking. Only commands that ran are kept.
-const MEMO_KEY = "copilot.brainMemo";
+// What a request ran once its meaning was settled, kept per user: the same words next time run it without asking.
+const MEMO_KEY = "copilot.intentMemo", MEMO_MAX = 500;
 const memoKey = (text) => norm(text).trim();
-function memoGet(text) { return (store.get(MEMO_KEY, {}) || {})[memoKey(text)] || null; }
-function memoSet(text, a) { const m = store.get(MEMO_KEY, {}) || {}; m[memoKey(text)] = { kind: a.kind, command: a.command || "", menu_path: a.menu_path || "", at: Date.now() };
-  const keys = Object.keys(m); if (keys.length > 500) keys.sort((x, y) => m[x].at - m[y].at).slice(0, keys.length - 500).forEach((k) => delete m[k]); store.set(MEMO_KEY, m); }
-function memoDrop(text) { const m = store.get(MEMO_KEY, {}) || {}; delete m[memoKey(text)]; store.set(MEMO_KEY, m); }
+const memoGet = (text) => (store.get(MEMO_KEY, {}) || {})[memoKey(text)] || null;
+function memoSet(text, command) {
+  const m = store.get(MEMO_KEY, {}) || {}; m[memoKey(text)] = { command, at: Date.now() };
+  const keys = Object.keys(m); if (keys.length > MEMO_MAX) keys.sort((x, y) => m[x].at - m[y].at).slice(0, keys.length - MEMO_MAX).forEach((k) => delete m[k]);
+  store.set(MEMO_KEY, m);
+}
 
 /* ==================================================================
    Router
@@ -6234,7 +6221,7 @@ async function runCommand(text, opts = {}) {
     if (g) { toTeach(text, "guided"); return bot(`את זה Copilot עוד לא עושה לבד. ב-Cubase זה כאן: ${b(g.guide.replace(/ > /g, " ← "))}.`, { meta: "מתוך מפת היכולות של Cubase 11" }); }
     // English the routes didn't take: word by word, once
     if (!opts.tr && isEnglish(opts.en || text)) { const tr = enTranslate(opts.en || text); if (tr && tr !== text) { logLine("en", `"${opts.en || text}" → "${tr}" (word by word)`); return runCommand(tr, { en: opts.en || text, tr: true }); } }
-    if (!opts.brain && (await useLocal(userText || opts.en || text, opts))) return;
+    if (!opts.intent && (await useLocal(userText || opts.en || text, opts))) return;
     toTeach(opts.en || text, "not-understood");
     bot("את זה עוד לא למדתי. שמרתי את הבקשה, ונלמד אותה בהמשך. בינתיים אפשר לנסות:", { card: `<div class="card"><div class="row">${EXAMPLES.slice(0, 5).map((s) => `<button class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` });
   } catch (e) { botErr(`שגיאה: ${esc(e.message)}`); logLine("!", e.stack || String(e)); }
