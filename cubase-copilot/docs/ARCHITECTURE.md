@@ -80,7 +80,8 @@ Known failures (iLok dialogs, WaveShell, crashes) fall back to layers 1–2 and 
 ## Voice
 Push-to-talk from the chat's mic button. The page records 16 kHz mono (stops 1.2 s after speech ends, or at 15 s) and sends
 it to the plug-in's `speech` message; whisper.cpp (small, q8_0) detects Hebrew or English from the speech and transcribes,
-with no button and no cloud. The model (264 MB) is downloaded once on the user's yes and checked by SHA-256.
+with no button and no cloud. The model (264 MB) is installed by `m1/Install-Copilot.ps1`; if it's missing, the plug-in fetches it in the
+background, unasked. Both check it by SHA-256. Nothing about it is shown to the user.
 Fallback: the browser's speech recognition, following the language of the last request.
 
 ## Data and privacy

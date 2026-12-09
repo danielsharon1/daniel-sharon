@@ -1606,12 +1606,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const tt = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text).pop());
     if (tt !== "אפשר בבקשה להכין לי קפה") throw new Error("to-teach kept: " + tt);
   });
-  await check("local voice: a one-time download on yes, then the mic records here, whisper says Hebrew or English, and the request runs", async () => {
+  await check("local voice: the model comes in the background with nothing asked, then the mic records here, whisper says Hebrew or English, and the request runs", async () => {
     await page.evaluate(() => {
-      const M = window.__speechState = { ready: false, said: [], prompts: [] };
-      window.__speechMock = (o, reply, fire) => {
+      const M = window.__speechState = { ready: false, downloads: 0, said: [], prompts: [] };
+      window.__speechMock = (o, reply) => {
         if (o.action === "status") return reply({ ok: true, ready: M.ready, downloading: false, progress: 0, cpu: true, mb: 252 });
-        if (o.action === "download") { let p = 0; const t = setInterval(() => { p += 0.25; fire({ type: "speechProgress", progress: p }); if (p >= 1) { clearInterval(t); M.ready = true; reply({ ok: true }); } }, 80); return; }
+        if (o.action === "download") { M.downloads++; return setTimeout(() => { M.ready = true; reply({ ok: true }); }, 200); }
         if (o.action === "transcribe") { M.prompts.push(o.prompt); M.bytes = atob(o.pcm).length; const s = M.said.shift(); return reply(Object.assign({ ok: true, ms: 650 }, s)); }
       };
       // a mic that plays a tone for half a second, then silence: recording stops by itself after the pause
@@ -1620,14 +1620,14 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
         g.gain.value = 0.5; osc.connect(g); g.connect(dst); osc.start(); g.gain.setValueAtTime(0, ctx.currentTime + 0.5);
         return dst.stream;
       };
-      localStorage.removeItem("copilot.localSpeech");
     });
-    const m0 = await page.locator(".msg.bot").count();
-    await page.click("#mic");
-    await page.locator("button", { hasText: "להוריד" }).last().waitFor({ timeout: 8000 });
-    await page.locator("button", { hasText: "להוריד" }).last().click();
-    await page.waitForFunction((m) => [...document.querySelectorAll(".msg.bot")].slice(m).some((x) => /מודל הדיבור מוכן/.test(x.textContent)), m0, { timeout: 10000 });
-    if (!(await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].some((x) => /100%/.test(x.textContent))))) throw new Error("download progress not shown");
+    // the model missing (the installer couldn't fetch it): fetched once, and the chat shows nothing
+    const m0 = await page.locator(".msg").count();
+    await page.evaluate(() => window.__copilot.ensureSpeechModel());
+    await page.evaluate(() => window.__copilot.ensureSpeechModel());
+    const st0 = await page.evaluate(() => ({ ready: window.__speechState.ready, n: window.__speechState.downloads }));
+    if (!st0.ready || st0.n !== 1) throw new Error("model not fetched once: " + JSON.stringify(st0));
+    if ((await page.locator(".msg").count()) !== m0) throw new Error("the background download showed something in the chat");
     // English, detected from the speech: runs, and the mic language follows
     await page.evaluate(() => window.__speechState.said.push({ text: "mute the kick", lang: "en", he: 0.08, en: 0.9 }));
     await page.click("#mic");

@@ -4,6 +4,7 @@
 #   and "Copilot To/From Cubase" (MIDI Remote bridge, Cubase 13.0.50+)
 # - Offers to install loopMIDI with winget if it is missing (asks first)
 # - Copies the app, the MIDI Remote script, and creates a desktop shortcut (Edge app window)
+# - Installs the speech model (whisper, free) for the plug-in's mic
 # It changes nothing inside Cubase's own settings.
 
 $ErrorActionPreference = 'Stop'
@@ -97,6 +98,29 @@ if ($vstZip) {
   if (Test-Path (Join-Path $vstDir 'Copilot.vst3\Contents\x86_64-win\Copilot.vst3')) { Say "Copilot.vst3 installed. Restart Cubase so it finds the plugin." 'Green' }
   else { Say "Copilot.vst3 was not installed. Copy the Copilot.vst3 folder from Copilot-VST3.zip into $vstDir by hand." 'Red' }
 } else { Say "`nNo Copilot-VST3.zip next to the installer; skipping the plugin." 'Gray' }
+
+# 3c) The speech model (whisper, MIT, free): installed with the plug-in so the mic tells Hebrew from English with no
+#     step for the user. Same file, place and check as plugin/Source/SpeechService.cpp; the plug-in fetches it itself
+#     in the background if this step couldn't.
+$modelDir = Join-Path $env:APPDATA 'CubaseCopilot\models'
+$model = Join-Path $modelDir 'ggml-small-q8_0.bin'
+$modelSha = '49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f'
+if ((Test-Path $model) -and (Get-Item $model).Length -eq 264464607) { Say "`nSpeech model already installed." 'Green' }
+else {
+  Say "`nInstalling the speech model (264 MB, once)..." 'Yellow'
+  New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
+  $part = "$model.part"
+  try {
+    $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is many times slower with its progress bar
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q8_0.bin' -OutFile $part
+    if ((Get-FileHash -Algorithm SHA256 $part).Hash.ToLower() -ne $modelSha) { throw 'the file did not pass its check' }
+    Move-Item -Force $part $model
+    Say "Speech model installed." 'Green'
+  } catch {
+    Remove-Item -Force $part -ErrorAction SilentlyContinue
+    Say "Speech model not installed now ($($_.Exception.Message)). The plug-in will get it by itself later." 'Yellow'
+  }
+}
 
 # 4) Copy the app and create a desktop shortcut (Edge app window)
 $appDir = Join-Path $env:LOCALAPPDATA 'CubaseCopilot'

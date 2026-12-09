@@ -47,8 +47,9 @@ A cloud model behind a server was built before the local-only decision. Daniel a
 
 whisper.cpp v1.9.6 is built into the plug-in (`plugin/Source/Speech.cpp`, `SpeechService.cpp`). The mic records 16 kHz in the
 chat page, the plug-in detects the language from the speech (restricted to Hebrew vs English) and transcribes it; no button,
-no cloud. The model, `ggml-small-q8_0.bin` (264 MB, MIT, SHA-256 checked), is downloaded once on the user's yes to
-`%APPDATA%/CubaseCopilot/models`. Settings that matter: the encoder window cut to the clip (`audio_ctx`, 3–6x faster),
+no cloud. The model, `ggml-small-q8_0.bin` (264 MB, MIT, SHA-256 checked), is installed by the installer to
+`%APPDATA%/CubaseCopilot/models`; if it's missing, the plug-in fetches it in the background, unasked (Daniel, 2026-12-09:
+"transparent to the user"). Settings that matter: the encoder window cut to the clip (`audio_ctx`, 3–6x faster),
 greedy decoding without fallbacks, 64 tokens, the project's track and plug-in names as the prompt.
 
 Measured here (8 s FLEURS clips, 8 threads): language right 20/20, about 0.7 s per clip. Without the plug-in, on a CPU

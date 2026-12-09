@@ -43,8 +43,6 @@ namespace
     } else if (m.type === "reply") {
       var f = pending[m.id];
       if (f) { delete pending[m.id]; f(m.result || {}); }
-    } else if (m.type === "speechProgress") {
-      if (window.__copilotSpeechProgress) window.__copilotSpeechProgress(m.progress);
     }
   });
   // Host features of the plugin: windows, windowInfo {title}, foreground, confirmDialog {title}, button {title, label},
@@ -233,14 +231,9 @@ void CopilotEditor::onPageMessage (const juce::var& message)
             emitToPage (replyTo (copilot::speechStatus()));
         else if (action == "download")
         {
+            // in the background, unasked, when the installer couldn't install the model; "status" reports progress
             const bool started = copilot::downloadSpeechModel (
-                [send] (double p)
-                {
-                    auto* e = new juce::DynamicObject();
-                    e->setProperty ("type", "speechProgress");
-                    e->setProperty ("progress", p);
-                    send (juce::var (e));
-                },
+                [] (double) {},
                 [send, replyTo] (bool ok, juce::String error)
                 {
                     auto* o = new juce::DynamicObject();

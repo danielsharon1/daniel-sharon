@@ -5935,15 +5935,6 @@ async function runCommand(text, opts = {}) {
   { for (const id of pend.keys()) msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); pend.clear(); pendOpts.clear(); }
   const t = fixVerbs(norm(text));
   { const g = honestGuard(t, text); if (g) return g(); }
-  // the local speech model, on request (also after a "no" to the mic's offer)
-  if (/(תוריד|להוריד|הורד|תתקין|להתקין).*מודל (ה)?דיבור|download (the )?speech model/i.test(text)) {
-    if (!native.available()) return bot("זיהוי הדיבור המקומי עובד רק בתוך הפלאגין ב-Cubase.");
-    const st = await speech.status();
-    if (st && st.ok && !st.cpu) return bot("המעבד במחשב הזה לא מריץ את מודל הדיבור (חסר AVX2). המיקרופון ממשיך עם הזיהוי של Windows.");
-    if (st && st.ready) { store.set(SPEECH_OPT, ""); return bot("מודל הדיבור כבר מותקן. אפשר ללחוץ על המיקרופון ולדבר."); }
-    if (st && st.downloading) return bot(`מודל הדיבור כבר יורד (${Math.round((st.progress || 0) * 100)}%).`);
-    return downloadSpeech();
-  }
   // an English menu item's whole name, before routes that take one of its words ("Use Tempo Track" is no tempo value)
   if (isEnglish(text)) { const ex = await exactMenuItem(text); if (ex) return menuCmd(ex, text); }
   // "תשנה את השם של Audio 03 ל-Bass" is a rename before anything else: "Bass" is also a synth's parameter (QA run 61)
@@ -6384,9 +6375,9 @@ function micBrowser() {
 
 /* Voice on this computer (Daniel, 2026-12-08: "it should understand by itself whether I speak Hebrew or English", and
    nothing paid). Inside the plug-in the mic records here and whisper (plugin/Source/Speech.h) tells Hebrew from English
-   by the speech itself, then writes what was said; no button, no cloud. Its model (264 MB, free) is downloaded once, on
-   the user's yes. Without the plug-in, on an older CPU, or until then: the browser's recognizer, as before. */
-const SPEECH_OPT = "copilot.localSpeech";   // "no" once the user declined the download
+   by the speech itself, then writes what was said; no button, no cloud. Its model (264 MB, free) comes with the installer;
+   when it's missing the plug-in fetches it in the background, unasked (Daniel: "it should be transparent to the user").
+   Without the plug-in, on an older CPU, or until the model is there: the browser's recognizer, as before. */
 const speech = {
   status: () => window.__copilotNative("speech", { action: "status" }),
   download: () => window.__copilotNative("speech", { action: "download", timeout: 3600000 }),
@@ -6419,29 +6410,21 @@ function speechPrompt() {
     .map((x) => String(x).replace(/_x64$/i, "")).filter((x, i, a) => x && a.indexOf(x) === i);
   return (names.join(", ") + ". רוורב, דיליי, קומפרסור, אקולייזר, מיוט, סולו, ערוץ, ווליום, פאן.").slice(0, 600);
 }
-async function downloadSpeech() {
-  const msg = bot("מוריד את מודל הדיבור (264MB, פעם אחת)… 0%", { meta: "whisper, קוד פתוח וחינמי · אחרי ההורדה הכול רץ אצלך במחשב" });
-  window.__copilotSpeechProgress = (p) => { const tx = msg.querySelector(".txt"); if (tx) tx.textContent = `מוריד את מודל הדיבור (264MB, פעם אחת)… ${Math.round(p * 100)}%`; };
-  const r = await speech.download();
-  window.__copilotSpeechProgress = null;
-  if (!r || !r.ok) return botErr(`ההורדה לא הצליחה${r && r.error ? `: ${esc(r.error)}` : ""}. אפשר לנסות שוב עם ${b("תוריד את מודל הדיבור")}.`);
-  store.set(SPEECH_OPT, "");
-  bot("מודל הדיבור מוכן. מעכשיו אפשר ללחוץ על המיקרופון ולדבר בעברית או באנגלית, ואזהה לבד באיזו שפה.");
-}
-// true when the local recognizer took the mic click (recording, asking to download, or downloading)
-async function micLocal() {
-  if (!native.available() || store.get(SPEECH_OPT, "") === "no") return false;
+// the model in the background when it's missing: nothing is shown or asked; tried again on the next load if it failed
+async function ensureSpeechModel() {
+  if (!native.available()) return;
   const st = await speech.status();
-  if (!st || !st.ok || !st.cpu) { if (st && st.ok && !st.cpu) logLine("voice", "this CPU can't run the local model (needs AVX2)"); return false; }
-  if (st.downloading) { bot(`מודל הדיבור עדיין יורד (${Math.round((st.progress || 0) * 100)}%).`); return true; }
-  if (!st.ready) {
-    ask(`כדי שאזהה לבד אם אתה מדבר עברית או אנגלית, צריך להוריד פעם אחת מודל דיבור חינמי (${st.mb}MB). אחרי ההורדה הוא רץ אצלך במחשב, בלי אינטרנט ובלי תשלום. להוריד עכשיו?`,
-      [["y", "להוריד"], ["-", "לא, להמשיך כמו היום"]], (v) => {
-        if (v === "-") { store.set(SPEECH_OPT, "no"); bot(`בסדר. המיקרופון ממשיך כמו היום, בשפה של הבקשה האחרונה. אפשר להוריד מתי שתרצה: ${b("תוריד את מודל הדיבור")}.`); return micBrowser(); }
-        return downloadSpeech();
-      });
-    return true;
-  }
+  if (!st || !st.ok || !st.cpu || st.ready || st.downloading) return;
+  logLine("voice", "speech model missing: fetching it in the background");
+  const r = await speech.download();
+  logLine("voice", r && r.ok ? "speech model ready" : `speech model not fetched: ${r && r.error}`);
+}
+setTimeout(() => ensureSpeechModel().catch((e) => logLine("voice", "speech model: " + e.message)), 4000);
+// true when the local recognizer took the mic click; false (the browser's recognizer) until the model is there
+async function micLocal() {
+  if (!native.available()) return false;
+  const st = await speech.status();
+  if (!st || !st.ok || !st.cpu || !st.ready) { if (st && st.ok && !st.cpu) logLine("voice", "this CPU can't run the local model (needs AVX2)"); return false; }
   try { recording = await recordSpeech(); }
   catch (e) { logLine("voice", "mic: " + e.message); botErr("אין גישה למיקרופון. צריך לאשר אותה בחלון ש-Windows פותח."); return true; }
   $("#mic").classList.add("rec");
@@ -6551,7 +6534,7 @@ $("#savePorts").onclick = async () => {
 };
 $("#resetPorts").onclick = () => { store.set("copilot.ports", null); fillPortPickers(); };
 
-window.__copilot = { get drv() { return drv; }, TRANSPORT, P, handle, posToDb, dbToPos, LOG, toggleSupport };
+window.__copilot = { get drv() { return drv; }, TRANSPORT, P, handle, posToDb, dbToPos, LOG, toggleSupport, ensureSpeechModel };
 boot();
 </script>
 </body>
