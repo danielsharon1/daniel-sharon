@@ -88,6 +88,19 @@ with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tenso
   `hebrew-lora.zip` in the run's Output.
 - Then each layer is judged on the held-out songs (`compare.py after <adapters> <name>`) against 45.4% (the model now) and
   86.4% (Daniel).
+- **This PC, paused after round 10** (Kaggle does the 80 rounds in about 2 hours; `--resume` carries on from round 10).
+  Measured with the GPU free (a take with a layer: about 30 s, of which the merge about 19 s):
+
+  | Layer | Letters heard, 12 takes | 24 takes (`VF_SEEDS=11,22,33,44,55,66`) |
+  | --- | --- | --- |
+  | none (the model now) | 45.4% | 44.3% |
+  | round 5 (loss 0.981) | 46.2% | |
+  | round 10 (loss 0.959) | 49.2% | 47.6%: better in 16 of 24 takes, +3.3 points (standard error 1.2) |
+  | Daniel | 86.4% | |
+
+  A small step, but real, and it grows with the rounds. Kaggle's losses track this PC's (round 10: 0.949 against 0.959).
+- `ace-server --keep-loaded` (merge once, then every take) does not fit 4 GB: it keeps the text encoder, condition encoder,
+  DiT and VAE on the GPU together, and the DiT's graph then fails to allocate. The comparison runs one `ace-synth` per take.
 
 ## Second layer: Daniel's sound
 

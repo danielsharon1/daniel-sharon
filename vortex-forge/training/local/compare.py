@@ -14,7 +14,7 @@ sys.path.insert(0, "D:/vf-build/eval")
 import hejudge  # noqa: E402
 
 HERE = Path("D:/vf-build/train/real")
-SEEDS = (11, 22, 33)
+SEEDS = tuple(int(x) for x in os.environ.get("VF_SEEDS", "11,22,33").split(","))   # more seeds: a steadier average
 MODELS = "C:/VortexForge/models"
 
 
@@ -59,7 +59,7 @@ def main(tag, adapters=None, adapter=None, scale=1.0):
                         "letters": round(letters, 1), "daniel": h["letters_heard"], "heard": heard}
             rf.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
             print(f"{key} letters {letters:5.1f} (Daniel {h['letters_heard']:5.1f})", flush=True)
-    v = [r["letters"] for r in res.values()]
+    v = [r["letters"] for r in res.values() if r["seed"] in SEEDS]
     d = [h["letters_heard"] for h in held]
     print(f"{tag}: model {sum(v) / len(v):.1f}% of letters heard over {len(v)} takes; Daniel {sum(d) / len(d):.1f}%")
 
