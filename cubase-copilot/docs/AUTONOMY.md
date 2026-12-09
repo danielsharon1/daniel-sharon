@@ -15,7 +15,7 @@ that depends on nothing." No cloud API, no per-request cost, works offline. Ever
 | Local intents | plug-in | A request the routes didn't take is compared with a bank of example phrasings (Hebrew and English) by character n-grams: no model, no download, under 2 ms. The intent becomes one command the engine understands | Done (`INTENT_BANK`, `intentLocal`, `useLocal`) |
 | Check and run | plug-in | Sure matches run; likely ones are asked first with the next guess; deletes and recording keep their own confirmation; everything has undo | Done |
 | Memory | plug-in | An answer that ran is kept per request (`copilot.brainMemo`); the same words next time run without asking | Done |
-| Speech | plug-in | Language detected automatically, Hebrew or English | Next: whisper.cpp in the plug-in (see below) |
+| Speech | plug-in | Language detected automatically, Hebrew or English | whisper.cpp in the plug-in (see below); live mic test pending |
 
 New plug-ins need no code: discovery lists them and their parameters, "תפתח X" and "תשים X על Y" find them by name,
 and the generic plug-in engine sets their parameters.
@@ -45,9 +45,15 @@ A cloud model behind a server was built before the local-only decision. Daniel a
 
 ## Speech without a language button
 
-The browser's speech recognition hears one language at a time, so today the mic follows the language of the last request.
-True automatic detection needs a multilingual model: whisper.cpp built into the plug-in (CMake, built by the existing Windows CI),
-push-to-talk, the model downloaded once on first use (free, open weights). Open: model size against Hebrew quality and CPU use inside the DAW, to be measured.
+whisper.cpp v1.9.6 is built into the plug-in (`plugin/Source/Speech.cpp`, `SpeechService.cpp`). The mic records 16 kHz in the
+chat page, the plug-in detects the language from the speech (restricted to Hebrew vs English) and transcribes it; no button,
+no cloud. The model, `ggml-small-q8_0.bin` (264 MB, MIT, SHA-256 checked), is downloaded once on the user's yes to
+`%APPDATA%/CubaseCopilot/models`. Settings that matter: the encoder window cut to the clip (`audio_ctx`, 3–6x faster),
+greedy decoding without fallbacks, 64 tokens, the project's track and plug-in names as the prompt.
+
+Measured here (8 s FLEURS clips, 8 threads): language right 20/20, about 0.7 s per clip. Without the plug-in, on a CPU
+without AVX2/FMA, or until the model is downloaded, the mic uses the browser's recognizer as before.
+Not yet measured: real spoken commands with studio jargon, the mic permission inside Cubase's WebView2, CPU while Cubase plays.
 
 ## Known limits
 

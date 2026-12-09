@@ -11,7 +11,7 @@ and on Cubase 13.0.50+ the MIDI Remote bridge.
 ┌────────────── Windows (everything runs here; no cloud) ──────────────┐
 │  Cubase                                                               │
 │   ├─ Copilot.vst3 (insert slot) ── WebView2: Copilot.html             │
-│   │     ├─ chat + voice (Web Speech today; local whisper next)        │
+│   │     ├─ chat + voice (local whisper; Web Speech as fallback)       │
 │   │     ├─ rule engine → local intents → ask / to-teach list          │
 │   │     ├─ executor: verify by read-back, undo journal                │
 │   │     └─ native: windows, menus, keys, files, hardware              │
@@ -78,8 +78,10 @@ Fully local and free (Daniel, 2026-12-08: no paid services). Details and measure
 Known failures (iLok dialogs, WaveShell, crashes) fall back to layers 1–2 and are flagged `analysis: failed`.
 
 ## Voice
-Push-to-talk from the chat's mic button. Today: the browser's speech recognition, following the language of the last request.
-Next: a local multilingual whisper model in the plug-in, so Hebrew or English is detected from the speech itself, with no button and no cloud.
+Push-to-talk from the chat's mic button. The page records 16 kHz mono (stops 1.2 s after speech ends, or at 15 s) and sends
+it to the plug-in's `speech` message; whisper.cpp (small, q8_0) detects Hebrew or English from the speech and transcribes,
+with no button and no cloud. The model (264 MB) is downloaded once on the user's yes and checked by SHA-256.
+Fallback: the browser's speech recognition, following the language of the last request.
 
 ## Data and privacy
 Nothing leaves the computer: no account, no API key, no telemetry. Projects, voice and the to-teach list stay local.
