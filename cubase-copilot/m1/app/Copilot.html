@@ -4369,13 +4369,12 @@ const KEY_HE = [
   // Quantize Presets, set by Cubase's own key commands (no menu item; with no key set, said so)
   ...SNAP_TYPES.map(([, he, en]) => [new RegExp(` (ה?סנא?פ ?-?טייפ|snap type|סוג (ה)?(הצמדה|סנאפ|סנפ)) .*(${he}) `), "Edit", `Snap Type: ${en}`, "view", `Snap Type: ${en}`]),
   ...Q_GRID.map(([q, he, en]) => [new RegExp(` (ה?קוונטייז|ה?קוונטיזציה|quantize|ה?גריד של ה?קוונטייז) .*(${he.replace(/\//g, "\\/")})( |$)`), "Quantize Category", `Set Quantize to ${en}`, "view", `Quantize ${q}`]),
-  [/ (ה?ריד|ה?ראית|read|קריאת אוטומציה|ה?אוטומציה) .*(לכל ה?(ערוצים|טרקים)|all tracks|לכולם) /, "Automation", "Read Automation for All Tracks On/Off", "toggle", "Read של האוטומציה בכל הערוצים"],
   [/ (כלי (ה)?עיפרון|כלי (ה)?ציור|draw tool|עיפרון) /, "Tool", "Draw Tool", "view", "כלי העיפרון (Draw)"],
   [/ (כלי (ה)?בחירה|select tool|object selection|החץ) /, "Tool", "Select Tool", "view", "כלי הבחירה"],
   [/ (כלי (ה)?טווח|range tool) /, "Tool", "Range Tool", "view", "כלי הטווח (Range)"],
   [/ (כלי (ה)?חיתוך|כלי (ה)?ספליט|split tool|מספריים) /, "Tool", "Split Tool", "view", "כלי החיתוך (Split)"],
   [/ (כלי (ה)?דבק|כלי (ה)?גלו|glue tool) /, "Tool", "Glue Tool", "view", "כלי הדבק (Glue)"],
-  [/ (כלי (ה)?מחיקה|מחק|eraser|delete tool) /, "Tool", "Delete Tool", "view", "כלי המחיקה"],
+  [/ (כלי (ה)?מחיקה|eraser|delete tool) /, "Tool", "Delete Tool", "view", "כלי המחיקה"],
   [/ (כלי (ה)?זום|zoom tool|זכוכית מגדלת) /, "Tool", "Zoom Tool", "view", "כלי הזום"],
   [/ (כלי (ה)?השתקה|mute tool) /, "Tool", "Mute Tool", "view", "כלי ההשתקה"],
   [/ (כלי (ה)?ניגון|play tool) /, "Tool", "Play Tool", "view", "כלי הניגון"],
@@ -4394,7 +4393,7 @@ const KEY_HE = [
   [/ (תפתח|פתח|open) (את )?(ה)?(עורך|אדיטור|editor) $/, "Edit", "Open", "view", "העורך של מה שמסומן"],
 ];
 function keyRequest(t) {
-  const t2 = noArticle(t), hit = KEY_HE.find(([re]) => re.test(t) || re.test(t2));
+  const t2 = noArticle(t).replace(/ [לב]כלי /g, " כלי "), hit = KEY_HE.find(([re]) => re.test(t) || re.test(t2));
   if (hit) return { cat: hit[1], name: hit[2], kind: hit[3], label: hit[4], state: hit[5] || null, want: OFF_RE.test(t) ? false : ON_RE.test(t) ? true : null };
   let m = t.match(/ (?:ל|אל ה?)מרקר (?:מספר )?([1-9]) /); if (m) return { cat: "Transport", name: `To Marker ${m[1]}`, kind: "view", label: `עברתי למרקר ${m[1]}` };
   m = t.match(/ (?:סייקל מרקר|cycle marker|לופ) (?:מספר )?([1-9]) /); if (m) return { cat: "Transport", name: `Recall Cycle Marker ${m[1]}`, kind: "view", label: `הלופ של Cycle Marker ${m[1]}` };
@@ -4741,8 +4740,8 @@ function transportRequest(t) {
   if (/(למרקר הקודם|previous marker)/.test(t)) return { name: "markerPrev", once: true, label: "עברתי למרקר הקודם" };
   const side = /(שמאל|left)/.test(t) ? "left" : /(ימני|ימין|right)/.test(t) ? "right" : null;
   if (side && /(לוקייטור|locator)/.test(t)) return /(תשים|תקבע|תזיז|set)/.test(t) ? { name: side, shift: true, once: true, label: `הלוקייטור ה${side === "left" ? "שמאלי" : "ימני"} נקבע במקום הסמן` } : { name: side, once: true, label: `הסמן עבר ללוקייטור ה${side === "left" ? "שמאלי" : "ימני"}` };
-  const mode = /(קריא|ריד|\bread\b| [וה]?תקרא | קרא )/.test(t) ? "read" : /(כתיב|רייט|\bwrite\b)/.test(t) ? "write" : null;
-  if (mode && /(אוטומציה|אוטמציה|automation)/.test(t)) return { name: mode, want, auto: true, all: /(כל הערוצים|לכולם|all)/.test(t), label: `${mode === "read" ? "Read (קריאת" : "Write (כתיבת"} אוטומציה)` };
+  const mode = /(קריא|ריד|ראית|\bread\b| [וה]?תקרא | קרא )/.test(t) ? "read" : /(כתיב|רייט|\bwrite\b)/.test(t) ? "write" : null;
+  if (mode && (/(אוטומציה|אוטמציה|automation)/.test(t) || (/ (ה-?)?(ריד|ראית|read|רייט|write) /.test(t) && /(לכל ה?(ערוצים|טרקים)|all (tracks|channels))/.test(t)))) return { name: mode, want, auto: true, all: /(כל הערוצים|לכולם|all)/.test(t), label: `${mode === "read" ? "Read (קריאת" : "Write (כתיבת"} אוטומציה)` };
   return null;
 }
 async function transportCmd(req, t) {

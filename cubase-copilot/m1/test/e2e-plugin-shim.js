@@ -1248,6 +1248,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sent("תעבור למרקר 3", "pad3", /עברתי למרקר 3/);
     await sent("תסתיר את האינספקטור", "ctrl+alt+l", /האזור השמאלי/);
     await sent("וורקספייס 1", "alt+pad1", /Workspace 1/);
+    // overnight sweep 2026-12-09: a tool said with ל before it; "מחק" alone isn't the Erase tool
+    await sent("תעבור לכלי הבחירה", "1", /כלי הבחירה/);
+    { const k = (await keys()).length; await sayWait("מחק", /.+/); if ((await keys()).slice(k).includes("5")) throw new Error("'מחק' picked the Erase tool"); }
   });
   await check("Project Setup (layer 3, probe P43): sample rate / bit depth / file type picked in the native popup, read back, OK; undo; already", async () => {
     const ps = () => page.evaluate(() => Object.assign({}, window.__mcu.S.ps));
@@ -1744,6 +1747,15 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // a test sweep left Enlarge Selected Track on (2026-12-09): "תגדיל את הטרק" says how, and the mode itself is asked first
     const k2 = (await runs()).length;
     await sayWait("תגדיל את הטרק", /גוררים את הקצה התחתון/);
+    // overnight sweep 2026-12-09: "the compressor's window on X" opens the insert's own editor, no new FX channel
+    await sayWait("תשים קומפרסור על הקיק", /Compressor/);
+    const n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await sayWait("תפתח את החלון של הקומפרסור בקיק", /Compressor/);
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("a channel was added");
+    // Read for all channels said without the word אוטומציה: Mackie READ with SHIFT
+    await sayWait("תדליק את הריד לכל הערוצים", /Read/);
+    if (!(await page.evaluate(() => window.__mcu.S.tracks.every((x) => x.autoRead)))) throw new Error("Read not on for all");
+    await sayWait("תכבה את הריד לכל הערוצים", /Read/);
     // the toolbar's Snap Type and quantize grid are Cubase key commands, never Edit > Quantize
     const k3 = (await runs()).length;
     await sayWait("תשנה את הקוונטייז לרבעיים", /Set Quantize to 4th/);
