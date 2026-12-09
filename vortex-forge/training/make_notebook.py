@@ -32,7 +32,9 @@ def cells():
     train_src = (HERE / "local/streamtrain.py").read_text(encoding="utf-8")
     return [
         ("code", """# Settings
-HOURS = 10.0        # training stops after this; Kaggle ends a run at 12 hours
+import time
+T_START = time.time()
+HOURS = 10.0        # training stops after this, or 11.2 hours after the run started (Kaggle ends a run at 12 hours)
 RANK = 32           # LoRA size
 LR = 1e-4
 EPOCHS = 80         # about 60 clips (40 minutes of his songs): more rounds would learn them by heart
@@ -151,11 +153,12 @@ if not os.path.exists(f'{M}/merged.ok'):
     open(f'{M}/merged.ok', 'w').write('ok')
 subprocess.run(['du', '-sh', M])"""),
         ("code", """# Clips -> tensors: audio through the VAE and text through the text encoder in fp32 (fp16 gives NaN latents), then the
-# model's condition encoder in fp16 on the GPU; any clip that comes out not finite is redone on the CPU in bf16.
+# model's condition encoder in fp32 on the GPU (in fp16 it overflows: every clip came out NaN); if any clip still comes
+# out not finite or fails, it is redone on the CPU in bf16 (slow on Kaggle's 4 cores).
 T, PREP_LOG = f'{RUN_DIR}/tensors', '/kaggle/working/prep.log'
 base = [f'{VF}/prep.py', '--checkpoint-dir', CK, '--model-variant', NAME, '--dataset-json', DATA_JSON, '--out', T,
         '--max-duration', str(MAX_SECONDS), '--pass1-device', 'cuda:0', '--pass1-precision', 'fp32']
-rc = run(base + ['--pass2-device', 'cuda:0', '--pass2-precision', 'fp16'], PREP_LOG)
+rc = run(base + ['--pass2-device', 'cuda:0', '--pass2-precision', 'fp16', '--pass2-encoder-fp32'], PREP_LOG)
 if rc != 0:
     print('some clips not finite or failed: redoing them with the condition encoder on the CPU in bf16')
     rc = run(base + ['--pass2-device', 'cpu', '--pass2-precision', 'bf16'], PREP_LOG)
@@ -165,12 +168,13 @@ assert n >= 0.95 * len(meta['samples']), 'too many clips failed: see prep.log in
         ("code", """# Training: fp16 with the residual stream in fp32; if the loss still turns NaN it carries on in fp32 from the last save.
 OUT, LOG = '/kaggle/working/run', '/kaggle/working/train.log'
 t0 = time.time()
+hours = min(HOURS, 11.2 - (t0 - T_START) / 3600)   # leaves time to pack the result before Kaggle's 12 hours
 args = [f'{VF}/streamtrain.py', '--checkpoint-dir', CK, '--model-variant', NAME, '--dataset-dir', T, '--output-dir', OUT,
         '--rank', str(RANK), '--lr', str(LR), '--epochs', str(EPOCHS), '--save-every', str(SAVE_EVERY),
-        '--hours', str(HOURS), '--resident', '--keep', '8', '--resume']
+        '--hours', f'{hours:.2f}', '--resident', '--keep', '8', '--resume']
 rc = run(args, LOG)
 if rc == 2:
-    left = max(0.5, HOURS - (time.time() - t0) / 3600)
+    left = max(0.5, hours - (time.time() - t0) / 3600)
     print('the loss turned NaN in fp16: carrying on in fp32')
     rc = run(args[:args.index('--hours')] + ['--hours', f'{left:.2f}', '--resident', '--keep', '8', '--resume', '--fp32'],
              LOG)

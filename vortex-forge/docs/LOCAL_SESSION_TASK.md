@@ -174,3 +174,10 @@ real mic, and the Copilot integration.
     Each line placed in time by aligning the lyrics with the recognised words; cut into 60 clips from 23 songs, 39 minutes.
   - He is heard at 86% of letters; the installed model singing the same held-out lines: 45%.
   - Notebook set to 80 rounds, a checkpoint every 10; dry run passed on two of his clips. Upload `vf-hebrew-songs.zip`.
+- **The first layer trains (2026-12-09):** on this PC and on Kaggle at once.
+  - This PC: the model is built from the app's own GGUF (no 40 GB download), and the 4 GB card trains XL by streaming one
+    layer at a time (`training/local/`). Two fp16 faults found here would have stopped any fp16 run: the VAE gives NaN, and
+    XL's residual passes fp16's limit; on a T4 the condition encoder overflows too. All three fixed; this card trains in fp32.
+  - Kaggle (Daniel signed in): the clips as a private dataset, the notebook running on a T4, 80 rounds.
+  - The app's engine could not load a layer into the Q4_K_M model on Vulkan; patched (`acestep-cpp-adapter-vulkan.patch`),
+    built and checked, not yet installed in the app.

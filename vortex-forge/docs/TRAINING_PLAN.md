@@ -45,7 +45,8 @@ clearest takes; it was dropped for that reason.
 
 ## Training on this PC (2026-12-09)
 
-Kaggle needs Daniel's account and a phone check, so the layer trains here instead. Scripts in `D:\vf-build\train\xl`, run
+Kaggle needed Daniel's account and a phone check, so the layer first trained here; once he had signed in, it runs on
+Kaggle too (see "Runs"). Scripts in `D:\vf-build\train\xl`, run
 with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tensors only from under the working folder).
 
 - **Model** (`fromgguf.py`): built from the GGUF the app runs (`acestep-v15-xl-sftturbo50-Q4_K_M`): every tensor dequantized
@@ -67,6 +68,24 @@ with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tenso
   - So the first Kaggle notebook (fp16 through Side-Step's CLI) would have stopped at the first step. The notebook now embeds
     `prep.py` and `streamtrain.py` (`training/local/`) and runs them with `--resident` (the frozen weights stay on the T4),
     fp16 with the fp32 residual, falling back to fp32 from the last save if the loss still turns NaN.
+  - On a T4 the model's condition encoder overflows in fp16 as well: prep pass 2 on the GPU in fp16 gave NaN for all 60
+    clips. `prep.py --pass2-encoder-fp32` keeps only that encoder, in fp32 (pass 2 uses nothing else of the model).
+- **Engine:** the app's engine (acestep.cpp on Vulkan) stopped with `Missing CPY op for types: q4_K f32` when merging a
+  layer into the Q4_K_M model: Vulkan cannot cast K-quants to F32. `training/local/acestep-cpp-adapter-vulkan.patch` (on
+  acestep.cpp 973517b) dequantizes such tensors on the CPU and spreads the requant over the CPU's threads. With it: 256 of
+  256 pairs merged and a clean take; the threads change nothing in the audio (same bytes). The merge took 87 s while
+  training shared the GPU. Built in `D:f-build\cppcestep.cppuild-vk`; the app's copy is still the old one, since the
+  app passes no layer yet.
+
+## Runs (2026-12-09)
+
+- **This PC** (`run1`): all 60 clips, fp32, 40 rounds, a layer every 5; about 11 s a clip, so about 8 hours.
+- **Kaggle** (Daniel's account, everything private): dataset `vf-hebrew-songs` (the 60 FLAC clips and `dataset.json`),
+  notebook `vf-hebrew-lora`, T4, 80 rounds, a layer every 10. Version 1 started before the encoder fix: pass 2 in fp16 gave
+  NaN for every clip, and the notebook redid pass 2 on the CPU in bf16, as designed. Its result is `hebrew-lora.zip` in the
+  run's Output.
+- Then each layer is judged on the held-out songs (`compare.py after <adapters> <name>`) against 45.4% (the model now) and
+  86.4% (Daniel).
 
 ## Second layer: Daniel's sound
 
@@ -98,9 +117,8 @@ with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tenso
 - **Notebook** (`training/kaggle_hebrew_lora.ipynb`, written by `training/make_notebook.py`):
   - builds sftturbo50 from the official MIT weights (`ACE-Music/acestep-v15-xl-turbo` and `-xl-sft`, averaged 50/50 shard by
     shard: the rule of the published merge);
-  - turns the clips into tensors, trains a rank-32 LoRA (fp16, AdamW8bit, encoder offloaded, gradient checkpointing) for up to
-    80 rounds (10 hours at most) with a checkpoint every 10, stops at once if the loss turns NaN, retries once smaller if
-    memory runs out;
+  - turns the clips into tensors and trains with this PC's scripts (above) for up to 80 rounds with a checkpoint every 10:
+    10 hours at most, and never past 11.2 hours into the run, so the result is packed before Kaggle's 12-hour limit;
   - leaves `hebrew-lora.zip` (the last layer, the checkpoints, the log) in the run's Output. The checkpoint chosen is the one
     that does best on the held-out songs (`real\compare.py after <adapters> <name>`): with 60 clips, later rounds may learn
     the clips by heart.
@@ -108,6 +126,6 @@ with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tenso
   on two of Daniel's clips (a flat key, 2/4 time, lyrics from the recogniser). The first run caught two faults that would
   have cost a Kaggle evening: the trainer reads tensors only from under the folder it runs in, and it exits with success
   even when training fails. The installed runner loads the layer it writes (192 of 192 pairs merged).
-- **Not checked:** that XL fits a T4's 16 GB in fp16, and that fp16 doesn't overflow. Only a Kaggle run can tell.
+- **Not checked:** the speed on a T4, and whether training stays finite there in fp16 (if not, it carries on in fp32).
 - **Daniel's part:** `Documents\VortexForge\אימון\הוראות.txt` (account with phone check, upload the clips, import the notebook,
   Save & Run All). Then the layer is judged on the held-out songs, with and without it, before it goes into the app.

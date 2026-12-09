@@ -1,0 +1,125 @@
+diff --git a/src/adapter-merge.h b/src/adapter-merge.h
+index 3108b54..25cdad5 100644
+--- a/src/adapter-merge.h
++++ b/src/adapter-merge.h
+@@ -51,6 +51,7 @@
+ #include <functional>
+ #include <map>
+ #include <string>
++#include <thread>
+ #include <unordered_map>
+ #include <vector>
+ 
+@@ -215,6 +216,29 @@ static int adapter_read_lokr_dim(const STFile & st) {
+     return dim;
+ }
+ 
++// Run fn(row_begin, row_end) over [0, nrows) split across the CPU's threads.
++// The host dequant and K-quant requant are per row and single threaded in
++// ggml, which made a 256 pair merge on Vulkan take two minutes.
++static void adapter_parallel_rows(int64_t nrows, const std::function<void(int64_t, int64_t)> & fn) {
++    int64_t nt = (int64_t) std::thread::hardware_concurrency();
++    if (nt > nrows) {
++        nt = nrows;
++    }
++    if (nt <= 1) {
++        fn(0, nrows);
++        return;
++    }
++    int64_t                  per = (nrows + nt - 1) / nt;
++    std::vector<std::thread> threads;
++    for (int64_t r0 = 0; r0 < nrows; r0 += per) {
++        int64_t r1 = r0 + per < nrows ? r0 + per : nrows;
++        threads.emplace_back(fn, r0, r1);
++    }
++    for (auto & t : threads) {
++        t.join();
++    }
++}
++
+ // Requant F32 data back to original type. Writes into dst buffer.
+ // Returns the number of bytes written. Used only as host fallback when the
+ // backend lacks an F32 -> native cast kernel (K-quants on CUDA today).
+@@ -231,7 +255,9 @@ static size_t adapter_requant(const float * src, void * dst, int64_t nel, int64_
+         // quantized types: use ggml_quantize_chunk (handles block alignment)
+         int64_t nrows = nel / n_per_row;
+         size_t  qsize = ggml_row_size(type, n_per_row) * (size_t) nrows;
+-        ggml_quantize_chunk(type, src, dst, 0, nrows, n_per_row, NULL);
++        adapter_parallel_rows(nrows, [&](int64_t r0, int64_t r1) {
++            ggml_quantize_chunk(type, src, dst, r0 * n_per_row, r1 - r0, n_per_row, NULL);
++        });
+         return qsize;
+     }
+ 
+@@ -265,6 +291,24 @@ static bool adapter_backend_can_encode(ggml_backend_t backend, enum ggml_type ty
+     return ok;
+ }
+ 
++// True when the backend has a native -> F32 decode cast kernel for this type.
++// Vulkan has none for the K-quants (Q4_K, Q6_K), so a Q4_K_M model would hit a
++// fatal "Missing CPY op" there. When false, the caller dequantizes on host and
++// uploads F32 instead.
++static bool adapter_backend_can_decode(ggml_backend_t backend, enum ggml_type type) {
++    if (type == GGML_TYPE_F32) {
++        return true;
++    }
++    size_t                  meta   = ggml_tensor_overhead() * 4 + 1024;
++    struct ggml_init_params params = { meta, NULL, true };
++    struct ggml_context *   ctx    = ggml_init(params);
++    struct ggml_tensor *    src    = ggml_new_tensor_1d(ctx, type, ggml_blck_size(type));
++    struct ggml_tensor *    dst    = ggml_cast(ctx, src, GGML_TYPE_F32);
++    bool                    ok     = ggml_backend_supports_op(backend, dst);
++    ggml_free(ctx);
++    return ok;
++}
++
+ // Build the reverse map from LyCORIS key prefix to GGUF tensor name.
+ // LyCORIS stores adapter tensors as "lycoris_<path_with_underscores>.<suffix>",
+ // where the torch module path has all dots flattened to underscores. We cannot
+@@ -379,6 +423,12 @@ static bool adapter_merge_on_backend(WeightCtx *
+     int64_t nel       = ne0 * ne1;
+     size_t  base_nb   = ggml_row_size(ttype, ne0) * (size_t) ne1;
+     bool    encode_ok = adapter_backend_can_encode(backend, ttype);
++    bool    decode_ok = adapter_backend_can_decode(backend, ttype);
++    const struct ggml_type_traits * traits = ggml_get_type_traits(ttype);
++    if (!decode_ok && !traits->to_float) {
++        fprintf(stderr, "[Adapter] WARNING: no host dequant for %s (type %d), skipping\n", gguf_name, ttype);
++        return false;
++    }
+ 
+     // slack for the largest graph (DoRA + BF16 round + cast in/out + caller subgraph)
+     size_t                  meta   = ggml_tensor_overhead() * 64 + ggml_graph_overhead() + 32 * 1024;
+@@ -388,9 +438,12 @@ static bool adapter_merge_on_backend(WeightCtx *
+         return false;
+     }
+ 
+-    // base uploaded in native type, dequant to F32 on backend via ggml_cast
+-    struct ggml_tensor * tbase_native = ggml_new_tensor_2d(ctx, ttype, ne0, ne1);
+-    struct ggml_tensor * tbase_f32    = ggml_cast(ctx, tbase_native, GGML_TYPE_F32);
++    // base uploaded in native type, dequant to F32 on backend via ggml_cast;
++    // when the backend cannot decode this type, the base is dequantized on host
++    // and uploaded as F32
++    struct ggml_tensor * tbase_native = decode_ok ? ggml_new_tensor_2d(ctx, ttype, ne0, ne1) : NULL;
++    struct ggml_tensor * tbase_f32 =
++        decode_ok ? ggml_cast(ctx, tbase_native, GGML_TYPE_F32) : ggml_new_tensor_2d(ctx, GGML_TYPE_F32, ne0, ne1);
+ 
+     // DoRA scale vector, one F32 per output row when dora_scale is set
+     struct ggml_tensor * tds = ds ? ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 1, ne1) : NULL;
+@@ -435,7 +488,16 @@ static bool adapter_merge_on_backend(WeightCtx *
+     }
+ 
+     // helper-owned uploads: base in native type from mmap, ds if DoRA
+-    ggml_backend_tensor_set(tbase_native, base_ptr, 0, base_nb);
++    if (decode_ok) {
++        ggml_backend_tensor_set(tbase_native, base_ptr, 0, base_nb);
++    } else {
++        std::vector<float> base_f32((size_t) nel);
++        size_t             row_nb = ggml_row_size(ttype, ne0);
++        adapter_parallel_rows(ne1, [&](int64_t r0, int64_t r1) {
++            traits->to_float((const char *) base_ptr + r0 * row_nb, base_f32.data() + r0 * ne0, (r1 - r0) * ne0);
++        });
++        ggml_backend_tensor_set(tbase_f32, base_f32.data(), 0, (size_t) nel * sizeof(float));
++    }
+     if (tds) {
+         ggml_backend_tensor_set(tds, ds, 0, (size_t) ne1 * sizeof(float));
+     }

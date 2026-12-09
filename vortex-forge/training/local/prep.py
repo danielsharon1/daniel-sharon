@@ -1,8 +1,8 @@
 """prep.py: turns the dataset (FLAC clips + dataset.json) into the tensors the trainer reads, on this PC.
 
 Side-Step's own two passes, split across devices so they fit: pass 1 (VAE + Qwen3 text encoder, small) on the GPU in
-fp16 like the Kaggle notebook; pass 2 (the big model's condition encoder) on the CPU in bf16, since the whole XL model
-is loaded for it. Run from D:/vf-build/train/xl (Side-Step only accepts output folders under the working directory).
+fp32 (fp16 gives NaN latents); pass 2 (the big model's condition encoder) on the CPU in bf16, since the whole XL model
+is loaded for it, or on a large GPU with --pass2-encoder-fp32 (fp16 overflows inside the encoder). Run from D:/vf-build/train/xl (Side-Step only accepts output folders under the working directory).
 
     python prep.py --checkpoint-dir CK --model-variant NAME --dataset-json J --out tensors [--max-duration 60]
 """
@@ -26,10 +26,32 @@ def main():
     ap.add_argument("--pass2-device", default="cpu")
     ap.add_argument("--pass1-precision", default="fp32", help="fp16 makes the VAE return NaN latents")
     ap.add_argument("--pass2-precision", default="bf16")
+    ap.add_argument("--pass2-encoder-fp32", action="store_true",
+                    help="load at --pass2-precision, then keep only the condition encoder, in fp32: in fp16 its activations "
+                         "overflow (every clip came out NaN on a T4), and pass 2 uses nothing else of the model")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     from acestep.training_v2 import preprocess as P
+
+    if a.pass2_encoder_fp32:
+        import gc
+        import torch
+        import acestep.training_v2.model_loader as ML
+        load = ML.load_decoder_for_training
+
+        def encoder_only(checkpoint_dir, variant, device, precision):
+            model = load(checkpoint_dir, variant, device, precision)
+            holder = torch.nn.Module()                   # pass 2 reads the device and dtype from its first parameter
+            holder.encoder = model.encoder.float()
+            del model
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            print("pass 2: condition encoder only, in fp32", flush=True)
+            return holder
+
+        ML.load_decoder_for_training = encoder_only      # _pass2_heavy imports it from the module at call time
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
