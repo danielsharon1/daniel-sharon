@@ -1656,6 +1656,8 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
     await sayWait("זרבובית פלמינגו לקיק", /Kick: mute = On/);
     await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    // already off: said so, and nothing to undo (live, 2026-12-09)
+    await sayWait("תבטל את המיוט של הקיק", /Kick כבר לא מושתק/);
     await page.evaluate(() => localStorage.removeItem("copilot.intentMemo"));
   });
   await check("local voice: the model comes in the background with nothing asked, then the mic records here, whisper says Hebrew or English, and the request runs", async () => {

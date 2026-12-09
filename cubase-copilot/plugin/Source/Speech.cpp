@@ -3,7 +3,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cmath>
+#include <string>
+#include <vector>
 
 namespace copilot
 {
@@ -72,6 +75,52 @@ namespace copilot
         return { pcm.begin() + (long) a, pcm.begin() + (long) b };
     }
 
+    static bool hasHebrew (const std::string& utf8)
+    {
+        for (size_t i = 0; i + 1 < utf8.size(); ++i)
+            if ((unsigned char) utf8[i] == 0xD7 && (unsigned char) utf8[i + 1] >= 0x90 && (unsigned char) utf8[i + 1] <= 0xAA)
+                return true;   // U+05D0..U+05EA
+        return false;
+    }
+
+    // "Tadleek, Tadleek, Tadleek, …": a phrase of up to 6 words said again right after itself is kept once
+    std::string dropRepeats (const std::string& text)
+    {
+        std::vector<std::string> words, keys;
+        for (size_t i = 0; i < text.size();)
+        {
+            const auto a = text.find_first_not_of (" \t\n", i);
+            if (a == std::string::npos) break;
+            const auto b = text.find_first_of (" \t\n", a);
+            words.push_back (text.substr (a, b == std::string::npos ? std::string::npos : b - a));
+            i = b == std::string::npos ? text.size() : b;
+        }
+        auto key = [] (std::string w)
+        {
+            w.erase (std::remove_if (w.begin(), w.end(), [] (char c) { return c == ',' || c == '.' || c == '!' || c == '?'; }), w.end());
+            std::transform (w.begin(), w.end(), w.begin(), [] (char c) { return (char) std::tolower ((unsigned char) c); });
+            return w;
+        };
+        for (const auto& w : words) keys.push_back (key (w));
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (size_t len = 1; len <= 6 && ! changed; ++len)
+                for (size_t i = len; i + len <= keys.size() && ! changed; ++i)
+                    if (std::equal (keys.begin() + (long) (i - len), keys.begin() + (long) i, keys.begin() + (long) i))
+                    {
+                        words.erase (words.begin() + (long) i, words.begin() + (long) (i + len));
+                        keys.erase (keys.begin() + (long) i, keys.begin() + (long) (i + len));
+                        changed = true;
+                    }
+        }
+        std::string out;
+        for (const auto& w : words) out += (out.empty() ? "" : " ") + w;
+        while (! out.empty() && (out.back() == ',' || out.back() == ' ')) out.pop_back();
+        return out;
+    }
+
     SpeechResult Speech::transcribe (const std::vector<float>& pcmIn, const std::string& prompt, const std::string& lang)
     {
         SpeechResult r;
@@ -96,18 +145,27 @@ namespace copilot
             r.lang = r.he > r.en ? "he" : "en";   // only these two: a short Hebrew request was heard as Arabic otherwise
         }
 
-        auto p = baseParams (threads);
-        p.language = r.lang.c_str();
-        p.audio_ctx = frames;
-        audioCtx = frames;
-        if (! prompt.empty())
-            p.initial_prompt = prompt.c_str();
-        if (whisper_full (ctx, p, pcm.data(), (int) pcm.size()) != 0) { r.error = "transcription failed"; return r; }
-
-        for (int i = 0; i < whisper_full_n_segments (ctx); ++i)
-            r.text += whisper_full_get_segment_text (ctx, i);
-        const auto a = r.text.find_first_not_of (" \t\n"), b = r.text.find_last_not_of (" \t\n");
-        r.text = a == std::string::npos ? std::string() : r.text.substr (a, b - a + 1);
+        // The names prompt (tracks, plug-ins: Latin) only for English. For Hebrew it made short requests come out as
+        // Latin letters that sound like the Hebrew ("Tadleek", "DfDachRoot Audio") and repeat (live, 2026-12-09); a
+        // few Hebrew words instead keep the script Hebrew, and the names are matched loosely after.
+        static const std::string hebrewPrompt = "תשתיק את הקיק. תפתח ערוץ אודיו. תשים רוורב על הבס.";
+        auto decode = [&] (const std::string& hint) -> bool
+        {
+            auto p = baseParams (threads);
+            p.language = r.lang.c_str();
+            p.audio_ctx = frames;
+            audioCtx = frames;
+            if (! hint.empty())
+                p.initial_prompt = hint.c_str();
+            if (whisper_full (ctx, p, pcm.data(), (int) pcm.size()) != 0) return false;
+            r.text.clear();
+            for (int i = 0; i < whisper_full_n_segments (ctx); ++i)
+                r.text += whisper_full_get_segment_text (ctx, i);
+            r.text = dropRepeats (r.text);
+            return true;
+        };
+        if (! decode (r.lang == "en" ? prompt : std::string())) { r.error = "transcription failed"; return r; }
+        if (r.lang == "he" && ! hasHebrew (r.text) && ! decode (hebrewPrompt)) { r.error = "transcription failed"; return r; }
         r.ok = true;
         r.ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
         return r;

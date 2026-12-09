@@ -11,6 +11,9 @@ struct whisper_context;
 // in plugin/tests builds it alone.
 namespace copilot
 {
+    // a phrase repeated right after itself, kept once (whisper's loops on short audio); exposed for the native tests
+    std::string dropRepeats (const std::string& text);
+
     struct SpeechResult
     {
         bool ok = false;
@@ -31,7 +34,7 @@ namespace copilot
 
         bool loaded() const { return ctx != nullptr; }
 
-        // 16 kHz mono samples in [-1, 1]. `prompt` biases the words toward this project's names (tracks, plug-ins);
+        // 16 kHz mono samples in [-1, 1]. `prompt` biases English toward this project's names (tracks, plug-ins);
         // `lang` "he" or "en" skips detection (used by the native tests), empty detects it.
         SpeechResult transcribe (const std::vector<float>& pcm, const std::string& prompt = {}, const std::string& lang = {});
 

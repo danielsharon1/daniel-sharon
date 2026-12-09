@@ -2,6 +2,7 @@
 // sent the way the page sends them (base64). Usage: speech_service_test HE.wav EN.wav
 // Needs the model in its place (run-speech-test.sh links it there).
 #include "../Source/SpeechService.h"
+#include "../Source/Speech.h"
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -28,6 +29,10 @@ static juce::String wavAsBase64 (const char* path)
 int main (int argc, char** argv)
 {
     if (argc < 3) { std::printf ("usage: speech_service_test HE.wav EN.wav\n"); return 2; }
+    // whisper's loops on short audio, seen live: "Tadleek, Tadleek, Tadleek, …"
+    check (copilot::dropRepeats ("Tadleek, Tadleek, Tadleek, Tadleek,") == "Tadleek", "a repeated word is kept once");
+    check (copilot::dropRepeats ("Open Audio Track Open Audio Track") == "Open Audio Track", "a repeated phrase is kept once");
+    check (copilot::dropRepeats ("תשתיק את הקיק") == "תשתיק את הקיק", "a request without repeats stays as it is");
     if (std::getenv ("DOWNLOAD") != nullptr)
     {
         // the one-time download, from Hugging Face, checked by SHA-256 (DOWNLOAD=1, with no model in place)
