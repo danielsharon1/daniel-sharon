@@ -25,57 +25,63 @@ Daniel wants the model itself to get better, for free, and is fine with training
   resumes from checkpoints, so a run can span several sessions.
 - Google Colab's free T4 is a fallback, with shorter and less predictable sessions.
 
-## First layer: clearer Hebrew (no outside music needed)
+## First layer: Daniel singing Hebrew
 
-The layer trains on the model's own best Hebrew. No songs by others are used.
+The layer trains on Daniel's own recorded songs: his voice, his Hebrew, his beats, with the lyrics he sings. Only music
+made by people: no Suno songs and no audio a model made (Daniel, 2026-12-09). An earlier plan trained the model on its own
+clearest takes; it was dropped for that reason.
 
-1. Write about 100 sets of original Hebrew lyrics, a verse and a chorus each, in the six Israeli styles we test.
-2. On this PC overnight, make about 400 clips of 40 s from them. A clip takes about 20 s, plus about 30 s to score it with
-   `hejudge.py`.
-3. Keep the clips where the Hebrew recogniser hears at least about 92% of the letters, about a third of them, labelled with
-   their lyrics and style.
-4. On Kaggle, average `xl_turbo` and `xl_sft` into the same sftturbo50 we run, and train the LoRA on it with the turbo schedule.
-5. Judge it on lyrics it never saw: six styles × three seeds, with and without the layer, through the installed 4-bit runner.
-   Also check that English and instrumental scores don't drop. Keep it only if the Hebrew is clearer.
-
-This sharpens what the model already does well (clips at 95% become usual instead of rare). It does not teach it what it
-cannot do at all.
+1. His songs come from his YouTube channel (his uploads, with his approval); the lyrics from the video descriptions.
+2. ACE-Step's own labeler (`ace-understand`) describes each song (style, instruments, tempo, key); the language it guesses
+   is set to Hebrew.
+3. The vocals are separated and the Hebrew recogniser writes down each word with its time. The written lyrics are lined up
+   with those words in order, so each line gets its start and end, and the songs are cut into 12 to 55 s clips at line ends.
+   A clip also ends where he sings something the description lacks (a chorus once more, an ad-lib).
+4. How clearly he is heard in each clip is measured the same way as the model's songs (`hejudge`): this is the bar.
+5. On Kaggle, the LoRA trains on sftturbo50, the model the app runs.
+6. Judge it on two of his songs it never heard: the model sings their lines with and without the layer (same captions,
+   lyrics and seeds), next to Daniel singing the same lines.
 
 ## Second layer: Daniel's sound
 
-- Train the same way on Daniel's own tracks, about 20 or more, as WAV with their style and any lyrics. It teaches his sound
-  (kick, bass, textures).
+- Train the same way on Daniel's own tracks. His channel has about 46 psytrance tracks (VORTEX) and 8 other instrumentals:
+  enough for a layer that teaches his sound (kick, bass, textures). His WAV masters would be better than YouTube's copies.
 - With few tracks it can start copying them: watch for that when judging.
+- Other artists' music: style itself (sound design, tempo, song form) is not protected, but training on a few artists'
+  recordings is the gray zone. Israel's Ministry of Justice (2022, not binding) sees training on diverse data as fair use,
+  but not a narrow set of a few creators used to make works that compete with them; a Munich court (GEMA v. Suno, July
+  2026, not final) found that storing songs in a model infringes. If Daniel wants it: bought copies, many artists, the layer
+  kept private, and outputs checked for resemblance. Not done without his decision.
 
 ## What is needed from Daniel
 
 - A free Kaggle account, phone-verified. He signs in himself. For the CLI he puts the API token file in place himself
   (`%USERPROFILE%\.kaggle\kaggle.json`).
-- The PC's GPU for one night of making clips, with Cubase closed.
+- His approval to use his own songs from his channel (given 2026-12-09), and his lyrics where a description lacks them.
 
 ## Status: first layer ready to train (2026-12-09)
 
-- **Lyrics:** Daniel's own Hebrew songs, read from his Suno library (9 songs; his YouTube channel is not visible without his
-  sign-in). The song that names him is left out. Two songs (בונה חלון, צעד קטן) are held out: the layer never hears them,
-  they measure it afterwards.
-- **Clips** (`D:\vf-build\train\heclips.py`): the songs are cut into 35 pieces of 4 to 12 lines. Each training piece is sung 8
-  times by the installed model (sftturbo50 Q4_K_M) in the six Israeli styles, 30 to 60 s each; the held-out pieces 3 times.
-  `hejudge` scores each take. A take is kept if 92% of its letters are heard, or if it is one of its piece's two best and
-  at least 85% are heard. Of 240 training takes (70.5% of letters heard on average), 54 were kept: 91.1% on average, 22 at
-  92% or more, 28 of the 30 training pieces, 36 minutes in all. Pop, boom bap, psytrance and rock make up most of them; the
-  model sings drill and ballads less clearly (5 and 1 kept). The held-out takes average 65.4%: the number the layer must raise.
-  Upload: `Documents\VortexForge\אימון\vf-hebrew-clips.zip` (187 MB, FLAC).
+- **Songs** (`D:\vf-build\train\real\realsongs.py`): 33 videos on his channel are not VORTEX tracks; 8 of them are
+  instrumental. Of the other 25: 21 have the lyrics in the description (all written by him), 4 do not, and their lyrics are
+  the recogniser's words (it is sure of 95% of them). Two songs are held out: עף על החיים שלי and צבא העם.
+- **Clips:** 60 clips from 23 songs, 39 minutes, 13 to 56 s each. In the 49 with written lyrics the recogniser hears 86%
+  of his letters on average (the held-out clips: 86.4%). Two of 66 clips were left out because text and singing didn't match.
+  Upload: `Documents\VortexForge\אימון\vf-hebrew-songs.zip` (249 MB, FLAC).
+- **Before** (`real\compare.py before`): the installed model sings the held-out lines (same captions and lyrics, 3 seeds):
+  45.4% of the letters heard, against Daniel's 86.4%. Dense rap is where it falls short.
 - **Notebook** (`training/kaggle_hebrew_lora.ipynb`, written by `training/make_notebook.py`):
   - builds sftturbo50 from the official MIT weights (`ACE-Music/acestep-v15-xl-turbo` and `-xl-sft`, averaged 50/50 shard by
     shard: the rule of the published merge);
   - turns the clips into tensors, trains a rank-32 LoRA (fp16, AdamW8bit, encoder offloaded, gradient checkpointing) for up to
-    120 rounds (10 hours at most) with a checkpoint every 20, stops at once if the loss turns NaN, retries once smaller if
+    80 rounds (10 hours at most) with a checkpoint every 10, stops at once if the loss turns NaN, retries once smaller if
     memory runs out;
   - leaves `hebrew-lora.zip` (the last layer, the checkpoints, the log) in the run's Output. The checkpoint chosen is the one
-    that does best on the held-out songs: with about 50 clips, later rounds may learn the clips by heart.
-- **Checked here** (`D:\vf-build\train\nbtest.py`): every cell runs end to end on this PC with the 2B model on the CPU. That run
-  caught two faults that would have cost a Kaggle evening: the trainer reads tensors only from under the folder it runs in, and
-  it exits with success even when training fails. The installed runner loads the layer it writes (192 of 192 pairs merged).
+    that does best on the held-out songs (`real\compare.py after <adapters> <name>`): with 60 clips, later rounds may learn
+    the clips by heart.
+- **Checked here** (`D:\vf-build\train\nbtest.py`): every cell runs end to end on this PC with the 2B model on the CPU, last
+  on two of Daniel's clips (a flat key, 2/4 time, lyrics from the recogniser). The first run caught two faults that would
+  have cost a Kaggle evening: the trainer reads tensors only from under the folder it runs in, and it exits with success
+  even when training fails. The installed runner loads the layer it writes (192 of 192 pairs merged).
 - **Not checked:** that XL fits a T4's 16 GB in fp16, and that fp16 doesn't overflow. Only a Kaggle run can tell.
 - **Daniel's part:** `Documents\VortexForge\אימון\הוראות.txt` (account with phone check, upload the clips, import the notebook,
   Save & Run All). Then the layer is judged on the held-out songs, with and without it, before it goes into the app.

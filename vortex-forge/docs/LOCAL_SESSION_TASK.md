@@ -167,3 +167,10 @@ real mic, and the Copilot integration.
     runner loads the layer it writes. Whether XL fits the T4 is known only after the Kaggle run.
   - For Daniel: `Documents\VortexForge\אימון` (zip of the clips, the notebook, Hebrew steps). The engine gets adapter
     support only after a layer proves clearer on the held-out songs.
+- **Training set from Daniel's real songs (2026-12-09):** Daniel: no Suno and no model-made audio as examples, only songs
+  made by people, his own, from YouTube or Spotify; compare against how he sings. The set above (model takes on Suno lyrics)
+  was withdrawn before any upload.
+  - 33 non-VORTEX videos from his channel (audio only, his uploads): 25 sung in Hebrew, 21 with lyrics in the description.
+    Each line placed in time by aligning the lyrics with the recognised words; cut into 60 clips from 23 songs, 39 minutes.
+  - He is heard at 86% of letters; the installed model singing the same held-out lines: 45%.
+  - Notebook set to 80 rounds, a checkpoint every 10; dry run passed on two of his clips. Upload `vf-hebrew-songs.zip`.

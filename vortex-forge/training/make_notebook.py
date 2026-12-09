@@ -1,7 +1,7 @@
-"""Writes kaggle_hebrew_lora.ipynb: trains a LoRA for clearer Hebrew singing on Kaggle's free T4 GPU.
+"""Writes kaggle_hebrew_lora.ipynb: trains a LoRA on Daniel's own recorded Hebrew songs on Kaggle's free T4 GPU.
 
 The notebook builds the same model the app runs (ACE-Step 1.5 XL, turbo and SFT averaged 50/50: "sftturbo50") from the
-official MIT weights, trains a LoRA on the Hebrew clips in the attached dataset, and leaves the LoRA in the notebook's
+official MIT weights, trains a LoRA on the attached clips of his songs (his singing, with its lyrics), and leaves the LoRA in the notebook's
 output as hebrew-lora.zip. Run it with "Save & Run All (Commit)" so it keeps running with the browser closed.
 
     python training/make_notebook.py      # -> training/kaggle_hebrew_lora.ipynb
@@ -14,19 +14,19 @@ ACE_COMMIT = "ca1e85fe9430179831e6bc6be790c332190a3866"   # the ACE-Step-1.5 cod
 INTRO = """# Vortex Forge: clearer Hebrew singing (LoRA training)
 
 **לפני הרצה:** Settings → Accelerator: **GPU T4**, Internet: **On**. Add Input → the dataset with `dataset.json`.
-Then **Save Version → Save & Run All (Commit)**. It runs by itself (about 4 to 6 hours, 11 at most); the browser can be closed.
+Then **Save Version → Save & Run All (Commit)**. It runs by itself for several hours (10 at most); the browser can be closed.
 When it is done: the version's **Output** tab → download **hebrew-lora.zip** and send it over.
 
 What it does: builds the model the app runs (ACE-Step 1.5 XL "sftturbo50", from the official MIT weights), trains a
-small layer (LoRA) on the attached Hebrew clips, and saves the layer every 20 rounds."""
+small layer (LoRA) on the attached clips of Daniel's own songs, and saves the layer every 10 rounds."""
 
 CELLS = [
     ("code", """# Settings
 HOURS = 10.0        # at most; Kaggle ends a run at 12 hours
 RANK = 32           # LoRA size
 LR = 1e-4
-EPOCHS = 120        # about 50 clips: more rounds would learn the clips by heart
-SAVE_EVERY = 20     # a checkpoint every 20 rounds; the best one is chosen on songs it never heard
+EPOCHS = 80         # about 60 clips (40 minutes of his songs): more rounds would learn them by heart
+SAVE_EVERY = 10     # a checkpoint every 10 rounds; the best one is chosen on songs it never heard
 MAX_SECONDS = 60    # longest clip used"""),
     ("code", """import glob, json, os, shutil, subprocess, sys, time
 import torch
