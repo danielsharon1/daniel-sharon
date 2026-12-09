@@ -82,8 +82,10 @@ with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tenso
 - **This PC** (`run1`): all 60 clips, fp32, 40 rounds, a layer every 5; about 11 s a clip, so about 8 hours.
 - **Kaggle** (Daniel's account, everything private): dataset `vf-hebrew-songs` (the 60 FLAC clips and `dataset.json`),
   notebook `vf-hebrew-lora`, T4, 80 rounds, a layer every 10. Version 1 started before the encoder fix: pass 2 in fp16 gave
-  NaN for every clip, and the notebook redid pass 2 on the CPU in bf16, as designed. Its result is `hebrew-lora.zip` in the
-  run's Output.
+  NaN for every clip, and the notebook redid pass 2 on the CPU in bf16, as designed (14 minutes; all 60 then finite). Then
+  training stopped at once: Kaggle's image has torchao 0.10, and peft refuses to build a LoRA next to a torchao older than
+  0.16. Version 2 pins peft 0.18.1 (as on this PC) and uninstalls torchao, which nothing here uses. The result is
+  `hebrew-lora.zip` in the run's Output.
 - Then each layer is judged on the held-out songs (`compare.py after <adapters> <name>`) against 45.4% (the model now) and
   86.4% (Daniel).
 

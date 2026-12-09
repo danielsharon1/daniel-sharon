@@ -68,8 +68,10 @@ if not os.path.isdir(ACE):
     subprocess.run(['git', 'clone', '-q', 'https://github.com/ACE-Step/ACE-Step-1.5.git', ACE], check=True)
 subprocess.run(['git', '-C', ACE, 'checkout', '-q', '{ACE_COMMIT}'], check=True)
 subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'transformers>=4.51.0,<4.58.0', 'diffusers', 'loguru', 'einops',
-                'accelerate>=1.12.0', 'vector-quantize-pytorch>=1.27.15', 'peft>=0.18.0', 'lycoris-lora', 'lightning>=2.0.0',
+                'accelerate>=1.12.0', 'vector-quantize-pytorch>=1.27.15', 'peft==0.18.1', 'lycoris-lora', 'lightning>=2.0.0',
                 'tensorboard', 'toml', 'rich', 'bitsandbytes>=0.45.0', 'soundfile', 'xxhash', 'numba', 'modelscope'], check=True)
+# Kaggle's image has torchao 0.10, and peft refuses to build a LoRA next to a torchao older than 0.16; nothing here uses it
+subprocess.run([sys.executable, '-m', 'pip', 'uninstall', '-y', '-q', 'torchao'])
 # newer torchaudio needs torchcodec to read audio; read it with soundfile instead
 os.makedirs(SHIM, exist_ok=True)
 open(f'{{SHIM}}/sitecustomize.py', 'w').write('''
