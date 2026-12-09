@@ -5717,7 +5717,7 @@ async function useLocal(text, opts) {
   logLine("intent", `"${text}" → ${r.intent} (score ${r.score.toFixed(2)}, margin ${r.margin.toFixed(2)}${r.second ? ", then " + r.second : ""})`);
   if (r.score < 0.4) return false;   // below this, guesses were mostly wrong (test set: 2 of 5)
   // overnight sweep 2026-12-09: "תבטל חימוש" / "תחזיר את ה-EQ לאפס" were taken for unmute (0.63–0.79), "האם הבס מושתק?" muted
-  const SWITCH_WORD = { mute: /(מיוט|השתק|שקט|mute)/i, unmute: /(מיוט|השתק|מושתק|קול|mute)/i, solo: /(סולו|solo)/i, unsolo: /(סולו|solo)/i };
+  const SWITCH_WORD = { mute: /(מיוט|השתק|שקט|י?ישמע|לשמוע|נשמע|שומע|mute|hear|silen|quiet)/i, unmute: /(מיוט|השתק|מושתק|קול|י?ישמע|לשמוע|נשמע|שומע|mute|hear)/i, solo: /(סולו|solo|(^|\s)רק\s|בלבד|לבד|only|alone)/i, unsolo: /(סולו|solo)/i };
   const base = r.intent.split(":")[0];
   if (SWITCH_WORD[base] && !SWITCH_WORD[base].test(text)) { logLine("intent", `${base} without its word: not run`); return false; }
   if (/^(האם|is |are |does |do )/i.test(String(text).trim()) && !/^(list|status|what|tempo_read)/.test(base)) { logLine("intent", "a question: not run"); return false; }
