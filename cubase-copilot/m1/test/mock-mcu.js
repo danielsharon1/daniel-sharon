@@ -191,6 +191,7 @@
       led(0x10 + i, t && t.mute ? 127 : 0); led(0x08 + i, t && t.solo ? 127 : 0); led(0x00 + i, t && t.rec ? 127 : 0); led(0x18 + i, t && t.sel ? 127 : 0);
       fader(i, f, forceFaders);
     }
+    fader(8, S.io[1].fader, forceFaders);   // the master fader (Stereo Out)
     if (first) shown.led[0x5E] = S.playing ? 127 : 0; else led(0x5E, S.playing ? 127 : 0);
     var selT = selected(), extra = { 0x56: S.cycle, 0x57: S.punch, 0x4A: selT && selT.autoRead, 0x4B: selT && selT.autoWrite };
     Object.keys(extra).forEach(function (k) { var v = extra[k] ? 127 : 0; if (first) shown.led[k] = v; else led(+k, v); });
@@ -355,6 +356,7 @@
       S.offset = Math.min(S.offset, maxOff());
       feedback(); return;
     }
+    if (st === 0xE0 && ch === 8) { S.io[1].fader = d[1] | (d[2] << 7); if (shown.fader) shown.fader[8] = S.io[1].fader; return; }
     if (st === 0xE0 && ch < 8) { var tf = strip(ch); if (tf) { tf.fader = d[1] | (d[2] << 7); if (shown.fader) shown.fader[ch] = tf.fader; } return; }
     if (st === 0xB0 && d[1] >= 0x10 && d[1] <= 0x17) {
       var v = d[1] - 0x10, dir = d[2] & 0x40 ? -1 : 1, ticks = d[2] & 0x3F, selT = selected();

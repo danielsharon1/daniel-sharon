@@ -30,7 +30,7 @@ namespace copilot
     enum class InputResult { sent, notFound, notCubase, unsupported, covered };
     // Click at client coordinates (pixels). realMouse = false posts the click to the window without moving the cursor;
     // true moves the cursor there, clicks, and puts it back; nothing is clicked when another window covers that point.
-    InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse, bool doubleClick = false);
+    InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse, bool doubleClick = false, bool realDouble = false);
     // Put text into the first visible Win32 Edit inside this process's window with this title (WM_SETTEXT), and press
     // Enter in it if asked. Cubase's Name field in Add Track and its inline rename fields are such Edits.
     InputResult setEditText (const std::wstring& title, const std::wstring& text, bool pressEnter);

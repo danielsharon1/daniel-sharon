@@ -1830,6 +1830,33 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תנתב את הקיק לגרופ Group1", /Output של Kick: Stereo → Group1/);
     await sayWait("תחזיר את הקיק ל-Stereo Out", /Output של Kick: Group1 → Stereo/);
   });
+  await check("live batch H: master volume (relative, absolute, undo), Stereo Out inserts, a settings question asks first, exact name over a word of a Hebrew name, EQ by range words, several renames, select", async () => {
+    const mf = () => page.evaluate(() => window.__mcu.S.io[1].fader);
+    const f0 = await mf();
+    await sayWait("תוריד את המאסטר ב-3 דציבל", /Stereo Out: .* → ≈/);
+    if (!((await mf()) < f0)) throw new Error("master fader didn't go down");
+    await sayWait("תחזיר את המאסטר ל-0 דציבל", /Stereo Out: .* → ≈0\.0 dB/);
+    await sayWait("בטל", /ביטלתי/); await sayWait("בטל", /ביטלתי/);
+    if (Math.abs((await mf()) - f0) > 2) throw new Error("master fader not restored: " + f0 + " → " + (await mf()));
+    await sayWait("אילו אפקטים יש על הסטריאו אאוט?", /Stereo Out: .*Copilot/);
+    { const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+      await sayWait("מה הווליום של המטרונום?", /זו שאלה.*Metronome Setup.*לפתוח/);
+      await page.locator(".msg.bot button", { hasText: "לא" }).last().click();
+      if ((await page.evaluate(() => (window.__mcu.S.menuRuns || []).length)) !== k) throw new Error("a question opened a window"); }
+    await sayWait("תשנה את השם של הקיק לקיק עם בס", /Kick → קיק עם בס/);
+    await sayWait("תשתיק את הבס", /Bass: mute = On/);
+    if (await page.evaluate(() => (window.__mcu.byName("קיק עם בס") || {}).mute)) throw new Error("the Kick was muted");
+    await sayWait("בטל", /ביטלתי: mute/); await sayWait("בטל", /ביטלתי: שינוי שם/);
+    await sayWait("תבטל את המיוט של הבס", /Bass כבר לא מושתק/);
+    if (await page.evaluate(() => /mute = Off/.test([...document.querySelectorAll(".msg.bot")].pop().innerText))) throw new Error("the already-off card was shown too");
+    await sayWait("תוריד את ה-high בקיק", /EQ של Kick, בנד 4/);
+    await sayWait("בטל", /ביטלתי/);
+    await sayWait("תשנה את השמות של Kick ל-Kick1 ואת Snare ל-Snare1", /Snare → Snare1/);
+    await until(`T("Kick1") && T("Snare1")`);
+    await sayWait("תשנה את השמות של Kick1 ל-Kick ואת Snare1 ל-Snare", /Snare1 → Snare/);
+    await until(`T("Kick") && T("Snare")`);
+    await sayWait("תבחר את הסנר", /Snare: select = On/);
+  });
   await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
     await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
     const nm = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => /^FX \d+-StereoDelay$/.test(t.name)).map((t) => t.name).pop());

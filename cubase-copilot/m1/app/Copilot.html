@@ -618,7 +618,7 @@ function makeMackieDriver(inp, out) {
 
   return {
     kind: "mackie",
-    caps: { rename: false, plugins: "verify", instruments: "verify", master: "verify", sends: true, exactDb: false, fullNames: false },
+    caps: { rename: false, plugins: "verify", instruments: "verify", master: "verify", masterFader: true, sends: true, exactDb: false, fullNames: false },
     M, names, lcdText, press, settle, ensurePan, moveTo, enterMode, slotInfo,
     label: () => `${cubaseLabel()} · Mackie Control`,
     async connect() { return run(async () => { await resync(); return M.gotLcd; }); },
@@ -629,6 +629,8 @@ function makeMackieDriver(inp, out) {
     channels() { return run(async () => { await ensurePan(); return enumerate(); }); },
     getVolume(ch) {
       return run(async () => {
+        // Stereo Out: the master fader, pitch bend on channel 9 (live batch H21)
+        if (ch.master) { const v = M.masterFader; return v == null ? { ok: false, error: "NO_FADER_FEEDBACK" } : { ok: true, db: posToDb(v / 16383), raw: v, approx: true }; }
         const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
         const v = M.strips[s].fader; if (v == null) return { ok: false, error: "NO_FADER_FEEDBACK" };
         return { ok: true, db: posToDb(v / 16383), raw: v, approx: true };
@@ -636,6 +638,13 @@ function makeMackieDriver(inp, out) {
     },
     setVolume(ch, db) {
       return run(async () => {
+        if (ch.master) {
+          const before = M.masterFader, fmt = (x) => (x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));
+          const put = async (v14) => { send([0x90, MCU.touch + 8, 0x7F]); await sleep(20); send([0xE8, v14 & 0x7F, (v14 >> 7) & 0x7F]); M.masterFader = v14; await sleep(30); send([0x90, MCU.touch + 8, 0x00]); await settle(300, 80); };
+          const v14 = to14(dbToPos(Math.min(6, db))); await put(v14);
+          return { ok: true, before: before == null ? "?" : fmt(posToDb(before / 16383)), after: fmt(posToDb(v14 / 16383)), approx: true,
+            restore: before == null ? null : () => run(async () => { await put(before); return true; }) };
+        }
         const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
         const before = M.strips[s].fader;
         const r = await setFaderDb(s, db);
@@ -1473,8 +1482,15 @@ function findChannels(t) {
   // a channel's whole name as written wins over every partial match ("תמחק את הערוץ FX 1-Compressor" offered FX 2-RoomWorks
   // too, overnight sweep 2026-12-09)
   { const full = fullNameHit(t); if (full) return full; }
-  const byTitle = P.channels.filter((c) => (c.title.length > 1 && t.includes(" " + L(c) + " ")) || (aliasOf(c) && word(aliasOf(c).toLowerCase()).test(t)) || heWords(c).some((w) => word(w).test(t)));
-  if (byTitle.length) return byTitle;
+  const exact = P.channels.filter((c) => (c.title.length > 1 && t.includes(" " + L(c) + " ")) || (aliasOf(c) && word(aliasOf(c).toLowerCase()).test(t)));
+  if (exact.length) return exact;
+  const byWord = P.channels.filter((c) => heWords(c).some((w) => word(w).test(t)));
+  if (byWord.length) {
+    // one word of a long Hebrew name loses to a channel named exactly that ("הבס" took a Kick renamed "... בס ...",
+    // not the channel Bass, live batch H24)
+    const named = HE2EN.filter(([he]) => hasAny(t, he)).flatMap(([, en]) => P.channels.filter((c) => en.includes(L(c).trim())));
+    return named.length ? [...new Set(named)] : byWord;
+  }
   const nt = numberedTrack(t); if (nt.length || nt.missing) return nt;
   const m = t.match(/ערוץ (?:מספר )?(\d+)/); if (m) { const c = P.channels[+m[1] - 1]; if (c) return [c]; }
   // Latin words with at least one letter ("tb-303", "vocal"); bare numbers are amounts ("ימינה 30"), not names.
@@ -2048,7 +2064,7 @@ async function switchOn(chs, kind, on) {
   }
   // "תבטל את המיוט של הקיק" when it's off: said so (live, 2026-12-09: only the card showed, as if it changed)
   const SW_HE = { mute: ["מושתק", "לא מושתק"], solo: ["בסולו", "לא בסולו"], rec: ["מוכן להקלטה", "לא מוכן להקלטה"] };
-  bot(allAlready && SW_HE[kind] ? `${chs.map((c) => b(nameOf(c))).join(", ")} כבר ${SW_HE[kind][on ? 0 : 1]}, לא שיניתי כלום.` : "", { card: rbCard(lines), meta: `${kind} · אומת מול Cubase` });
+  bot(allAlready && SW_HE[kind] ? `${chs.map((c) => b(nameOf(c))).join(", ")} כבר ${SW_HE[kind][on ? 0 : 1]}, לא שיניתי כלום.` : "", { card: allAlready && SW_HE[kind] ? "" : rbCard(lines), meta: `${kind} · אומת מול Cubase` });
   remember(kind, restores);
 }
 async function pan(chs, v) {
@@ -2385,7 +2401,7 @@ const native = {
     if (!native.available()) return { ok: false, error: "UNAVAILABLE" };
     for (const end = now() + waitMs; ;) { const r = (await window.__copilotNative("button", { title, label })) || {}; if (r.ok || now() > end) return r; await sleep(200); }
   },
-  click: (title, x, y, real, dbl) => window.__copilotNative("click", { title, x: Math.round(x), y: Math.round(y), real: !!real, double: !!dbl }),
+  click: (title, x, y, real, dbl) => window.__copilotNative("click", { title, x: Math.round(x), y: Math.round(y), real: !!real, double: !!dbl, realDouble: dbl === "real" }),   // "real": two real clicks
   setText: (title, text, enter) => window.__copilotNative("setText", { title, text, enter: !!enter }),
   children: async (title) => { const r = await window.__copilotNative("children", { title }); return r && r.ok ? r.children : []; },
   close: (title) => window.__copilotNative("close", { title }),
@@ -4186,6 +4202,11 @@ async function menuCmd(req, text) {
     return ask(`${b(leaf)} ב-Cubase 11 מוחל מיד על מה שמסומן, עם הערכים שנשארו בחלון שלו מהפעם הקודמת${val ? `, לא עם "${esc(val.trim())}" שכתבת (אותו אני עוד לא מזין)` : ""}. ב-Normalize זה יכול להיות למשל -50 dB, שמשתיק כמעט לגמרי. להריץ בכל זאת? אחר כך אפשר לשנות בחלון, ו"בטל" מחזיר.`,
       [["y", "להריץ"], ["-", "ביטול"]], (v) => (v === "y" ? menuCmd({ ...req, asked: true }, text) : bot("לא הרצתי כלום.")));
   }
+  // "מה הווליום של המטרונום?" opened Metronome Setup (live batch H26): a question doesn't open a settings window; asked first
+  if (ASKING_RE.test(String(text || "")) && /(Setup|Preferences|Settings)/i.test(req.path || "") && !req.asked) {
+    return ask(`זו שאלה, ואת הערך הזה אני לא קורא מ-Cubase. הוא נמצא בחלון ${b(pathHe(req.path))}. לפתוח אותו?`,
+      [["y", "לפתוח"], ["-", "לא"]], (v) => (v === "y" ? menuCmd({ ...req, asked: true }, text) : bot("לא פתחתי כלום.")));
+  }
   // Cubase-wide modes that stay on in every project and after a restart (Daniel, 2026-12-09: a test sweep left
   // Enlarge Selected Track on, and every track he clicked grew over the one above): said and asked first
   if (GLOBAL_TOGGLES.test(req.path || "") && !req.asked) {
@@ -4735,18 +4756,23 @@ function eqRequest(t, text) {
   const dbM = String(text).match(/(?<![א-ת])(-?\d+(?:\.\d+)?)\s*-?\s*(?:דציבל|דציבלים|db|dB|דיבי)/i);
   const hzM = String(text).match(/(\d+(?:\.\d+)?)\s*-?\s*(khz|kHz|k|קילוהרץ|קילו|הרץ|hz)(?![a-z])/i);
   const bandM = t.match(/ ה?(בנד|band|רצועה) (ה)?(ראשון|שני|שלישי|רביעי|[1-4]) /);
-  const band = bandM ? (/^\d$/.test(bandM[3]) ? +bandM[3] : BAND_NO[bandM[3]]) : null;
+  // "תוריד את ה-high בקיק" (live batch H: it lowered the fader): the range said as a word is a band of the channel EQ
+  const rangeM = t.match(/ (?:את )?(?:ה-?)?(?:ה)?(low ?mid|לואו ?מיד|high ?mid|היי ?מיד|highs?|היי|הייז|טרבל|treble|גבוהים|גבוהות|lows?|לואו|לואוז|נמוכים|נמוכות|mids?|מיד|מידז|אמצע|אמצעים)(?: של| ב-?|)\s/i);
+  const RANGE_BAND = (w) => /^(low ?mid|לואו ?מיד)$/i.test(w) ? 2 : /^(high ?mid|היי ?מיד)$/i.test(w) ? 3 : /^(highs?|היי|הייז|טרבל|treble|גבוהים|גבוהות)$/i.test(w) ? 4 : /^(lows?|לואו|לואוז|נמוכים|נמוכות)$/i.test(w) ? 1 : 2;
+  const band = bandM ? (/^\d$/.test(bandM[3]) ? +bandM[3] : BAND_NO[bandM[3]]) : rangeM && / [וה]?(תוריד|הורד|תחתוך|חתוך|תנמיך|הנמך|תעלה|העלה|תגביר|הגבר|תוסיף|הוסף|בוסט) /.test(t) && !/(ווליום|וליום|עוצמה|פיידר|volume|fader)/.test(t) ? RANGE_BAND(rangeM[1].trim()) : null;
+  const rangeBand = !bandM && band != null;
   const freq = hzM ? parseFloat(hzM[1]) * (/^(k|קילו|khz|קילוהרץ)$/i.test(hzM[2]) ? 1000 : 1) : null;
-  const filterWord = /(לואו ?קאט|לו ?קאט|low ?cut|היי ?קאט|high ?cut|high ?pass|low ?pass|היי ?פאס|לואו ?פאס)/.test(t);
+  const filterWord = /(לואו ?קאט|לו ?קאט|low ?cut|היי ?קאט|high ?cut|high-? ?pass|low-? ?pass|היי ?פ(א)?ס|לואו ?פ(א)?ס|לו ?פ(א)?ס|hpf|lpf)/i.test(t);   // "היי פס" (live batch H)
   // "תוריד 3 דציבל ב-800 הרץ בבס", "תעלה את הבנד השני ב-2", "לואו קאט ב-100": the EQ without the word
   if (!eqWord && !band && !filterWord && !(dbM && freq)) return null;
-  if (/ [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען) /.test(t) && !dbM && !band) return null;   // "תשים EQ על הבס": an EQ plug-in
-  if (/(לואו ?קאט|לו ?קאט|low ?cut|היי ?קאט|high ?cut|שלף|shelf|היי ?פאס|high ?pass|לואו ?פאס|low ?pass|פילטר)/.test(t)) return { filter: true };
+  if (/ [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען) /.test(t) && !dbM && !band && !filterWord) return null;   // "תשים EQ על הבס": an EQ plug-in
+  if (filterWord || /(שלף|shelf|פילטר)/.test(t)) return { filter: true };
   if (/ (מה|תראה|תציג|תקרא) /.test(t) && !dbM && !band && !freq) return { read: true };
   if (/ [וה]?(תאפס|אפס|reset|flat|תיישר) |(תחזיר|תחזור|החזר|להחזיר) .*(לאפס|ל-?0|לשטוח|למצב (ה)?התחלתי|למצב (ה)?רגיל) /.test(t)) return { reset: true };
   const up = / [וה]?(תעלה|העלה|תגביר|הגבר|בוסט|boost|תוסיף) /.test(t), down = / [וה]?(תוריד|הורד|תחתוך|חתוך|קאט|cut|תנמיך|הנמך) /.test(t);
   if (!dbM && (band || freq) && / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t)) return { band, freq, on: true };
   if (!dbM && / [וה]?(תכבה|כבה|תעקוף|עקוף|bypass) /.test(t)) return band || freq ? { band, freq, on: false } : { allOff: true };
+  if (!dbM && rangeBand) return { band, freq, gain: { delta: down ? -3 : 3 }, guessed: true };   // "ב-3 dB" said in the reply
   if (!dbM) return band || freq ? { band, freq, ask: true } : null;
   const n = Math.abs(parseFloat(dbM[1])), abs = new RegExp("ל-?\\s*" + reEsc(dbM[1])).test(String(text));
   if (!band && !freq) return { ask: true };
@@ -5062,7 +5088,7 @@ async function posField(pw, action, text) {
   if (pw.W < TRANSPORT.minTempoW * pw.s) { logLine("native", `position field: window ${pw.W}px at scale ${pw.s}, too narrow`); return { error: "NARROW" }; }
   for (let attempt = 0; attempt < 2; attempt++) {
   const x = pw.W / 2 + TRANSPORT.posX * pw.s, y = pw.H + TRANSPORT.y * pw.s;
-  const c = await native.click(pw.title, x, y, true, true);
+  const c = await native.click(pw.title, x, y, true, "real");
   logLine("native", `position field: double-click ${Math.round(x)},${Math.round(y)} in ${pw.W}x${pw.H} (scale ${pw.s}) → ${JSON.stringify(c)}`);
   if (c && c.result === "covered") return { error: "COVERED" };
   let last = null;
@@ -6231,6 +6257,22 @@ async function runCommand(text, opts = {}) {
   // an English menu item's whole name, before routes that take one of its words ("Use Tempo Track" is no tempo value)
   if (isEnglish(text)) { const ex = await exactMenuItem(text); if (ex) return menuCmd(ex, text); }
   // "תשנה את השם של Audio 03 ל-Bass" is a rename before anything else: "Bass" is also a synth's parameter (QA run 61)
+  // "תבחר את הסנר" (live batch H: taken for a preset choice): a channel named after the verb is selected
+  if (/^ [וה]?(תבחר|בחר|select) /.test(t) && !/(פריסט|preset|סאונד|צליל|תוכנית|program|הכל|all|תווים|notes|אירוע|event|קליפ|clip)/.test(t) && !instrumentInText(t) && !effectNamed(text)) {
+    const f = findChannels(t);
+    if (Array.isArray(f) && f.length === 1) return withTarget(t, "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true));
+  }
+  // "תשנה את השם של הקיק ל-Kick In ואת הבס ל-Bass DI" (live batch H: the whole tail became the Kick's name): each pair in turn
+  { const pre = String(text).match(/^\s*(?:תשנה|שנה|תחליף|החלף|לשנות) (?:את )?ה?(?:שמות|שם) (?:של |ל)?/);
+    if (pre) {
+      const parts = String(text).slice(pre[0].length).split(/\s+ואת\s+(?:ה?שם של\s+)?|\s*,\s*(?:ואת\s+|את\s+)?(?:ה?שם של\s+)?|\s+ו(?:של|ל)?-?(?=ערוץ\s)/);
+      const pairs = parts.map((x) => x.match(/^(.+?)\s+ל-?\s*["״']?([^"״']+?)["״']?\s*$/));
+      if (parts.length >= 2 && pairs.every(Boolean)) {
+        logLine("route", `rename ${pairs.length}: ${pairs.map((m) => m[1] + " → " + m[2]).join(" · ")}`);
+        for (const m of pairs) await withTarget(norm(" " + m[1] + " "), "לשנות שם", (chs) => rename(chs[0], m[2].trim()));
+        return;
+      }
+    } }
   { const rn = text.match(/^\s*(?:תשנה|שנה|תחליף|החלף|לשנות) (?:את )?ה?שם (?:של |ל)?(.+?)\s+ל-?\s*["״']?([^"״']+?)["״']?\s*$/);
     if (rn && !/^(ערוצים|כל)\b/.test(rn[1])) return withTarget(norm(" " + rn[1] + " "), "לשנות שם", (chs) => rename(chs[0], rn[2].trim())); }
   // sound cards and MIDI controllers: Windows' own lists, with or without Cubase's Mackie link
@@ -6331,6 +6373,13 @@ async function runCommand(text, opts = {}) {
     if (HELP_RE.test(t)) return helpCmd(!!opts.en);
     if (/(אילו|איזה|מה|רשימת|תראה).*(פלאגינים|פלגינים|אפקטים|סינתים|אינסטרומנטים).*(מותקנים|יש לי|שלי)|^ ?(הפלאגינים|הפלגינים) שלי ?$/.test(t) && !/ (על|ב-?ערוץ|בערוץ) /.test(t)) return installedListCmd();
     if (/(אילו|איזה|רשימת|תראה).*(ערוצים|טראקים|tracks)/.test(t)) { await refreshChannels(); if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו."); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
+    // "אילו אפקטים יש על הסטריאו אאוט?" reads the Stereo Out inserts, not an FX channel's (live batch H23)
+    if (/(אילו|איזה|מה|which|what).*(פלאגינים|אפקטים|אינסרטים|plugins|effects|inserts).*(על|ב|on)/.test(t) && saysMaster(t) && drv.masterSlotTable) {
+      const mt = await drv.masterSlotTable();
+      if (!mt.ok) return bot(`לא הצלחתי לקרוא את ה-Inserts של ה-Stereo Out (${esc(mt.error || "")})`);
+      const list = mt.table.filter((x) => !x.empty).map((x) => x.fx);
+      return bot(`${b("Stereo Out")}: ${list.map(b).join(", ") || "אין פלאגינים"}`, { meta: "נקרא מתצוגת ה-Mackie, בלי לשנות כלום" });
+    }
     if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await drv.inserts(ch); bot(s.ok ? `${b(nameOf(ch))}: ${s.list.map(b).join(", ") || "אין פלאגינים"}` : `שגיאה: ${esc(s.error)}`, { card: s.raw ? rbCard(s.raw) : "", meta: s.experimental ? "נקרא מתצוגת ה-Mackie (ניסיוני)" : "" }); } });
     // Removing (Daniel, 2026-12-01): an effect ("תעיף את הקומפרסור מהבס", "תוריד את הלימיטר מהמאסטר") the same way it was
     // put on, or a track / synth ("תמחק את הזברה", with a confirmation). Whole words only: "הסר" is inside "מהסרום",
@@ -6467,6 +6516,22 @@ async function runCommand(text, opts = {}) {
     {
       // "תאפס את הווליום של הקיק" / "תחזיר את הווליום של הקיק לאפס" (live batch F): the fader to 0 dB
       const VOL = "(?:את )?(?:ה-?)?(?:ווליום|וליום|עוצמה|פיידר|volume|fader|level|לבל)(?: של| ב-?| ל-?|)\\s*(.+?)";
+      // "תוריד את המאסטר ב-3 דציבל" / "תחזיר את המאסטר ל-0 דציבל": the Stereo Out fader (live batch H21/H22)
+      if (saysMaster(t) && !cat && !literalEffect(text) && !/(פאן|\bpan\b|ימינה|שמאלה|left|right|אפקט|אינסרט|insert|פלאגין|plugin|send|סנד)/.test(t) && !ASKING_RE.test(text)) {
+        const MASTER = { idx: -1, master: true, title: "Stereo Out" };
+        const up = /(תגביר|הגבר|תעלה|העלה|louder)/.test(t), down = /(תנמיך|הנמך|תוריד|הורד|quieter)/.test(t);
+        const reset = /(תאפס|אפס|reset)/.test(t) || / (לאפס|ל-?0(?: db| דציבל)?|למצב (?:ה)?(?:התחלתי|רגיל)) $/.test(t);
+        const absV = / (ל-?|על |to |at )\s*(מינוס ?)?[-−]?\d/.test(t) && !/ ב-?\s*(מינוס ?)?[-−]?\d/.test(t);
+        if (up || down || reset || absV || /(ווליום|וליום|עוצמה|פיידר|volume|fader)/.test(t)) {
+          if (!drv.caps || !drv.caps.masterFader) return bot("את הפיידר של ה-Stereo Out אני עוד לא יודע להזיז בחיבור הזה. אפשר להזיז אותו ב-MixConsole.");
+          const a = amountOf(text);
+          if (reset && a == null) return changeVolume([MASTER], 0, 0);
+          if (absV && a != null) return changeVolume([MASTER], 0, a);
+          const st = a != null ? Math.abs(a) : / (קצת|טיפה|מעט|a bit|a little|slightly) /.test(t) ? 1.5 : / (הרבה|מלא|a lot|much) /.test(t) ? 6 : 3;
+          if (up) return changeVolume([MASTER], st);
+          if (down) return changeVolume([MASTER], -st);
+        }
+      }
       const rz = t.match(new RegExp(" [וה]?(?:תאפס|אפס|לאפס|reset) " + VOL + " $")) ||
         t.match(new RegExp(" [וה]?(?:תחזיר|תחזור|החזר|להחזיר) " + VOL + " (?:לאפס|ל-?0(?: db| דציבל)?|למצב (?:ה)?(?:התחלתי|רגיל)) $"));
       if (rz && !cat && !effectNamed(rz[1]) && !placedHit(rz[1])) { const chs = findChannels(" " + rz[1] + " "); if (Array.isArray(chs) && chs.length) return changeVolume(chs, 0, 0); }

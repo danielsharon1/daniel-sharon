@@ -172,7 +172,7 @@ WindowInfo ownWindowInfo (const std::wstring& title)
     return info;
 }
 
-InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse, bool doubleClick)
+InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMouse, bool doubleClick, bool realDouble)
 {
     PhysicalPixels physical;
     auto h = findOwn (title);
@@ -212,6 +212,14 @@ InputResult clickOwnWindow (const std::wstring& title, int x, int y, bool realMo
     clicks[1] = clicks[0];
     clicks[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
     SendInput (2, clicks, sizeof (INPUT));
+    // A real double-click (the Transport Bar's position display opens its editor only on one, probe 2026-12-10;
+    // a single click was enough for the tempo field): the second click well inside the double-click time.
+    if (realDouble)
+    {
+        Sleep (70);
+        SendInput (2, clicks, sizeof (INPUT));
+        Sleep (60);
+    }
     SetCursorPos (saved.x, saved.y);
     return InputResult::sent;
 }
@@ -818,7 +826,7 @@ MoveResult moveOutFromUnder (const std::wstring&, void*) { return MoveResult::no
 FieldRect findPresetField (const std::wstring&) { return {}; }
 ClientPixels clientPixels (const std::wstring&, int, int, int, int) { return {}; }
 bool activateOwnWindow (const std::wstring&) { return false; }
-InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool) { return InputResult::unsupported; }
+InputResult clickOwnWindow (const std::wstring&, int, int, bool, bool, bool) { return InputResult::unsupported; }
 InputResult setEditText (const std::wstring&, const std::wstring&, bool) { return InputResult::unsupported; }
 InputResult closeOwnWindow (const std::wstring&) { return InputResult::unsupported; }
 std::vector<ChildInfo> ownWindowChildren (const std::wstring&) { return {}; }
