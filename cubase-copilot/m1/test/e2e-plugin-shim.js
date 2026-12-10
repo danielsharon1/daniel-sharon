@@ -1205,7 +1205,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await ran("תעשה זום אאוט", "Edit > Zoom > Zoom Out");
     await ran("תפעיל פרי רול", "Transport > Pre-roll & Post-roll > Use Pre-roll");
     await ran("תפעיל Fill Loop", "Edit > Functions > Fill Loop");
-    await ran("תפתח את הקי אדיטור", "MIDI > Open Key Editor");
+    await ran("תפתח את הקי אדיטור", "MIDI > Open Key Editor", /פתחתי|לא נפתח חלון. כנראה צריך לסמן קודם קטע מידי/);   // no part selected in the mock: said (live batch J13)
     const k = (await runs()).length;
     await sayWait("תעשה קוונטייז לערוץ 2", /בוצע: Edit ← Quantize ב-/);
     const q = (await runs()).slice(k);

@@ -6626,6 +6626,8 @@ async function runCommand(text, opts = {}) {
       if (lv && !cat && !PARAMS.some((p) => p.he.test(t)) && !effectNamed(lv[2]) && !placedHit(lv[2])) {
         const chs = findChannels(" " + lv[2] + " ");
         if (Array.isArray(chs) && chs.length === 1) { const v = amountOf(text); if (v != null) return changeVolume(chs, 0, v); }
+        // two channels by that name ("Bass", "Bass (D)"): which one is asked, it isn't a plug-in (full suite, batch J)
+        if (Array.isArray(chs) && chs.length > 1 && / (db|דציבל|די ?בי) /.test(t)) { const v = amountOf(text); if (v != null) return withTarget(" " + lv[2] + " ", "לקבוע ווליום", (cs) => changeVolume(cs, 0, v)); }
       }
     }
     const fxAmb = !cat && / (על|לערוץ|בערוץ|ל?ערוץ ה?נבחר) /.test(t) && /(תוסיף|הוסף|תשים|שים|\badd\b)/.test(t) ? effectRequest(text, null) : null;
