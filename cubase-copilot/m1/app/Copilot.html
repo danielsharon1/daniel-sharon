@@ -5885,7 +5885,10 @@ function amountIn(text) {
 function intentCommand(intent, text) {
   const [act, fx] = intent.split(":");
   const found = findChannels(norm(text)), chs = Array.isArray(found) ? found : [];
-  const who = chs.map((c) => c.title).join(" "), n = amountIn(text);
+  // two channels one word fits ("הבס": Bass and Bass (D)) are left to the question, not joined: "Bass Bass(D" took the
+  // copy (full suite, batch K)
+  const twins = chs.length > 1 && chs.some((a) => chs.some((z) => a !== z && z.title.toLowerCase().startsWith(a.title.toLowerCase().replace(/\s+$/, ""))));
+  const who = twins ? norm(text).trim() : chs.map((c) => c.title).join(" "), n = amountIn(text);
   const on = (verb) => (who ? `${verb} ${who}` : verb);
   switch (act) {
     case "mute": return on("תשתיק את");

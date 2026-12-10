@@ -1493,9 +1493,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("אילו ערוצים יש?", /ערוצים:/); const last = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent);
       if (!/\(D\)/.test(last)) throw new Error("the copy's name: " + last.slice(0, 300)); }
     // audio batch: each to its own command; Direct Offline Processing said as applied, a value asked for named as not entered
-    for (const [say, path, re] of [["תוריד DC אופסט", "Audio > Processes > Remove DC Offset", /החלתי/], ["תפתח את העורך של האודיו", "Audio > Open Sample Editor", /Sample Editor/],
+    for (const [say, path, re] of [["תוריד DC אופסט", "Audio > Processes > Remove DC Offset", /שלחתי/], ["תפתח את העורך של האודיו", "Audio > Open Sample Editor", /Sample Editor/],
       ["תחתוך את השקט מהווקאל", "Audio > Advanced > Detect Silence...", /Detect Silence/], 
-      ["תעשה פייד אאוט קצר", "Audio > Processes > Fade Out", /החלתי.*"קצר"/], ["תנעל את האירוע", "Edit > Lock...", /בוצע/]]) {
+      ["תעשה פייד אאוט קצר", "Audio > Processes > Fade Out", /שלחתי.*"קצר"/], ["תנעל את האירוע", "Edit > Lock...", /בוצע/]]) {
       const k = (await runs()).length; await sayWait(say, re);
       const r = (await runs()).slice(k); if (!r.some((x) => x.replace(/\.\.\.$/, "") === path.replace(/\.\.\.$/, ""))) throw new Error(say + " ran " + JSON.stringify(r));
     }
@@ -1950,7 +1950,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const net = []; const onReq = (r) => { if (/^https?:/.test(r.url())) net.push(r.url()); }; page.on("request", onReq);
     await sayWait("תעשה שהקיק לא יישמע בכלל", /Kick: mute = On/);
     await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
-    await sayWait("רק הבס שיתנגן", /Bass: solo = On/);
+    // with a copy "Bass (D)" in the project (a full run) it asks which one
+    await sayWait("רק הבס שיתנגן", /Bass: solo = On|על איזה/);
+    if (await page.evaluate(() => /על איזה/.test([...document.querySelectorAll(".msg.bot")].pop().textContent))) { await page.locator(".msg.bot button", { hasText: /^Bass$/ }).last().click(); await page.waitForFunction(() => [...document.querySelectorAll(".msg.bot")].some((m) => /Bass: solo = On/.test(m.textContent)), null, { timeout: 30000 }); }
+    if (await page.evaluate(() => (window.__mcu.byName("Bass (D)") || {}).solo)) throw new Error("the copy was soloed");
     await sayWait("בטל", /ביטלתי/);
     // likely, not sure: asked, with the next guess; "לא" does nothing and keeps it to learn
     await sayWait("אני לא רוצה לשמוע את ההיי האטס", /לא בטוח שהבנתי[\s\S]*תשתיק את Hats/);
