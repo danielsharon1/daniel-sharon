@@ -37,10 +37,14 @@ T_START = time.time()
 HOURS = 10.0        # training stops after this, or 11.2 hours after the run started (Kaggle ends a run at 12 hours)
 RANK = 32           # LoRA size
 LR = 1e-4
-EPOCHS = 80         # about 60 clips (40 minutes of his songs): more rounds would learn them by heart
-SAVE_EVERY = 10     # a checkpoint every 10 rounds; the best one is chosen on songs it never heard
+EPOCHS = 60         # about 50 clips (32 minutes of his songs): more rounds would learn them by heart
+SAVE_EVERY = 20     # a checkpoint every 20 rounds; the best one is chosen on songs it never heard
 MAX_SECONDS = 60    # longest clip used
 LYRICS = 'roman'    # 'hebrew', 'roman' (as sung: dataset_phon.json, from real/romanize.py) or 'both'
+# Spellings of the roman form trained side by side, one on each GPU: letters replaced in it. 'kh' is split by the text
+# encoder's tokenizer into k + h in a third of the words (the model then sings k for ח); 'ch' never is, and the Hebrew
+# letter itself is always a token of its own, read the Hebrew way.
+VARIANTS = {'hebkh': {'kh': 'ח'}, 'ch': {'kh': 'ch'}}
 CLEAN = True        # leave out the clips whose lyrics are the recogniser's words, mistakes included"""),
         ("code", """import glob, json, os, shutil, subprocess, sys, time
 import torch
@@ -56,13 +60,22 @@ missing = [s['filename'] for s in meta['samples'] if not os.path.exists(s['audio
 assert not missing, f'{len(missing)} clips missing, e.g. {missing[:3]}'
 if CLEAN:
     meta['samples'] = [s for s in meta['samples'] if s.get('lyrics_from') != 'recogniser']
+NAMES = ['hebrew'] if LYRICS == 'hebrew' else list(VARIANTS)
+DATA_JSON = {}
 if LYRICS != 'hebrew':                          # the lyrics written as they sound, so the model need not guess vowels
     phon = glob.glob('/kaggle/input/**/dataset_phon.json', recursive=True)
     assert phon, 'No dataset_phon.json in the dataset: upload it, or set LYRICS = "hebrew".'
     roman = {s['filename']: s['lyrics_roman'] for s in json.load(open(phon[0], encoding='utf-8'))['samples']}
+for v in NAMES:
     out = []
     for s in meta['samples']:
-        r = dict(s, lyrics=roman[s['filename']])
+        if LYRICS == 'hebrew':
+            out.append(s)
+            continue
+        text = roman[s['filename']]
+        for a, b in VARIANTS[v].items():
+            text = text.replace(a, b)
+        r = dict(s, lyrics=text)
         if LYRICS == 'both':                    # the trainer keys samples by file name: the copy gets its own
             link = f"/kaggle/working/roman_{s['filename']}"
             if not os.path.exists(link):
@@ -70,10 +83,9 @@ if LYRICS != 'hebrew':                          # the lyrics written as they sou
             r.update(filename=os.path.basename(link), audio_path=link)
             out.append(s)
         out.append(r)
-    meta['samples'] = out
-DATA_JSON = '/kaggle/working/dataset.json'
-json.dump(meta, open(DATA_JSON, 'w', encoding='utf-8'), ensure_ascii=False)
-print(len(meta['samples']), 'clips, lyrics:', LYRICS, '(clean)' if CLEAN else '')
+    DATA_JSON[v] = f'/kaggle/working/dataset_{v}.json'
+    json.dump(dict(meta, samples=out), open(DATA_JSON[v], 'w', encoding='utf-8'), ensure_ascii=False)
+    print(len(out), 'clips, lyrics:', LYRICS, v, '(clean)' if CLEAN else '', '|', out[0]['lyrics'][:80].replace('\\n', ' / '))
 assert torch.cuda.is_available(), 'No GPU: Settings -> Accelerator -> GPU T4'
 for i in range(torch.cuda.device_count()):
     p = torch.cuda.get_device_properties(i)
@@ -109,18 +121,18 @@ open(f'{{VF}}/streamtrain.py', 'w', encoding='utf-8').write({train_src!r})
 ENV = {{**os.environ, 'PYTHONPATH': f'{{SHIM}}:{{ACE}}', 'PYTHONUNBUFFERED': '1', 'ACE_DIR': ACE}}
 RUN_DIR = '/kaggle/working'   # Side-Step reads tensors only from under the folder it runs in
 
-def run(args, log):
-    \"\"\"Runs a script, writes everything to log, shows the lines that matter; returns the exit code.\"\"\"
-    print(' '.join(args))
+def run(args, log, env=None, tag=''):
+    \"\"\"Runs a script, writes everything to log, shows the lines that matter (after tag); returns the exit code.\"\"\"
+    print(tag, ' '.join(args))
     with open(log, 'a') as f:
-        p = subprocess.Popen([sys.executable, '-u', *args], cwd=RUN_DIR, env=ENV, stdout=subprocess.PIPE,
+        p = subprocess.Popen([sys.executable, '-u', *args], cwd=RUN_DIR, env=env or ENV, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True)
         last = 0
         for line in p.stdout:
             f.write(line)
             if any(k in line for k in ('Epoch', 'epoch', 'pass ', 'tensors in', 'NOT FINITE', 'NONFINITE', 'Error',
                                        'error', 'memory', 'resumed', 'saved', 'clips')) or time.time() - last > 600:
-                print(line.rstrip()[:300], flush=True)
+                print(tag, line.rstrip()[:300], flush=True)
                 last = time.time()
         return p.wait()
 print('ready')"""),
@@ -176,49 +188,69 @@ subprocess.run(['du', '-sh', M])"""),
         ("code", """# Clips -> tensors: audio through the VAE and text through the text encoder in fp32 (fp16 gives NaN latents), then the
 # model's condition encoder in fp32 on the GPU (in fp16 it overflows: every clip came out NaN); if any clip still comes
 # out not finite or fails, it is redone on the CPU in bf16 (slow on Kaggle's 4 cores).
-T, PREP_LOG = f'{RUN_DIR}/tensors', '/kaggle/working/prep.log'
-base = [f'{VF}/prep.py', '--checkpoint-dir', CK, '--model-variant', NAME, '--dataset-json', DATA_JSON, '--out', T,
-        '--max-duration', str(MAX_SECONDS), '--pass1-device', 'cuda:0', '--pass1-precision', 'fp32']
-rc = run(base + ['--pass2-device', 'cuda:0', '--pass2-precision', 'fp16', '--pass2-encoder-fp32'], PREP_LOG)
-if rc != 0:
-    print('some clips not finite or failed: redoing them with the condition encoder on the CPU in bf16')
-    rc = run(base + ['--pass2-device', 'cpu', '--pass2-precision', 'bf16'], PREP_LOG)
-n = len([p for p in glob.glob(f'{T}/*.pt') if not p.endswith('.tmp.pt')])
-print(n, 'tensor files')
-assert n >= 0.95 * len(meta['samples']), 'too many clips failed: see prep.log in the Output tab'"""),
+T, PREP_LOG = {}, '/kaggle/working/prep.log'
+for v in NAMES:                                  # one spelling after the other: each holds the model in memory
+    T[v] = f'{RUN_DIR}/tensors_{v}'
+    base = [f'{VF}/prep.py', '--checkpoint-dir', CK, '--model-variant', NAME, '--dataset-json', DATA_JSON[v],
+            '--out', T[v], '--max-duration', str(MAX_SECONDS), '--pass1-device', 'cuda:0', '--pass1-precision', 'fp32']
+    rc = run(base + ['--pass2-device', 'cuda:0', '--pass2-precision', 'fp16', '--pass2-encoder-fp32'], PREP_LOG, tag=v)
+    if rc != 0:
+        print(v, 'some clips not finite or failed: redoing them with the condition encoder on the CPU in bf16')
+        rc = run(base + ['--pass2-device', 'cpu', '--pass2-precision', 'bf16'], PREP_LOG, tag=v)
+    n = len([p for p in glob.glob(f'{T[v]}/*.pt') if not p.endswith('.tmp.pt')])
+    print(v, n, 'tensor files')
+    assert n >= 0.95 * len(json.load(open(DATA_JSON[v]))['samples']), 'too many clips failed: see prep.log in Output'"""),
         ("code", """# Training: fp16 with the residual stream in fp32; if the loss still turns NaN it carries on in fp32 from the last save.
-OUT, LOG = '/kaggle/working/run', '/kaggle/working/train.log'
+# Each spelling trains on its own GPU at the same time (the trainer uses cuda:0: each process sees one card).
+import threading
+OUT = {v: f'/kaggle/working/run_{v}' for v in NAMES}
 t0 = time.time()
 hours = min(HOURS, 11.2 - (t0 - T_START) / 3600)   # leaves time to pack the result before Kaggle's 12 hours
-args = [f'{VF}/streamtrain.py', '--checkpoint-dir', CK, '--model-variant', NAME, '--dataset-dir', T, '--output-dir', OUT,
-        '--rank', str(RANK), '--lr', str(LR), '--epochs', str(EPOCHS), '--save-every', str(SAVE_EVERY),
-        '--hours', f'{hours:.2f}', '--resident', '--keep', '8', '--resume']
-rc = run(args, LOG)
-if rc == 2:
-    left = max(0.5, hours - (time.time() - t0) / 3600)
-    print('the loss turned NaN in fp16: carrying on in fp32')
-    rc = run(args[:args.index('--hours')] + ['--hours', f'{left:.2f}', '--resident', '--keep', '8', '--resume', '--fp32'],
-             LOG)
-print('training', 'FAILED (see train.log)' if rc else 'done')"""),
+RC = {}
+
+def train(v, gpu):
+    env, log = dict(ENV, CUDA_VISIBLE_DEVICES=str(gpu)), f'/kaggle/working/train_{v}.log'
+    args = [f'{VF}/streamtrain.py', '--checkpoint-dir', CK, '--model-variant', NAME, '--dataset-dir', T[v],
+            '--output-dir', OUT[v], '--rank', str(RANK), '--lr', str(LR), '--epochs', str(EPOCHS),
+            '--save-every', str(SAVE_EVERY), '--hours', f'{hours:.2f}', '--resident', '--keep', '8', '--resume']
+    rc = run(args, log, env, v)
+    if rc == 2:
+        left = max(0.5, hours - (time.time() - t0) / 3600)
+        print(v, 'the loss turned NaN in fp16: carrying on in fp32')
+        rc = run(args[:args.index('--hours')] + ['--hours', f'{left:.2f}', '--resident', '--keep', '8', '--resume',
+                                                 '--fp32'], log, env, v)
+    RC[v] = rc
+
+gpus = torch.cuda.device_count()
+for i in range(0, len(NAMES), gpus):             # as many at once as there are cards
+    threads = []
+    for j, v in enumerate(NAMES[i:i + gpus]):
+        threads.append(threading.Thread(target=train, args=(v, j)))
+        threads[-1].start()
+        time.sleep(120)                          # one at a time through loading the model into memory
+    for th in threads:
+        th.join()
+print('training', {v: 'FAILED (see its train log)' if rc else 'done' for v, rc in RC.items()})"""),
         ("code", """# The result: the saved layers (fp16, which the app reads) -> /kaggle/working/hebrew-lora.zip
 from safetensors.torch import load_file
-cands = sorted(glob.glob(f'{OUT}/checkpoints/epoch_*'), key=lambda p: int(os.path.basename(p).split('_')[1]))
-assert cands, 'No checkpoint was saved: see train.log in the Output tab.'
 dest = '/kaggle/working/hebrew-lora'
 shutil.rmtree(dest, ignore_errors=True)
-for c in cands:
-    d = f'{dest}/{os.path.basename(c)}'
-    os.makedirs(d)
-    shutil.copy(f'{c}/adapter_config.json', d)
-    w = {k: v.half() for k, v in load_file(f'{c}/adapter_model.safetensors').items()}
-    save_file(w, f'{d}/adapter_model.safetensors', metadata={'format': 'pt'})
-for f in (LOG, PREP_LOG):
-    if os.path.exists(f):
-        shutil.copy(f, dest)
+for v in NAMES:                                          # hebrew-lora/<spelling>/epoch_*
+    cands = sorted(glob.glob(f'{OUT[v]}/checkpoints/epoch_*'), key=lambda p: int(os.path.basename(p).split('_')[1]))
+    print(v, 'layers:', [os.path.basename(c) for c in cands] or 'none saved: see its train log in the Output tab')
+    for c in cands:
+        d = f'{dest}/{v}/{os.path.basename(c)}'
+        os.makedirs(d)
+        shutil.copy(f'{c}/adapter_config.json', d)
+        w = {k: x.half() for k, x in load_file(f'{c}/adapter_model.safetensors').items()}
+        save_file(w, f'{d}/adapter_model.safetensors', metadata={'format': 'pt'})
+    for f in (f'/kaggle/working/train_{v}.log', PREP_LOG):
+        if os.path.exists(f):
+            shutil.copy(f, dest)
+    shutil.rmtree(OUT[v], ignore_errors=True)            # keep the output small
+    shutil.rmtree(T[v], ignore_errors=True)              # dest stays: one layer can be downloaded alone (84 MB)
+assert glob.glob(f'{dest}/*/epoch_*'), 'No checkpoint was saved: see the train logs in the Output tab.'
 shutil.make_archive('/kaggle/working/hebrew-lora', 'zip', dest)
-shutil.rmtree(OUT, ignore_errors=True)                   # keep the output small
-shutil.rmtree(T, ignore_errors=True)                     # dest stays: one layer can be downloaded alone (84 MB)
-print('layers:', [os.path.basename(c) for c in cands])
 subprocess.run(['ls', '-la', '/kaggle/working'])"""),
     ]
 

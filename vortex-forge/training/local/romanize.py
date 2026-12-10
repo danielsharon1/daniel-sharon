@@ -38,7 +38,7 @@ OVERRIDE = {
     "מנתב": "menatév", "הפרקט": "haparkét", "וורוד": "varód", "התמוטטות": "hitmotetút", "אימבצילים": "imbetsilím",
     "למשבצות": "lamishbetsót", "מסקנות": "maskanót", "מסדרון": "misderón", "טסף": "tas", "הדוושל": "hadavshá",
     "אההה": "aaa", "חווה": "khové", "בחרת": "bakhárta", "דפקט": "défekt", "ושאכטה": "veshákhta", "12": "shtéym esré",
-    "אנלא": "anló", "יו": "yu", "נואו": "nóu", "איט": "it",
+    "לחשוש": "lakhshósh", "אנלא": "anló", "יו": "yu", "נואו": "nóu", "איט": "it",
 }
 # Pairs (dual) end in -áyim, stressed before the end; phonikud stresses the end. Prefixes are taken off first.
 DUAL = {"ידיים", "ידים", "רגליים", "עיניים", "אוזניים", "אזניים", "שמיים", "מים", "ברכיים", "שיניים",
