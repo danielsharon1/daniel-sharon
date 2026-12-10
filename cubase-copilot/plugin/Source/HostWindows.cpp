@@ -348,8 +348,20 @@ bool activateOwnWindow (const std::wstring& title)
     auto h = findOwn (title);
     if (h == nullptr)
         return false;
+    // In front is not enough for a Ctrl combo: the keyboard focus stayed in Copilot's web view, which kept Ctrl+Alt+L
+    // and Ctrl+Left, while a plain key still reached Cubase (live, daa6e6b). The focus goes to the window itself, with
+    // the input queues joined for the call so SetFocus is allowed; nothing is clicked.
+    const DWORD me = GetCurrentThreadId();
+    const HWND fg = GetForegroundWindow();
+    const DWORD fgThread = fg != nullptr ? GetWindowThreadProcessId (fg, nullptr) : 0;
+    const DWORD target = GetWindowThreadProcessId (h, nullptr);
+    const bool joinFg = fgThread != 0 && fgThread != me && AttachThreadInput (me, fgThread, TRUE);
+    const bool joinTarget = target != 0 && target != me && target != fgThread && AttachThreadInput (me, target, TRUE);
     BringWindowToTop (h);
     SetForegroundWindow (h);
+    SetFocus (h);
+    if (joinTarget) AttachThreadInput (me, target, FALSE);
+    if (joinFg) AttachThreadInput (me, fgThread, FALSE);
     return GetForegroundWindow() == h;
 }
 
