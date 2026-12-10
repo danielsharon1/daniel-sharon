@@ -687,6 +687,17 @@ function makeMackieDriver(inp, out) {
         return { ok: true, after: on ? "On" : "Off", already: before === on, restore: before === on || kind === "select" ? null : () => self.setSwitch(ch, kind, before) };
       });
     },
+    // the pan as Cubase shows it, nothing changed (a nudge right and back makes Cubase show the value)
+    getPan(ch) {
+      return run(async () => {
+        const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
+        await ensurePan();
+        let t = parsePanText(cellOf(0, s));
+        if (t == null) { send([0xB0, 0x10 + s, 0x01]); await settle(300, 60); send([0xB0, 0x10 + s, 0x41]); await settle(300, 60); t = parsePanText(cellOf(0, s)); }
+        if (t != null) return { ok: true, v: t, approx: false };
+        const pos = M.strips[s].ring & 0x0F; return pos ? { ok: true, v: (pos - 6) * 20, approx: true } : { ok: false, error: "NO_PAN_FEEDBACK" };
+      });
+    },
     setPan(ch, target) {
       return run(async () => {
         const s = await moveTo(ch.idx); if (s == null) return { ok: false, error: "NOT_VISIBLE" };
@@ -1490,6 +1501,9 @@ function fullNameHit(t) {
     return new RegExp("(^|\\s)[והבלמש]{0,2}-?" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=\\s|$|[.,?!])").test(lt); });
   return full.length === 1 ? full : null;
 }
+// the parts of a drum kit: "התופים" / "the drums" when no channel is named Drums (live batch N06: "סולו לתופים" found none)
+const DRUM_PART = /(kick|snare|hat|hh|clap|tom|perc|drum|cymb|ride|crash|קיק|סנר|תוף|תופים)/i;
+const drumParts = () => P.channels.filter((c) => DRUM_PART.test(nameOf(c) + " " + c.title));
 function findChannels(t) {
   const L = (c) => c.title.toLowerCase();
   // a Hebrew name Copilot set counts by any of its words too: "בס עמוק" is "הבס" (Mackie shows it as "???")
@@ -1523,8 +1537,10 @@ function findChannels(t) {
   const abbrevHit = (title, k) => { const tl = title.toLowerCase().replace(/\s+/g, ""), alpha = tl.replace(/[^a-z]/g, ""), cut = tl.length >= 6 && !/\s/.test(k);
     return tl.includes(k) || (cut && alpha.length >= 4 && k.startsWith(alpha)) || (cut && k.length >= 4 && alpha.length >= 5 && alpha.endsWith(k.slice(0, 3))); };
   for (const [he, en, kind] of HE2EN) {
-    if (hasAny(t, he)) {
-      const hit = P.channels.filter((c) => en.some((k) => abbrevHit(c.title, k)) || (kind && P.kinds[c.title] === kind));
+    const drums = he[0] === "תופים";
+    if (hasAny(t, he) || (drums && / (the )?drums /.test(t))) {
+      let hit = P.channels.filter((c) => en.some((k) => abbrevHit(c.title, k)) || (kind && P.kinds[c.title] === kind));
+      if (drums && !hit.length) hit = drumParts();
       // "לרוורב" among several FX channels Copilot made: the ones whose effect is a reverb ("FX 1-RoomWorks").
       const cat = kind === "fx" ? catOf(" " + he[0] + " ") : null;
       const narrow = cat ? bestInCat(hit, cat) : [];
@@ -2016,7 +2032,7 @@ function multiChannels(t) {
 async function withTarget(t, verb, cont) {
   // "… חוץ מהקיק" (live batch I02: the Kick changed too): the named channels are left out
   { const exM = t.match(/ (?:חוץ מ-?|למעט |פרט ל-?|except |but not )(?:ה-?)?(.+?) $/);
-    if (exM) { const ex = /^(תופים|התופים|דראמס|drums)$/.test(exM[1].trim()) ? P.channels.filter((c) => /(kick|snare|hat|hh|clap|tom|perc|drum|cymb|ride|crash|קיק|סנר|תוף|תופים)/i.test(nameOf(c) + " " + c.title)) : findChannels(" " + exM[1] + " ");
+    if (exM) { const ex = /^(תופים|התופים|דראמס|drums)$/.test(exM[1].trim()) ? drumParts() : findChannels(" " + exM[1] + " ");
       if (Array.isArray(ex) && ex.length) { const ids = new Set(ex.map((c) => c.idx)), c0 = cont; t = t.slice(0, exM.index) + " ";
         cont = (chs) => { const keep = chs.filter((c) => !ids.has(c.idx)); logLine("target", `except ${ex.map(nameOf).join(", ")}: ${keep.length} left`); return keep.length ? c0(keep) : bot("לא נשאר ערוץ אחרי ההחרגה, אז לא שיניתי כלום."); }; } } }
   // names change in Cubase too (a rename by hand, live run 32): a list older than a few seconds is read again
@@ -2044,6 +2060,10 @@ async function withTarget(t, verb, cont) {
   const r = findChannels(t);
   // "כל הווקאלים": every match, no question
   if (Array.isArray(r) && r.length > 1 && / (כל|all) /.test(t)) return cont(r);
+  // "התופים" is the whole kit, like "כל התופים" (live batch N06)
+  if (Array.isArray(r) && r.length > 1 && / [הלבמו]{0,2}(תופים|דראמס) | (the )?drums /.test(t) && r.every((c) => DRUM_PART.test(nameOf(c) + " " + c.title))) {
+    logLine("target", `the drums: ${r.map(nameOf).join(", ")}`); return cont(r);
+  }
   const list = () => P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`);
   if (r.missing) return ask(`לא מצאתי ערוץ שהשם שלו מתאים ל"${esc(r.missing)}". על איזה ערוץ ${verb}?`, P.channels.slice(0, 12).map((c) => [c.idx, chLabel(c)]), (v) => cont(P.channels.filter((c) => String(c.idx) === v)));
   // a question with the channels as buttons, so a typed answer ("FX 1-RoomWorks", "ערוץ 5") is its answer (live run 32)
@@ -2894,7 +2914,10 @@ async function routeSend(text) {
 function sendLevelIn(text) {
   // "ב-15- דציבל" (live batch I25): the minus written after the number, as Hebrew right-to-left typing puts it
   const m = String(text).match(/(?:^|\s)(?:ב|על|ל)?-?\s*(מינוס\s*|-|−)?(\d+(?:\.\d+)?)([-−])?\s*(?:דציבל|דצ"ב|db\b)/i);
-  return m ? (m[1] || m[3] ? -1 : 1) * Number(m[2]) : null;
+  if (m) return (m[1] || m[3] ? -1 : 1) * Number(m[2]);
+  // "לריוורב ב-10-" with no "דציבל" (live batch N04: the level was dropped, the send left at 0 dB): a minus is a level
+  const n = String(text).match(/(?:^|\s)(?:ב|על|ל)-?\s*(?:(מינוס\s*|-|−)(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)([-−]))\s*$/);
+  return n ? -Number(n[2] || n[3]) : null;
 }
 async function routeSendFrom(from, dest, list, level = null) {
   const src = [from];
@@ -2953,6 +2976,42 @@ async function addMany(jobs, raw) {
   asOne();
   bot(`נוספו ${added} ערוצים (עכשיו יש ${P.channels.length}).`);
 }
+/* "תעשה ערוץ קבוצה לתופים" / "group the drums": a Group channel, then the output of each channel named to it, read back
+   over Mackie's ROUTING page (live batch N03: the Group was made and nothing was routed to it). One "בטל" undoes it all.
+   null: no channels named, so a plain "תפתח ערוץ קבוצה" adds a Group as before. */
+function groupTargets(t) {
+  const tt = " " + t.replace(/ (ה?ערוץ|ערוצי|טראק|track|channel|bus)( (ה?קבוצה|ה?גרופ|group))? /g, " ").replace(/ [ל]?ה?(קבוצה|גרופ|group) /g, " ")
+    .replace(/ [וה]?(תעשה|עשה|תיצור|צור|תפתח|פתח|תוסיף|הוסף|make|create|add|new|a|for|me|לי) /g, " ").trim() + " ";
+  if (!tt.trim()) return null;
+  const many = multiChannels(tt);
+  const chs = many && many.length ? many : findChannels(tt);
+  return Array.isArray(chs) && chs.length ? chs.filter((c) => !/^(group|grou|grp)/i.test(c.title)) : null;
+}
+async function groupFor(chs, t) {
+  if (drv.kind !== "mackie" || !drv.routing) return bot("ניתוב עובד דרך Mackie Control בתוך Cubase, אז רק פתחתי ערוץ קבוצה לא אפשרי כאן.");
+  const drums = / [הלבמו]{0,2}(תופים|דראמס) | (the )?drums /.test(t);
+  const titles = chs.slice(0, 8).map((c) => c.title), j0 = journal.length;
+  P.lastAdded = null;
+  await addTrack(" תפתח ערוץ גרופ ", drums ? "תפתח ערוץ גרופ בשם Drums" : "תפתח ערוץ גרופ");
+  const g = P.lastAdded;
+  if (!g) return;   // addTrack said why
+  await refreshChannels();
+  // a new track can land between them: the channels are found again by their names
+  const used = new Set([g.idx]), targets = titles.map((ti) => { const c = P.channels.find((x) => x.title === ti && !used.has(x.idx)); if (c) used.add(c.idx); return c; }).filter(Boolean);
+  const bus = nameOf(g), done = [], failed = [];
+  for (const ch of targets) {
+    const r = await drv.routing(ch, 1, { value: bus });
+    logLine("mcu", `group routing Output ${ch.title} → ${bus}: ${JSON.stringify(r)}`);
+    if (r.ok) { done.push(ch); const back = r.before; if (back && back !== r.after) remember(`Output של ${nameOf(ch)}`, [async () => (await drv.routing(ch, 1, { value: back })).ok]); }
+    else failed.push([ch, r.after || r.error || "?"]);
+  }
+  const steps = journal.splice(j0);
+  // the Group's own step goes through Cubase's Undo, so "בטל" asks first, as for any added track
+  if (steps.length) journal.push({ label: `ערוץ קבוצה ${bus}`, confirm: steps.some((e) => e.confirm) ? `לבטל את ${b("ערוץ הקבוצה " + bus)} ואת הניתוב אליו? את הערוץ עצמו מבטל ה-Undo של Cubase: אם עשית משהו ב-Cubase מאז, ה-Undo יבטל אותו במקום.` : undefined,
+    undo: async () => { let ok = true; for (const e of steps.reverse()) if (!(await e.undo())) ok = false; return ok; } });
+  if (done.length) bot(`ניתבתי ל-${b(bus)}: ${done.map((c) => b(nameOf(c))).join(", ")}.`, { meta: "Output · נקרא בחזרה מ-Mackie (Routing) · \"בטל\" מבטל את כל זה" });
+  if (failed.length) botErr(`לא הצלחתי לנתב ל-${b(bus)}: ${failed.map(([c, v]) => `${b(nameOf(c))} (Cubase מראה ${esc(v)})`).join(", ")}. אפשר לבחור את ${b(bus)} בשדה ה-Output ב-Inspector.`);
+}
 async function addTrack(t, raw, opts = {}) {
   if (!opts.instrument && ASKING_RE.test(String(raw))) return askedNotDone(raw);
   const inst = opts.instrument || instrumentOf(t.replace(/ בשם .*$/, " "));   // "...בשם 303" is a name, not an instrument
@@ -3005,6 +3064,7 @@ async function addTrack(t, raw, opts = {}) {
       if (P.channels.length > before.length) added = P.channels.find((c, k) => c.title !== before[k]) || P.channels[P.channels.length - 1];
     }
   } finally { holdPing--; }
+  P.lastAdded = added || null;
   if (!added) return botErr(drv.kind === "mackie" ? "לא ראיתי ערוץ חדש. אם הדיאלוג עדיין פתוח, צריך לאשר אותו; אם לא נפתח כלום, ייתכן ש-F1–F5 לא הוגדרו ב-Cubase (ראו המדריך)." : "לא ראיתי ערוץ חדש מופיע. אם נפתח דיאלוג, צריך לאשר אותו ואז לבקש שוב.");
   remember("הוספת ערוץ", [async () => { await drv.command("undo"); await sleep(800); await refreshChannels(); return P.channels.length === before.length; }]);
   cubaseUndoAsks("הוספת ערוץ");
@@ -3174,9 +3234,11 @@ function instChannelsByName(inst) {
   const lcd = A(String(inst).slice(0, 4));
   return P.channels.filter((c) => [nameOf(c), c.title].some((n) => A(n).startsWith(key) || (lcd.length >= 2 && lcd !== key && String(n).length <= 7 && new RegExp("^" + reEsc(lcd) + "\\d*$").test(A(n)))));
 }
+// an instrument track: one Copilot added, or one whose name is a synth's ("HALion Sonic SE 01")
+const isInstChannel = (c) => (P.kinds[c.title] || P.kinds[nameOf(c)]) === "instrument" || !!instrumentInText(" " + nameOf(c).toLowerCase().replace(/[_\d]+/g, " ") + " ");
 function instrumentChannelsIn(t) {
   // a channel named by its full name ("ב-Serum 12") before every channel of that synth
-  const isInst = (c) => (P.kinds[c.title] || P.kinds[nameOf(c)]) === "instrument" || !!instrumentInText(" " + nameOf(c).toLowerCase().replace(/[_\d]+/g, " ") + " ");
+  const isInst = isInstChannel;
   const named = findChannels(t);
   if (Array.isArray(named) && named.length === 1) return isInst(named[0]) ? named : [];   // "בוולהאלה דיליי" names an FX channel: no synth
   const inText = instrumentInText(t);
@@ -3764,10 +3826,34 @@ function instrumentInText(t) {
   }
   return null;
 }
-async function openInstrumentEditor(t) {
-  const hit = instrumentInText(t);
+/* "תפתח את הסינת" / "תפתח את הסרום" / "open the synth": a synth already in the project is opened in its own window,
+   never added again (live batch N08: it created HALion Sonic SE 02 and said it opened it). Only a definite one ("את ה",
+   "the"); "תפתח סרום" / "תפתח סינת חדש" still add a track. null: not this case. */
+function existingSynthAsk(t, name) {
+  if (!/ [וה]?(תפתח|פתח|תראה|תציג|הצג|open|show) /.test(t)) return null;
+  if (/ [וה]?(תוסיף|הוסף|תטען|טען|תשים|שים|תיצור|צור|add|load|create|insert) /.test(t) || / (חדש|חדשה|חדשים|עוד|נוסף|נוספת|another|new|second) /.test(t)) return null;
+  if (!/ (את ה|the )/.test(t)) return null;
+  const all = P.channels.filter(isInstChannel);
+  const chs = name ? all.filter((c) => instChannelsByName(name).includes(c)) : all;
+  return chs.length ? chs : null;
+}
+async function openExistingSynth(chs, text) {
+  const go = async (ch) => {
+    const ed = await openInstrumentEditor(" " + norm(text) + " ", ch);
+    // the window's title has the synth's whole name: Mackie shows 6 signs of the track's ("TB-301")
+    return ed ? bot(`החלון של ${b(String(ed).replace(/^\d+ - /, ""))} (ערוץ ${P.channels.indexOf(ch) + 1}) פתוח. לא הוספתי ערוץ חדש.`, { meta: "סינת שכבר בפרויקט" })
+      : botErr(`לא הצלחתי לפתוח את החלון של ${b(nameOf(ch))}. אפשר ללחוץ על סמל המקלדת בערוץ שלו.`);
+  };
+  if (chs.length === 1) return go(chs[0]);
+  return ask(`יש בפרויקט כמה סינתים. את החלון של איזה לפתוח?`, chs.map((c) => [c.idx, `${esc(nameOf(c))} (ערוץ ${P.channels.indexOf(c) + 1})`]),
+    (v) => { const ch = chs.find((c) => String(c.idx) === String(v)); return ch ? go(ch) : bot("בסדר, לא פתחתי כלום."); });
+}
+async function openInstrumentEditor(t, pick = null) {
+  // pick: the channel itself ("תפתח את הסינת" with one synth in the project), its synth read from its name or Cubase
+  const hit = instrumentInText(pick ? " " + nameOf(pick).toLowerCase().replace(/[_\d]+/g, " ") + " " : t);
   let inst = hit ? hit.inst : null; const word = hit ? hit.word : null;
-  if (!inst && P.lastInstrument) inst = P.lastInstrument;
+  if (!inst && pick && drv.instrumentOf) { const i = await drv.instrumentOf(pick); if (i && i.ok) inst = i.name; }
+  if (!inst && !pick && P.lastInstrument) inst = P.lastInstrument;
   if (!inst) return null;
   const key = inst.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4);
   const chs0 = instChannelsByName(inst).filter((c) => P.kinds[c.title] === "instrument" || P.kinds[nameOf(c)] === "instrument" || nameOf(c).toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key));
@@ -3777,8 +3863,8 @@ async function openInstrumentEditor(t) {
   // already open is used as it is: the piano icon is a toggle and closed it (live run 46).
   const openOne = ((await native.windows()) || []).filter((w) => /^\d+ - /.test(w) && w.replace(/^\d+ - /, "").toLowerCase().replace(/[^a-z0-9]/g, "").startsWith(key));
   if (openOne.length) { logLine("native", `instrument window already open: ${openOne[openOne.length - 1]}`); P.lastEditor = openOne[openOne.length - 1]; return P.lastEditor; }
-  if (!chs.length) return null;
-  const ch = chs[chs.length - 1];
+  if (!chs.length && !pick) return null;
+  const ch = pick || chs[chs.length - 1];
   const before = (await native.windows()) || [];
   const opened = await openChannelSettings(ch);
   if (!opened.ok) return null;
@@ -6016,7 +6102,12 @@ function offerToLearn(text, changed) {
   // the verbs don't count: "תחזיר" and "תוסיף" are one letter apart as sounds (live batch G offered to learn
   // "תחזיר את הסנר ל-Stereo Out" as "תוסיף מרקר")
   const ws = (x) => norm(x).split(/\s+/).filter((w) => w.length >= 3 && !/^(את|של|על|לי|the|to|on|of|תעשה|תפתח)$/.test(w) && !/^[ו]?ת[\u05d0-\u05ea]{3,}$/.test(w)).map(sk).filter(Boolean);
-  const a = ws(u.text), b2 = ws(text);
+  // a channel's name doesn't count either, nor another language or a request of several steps: "תאפס את הקיק" then
+  // "mute the snare and solo the kick" shared only the Kick (live batch N16 offered to learn it)
+  if (/[\u05d0-\u05ea]/.test(u.text) !== /[\u05d0-\u05ea]/.test(text) || seqParts(text)) return;
+  const notChannel = (w) => { try { return !findChannels(" " + w + " ").length; } catch (e) { return true; } };
+  const ws2 = (x) => norm(x).split(/\s+/).filter((w) => w.length >= 3 && notChannel(w)).join(" ");
+  const a = ws(ws2(u.text)), b2 = ws(ws2(text));
   if (!a.some((x) => b2.some((y) => x === y || (x.length >= 4 && lev(x, y) <= 1)))) return;
   ask(`ללמוד ש-${b(u.text)} זה כמו ${b(text)}?`, [["y", "כן, ללמוד"], ["-", "לא"]], (v) => (v === "-" ? bot("בסדר, לא למדתי.") : teach(u.text, text)));
 }
@@ -6033,11 +6124,13 @@ function memoSet(text, command, taught = false) {
 let cmdChain = Promise.resolve(), busy = 0;   // busy: commands queued or running
 let inputEpoch = 0;   // counts the user's messages: a wait for Cubase ends when a new one arrives
 // "בטל", and "תחזיר את ה-BPM למה שהיה לפני כן" (Daniel's mic test 2026-12-09): the last change is undone
-const UNDO_RE = /^\s*(?:בטל|תבטל|undo|תחזיר את זה|(?:תחזיר|החזר|להחזיר|תחזור)(?: .*)? (?:ל|ב)?(?:מה|משהו|איך|כמו)(?: ?ש)? ?(?:היה|שהיה)(?: .*)? (?:לפני ?כן|לפניכן|קודם|לפני זה))[\s.!]*$/;
+const UNDO_RE = /^\s*(?:בטל|תבטל|undo|(?:תעשה |לעשות )?(?:אנדו|אן דו|אנדוו)|תחזיר את זה|(?:תחזיר|החזר|להחזיר|תחזור)(?: .*)? (?:ל|ב)?(?:מה|משהו|איך|כמו)(?: ?ש)? ?(?:היה|שהיה)(?: .*)? (?:לפני ?כן|לפניכן|קודם|לפני זה))[\s.!]*$/;
 const isUndo = (s) => UNDO_RE.test(String(s).replace(/[.!?]+/g, " ").replace(/\s+/g, " "));
 // "תנגן ואחרי כמה שניות תעצור", "תשתיק את הקיק ואז סולו לבס": the requests one after the other, with the wait said.
 // A request that teaches ("כשאני אומר ... ואז ...") or asks for a macro stays whole.
-const SEQ = /\s+(?:ואז|ואחר כך|ואחרי זה|ואחרי כן|(?:ואחר|ואחרי) (כמה|\d+|שתי|שלוש|ארבע|חמש|עשר) שניות|and then|then wait (\d+) seconds? and)\s+/i;
+// "mute the snare and solo the kick" (live batch N16 muted both): "and" before a verb also starts a new request; in
+// Hebrew "ו" glued to a verb ("תשתיק את הסנר ותעשה סולו לקיק"), unless the second step points back ("ותטען עליו בס")
+const SEQ = /\s+(?:ואז|ואחר כך|ואחרי זה|ואחרי כן|(?:ואחר|ואחרי) (כמה|\d+|שתי|שלוש|ארבע|חמש|עשר) שניות|and then|then wait (\d+) seconds? and|and(?= (?:mute|unmute|solo|unsolo|pan|add|remove|delete|set|turn|raise|lower|play|stop|open|close|send|rename|put|make|move|bring)\b)|ו(?=(?:תשתיק|תבטל|תעשה|תשים|תכבה|תדליק|תגביר|תנמיך|תעלה|תוריד|תשלח|תפתח|תסגור|תמחק|תעיף|תוסיף|תזיז|תנגן|תעצור|תשנה|תקבע) (?!.*(?:עליו|עליה|אותו|אותה|אליו|אליה| בו | בה | לו | לה ))))\s*/i;
 const SEQ_SECS = { "כמה": 3, "שתי": 2, "שלוש": 3, "ארבע": 4, "חמש": 5, "עשר": 10 };
 function seqParts(text) {
   if (/(כשאני אומר|כשאומרים|כשאני כותב|when i say|מאקרו|macro)/i.test(text)) return null;
@@ -6351,6 +6444,15 @@ function heSpoken(text) {
   out = out.trim();
   return out && out !== raw.trim() ? out : null;
 }
+// "מה הפאן של ההיי האטס?" (live batch N14 set it to the center and said "Pan 0 → 0"): read, nothing changed
+function panQuestion(t) {
+  if (!(/^ (?:מה|כמה|איפה|where|what(?:'s| is)?) (?:זה )?(?:ה-?)?(?:פאן|pan|פנורמה|מיקום בסטריאו) /.test(t) || /^ (?:לאן|לאיזה צד) (?:מוזז|מכוון|הולך) /.test(t))) return null;
+  if (!drv.getPan) return null;
+  const say = (v) => (v === 0 ? "מרכז (0)" : v < 0 ? `שמאלה ${-v}` : `ימינה ${v}`);
+  return withTarget(t, "לבדוק", async (chs) => { const lines = [];
+    for (const ch of chs) { const r = await drv.getPan(ch); lines.push(r.ok ? `הפאן של ${b(nameOf(ch))}: ${r.approx ? "בערך " : ""}${say(r.v)}` : `${b(nameOf(ch))}: לא הצלחתי לקרוא (${esc(r.error || "")})`); }
+    return bot(lines.join("<br>"), { meta: "נקרא מ-Cubase, בלי לשנות כלום" }); });
+}
 // "מה הווליום של הבס?" (live batch I30: not learned) reads the fader and changes nothing
 function volQuestion(t, chs) {
   if (!(/^ (?:מה|כמה|what(?:'s| is)?) (?:זה )?(?:ה-?)?(?:ווליום|וליום|עוצמה|פיידר|ה?פיידר|volume|level|לבל) /.test(t) && !/(מטרונום|קליק|click|metronome|send|סנד|שליחה)/.test(t))) return null;
@@ -6613,7 +6715,19 @@ async function runCommand(text, opts = {}) {
     if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { const r = await drv.command("play"); return bot(r.ok === false ? "שלחתי ניגון, אבל Cubase לא אישר." : "ניגון."); }
     if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { if (native.available()) window.__copilotNative("preview", { path: "" }).catch(() => null); await drv.command("stop"); return bot("עצרתי."); }
     if (/^\s*(תשמור|שמור|save)\s*$/.test(t)) { await drv.command("save"); return bot("שמרתי את הפרויקט."); }
-    if (/^\s*(תקליט|הקלט|record)\s*$/.test(t)) return ask("להתחיל הקלטה?", [["yes", "הקלטה", "danger"], ["no", "ביטול"]], async (v) => { if (v === "yes") { await drv.command("record"); bot("הקלטה התחילה."); } else bot("לא הקלטתי."); }, { danger: true });
+    if (/^\s*(תקליט|הקלט|record)\s*$/.test(t)) {
+      // which channels are armed, read from their REC lights first (live batch N10: nothing said none was)
+      let armed = null;
+      if (drv.readSwitch && P.channels.length && P.channels.length <= 32) {
+        const v = []; for (const ch of P.channels) v.push([ch, await drv.readSwitch(ch, "rec")]);
+        // Cubase sends a REC light only when it changes, so "none armed" is known only when every light was seen
+        const on = v.filter(([, x]) => x).map(([c]) => c);
+        armed = on.length || v.every(([, x]) => x != null) ? on : null;
+      }
+      const go = async (val) => { if (val === "yes") { await drv.command("record"); bot("הקלטה התחילה."); } else bot("לא הקלטתי."); };
+      if (armed && !armed.length) return ask(`אף ערוץ לא דרוך להקלטה, אז Cubase לא יקליט סאונד. אפשר קודם לדרוך ערוץ, למשל: תדרוך את הבס.`, [["no", "ביטול"], ["yes", "להתחיל בכל זאת", "danger"]], go, { danger: true });
+      return ask(armed ? `להתחיל הקלטה? דרוכים: ${armed.map((c) => b(nameOf(c))).join(", ")}.` : "להתחיל הקלטה? רק ערוצים דרוכים מוקלטים (כפתור ההקלטה של הערוץ דולק). אם אף ערוץ לא דרוך, אפשר קודם: תדרוך את הבס.", [["yes", "הקלטה", "danger"], ["no", "ביטול"]], go, { danger: true });
+    }
     if (HELP_RE.test(t)) return helpCmd(!!opts.en);
     if (/(אילו|איזה|מה|רשימת|תראה).*(פלאגינים|פלגינים|אפקטים|סינתים|אינסטרומנטים).*(מותקנים|יש לי|שלי)|^ ?(הפלאגינים|הפלגינים) שלי ?$/.test(t) && !/ (על|ב-?ערוץ|בערוץ) /.test(t)) return installedListCmd();
     if (/(אילו|איזה|רשימת|תראה|מה).*(ערוצים|טראקים|tracks)/.test(t) && !/(מצב|state|status)/.test(t)) { await refreshChannels(true); if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו."); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
@@ -6643,6 +6757,16 @@ async function runCommand(text, opts = {}) {
       for (const w of eds) await native.close(w);
       await sleep(400); const left = ((await native.windows()) || []).filter((w) => eds.includes(w));
       return left.length ? botErr(`לא הצלחתי לסגור את ${left.map(b).join(", ")}.`) : bot(`סגרתי את ${eds.map(b).join(", ")}.`, { meta: "אומת ברשימת החלונות של Cubase" });
+    }
+    // "תסגור אותו" right after a synth's or a plug-in's window opened: that window (live batch N08: not understood)
+    if (/^ [וה]?(תסגור|סגור|close|hide) (אותו|אותה|את זה|את החלון|את החלון הזה|it|that|this|the window)? ?$/.test(t) && P.lastEditor && native.available()) {
+      const ed = P.lastEditor;
+      if (((await native.windows()) || []).includes(ed)) {
+        await native.close(ed); await sleep(300);
+        const still = ((await native.windows()) || []).includes(ed);
+        return still ? botErr(`לא הצלחתי לסגור את החלון של ${b(ed.replace(/^\d+ - /, ""))}.`) : bot(`סגרתי את החלון של ${b(ed.replace(/^\d+ - /, ""))}.`);
+      }
+      return bot(`החלון של ${b(ed.replace(/^\d+ - /, ""))} כבר סגור.`);
     }
     // "תפתח את החלון של הסרום" / "תסגור את החלון של הסרום": the editor of a synth already in the project, never a new one
     // (2026-12-08: it opened a second Serum)
@@ -6687,7 +6811,8 @@ async function runCommand(text, opts = {}) {
     if (ASKING_RE.test(String(text)) && (cat0 || literalEffect(text)) && settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
     // "מה הווליום של ה-HALion?" is the HALion track's fader, not the synth's Quick Controls (live batch L16)
     { const named = findChannels(t).length, ich = named ? [] : instrumentChannelsIn(t);
-      if (named || saysMaster(t) || ich.length === 1) { const vq = volQuestion(t, ich.length === 1 ? ich : null); if (vq) return vq; } }
+      if (named || saysMaster(t) || ich.length === 1) { const vq = volQuestion(t, ich.length === 1 ? ich : null); if (vq) return vq; }
+      if (named) { const pq = panQuestion(t); if (pq) return pq; } }
     const qcReq = instrumentInText(t) || (!cat0 && !effectNamed(text) && !placedHit(text)) ? qcRequest(t, text) : null; if (qcReq) return qcCmd(qcReq, t, text);
     // "תוריד את פרו-קיו מערוץ 1": removing a plug-in by its name, before any parameter its words sound like (live run 60)
     if (REMOVE_RE.test(t) && !PARAMS.some((p) => p.he.test(t)) && pluginObject(t, text) && amountOf(text.replace(/ ?[והבלמש]{0,2}-?(ערוץ|טרק|track|channel) (מספר )?\d+/gi, " ")) == null) return removeEffect(t, text, cat0);
@@ -6744,10 +6869,14 @@ async function runCommand(text, opts = {}) {
     const verb = /(תפתח|פתח|תטען|טען|תוסיף|הוסף|תשים|שים|open|load)/.test(t);
     if (!cat && verb && INST_KEYWORD.test(t) && !/(ערוץ|טראק)/.test(t)) {
       const r = instrumentRequest(t);
+      { const ex = native.available() && existingSynthAsk(t, (instrumentInText(" " + t.split(/\s+/).filter((w) => !INST_KEYWORD_WORD.test(w)).join(" ") + " ") || {}).inst || null); if (ex) return openExistingSynth(ex, text); }
       if (r && r.unknown) return askInstrument(r, text);
       return openInstrument(r ? r.name : defaultInstrument(), text);
     }
-    if (!cat && /(תפתח|פתח|תטען|טען|open|load)/.test(t) && !/(ערוץ|טראק|track)/.test(t)) { const r = instrumentRequest(t, { strict: true }); if (r && r.name) return openInstrument(r.name, text); }   // "תפתח זברה"
+    if (!cat && /(תפתח|פתח|תטען|טען|open|load)/.test(t) && !/(ערוץ|טראק|track)/.test(t)) {
+      const r = instrumentRequest(t, { strict: true });
+      if (r && r.name) { const ex = native.available() && existingSynthAsk(t, r.name); if (ex) return openExistingSynth(ex, text); return openInstrument(r.name, text); }   // "תפתח זברה"
+    }
     if (saysMaster(t) && (cat || /(פלאגין|plugin)/.test(t) || effectNamed(text)) && PLACE_VERB.test(t)) {
       const r = effectRequest(text, cat || null);
       if (r.unknown) return askEffect(r, text, (v) => loadMaster(text, cat, v));
@@ -6755,6 +6884,10 @@ async function runCommand(text, opts = {}) {
     }
     if (/(סנד|\bsend\b)/.test(t) && / [וה]?(תסיר|הסר|תמחק|מחק|תעיף|העף|תבטל|בטל|remove|delete)( |$)/.test(t)) return removeSendCmd(text);
     if (/(תשלח|שלח|סנד|\bsend\b)/.test(t)) return routeSend(text);
+    // "תעשה ערוץ קבוצה לתופים": a Group with the channels named routed to it
+    if (/ (ה?קבוצה|ה?גרופ|group) /.test(t) && / [וה]?(תעשה|עשה|תיצור|צור|תפתח|פתח|תוסיף|הוסף|make|create|add) /.test(t) && !/ [וה]?(תנתב|נתב|תשלח|שלח|תעביר|העבר|route|send) /.test(t) && !/ בשם /.test(t)) {
+      const chs = groupTargets(t); if (chs) return groupFor(chs, t);
+    }
     { const jobs = addJobs(t); if (jobs) return addMany(jobs, text); }
     // "תפתח ריוורב" / "תפתח ולהאלה רום": an FX channel with that effect.
     if ((cat || effectNamed(text)) && /(תפתח|פתח|open)/.test(t) && !/ (על|ערוץ|לערוץ) /.test(t)) {
@@ -6832,7 +6965,7 @@ async function runCommand(text, opts = {}) {
       return bot(rows.join("<br>") || "אין ערוצים בפרויקט.", { meta: `${P.channels.length} ערוצים · נקרא מ-Cubase, בלי לשנות כלום` });
     }
     // "מה הווליום של הבס?" (live batch I30: not learned) reads the fader and changes nothing
-    { const vq = volQuestion(t); if (vq) return vq; }
+    { const vq = volQuestion(t) || panQuestion(t); if (vq) return vq; }
     { const kind = stateQuestion(text); if (kind) return withTarget(t, "לבדוק", (chs) => switchStateCmd(chs, kind)); }
     // "תבטל את המיוט של הקיק" / "תוריד את הסולו מהבס" switch it off, though the word "מיוט" is in them (local voice check)
     const OFF = "(?:ת?בטל|לבטל|תוריד|הורד|להוריד|תסיר|הסר|תכבה|כבה|לכבות) (?:את )?(?:ה-?)?";

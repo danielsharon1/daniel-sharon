@@ -1978,6 +1978,46 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("תצבע את הקיק באדום", /Track Color/);
       if ((await page.evaluate(() => (window.__mcu.S.menuRuns || []).length)) !== k) throw new Error("a menu item ran for a track color"); }
   });
+  await check("live batch N: compound requests split (English and Hebrew), a bare negative send level, 'אנדו', the pan question reads only, 'open the synth' opens the one there, the drums as a group, a Group for the drums with routing, record says what is armed", async () => {
+    const T = (n) => page.evaluate((x) => window.__mcu.byName(x), n);
+    await sayWait("mute the snare and solo the kick", /Kick: solo = On/);
+    if (!(await T("Snare")).mute || !(await T("Kick")).solo) throw new Error("not both: " + JSON.stringify([(await T("Snare")).mute, (await T("Kick")).solo]));
+    await sayWait("בטל", /ביטלתי/);
+    await until(`!T("Kick").solo && !T("Snare").mute`);
+    await sayWait("תשתיק את הסנר ותעשה סולו לקיק", /Kick: solo = On/);
+    if (!(await T("Snare")).mute) throw new Error("the snare wasn't muted");
+    await sayWait("בטל", /ביטלתי/);
+    await until(`!T("Kick").solo && !T("Snare").mute`);
+    await sayWait("תשלח את הסנר לריוורב ב-10-", /-10\.00/);
+    await sayWait("בטל", /ביטלתי/);
+    await sayWait("תשתיק את הקיק", /Kick: mute = On/);
+    await sayWait("תעשה אנדו", /ביטלתי/);
+    await until(`!T("Kick").mute`);
+    { const p0 = (await T("Hats")).pan; await sayWait("מה הפאן של ההיי האטס?", /הפאן של Hats: /); if ((await T("Hats")).pan !== p0) throw new Error("the pan question moved the pan"); }
+    { const n = await page.evaluate(() => window.__mcu.S.tracks.length), k = await page.locator(".msg.bot").count();
+      await say("תפתח את הסינת");
+      await page.waitForFunction((m) => [...document.querySelectorAll(".msg.bot")].slice(m).some((x) => /החלון של .* פתוח|כמה סינתים/.test(x.textContent)), k, { timeout: 30000 });
+      if (await page.evaluate((m) => [...document.querySelectorAll(".msg.bot")].slice(m).some((x) => /כמה סינתים/.test(x.textContent)), k)) {
+        await page.locator(".msg.bot button", { hasText: "TB-30" }).last().click();
+        await page.waitForFunction((m) => [...document.querySelectorAll(".msg.bot")].slice(m).some((x) => /החלון של TB-303 .* פתוח/.test(x.textContent)), k, { timeout: 30000 });
+      }
+      if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n) throw new Error("a track was added");
+      await sayWait("תסגור אותו", /סגרתי את החלון של TB-303/); }
+    await sayWait("תעשה סולו לתופים", /Snare: solo = On/);
+    for (const x of ["Kick", "Snare", "Hats", "Clap"]) if (!(await T(x)).solo) throw new Error(x + " not soloed");
+    await sayWait("תבטל את הסולו", /ביטלתי את כל הסולואים/);
+    await until(`!S.tracks.some((t) => t.solo)`);
+    { const n = await page.evaluate(() => window.__mcu.S.tracks.length);
+      await sayWait("תעשה ערוץ קבוצה לתופים", /ניתבתי ל-Drums: /, 60000);
+      for (const x of ["Kick", "Snare", "Hats"]) if ((await T(x)).out !== "Drums") throw new Error(x + " goes to " + (await T(x)).out);
+      await sayWait("בטל", /ביטלתי: ערוץ קבוצה Drums/, 60000);
+      await until(`S.tracks.length === ${n} && !S.tracks.some((t) => t.out === "Drums")`, 40000); }
+    { const r0 = await page.evaluate(() => window.__mcu.S.recordPresses || 0);
+      await sayWait("תקליט", /להתחיל הקלטה\?/);
+      await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
+      await sayWait("מה הטמפו?", /הטמפו/);
+      if ((await page.evaluate(() => window.__mcu.S.recordPresses || 0)) !== r0) throw new Error("record was pressed"); }
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {

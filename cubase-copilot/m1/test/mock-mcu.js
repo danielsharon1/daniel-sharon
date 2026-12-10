@@ -371,7 +371,7 @@
         // and leaving ROUTING before that drops it (the LCD showed V49, the Inspector stayed on All MIDI Inputs)
         if (S.page === 3) { var lst = tr.type === "midi" ? ["NotCon", "AllMID", "ChordP", "   V49", "MIDIIN", "Focusr"] : ["No Bus", "Stereo"]; var cur = lst.indexOf(routeValue(tr, 3)); tr[tr.type === "midi" ? "browse" : "input"] = lst[Math.max(0, Math.min(lst.length - 1, (cur < 0 ? 1 : cur) + dir * ticks))]; }
         if (S.page === 4 && tr.type !== "midi") tr.gain = Math.max(-24, Math.min(24, Math.round(((tr.gain || 0) + dir * ticks * 0.75) * 100) / 100));   // ~0.75 dB a tick (live run 46)
-        if (S.page === 1) { var ol = ["Stereo", "Left-S", "Group1"]; var oc = ol.indexOf(tr.out || "Stereo"); tr.out = ol[Math.max(0, Math.min(ol.length - 1, oc + dir * ticks))]; }
+        if (S.page === 1) { var ol = ["Stereo", "Left-S", "Group1"].concat(S.tracks.filter(function (g) { return g.type === "group"; }).map(function (g) { return abbrev(g.name); }).filter(function (n) { return n !== "Group1"; })); var oc = ol.indexOf(tr.out || "Stereo"); tr.out = ol[Math.max(0, Math.min(ol.length - 1, oc + dir * ticks))]; }
         S.valuesUntil = Date.now() + 1200; lcd();
         setTimeout(function () {
           if (Date.now() < S.valuesUntil) return;
