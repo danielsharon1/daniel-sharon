@@ -6102,12 +6102,10 @@ function offerToLearn(text, changed) {
   // the verbs don't count: "תחזיר" and "תוסיף" are one letter apart as sounds (live batch G offered to learn
   // "תחזיר את הסנר ל-Stereo Out" as "תוסיף מרקר")
   const ws = (x) => norm(x).split(/\s+/).filter((w) => w.length >= 3 && !/^(את|של|על|לי|the|to|on|of|תעשה|תפתח)$/.test(w) && !/^[ו]?ת[\u05d0-\u05ea]{3,}$/.test(w)).map(sk).filter(Boolean);
-  // a channel's name doesn't count either, nor another language or a request of several steps: "תאפס את הקיק" then
-  // "mute the snare and solo the kick" shared only the Kick (live batch N16 offered to learn it)
+  // nor another language or a request of several steps: "תאפס את הקיק" then "mute the snare and solo the kick" (live
+  // batch N16 offered to learn it). A channel's name alone still counts: "זרבובית פלמינגו לקיק", then "תשתיק את הקיק".
   if (/[\u05d0-\u05ea]/.test(u.text) !== /[\u05d0-\u05ea]/.test(text) || seqParts(text)) return;
-  const notChannel = (w) => { try { return !findChannels(" " + w + " ").length; } catch (e) { return true; } };
-  const ws2 = (x) => norm(x).split(/\s+/).filter((w) => w.length >= 3 && notChannel(w)).join(" ");
-  const a = ws(ws2(u.text)), b2 = ws(ws2(text));
+  const a = ws(u.text), b2 = ws(text);
   if (!a.some((x) => b2.some((y) => x === y || (x.length >= 4 && lev(x, y) <= 1)))) return;
   ask(`ללמוד ש-${b(u.text)} זה כמו ${b(text)}?`, [["y", "כן, ללמוד"], ["-", "לא"]], (v) => (v === "-" ? bot("בסדר, לא למדתי.") : teach(u.text, text)));
 }
