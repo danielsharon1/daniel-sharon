@@ -121,18 +121,18 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
     await say("תפתח סינת סרום");
     await page.waitForFunction((k) => window.__mcu.S.tracks.length === k + 1 && window.__mcu.S.tracks[k].instrument === "Serum", n, { timeout: 20000 });
-    await page.locator(".msg.bot", { hasText: "פתחתי Serum" }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) Serum/ }).last().waitFor({ timeout: 20000 });
     if (await page.locator(".msg.bot", { hasText: "בשדה Instrument" }).count()) throw new Error("asked the user to pick");
   });
   await check("plain 'תפתח סינת' opens HALion Sonic SE without asking", async () => {
     await say("תפתח סינת");
     await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.instrument === "HALion Sonic SE"), null, { timeout: 20000 });
-    await page.locator(".msg.bot", { hasText: "פתחתי HALion Sonic SE" }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) HALion Sonic SE/ }).last().waitFor({ timeout: 20000 });
   });
   await check("first Add Track press lost (as after Cubase starts): pressed again, Retrologue opens", async () => {
     await page.evaluate(() => { window.__mcu.S.loseFirstPress = true; });
     await say("תפתח סינת רטרולוג");
-    await page.locator(".msg.bot", { hasText: "פתחתי Retrologue" }).last().waitFor({ timeout: 25000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) Retrologue/ }).last().waitFor({ timeout: 25000 });
     if (await page.evaluate(() => window.__mcu.S.dialog)) throw new Error("dialog left open");
   });
   await check("Cubase's plug-in list was read through the plugin", async () => {
@@ -164,11 +164,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("'תפתח סינת זברה' opens Zebra2 (it fell back to HALion silently in live run 20)", async () => {
     await say("תפתח סינת זברה");
-    await page.locator(".msg.bot", { hasText: "פתחתי Zebra2(x64)" }).last().waitFor({ timeout: 25000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) Zebra2\(x64\)/ }).last().waitFor({ timeout: 25000 });
   });
   await check("'תפתח פיאנוטק' without the word synth opens Pianoteq 8 STAGE", async () => {
     await say("תפתח פיאנוטק");
-    await page.locator(".msg.bot", { hasText: "פתחתי Pianoteq 8 STAGE" }).last().waitFor({ timeout: 25000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) Pianoteq 8 STAGE/ }).last().waitFor({ timeout: 25000 });
   });
   await check("an instrument that isn't installed ('Qwxyz'): no dialog, clear message with choices, kept for teaching", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
@@ -200,7 +200,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.childrenAfter = 600; });
     await say("תפתח ריוורב");
     await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "RoomWorks"), null, { timeout: 25000 });
-    await page.locator(".msg.bot", { hasText: "פתחתי RoomWorks" }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) RoomWorks/ }).last().waitFor({ timeout: 20000 });
   });
   await check("'תפתח ערוץ אפקט עם ולהאלה וינטג בשם Big Verb': named FX channel with ValhallaVintageVerb", async () => {
     await say("תפתח ערוץ אפקט עם ולהאלה וינטג בשם Big Verb");
@@ -223,7 +223,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.waitForTimeout(1500);
     n = await page.evaluate(() => window.__raised || 0);
     await say("תפתח סינת רטרולוג");
-    await page.locator(".msg.bot", { hasText: "פתחתי Retrologue" }).last().waitFor({ timeout: 25000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) Retrologue/ }).last().waitFor({ timeout: 25000 });
     await page.waitForTimeout(1500);
     if ((await page.evaluate(() => window.__raised || 0)) !== n) throw new Error("raised after opening a synth");
   });
@@ -300,13 +300,13 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   await check("'תשים סאטורן על ערוץ 2' (no category word) loads Saturn 2 into Bass", async () => {
     await say("תשים סאטורן על ערוץ 2");
     await until(`S.tracks[1].inserts.includes("Saturn 2")`, 25000);
-    await page.locator(".msg.bot", { hasText: "פתחתי Saturn 2" }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) Saturn 2/ }).last().waitFor({ timeout: 20000 });
     await say("בטל"); await until(`!S.tracks[1].inserts.includes("Saturn 2")`, 25000);
   });
   await check("'תפתח ערוץ אפקט עם סאטורן' opens an FX channel with Saturn 2, named in the chat with Cubase's full name", async () => {
     await say("תפתח ערוץ אפקט עם סאטורן");
     await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "Saturn 2"), null, { timeout: 25000 });
-    await page.locator(".msg.bot", { hasText: /פתחתי Saturn 2 בערוץ האפקט FX \d+-Saturn 2/ }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) Saturn 2 בערוץ האפקט FX \d+-Saturn 2/ }).last().waitFor({ timeout: 20000 });
     await page.locator(".msg.bot", { hasText: /נוצר ערוץ FX \d+-Saturn 2 \(/ }).last().waitFor({ timeout: 5000 });   // the full name already in the first line (live run 23)
   });
   await check("'תפתח גרופ' (without the word channel) opens a group (live run 22)", async () => {
@@ -377,10 +377,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   await check("sends: Serum → reverb, Zebra → delay (StereoDelay over Timeless 3, no question), Serum → delay (2nd slot), HALion → Timeless by name; full names; 'בטל' ×4", async () => {
     await say("תפתח דיליי");
     await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "StereoDelay"), null, { timeout: 25000 });
-    await page.locator(".msg.bot", { hasText: /פתחתי StereoDelay בערוץ האפקט FX \d+-StereoDelay/ }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) StereoDelay בערוץ האפקט FX \d+-StereoDelay/ }).last().waitFor({ timeout: 20000 });
     await say("תפתח ערוץ אפקט עם טיימלס");
     await page.waitForFunction(() => window.__mcu.S.tracks.some((t) => t.type === "fx" && t.inserts[0] === "Timeless 3"), null, { timeout: 25000 });
-    await page.locator(".msg.bot", { hasText: /פתחתי Timeless 3 בערוץ האפקט/ }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) Timeless 3 בערוץ האפקט/ }).last().waitFor({ timeout: 20000 });
     const sendsOf = (re) => page.evaluate((src) => window.__mcu.S.tracks.filter((t) => new RegExp(src).test(t.name)).map((t) => t.sends.filter((x) => x.bus).map((x) => x.bus.name + (x.on ? ":on" : ":off"))), re);
     const said = async (text, done) => { const k = await page.locator(".msg.bot").count(); await say(text); await page.waitForFunction((n) => document.querySelectorAll(".msg.bot").length > n, k, { timeout: 15000 }); await page.waitForTimeout(400); if (await page.locator(".msg.bot", { hasText: "לאיזה ערוץ לשלוח" }).count() > asksTo) throw new Error(`asked which destination for "${text}"`);
       await pickIfAsked(/Serum|Zebra2|HALion/); await page.waitForFunction(done, null, { timeout: 30000 }); };
@@ -678,7 +678,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await S()).imported.length !== im) throw new Error("imported after a failure");
   });
   await check("smart plug-in parameters: any effect's own names, in English or Hebrew letters, listed and learned; an amount never removes; an instrument's Quick Controls by their labels", async () => {
-    await sayWait("תשים ולהאלה דיליי על הבס", /פתחתי ValhallaDelay/);
+    await sayWait("תשים ולהאלה דיליי על הבס", /(?:פתחתי|הוספתי) ValhallaDelay/);
     await sayWait("מה אפשר לשנות בוולהאלה דיליי?", /אפשר לשנות \d+ הגדרות/);
     if (!(await page.evaluate(() => (learnedParams().ValhallaDelay || []).includes("Damping")))) throw new Error("not learned");
     await sayWait("תוריד את הדמפינג בוולהאלה ב-10", /Damping 40\.0 % → 29\.8 %/);
@@ -688,7 +688,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (!(await page.evaluate(() => window.__mcu.S.tracks.some((t) => (t.inserts || []).some((x) => /Valhalla/.test(String(x))))))) throw new Error("ValhallaDelay was removed");
     await sayWait("תוריד את הוולהאלה מהבס", /הסרתי את ValhallaDelay/);
     // the Serum just opened, by its name (earlier checks leave other Serum tracks)
-    await sayWait("תפתח סרום", /פתחתי Serum/);
+    await sayWait("תפתח סרום", /(?:פתחתי|הוספתי) Serum/);
     const serum = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].map((x) => x.textContent).reverse().join(" ").match(/בערוץ (Serum \d+)/); return m ? m[1] : "Serum"; });
     await sayWait(`תעלה את הגלייד ב-${serum}`, /Glide ב-Serum.*0 → 8/);
     await sayWait(`תוריד את הדיטיון ב-${serum} ב-10`, /Detune ב-Serum.*25 → 15/);
@@ -710,7 +710,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תפתח את ה-Channel Settings של ערוץ 2", /פתחתי את Channel Settings של/);
     if ((await S()).tracks.length !== n0) throw new Error("a track was added");
     await sayWait("תוריד את הוולהאלה מערוץ 1", /הסרתי את ValhallaRoom/);
-    await sayWait("תפתח סרום", /פתחתי Serum/);
+    await sayWait("תפתח סרום", /(?:פתחתי|הוספתי) Serum/);
     const serum = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].map((x) => x.textContent).reverse().join(" ").match(/בערוץ (Serum \d+)/); return m ? m[1] : "Serum"; });
     await page.evaluate(() => { try { localStorage.removeItem("copilot.paramPos"); } catch (e) {} });
     await sayWait(`מה אפשר לשנות ב-${serum}?`, /אפשר לשנות 26 הגדרות/);
@@ -732,19 +732,19 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעלה את ה-Decay בוולהאלה ל-3", /ValhallaRoom ב-\S+: decay 2\.00 s → (2\.9\d|3\.0\d) s/);
     await sayWait("תעלה את lateMod בוולהאלה", /יש 2 הגדרות בשם lateMod/);
     await sayWait("lateMod 2", /lateMod 0\.50 → 0\.5[5-9]|lateMod 0\.50 → 0\.6\d/);
-    await sayWait("תוסיף FabFilter Pro-C 2 לערוץ 1", /פתחתי FabFilter Pro-C 2/);
+    await sayWait("תוסיף FabFilter Pro-C 2 לערוץ 1", /(?:פתחתי|הוספתי) FabFilter Pro-C 2/);
     await sayWait("תעלה את ה-Threshold בפרו-סי", /FabFilter Pro-C 2 ב-\S+: Threshold -18\.0 dB → -1[56]/);
-    await sayWait("תוסיף Saturn 2 לערוץ 1", /פתחתי Saturn 2/);
+    await sayWait("תוסיף Saturn 2 לערוץ 1", /(?:פתחתי|הוספתי) Saturn 2/);
     await sayWait("תוריד את המיקס בסאטורן", /Saturn 2 ב-\S+: Mix 100 % → [89]\d/);
-    await sayWait("תוסיף Fresh Air לערוץ 1", /פתחתי Fresh Air/);
+    await sayWait("תוסיף Fresh Air לערוץ 1", /(?:פתחתי|הוספתי) Fresh Air/);
     await sayWait("תעלה את ה-High Air ב-Fresh Air", /HighAir 0\.0 % → 1\d/);
     await sayWait("תעלה את הטרים בפרש אייר", /Fresh Air ב-\S+: Trim 0\.0 dB → 3\.0 dB/);
-    await sayWait("תוסיף bx_opto לערוץ 1", /פתחתי bx_opto/);
+    await sayWait("תוסיף bx_opto לערוץ 1", /(?:פתחתי|הוספתי) bx_opto/);
     await sayWait("תעלה את הקומפרשן באופטו", /bx_opto ב-\S+: Compres 30\.0 % → 40/);
     // the changed Pro-C 2 goes: Cubase asks Discard/Keep, Copilot answers Discard
     await sayWait("תוריד את הפרו-סי מערוץ 1", /הסרתי את FabFilter Pro-C 2/);
     if ((await S()).discard || (await kick()).includes("FabFilter Pro-C 2")) throw new Error("Discard question left open / plug-in still there");
-    await sayWait("תוסיף Pro-Q 3 לערוץ 1", /פתחתי Pro-Q 3/);
+    await sayWait("תוסיף Pro-Q 3 לערוץ 1", /(?:פתחתי|הוספתי) Pro-Q 3/);
     await sayWait("תוריד את Pro-Q 3 מערוץ 1", /הסרתי את Pro-Q 3/);
     // a question changed nothing: "בטל" says so instead of undoing the removal
     await sayWait("תעלה את ה-Drive בבס", /Quick Controls|איזה|איזו/);
@@ -753,9 +753,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.locator(".msg.bot").last().locator("button", { hasText: /^לא$/ }).click();
     await page.waitForFunction(() => /^לא ביטלתי כלום/.test([...document.querySelectorAll(".msg.bot")].pop().textContent.trim()), null, { timeout: 15000 });
     if ((await kick()).includes("Pro-Q 3")) throw new Error("Pro-Q 3 came back");
-    await sayWait("תוסיף Timeless 3 לערוץ 1", /פתחתי Timeless 3/);
+    await sayWait("תוסיף Timeless 3 לערוץ 1", /(?:פתחתי|הוספתי) Timeless 3/);
     await sayWait("תעלה את הפידבק בטיימלס", /לא חושף את ההגדרות שלו.*פתחתי את החלון שלו/);
-    await sayWait("תוסיף טרק סינת' עם miniKORG", /פתחתי miniKORG בערוץ miniKORG \d+/);
+    await sayWait("תוסיף טרק סינת' עם miniKORG", /(?:פתחתי|הוספתי) miniKORG בערוץ miniKORG \d+/);
     await sayWait("תעלה את הרזוננס במיני קורג", /FilterR ב-miniKORG \d+/);
     // the plug-in sweep (2026-12-06): an unknown plug-in is asked about, never a new track or the channel's deletion
     const nT = (await S()).tracks.length;
@@ -792,12 +792,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (!(await page.evaluate(() => effectWordsHit(" מה אפשר לשנות ב-baby comeback ", "Baby Comeback") && effectWordsHit(" תעלה את ה-mix ב-black box analog design hg-2 ", "Black Box Analog Des")))) throw new Error("English name not found");
     // two installed effects fit "אופטו" (when neither is on a channel yet, Copilot asks which; one already placed is the one meant)
     if (!(await page.evaluate(() => { const r = effectRequest(" תוסיף אופטו לערוץ 2 ", null); return r.ambiguous && r.suggestions.includes("bx_opto") && r.suggestions.includes("TR5 Opto Comp"); }))) throw new Error("אופטו isn't ambiguous");
-    await sayWait("תוסיף bx_opto לערוץ 2", /פתחתי bx_opto/);
+    await sayWait("תוסיף bx_opto לערוץ 2", /(?:פתחתי|הוספתי) bx_opto/);
     await sayWait("תוריד את הקומפרסור באופטו", /bx_opto ב-[^:]+: Compres 30\.0 % → /);
     // "Mix" without a Mix: its Wet, even on the next Mackie page (Baby Comeback's Dry/Out ends page 2, Wet/Out starts page 3)
-    await sayWait("תוסיף Baby Comeback לערוץ 3", /פתחתי Baby Comeback/);
+    await sayWait("תוסיף Baby Comeback לערוץ 3", /(?:פתחתי|הוספתי) Baby Comeback/);
     await sayWait("תעלה את ה-Mix ב-Baby Comeback", /Baby Comeback ב-[^:]+: Wet\/Out 100 → 1\d\d/);
-    await sayWait("תוסיף מיני קורג", /פתחתי miniKORG/);
+    await sayWait("תוסיף מיני קורג", /(?:פתחתי|הוספתי) miniKORG/);
     // a synth with no resonance (miniKORG's filter is the Traveler): said, with its filter's own settings
     const noRes = await page.evaluate(async () => { const all = learnedPos(); all["miniKORG"] = ["MasterP", "Portame", "TravelV", "Travele", "Travele", "BrightO", "MasterO", "Bypass"].map((n, i) => [n, 2 + Math.floor(i / 8), i % 8]); localStorage.setItem("copilot.paramPos", JSON.stringify(all));
       const ch = P.channels.filter((c) => /minikorg/i.test(nameOf(c))).pop(); await instrumentParamCmd(ch, "תעלה רזוננס במיני קורג", { ticks: 8 }, ["מיני קורג", "minikorg"]); return [...document.querySelectorAll(".msg.bot")].pop().textContent; });
@@ -818,34 +818,34 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     for (const n of ["Guitar Rig 6", "I Wish", "MAGC"]) await sayWait(`תסיר את ${n} מערוץ 5`, new RegExp("הסרתי את " + n));
     // "מה אפשר" isn't MPhaser; "Mix" in a plug-in without one says so (MCompressor's "Maximiz" isn't it)
     if (await page.evaluate(() => (effectNamed(" מה אפשר לשנות ב-graillon 2? ") || {}).name !== "Graillon 2")) throw new Error("מה אפשר");
-    await sayWait("תוסיף MCompressor לערוץ 5", /פתחתי MCompressor/);
+    await sayWait("תוסיף MCompressor לערוץ 5", /(?:פתחתי|הוספתי) MCompressor/);
     await sayWait("תעלה את ה-Mix ב-MCompressor", /ב-MCompressor אין Mix/);
     await sayWait("ביטול", /./);
     await sayWait("תסיר את MCompressor מערוץ 5", /הסרתי את MCompressor/);
     // "MMetronome" is a plug-in, not the Click button (sweep batch 5)
     const met = (await S()).metronome;
-    await sayWait("תוסיף MMetronome לערוץ 5", /פתחתי MMetronome/);
+    await sayWait("תוסיף MMetronome לערוץ 5", /(?:פתחתי|הוספתי) MMetronome/);
     if ((await S()).metronome !== met) throw new Error("the Click button changed");
     await sayWait("תסיר את MMetronome מערוץ 5", /הסרתי את MMetronome/);
     // a whole installed name wins: "Ozone 9 Elements" isn't ambiguous, "Ozone Imager 2" isn't Cubase's Imager (sweep batch 6)
-    await sayWait("תוסיף Ozone 9 Elements לערוץ 5", /פתחתי Ozone 9 Elements/);
-    await sayWait("תוסיף Ozone Imager 2 לערוץ 5", /פתחתי Ozone Imager 2/);
+    await sayWait("תוסיף Ozone 9 Elements לערוץ 5", /(?:פתחתי|הוספתי) Ozone 9 Elements/);
+    await sayWait("תוסיף Ozone Imager 2 לערוץ 5", /(?:פתחתי|הוספתי) Ozone Imager 2/);
     await sayWait("תסיר את Ozone Imager 2 מערוץ 5", /הסרתי את Ozone Imager 2/);
     await sayWait("תסיר את Ozone 9 Elements מערוץ 5", /הסרתי את Ozone 9 Elements/);
     // one product in two formats isn't a question; removing a plug-in that isn't there never deletes the channel (batch 7)
     const nT7 = (await S()).tracks.length;
     await sayWait("תסיר את Parallel Aggressor מערוץ 5", /(לא מצאתי|אין אפקטים)/);
     if ((await S()).tracks.length !== nT7) throw new Error("a track was deleted");
-    await sayWait("תוסיף פרלל אגרסור לערוץ 5", /פתחתי Parallel ?Aggressor/);
+    await sayWait("תוסיף פרלל אגרסור לערוץ 5", /(?:פתחתי|הוספתי) Parallel ?Aggressor/);
     await sayWait("תסיר את Parallel Aggressor מערוץ 5", /הסרתי את Parallel ?Aggressor/);
     // a two-sided Dry/Wet ("75%/25"): a raise is one nudge of the wet side, and undo comes back (Replika, batch 7)
-    await sayWait("תוסיף Replika לערוץ 5", /פתחתי Replika/);
+    await sayWait("תוסיף Replika לערוץ 5", /(?:פתחתי|הוספתי) Replika/);
     await sayWait("תעלה את ה-Mix ב-Replika", /75%\/25 → 65%\/35/);
     await sayWait("בטל", /./);
     await until(`(() => { const t = S.tracks.find((x) => x.inserts && x.inserts.includes("Replika")); const h = t && t.params && Object.values(t.params).find((p) => p.fx === "Replika"); return h && h.list[0].v === 25; })()`);
     await sayWait("תסיר את Replika מערוץ 5", /הסרתי את Replika/);
     // a Mix at 100 % isn't nudged past it (Pro-MB's goes to 200 %)
-    await sayWait("תוסיף Pro-MB לערוץ 5", /פתחתי Pro-MB/);
+    await sayWait("תוסיף Pro-MB לערוץ 5", /(?:פתחתי|הוספתי) Pro-MB/);
     await sayWait("תעלה את ה-Mix ב-Pro-MB", /כבר על 100/);
     await sayWait("תוריד את ה-Mix ב-Pro-MB", /100 % → 9\d/);
     await sayWait("תעלה את ה-Mix ב-Pro-MB", / → 100 %/);
@@ -855,33 +855,33 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const ins8 = JSON.stringify((await S()).tracks.map((t) => t.inserts));
     await sayWait("תוסיף SpectraLayers לערוץ 5", /הרחבת ARA/);
     if (JSON.stringify((await S()).tracks.map((t) => t.inserts)) !== ins8) throw new Error("an insert was loaded for SpectraLayers");
-    await sayWait("תוסיף Shadow Hills Mastering Compressor לערוץ 5", /פתחתי (Shadow ?Hills ?Mastering)/);
+    await sayWait("תוסיף Shadow Hills Mastering Compressor לערוץ 5", /(?:פתחתי|הוספתי) (Shadow ?Hills ?Mastering)/);
     await sayWait("מה אפשר לשנות ב-Shadow Hills Mastering Compressor?", /Thresh/);
     await sayWait("תסיר את Shadow Hills Mastering Compressor מערוץ 5", /הסרתי את Shadow ?Hills ?Mastering/);
-    await sayWait("תוסיף Supercharger לערוץ 5", /פתחתי Supercharger/);
+    await sayWait("תוסיף Supercharger לערוץ 5", /(?:פתחתי|הוספתי) Supercharger/);
     await sayWait("תעלה את ה-Mix ב-Supercharger", /100% \/ → 90%\/10/);
     await sayWait("תסיר את Supercharger מערוץ 5", /הסרתי את Supercharger/);
     // a plug-in named "…Strip" isn't Cubase's Channel Strip (batch 10)
-    await sayWait("תוסיף TR5 Joe Chiccarelli Vocal Strip לערוץ 5", /פתחתי TR5 Joe/);
+    await sayWait("תוסיף TR5 Joe Chiccarelli Vocal Strip לערוץ 5", /(?:פתחתי|הוספתי) TR5 Joe/);
     await sayWait("תסיר את TR5 Joe Chiccarelli Vocal Strip מערוץ 5", /הסרתי את TR5 Joe/);
     // "Voltage" isn't the volume word: the whole name wins (batch 12)
-    await sayWait("תוסיף Voltage Modular FX לערוץ 5", /פתחתי Voltage Modular/);
+    await sayWait("תוסיף Voltage Modular FX לערוץ 5", /(?:פתחתי|הוספתי) Voltage Modular/);
     await sayWait("מה אפשר לשנות ב-Voltage Modular FX?", /Knob/);
     await sayWait("תסיר את Voltage Modular FX מערוץ 5", /הסרתי את Voltage Modular/);
     // a short synth name is the synth, not a menu item that holds its letters ("None", "Component"), nor Noise Gate
     // (instruments batch 1); its list is found on the track Cubase named after it
-    await sayWait("תפתח One", /פתחתי (FabFilter )?One/);
+    await sayWait("תפתח One", /(?:פתחתי|הוספתי) (FabFilter )?One/);
     await sayWait("מה אפשר לשנות ב-One?", /אפשר לשנות \d+ הגדרות/);
     // Groove Agent's unnamed "Automat" slots aren't settings; "Voltage Modular FX" isn't the synth Voltage Modular
-    await sayWait("תפתח Groove Agent SE", /פתחתי Groove Agent SE/);
+    await sayWait("תפתח Groove Agent SE", /(?:פתחתי|הוספתי) Groove Agent SE/);
     await sayWait("מה אפשר לשנות ב-Groove Agent SE?", /אפשר לשנות \d+ הגדרות/);
     if (await page.evaluate(() => [...document.querySelectorAll(".msg")].slice(-1)[0].innerText.includes("Automat"))) throw new Error("Automat rows listed");
     // "ב-BC" isn't BBC SO, "Chorus" no category: the whole name, signs and all (VST2 sweep)
-    await sayWait("תוסיף BC Chorus 4 VST(Mono) לערוץ 5", /פתחתי BC ?Chorus/);
+    await sayWait("תוסיף BC Chorus 4 VST(Mono) לערוץ 5", /(?:פתחתי|הוספתי) BC ?Chorus/);
     await sayWait("מה אפשר לשנות ב-BC Chorus 4 VST(Mono)?", /Depth/);
     await sayWait("תסיר את BC Chorus 4 VST(Mono) מערוץ 5", /הסרתי את BC ?Chorus/);
     // a VST2 synth Cubase names "T-Force Alpha Plus64", the LCD "T-Fo01" (VST2 sweep)
-    await sayWait("תפתח T-Force Alpha Plus x64", /פתחתי T-Force/);
+    await sayWait("תפתח T-Force Alpha Plus x64", /(?:פתחתי|הוספתי) T-Force/);
     await sayWait("מה אפשר לשנות ב-T-Force Alpha Plus x64?", /ב-T-Fo\d+ אפשר לשנות \d+ הגדרות/);
     await sayWait("תעלה את ה-FilterR ב-T-Force Alpha Plus x64", /FilterR ב-T-Fo\d+/);
     await sayWait("תעלה את ה-Cutoff ב-T-Force Alpha Plus x64", /FilterC ב-T-Fo\d+/);
@@ -895,22 +895,22 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       if (!vm || Math.abs(parseFloat(vm[2]) - parseFloat(vm[1]) - 2) > 0.3) throw new Error("T-Force volume +2: " + (vm && vm[0]));
       // "תוריד את <effect> מ<synth channel>" takes the effect off, not a synth setting (live: Serum's "A Vol" went down)
       await sayWait("תוריד את ה-MainVol ב-T-Force Alpha Plus x64", /MainVol ב-T-Fo\d+/);
-      await sayWait(`תוסיף ValhallaDelay ל-${tfo}`, /פתחתי ValhallaDelay/);
+      await sayWait(`תוסיף ValhallaDelay ל-${tfo}`, /(?:פתחתי|הוספתי) ValhallaDelay/);
       await sayWait(`תוריד את הוולהאלה מ-${tfo}`, /הסרתי את ValhallaDelay/);
-      await sayWait(`תוסיף ValhallaDelay ל-${tfo}`, /פתחתי ValhallaDelay/);
+      await sayWait(`תוסיף ValhallaDelay ל-${tfo}`, /(?:פתחתי|הוספתי) ValhallaDelay/);
       await sayWait(`תוריד את ValhallaDelay מ-${tfo}`, /הסרתי את ValhallaDelay/);
       // Serum's Quick Control "A Vol" sounds like "וולה" (live: it went 75% → 69% instead of the effect coming off)
       // live, Cubase's search lists the VST2 "Serum_x64" first, so the track is "Serum_x64 01": the live bug needs that name
       await page.evaluate(() => { window.__mcu.S.searchFirst = { serum: "Serum_x64", "serum_x64": "Serum_x64" }; });
-      await sayWait("תפתח Serum_x64", /פתחתי Serum_x64/);
+      await sayWait("תפתח Serum_x64", /(?:פתחתי|הוספתי) Serum_x64/);
       await page.evaluate(() => { window.__mcu.S.searchFirst = null; });
       const sr = await page.evaluate(() => { const c = P.channels.filter((x) => /^serum_x64/i.test(nameOf(x))).pop(); return c ? nameOf(c) : null; });
       if (!sr) throw new Error("no Serum_x64 track");
       if (sr) {
-        await sayWait(`תוסיף ValhallaDelay ל-${sr}`, /פתחתי ValhallaDelay/);
+        await sayWait(`תוסיף ValhallaDelay ל-${sr}`, /(?:פתחתי|הוספתי) ValhallaDelay/);
         await sayWait(`תוריד את הוולהאלה מ-${sr}`, /הסרתי את ValhallaDelay/);
         // "ה-A Vol" is Serum's Quick Control by its name, not the fader ("Vol") and not an effect to remove (live)
-        await sayWait(`תוסיף ValhallaDelay ל-${sr}`, /פתחתי ValhallaDelay/);
+        await sayWait(`תוסיף ValhallaDelay ל-${sr}`, /(?:פתחתי|הוספתי) ValhallaDelay/);
         await sayWait(`תוריד את ה-A Vol ב-${sr}`, /A Vol ב-Serum(_x64)? \d+: 75 → /);
         await sayWait(`תעלה את ה-A Vol ב-${sr}`, /A Vol ב-Serum(_x64)? \d+: \d+ → /);
         // the change of a b() value ("<bdi>") reads left to right: old value left of the new one (tester: it was reversed)
@@ -918,12 +918,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
           if (ok !== "ok") throw new Error("A Vol change not left to right: " + ok); }
         await sayWait(`תסיר את ValhallaDelay מ-${sr}`, /הסרתי את ValhallaDelay/);
         // "הוולהאלה" with only ValhallaRoom loaded is that one (live: "לא מצאתי ValhallaDelay")
-        await sayWait(`תוסיף ValhallaRoom ל-${sr}`, /פתחתי ValhallaRoom/);
+        await sayWait(`תוסיף ValhallaRoom ל-${sr}`, /(?:פתחתי|הוספתי) ValhallaRoom/);
         await sayWait(`תוריד את הוולהאלה מ-${sr}`, /הסרתי את ValhallaRoom/);
         // "תשים ValhallaRoom על <synth> 01" is an insert even when a learned parameter word matches the line
         // (tester, build 84176c3: "לא מצאתי ValhallaRoom ב-Retrologue 01")
         await page.evaluate(() => { window.__lph = learnedParamHit; learnedParamHit = () => ({ name: "Room" }); });
-        try { await sayWait(`תשים ValhallaRoom על ${sr}`, /פתחתי ValhallaRoom/); }
+        try { await sayWait(`תשים ValhallaRoom על ${sr}`, /(?:פתחתי|הוספתי) ValhallaRoom/); }
         finally { await page.evaluate(() => { learnedParamHit = window.__lph; }); }
         await sayWait(`תוריד את הוולהאלה מ-${sr}`, /הסרתי את ValhallaRoom/);
       }
@@ -935,10 +935,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעלה את הגלייד ב-T-Force Alpha Plus x64", /PortTim ב-T-Fo\d+/);
     await sayWait("תעלה את ה-Porta ב-T-Force Alpha Plus x64", /PortTim ב-T-Fo\d+/);
     // "לערוץ" isn't read as part of "RareSE" (VST2 sweep)
-    await sayWait("תוסיף RareSE לערוץ 1", /פתחתי RareSE/);
+    await sayWait("תוסיף RareSE לערוץ 1", /(?:פתחתי|הוספתי) RareSE/);
     await sayWait("תסיר את RareSE מערוץ 1", /הסרתי את RareSE/);
     // only Bypass is no settings
-    await sayWait("תוסיף TR5 One לערוץ 5", /פתחתי TR5 One/);
+    await sayWait("תוסיף TR5 One לערוץ 5", /(?:פתחתי|הוספתי) TR5 One/);
     await sayWait("מה אפשר לשנות ב-TR5 One?", /לא חושף/);
     await sayWait("תסיר את TR5 One מערוץ 5", /הסרתי את TR5 One/);
     // the selector's top row isn't the exact name (Ampeg for Distortion): said plainly, and taken out on request
@@ -951,7 +951,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.selectorRows = null; });
     await sayWait("תסיר את Distortion מערוץ 5", /הסרתי את Distortion/);
     // "Input" in a plug-in's name isn't the channel's input (Steinberg built-ins batch 2)
-    await sayWait("תוסיף Input Filter לערוץ 5", /פתחתי Input Filter/);
+    await sayWait("תוסיף Input Filter לערוץ 5", /(?:פתחתי|הוספתי) Input Filter/);
     await sayWait("תסיר את Input Filter מערוץ 5", /הסרתי את Input Filter/);
   });
   await check("hardware engine: the sound card and its ASIO driver (Cubase on the generic one), a keyboard with a DAW port, 'the keyboard doesn't work', a device plugged in and out is said once; 'קיצורי מקלדת' isn't hardware", async () => {
@@ -997,7 +997,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const S = () => page.evaluate(() => ({ eds: window.__mcu.S.editors.slice(), n: window.__mcu.S.tracks.length }));
     const before = (await S()).n;
     await sayWait("תפתח את ההגדרות של הקיק", /פתחתי את Channel Settings של Kick/);
-    await sayWait("תשים ולהאלה דיליי על הבס", /פתחתי ValhallaDelay/);
+    await sayWait("תשים ולהאלה דיליי על הבס", /(?:פתחתי|הוספתי) ValhallaDelay/);
     await sayWait("תסגור את החלון של הוולהאלה", /סגרתי את החלון של ValhallaDelay/);
     if ((await S()).eds.some((e) => /ValhallaDelay/.test(e))) throw new Error("editor still open");
     await sayWait("תפתח את הוולהאלה בבס", /פתחתי את החלון של ValhallaDelay/);
@@ -1097,7 +1097,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   await check("live run 32: 'תעיף את ערוץ הריוורב' deletes the reverb FX channel (asks first); the delete is seen even when Cubase is slow", async () => {
     const n = await page.evaluate(() => window.__mcu.S.tracks.length);
     await say("תפתח ערוץ אפקט ריוורב"); await page.waitForFunction((k) => window.__mcu.S.tracks.length === k + 1, n, { timeout: 30000 });
-    await page.locator(".msg.bot", { hasText: "פתחתי RoomWorks בערוץ האפקט" }).last().waitFor({ timeout: 30000 });
+    await page.locator(".msg.bot", { hasText: /(?:פתחתי|הוספתי) RoomWorks בערוץ האפקט/ }).last().waitFor({ timeout: 30000 });
     const made = await page.evaluate(() => window.__mcu.S.tracks[window.__mcu.S.tracks.length - 1].name);
     await page.evaluate(() => { window.__mcu.S.removeDelayMs = 1500; window.__mcu.S.staleDelete = true; window.__mcu.S.askOnData = true; });   // live runs 32, 34, 37 (Cubase asks: the FX channel has data)
     await sayWait("תעיף את ערוץ הריוורב", /(למחוק את FX|איזה ערוץ למחוק)/);
@@ -1281,7 +1281,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   });
   await check("a plug-in installed after Copilot opened (Diva) is found: Cubase's list is read again before a request", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.newInstruments = ["Diva"]; window.__mcu.addInstrument && window.__mcu.addInstrument("Diva"); installedAt = 0; });
-    await sayWait("תפתח סינת דיווה", /פתחתי Diva|Diva/, 40000);
+    await sayWait("תפתח סינת דיווה", /(?:פתחתי|הוספתי) Diva|Diva/, 40000);
     await page.evaluate(() => { window.__mcu.S.newInstruments = []; });
   });
   await check("Daniel's preset request 'תטען בלהיון גיטרה חשמלית': HALion's track found, its window opened from Channel Settings, a Guitar preset loaded", async () => {
@@ -1379,7 +1379,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תשים את הרזוננס בטיבי על 5", /FilterR ב-.*: 0 → [45]/, 60000);
     await sayWait("בטל", /ביטלתי: FilterR/);
     if ((await tb()).fader !== f1) throw new Error("the volume moved");
-    await sayWait("תוסיף ValhallaRoom לבס", /פתחתי ValhallaRoom/, 60000);
+    await sayWait("תוסיף ValhallaRoom לבס", /(?:פתחתי|הוספתי) ValhallaRoom/, 60000);
     await sayWait("תשים את ה-Mix ב-ValhallaRoom על 5", /ValhallaRoom ב-Bass: mix 100 → [45]/, 60000);
     await sayWait("תוריד את הוולהאלה מהבס", /הסרתי את ValhallaRoom/, 60000);
   });
