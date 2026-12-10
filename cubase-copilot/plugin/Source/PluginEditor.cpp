@@ -523,12 +523,14 @@ juce::var CopilotEditor::hostReply (const juce::var& message)
         static const char* const names[] = { "sent", "notFound", "notCubase", "unsupported", "covered" };
         const auto kind = message["type"].toString();
         const std::wstring title (message["title"].toString().toWideCharPointer());
+        const std::wstring focusBefore = kind == "key" ? copilot::keyFocusInfo() : std::wstring();   // where the key will land
         const auto r = kind == "click"   ? copilot::clickOwnWindow (title, (int) message["x"], (int) message["y"], (bool) message["real"], (bool) message["double"], (bool) message["realDouble"])
                      : kind == "setText" ? copilot::setEditText (title, message["text"].toString().toWideCharPointer(), (bool) message["enter"])
                      : kind == "close"   ? copilot::closeOwnWindow (title)
                      : kind == "button"  ? copilot::pressButton (title, message["label"].toString().toWideCharPointer())
                      : kind == "type"   ? copilot::typeText (message["text"].toString().toWideCharPointer())
                                         : copilot::pressKey (message["key"].toString().toWideCharPointer());
+        if (kind == "key") result->setProperty ("focus", juce::String (focusBefore.c_str()));
         result->setProperty ("ok", r == copilot::InputResult::sent);
         result->setProperty ("result", names[(int) r]);
     }

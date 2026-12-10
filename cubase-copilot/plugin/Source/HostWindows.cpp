@@ -752,6 +752,22 @@ InputResult typeText (const std::wstring& text)
     return InputResult::sent;
 }
 
+// Which window holds the keyboard right now, for the log: the foreground window's title and class, and the focused
+// window's class (from that window's input queue), and whether that is inside the foreground window
+std::wstring keyFocusInfo()
+{
+    wchar_t title[200] {}, fgClass[100] {}, focusClass[100] {};
+    const HWND fg = GetForegroundWindow();
+    if (fg != nullptr) { GetWindowTextW (fg, title, 199); GetClassNameW (fg, fgClass, 99); }
+    GUITHREADINFO gi {}; gi.cbSize = sizeof (gi);
+    HWND focus = nullptr;
+    if (fg != nullptr && GetGUIThreadInfo (GetWindowThreadProcessId (fg, nullptr), &gi)) focus = gi.hwndFocus;
+    if (focus != nullptr) GetClassNameW (focus, focusClass, 99);
+    std::wstring r = L"fg=\"" + std::wstring (title) + L"\" [" + fgClass + L"] focus=[" + focusClass + L"]";
+    r += focus == nullptr ? L" (none)" : (focus == fg || IsChild (fg, focus)) ? L" inside" : L" OUTSIDE";
+    return r;
+}
+
 InputResult pressKey (const std::wstring& key)
 {
     static const std::pair<const wchar_t*, WORD> names[] = {
@@ -857,6 +873,7 @@ MenuState menuItemState (int) { return {}; }
 InputResult pressButton (const std::wstring&, const std::wstring&) { return InputResult::unsupported; }
 InputResult typeText (const std::wstring&) { return InputResult::unsupported; }
 InputResult pressKey (const std::wstring&) { return InputResult::unsupported; }
+std::wstring keyFocusInfo() { return {}; }
 ConfirmResult confirmOwnDialog (const std::wstring&) { return ConfirmResult::unsupported; }
 #endif
 }

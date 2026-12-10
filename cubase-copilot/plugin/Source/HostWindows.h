@@ -96,6 +96,7 @@ namespace copilot
     // "del", "insert", "pgup", "pgdown", "pad0".."pad9", "pad+", "pad-", "pad*", "pad/", "pad.", one character (",", "."),
     // optionally with "ctrl+" / "shift+" / "alt+" in front ("ctrl+a").
     InputResult pressKey (const std::wstring& key);
+    std::wstring keyFocusInfo();
 
     enum class ConfirmResult { pressed, notFound, notForeground, notAllowed, unsupported };
 
