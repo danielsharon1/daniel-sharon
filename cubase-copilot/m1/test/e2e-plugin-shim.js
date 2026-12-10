@@ -1780,6 +1780,30 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
     if ((await runs()).slice(k2).some((x) => /Enlarge Selected Track/.test(x))) throw new Error("Enlarge Selected Track was run");
   });
+  await check("live batch F: a send's level said with it, 'תשכפל את הבס' duplicates the track, 'בצע שוב' redoes, volume reset and 'תחזיר … ל-N דציבל'", async () => {
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
+    await sayWait("תשלח מהקיק לריוורב במינוס 10 דציבל", /Level של ה-Send: -10/);
+    if (!(await page.evaluate(() => window.__mcu.S.tracks.find((t) => t.name === "Kick").sends.some((x) => x.bus && x.on && Math.abs(parseFloat(x.level) + 10) < 0.6)))) throw new Error("send level not -10");
+    await sayWait("בטל", /ביטלתי/);
+    // the route only: a duplicated track would make later names ambiguous ("Snare (D)")
+    { const d = await page.evaluate(async () => [(await menuRequest(norm(" תשכפל את הסנר "), "תשכפל את הסנר")).path, (await menuRequest(norm(" תשכפל את האירוע "), "תשכפל את האירוע")).path]);
+      if (d[0] !== "Project > Duplicate Tracks" || d[1] !== "Edit > Functions > Duplicate") throw new Error("duplicate routes: " + d); }
+    await sayWait("תשתיק את הקיק", /Kick: mute = On/);
+    await sayWait("בטל", /ביטלתי: mute/);
+    await until(`T("Kick").mute === false`);
+    await sayWait("בצע שוב", /Kick: mute = On/);
+    await until(`T("Kick").mute === true`);
+    await sayWait("בטל", /ביטלתי: mute/);
+    await sayWait("בצע שוב", /Kick: mute = On/);
+    await sayWait("בצע שוב", /אין פעולה של Copilot שביטלתי/);
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    await sayWait("תוריד את הקיק ב-4 דציבל", /Kick: .*→/);
+    await sayWait("תאפס את הווליום של הקיק", /Kick: \S+ → ≈0\.0 dB/);
+    await sayWait("תוריד את הסנר ב-3 דציבל", /Snare: .*→/);
+    await sayWait("תחזיר את הסנר ל-0 דציבל", /Snare: \S+ → ≈0\.0 dB/);
+    await sayWait("תוריד את הבס ב-2 דציבל", /Bass: .*→/);
+    await sayWait("תחזיר את הווליום של הבס לאפס", /Bass: \S+ → ≈0\.0 dB/);
+  });
   await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
     await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
     const nm = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => /^FX \d+-StereoDelay$/.test(t.name)).map((t) => t.name).pop());

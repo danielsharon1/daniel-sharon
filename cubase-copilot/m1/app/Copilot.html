@@ -1779,6 +1779,7 @@ function rememberNothing(label, why, q = null) {
 journal.push = function (e) {
   const top = this[this.length - 1];
   if (e && !e.none && top && top.none && top.q && !pend.has(top.q)) top.answered = true;
+  if (e && !e.none && !e.text && typeof userText === "string") e.text = userText;   // "בצע שוב" runs it again
   return Array.prototype.push.call(this, e);
 };
 // The actions one request made undo together (QA run 61: "בטל" after reverb on two channels removed only the second).
@@ -1789,10 +1790,21 @@ function mergeSince(j0) {
   journal.splice(j0);
   const left = [...steps], labels = steps.map((e) => e.label);
   const label = labels.length > 3 ? `${labels.length} פעולות: ${labels.slice(0, 2).join(", ")}…` : labels.join(", ");
-  journal.push({ label, cards: steps.flatMap((e) => e.cards || []), undo: async () => {
+  journal.push({ label, text: steps[0].text, cards: steps.flatMap((e) => e.cards || []), undo: async () => {
     while (left.length) { if (!(await left[left.length - 1].undo())) return false; left.pop(); }
     return true;
   } });
+}
+// "בצע שוב" (live batch F): the request just undone, run again; with none, Cubase's own Redo
+let redoText = null;
+const REDO_RE = /^\s*(?:ת?בצע שוב|תעשה (?:את זה )?שוב|תחזיר את מה שביטלת|תבטל את הביטול|(?:תעשה )?רידו|redo)\s*[.!?]?\s*$/i;
+async function redoLast() {
+  const t = redoText; redoText = null;
+  // with none, Cubase's own Redo would redo whatever the user undid there: not done unasked
+  if (!t) return bot('אין פעולה של Copilot שביטלתי ואפשר לבצע שוב, אז לא שיניתי כלום. ה-Redo של Cubase עצמו: Ctrl+Shift+Z.');
+  logLine("redo", t);
+  userText = t;   // the action journals under its own words, so "בטל" and "בצע שוב" go on working
+  return runCommand(t);
 }
 async function undoLast() {
   while (journal.length && journal[journal.length - 1].none && journal[journal.length - 1].answered) journal.pop();
@@ -1814,11 +1826,12 @@ async function undoLast() {
     if (v !== "yes") { journal.push(j); return bot("לא ביטלתי כלום."); }
     const ok = await j.undo();
     if (ok) for (const id of j.cards || []) { pend.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); }
-    if (!ok) journal.push(j);
+    if (!ok) journal.push(j); else redoText = j.text || null;
     bot(ok ? `ביטלתי: ${esc(j.label)}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase.`, { err: !ok, meta: "Undo של Cubase" });
   }, { danger: true });
   const ok = await j.undo();
   if (ok) for (const id of j.cards || []) { pend.delete(id); msgs.querySelectorAll(`[data-pend="${id}"]`).forEach((x) => (x.disabled = true)); }   // its question is moot (live run 20)
+  if (ok) redoText = j.text || null;
   if (!ok) journal.push(j);   // still the last action: the next "בטל" tries it again, never an earlier one (live run 17)
   bot(ok ? `ביטלתי: ${esc(j.label)}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase. "בטל" ינסה שוב את אותה פעולה.`, { err: !ok, meta: "Undo של Copilot" });
 }
@@ -2788,9 +2801,14 @@ async function routeSend(text) {
   const list = rbCard(P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`));
   if (!src.length || src.length > 6) return bot(`לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או את המספר, למשל: תשלח מערוץ 3 ל-FX1`, { card: list });
   if (src.length > 1) return ask("מאיזה ערוץ לשלוח?", src.map((c) => [c.idx, chLabel(c, src)]), (v) => routeSendFrom(P.channels.find((c) => String(c.idx) === v), dest, list));
-  return routeSendFrom(src[0], dest, list);
+  return routeSendFrom(src[0], dest, list, sendLevelIn(text));
 }
-async function routeSendFrom(from, dest, list) {
+// "תשלח מהקיק לריוורב במינוס 10 דציבל": the send's level said with it (live batch F: it was left at 0)
+function sendLevelIn(text) {
+  const m = String(text).match(/(?:^|\s)(?:ב|על|ל)?-?\s*(מינוס\s*|-|−)?(\d+(?:\.\d+)?)\s*(?:דציבל|דצ"ב|db\b)/i);
+  return m ? (m[1] ? -1 : 1) * Number(m[2]) : null;
+}
+async function routeSendFrom(from, dest, list, level = null) {
   const src = [from];
   dest = dest.filter((c) => c !== from);
   const go = async (d) => {
@@ -2798,6 +2816,11 @@ async function routeSendFrom(from, dest, list) {
     if (!r.ok) return bot(`ה-Send לא הוגדר (${esc(r.error)}).`, { err: true, card: r.raw ? rbCard(r.raw) : "" });
     bot(`Send ${r.slot} של ${b(nameOf(src[0]))} נשלח אל ${b(nameOf(d))}${r.on ? " ופועל" : ", אבל הוא כבוי"}${r.level && !/level/i.test(r.level) ? ` (Level ${esc(r.level)})` : ""}.`, { err: !r.on, meta: `Mackie Sends · נקרא בחזרה מ-Cubase (${esc(r.bus)})` });
     remember(`Send מ-${nameOf(src[0])} אל ${nameOf(d)}`, [r.restore]);
+    if (level != null && r.on && drv.sendEdit) {
+      const l = await drv.sendEdit(src[0], d, { level: { abs: level } });
+      logLine("mcu", `send level ${nameOf(src[0])} → ${nameOf(d)} = ${level}: ${JSON.stringify(l)}`);
+      bot(l.ok ? `Level של ה-Send: ${esc(l.after)}.` : `את ה-Level (${level} dB) לא הצלחתי לקבוע (${esc(l.error || "")}).`, { err: !l.ok, meta: l.ok ? "Mackie Sends · נקרא בחזרה" : "" });
+    }
   };
   if (dest.length === 1) return go(dest[0]);
   if (dest.length > 1 && dest.length <= 6) return ask("לאיזה ערוץ לשלוח?", dest.map((c) => [c.idx, chLabel(c, dest)]), (v) => go(P.channels.find((c) => String(c.idx) === v)));
@@ -3332,6 +3355,8 @@ function settingRequest(t, cat, text) {
   if (PARAM_LIST_RE.test(t)) { let fx = t; for (const p of PARAMS) fx = fx.replace(p.he, " "); if (cat || literalEffect(t) || effectNamed(fx) || placedHit(fx)) return true; }
   const learned = learnedParamHit(text.replace(new RegExp("(^|\\s)[והבלמש]{0,2}(" + Object.values(CATS).flatMap((c) => c.words).map(reEsc).join("|") + ")(?=\\s|$)", "gi"), " "));
   const paramWord = PARAMS.some((p) => p.he.test(t)) || !!learned;
+  // "תזיז את הבס 30 אחוז שמאלה": the channel's pan, not a plug-in's learned parameter (live batch F: "לא מצאתי Tape MELLO-FI")
+  if (!PARAMS.some((p) => p.he.test(t)) && /(שמאל|ימינה|ימין|למרכז|\bleft\b|\bright\b|\bcenter\b)/.test(t) && !cat && !effectNamed(t) && !literalEffect(t) && !placedHit(t)) return false;
   const setVerb = / [וה]?(תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תזיז|תקבע|קבע|תכוון|כוון|תסובב|תגדיל|תקטין) /.test(t);
   const putVerb = / [וה]?(תטען|טען|תשים|שים|תעמיד|תכניס) /.test(t);
   if (!setVerb && !(putVerb && paramWord)) return false;
@@ -4015,7 +4040,14 @@ async function exactMenuItem(text) {
 async function menuRequest(t, text) {
   { const ex = await exactMenuItem(text); if (ex) return ex; }
   const hit = menuHit(t);
-  if (hit) { const [, path, kind, danger, where] = hit; return { path, kind, danger: !!danger, ...(where ? { where } : {}) }; }
+  if (hit) {
+    let [, path, kind, danger, where] = hit;
+    // "תשכפל את הבס": a channel named, no events said, is the track (live batch F: Edit > Duplicate copied nothing)
+    if (path === "Edit > Functions > Duplicate" && !/(אירוע|איבנט|event|קליפ|clip|פארט|part|ריג'ן|region|תווים|notes|נבחר|selected|זה )/i.test(t)) {
+      const f = findChannels(t); if (Array.isArray(f) && f.length) path = "Project > Duplicate Tracks";
+    }
+    return { path, kind, danger: !!danger, ...(where ? { where } : {}) };
+  }
   // "תריץ את המאקרו Zoom to Project" (KEY-08): the user's macros are under Edit > Macros, by their own names; a name
   // in Hebrew letters can't be matched to them, so the list is offered
   if (/(מאקרו|\bmacro)/.test(t)) {
@@ -5825,9 +5857,9 @@ function handle(raw) {
   busy++;
   // an answer is matched when its turn comes: a question asked by the request before it is open by then
   let answer = null;
-  const undoing = isUndo(text), seq = undoing ? null : seqParts(text);
+  const undoing = isUndo(text), redoing = !undoing && REDO_RE.test(text), seq = undoing || redoing ? null : seqParts(text);
   let j0 = 0, q0 = 0;
-  cmdChain = cmdChain.then(() => { j0 = journal.length; q0 = pendId; userText = text; answer = undoing ? null : typedAnswer(text); return answer ? answer() : seq ? runSeq(seq) : runCommand(undoing ? "בטל" : text); })
+  cmdChain = cmdChain.then(() => { j0 = journal.length; q0 = pendId; userText = text; if (!undoing && !redoing) redoText = null; answer = undoing || redoing ? null : typedAnswer(text); return answer ? answer() : redoing ? redoLast() : seq ? runSeq(seq) : runCommand(undoing ? "בטל" : text); })
     .then(() => {
       // "כבר כבוי" too asks first (live run 49: "בטל" after it removed an effect added two requests earlier)
       if (!undoing) mergeSince(j0);
@@ -6352,7 +6384,12 @@ async function runCommand(text, opts = {}) {
     // "תשים את Audio 01 על -6" / "תשים את הקיק על 0": a channel set to a level, not an effect named "Audio" (tester,
     // regression pass). Only when the object is a channel, a number follows "על"/"ל-", and no effect or setting is named.
     {
-      const lv = t.match(/ [וה]?(תשים|שים|תעמיד|העמד|put|set) (?:את )?(.+?) (?:על|ל-?|to|at) ?((?:מינוס ?)?[-−]?\d+(?:\.\d+)?) ?(?:db|דציבל|די ?בי)? $/);
+      // "תאפס את הווליום של הקיק" / "תחזיר את הווליום של הקיק לאפס" (live batch F): the fader to 0 dB
+      const VOL = "(?:את )?(?:ה-?)?(?:ווליום|וליום|עוצמה|פיידר|volume|fader|level|לבל)(?: של| ב-?| ל-?|)\\s*(.+?)";
+      const rz = t.match(new RegExp(" [וה]?(?:תאפס|אפס|לאפס|reset) " + VOL + " $")) ||
+        t.match(new RegExp(" [וה]?(?:תחזיר|תחזור|החזר|להחזיר) " + VOL + " (?:לאפס|ל-?0(?: db| דציבל)?|למצב (?:ה)?(?:התחלתי|רגיל)) $"));
+      if (rz && !cat && !effectNamed(rz[1]) && !placedHit(rz[1])) { const chs = findChannels(" " + rz[1] + " "); if (Array.isArray(chs) && chs.length) return changeVolume(chs, 0, 0); }
+      const lv = t.match(/ [וה]?(תשים|שים|תעמיד|העמד|תחזיר|תחזור|החזר|put|set) (?:את )?(.+?) (?:על|ל-?|to|at) ?((?:מינוס ?)?[-−]?\d+(?:\.\d+)?) ?(?:db|דציבל|די ?בי)? $/);
       if (lv && !cat && !PARAMS.some((p) => p.he.test(t)) && !effectNamed(lv[2]) && !placedHit(lv[2])) {
         const chs = findChannels(" " + lv[2] + " ");
         if (Array.isArray(chs) && chs.length === 1) { const v = amountOf(text); if (v != null) return changeVolume(chs, 0, v); }
