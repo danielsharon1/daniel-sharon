@@ -6408,6 +6408,19 @@ async function runCommand(text, opts = {}) {
       if (src.length === 1 && !fx.length) return bot(`אין בפרויקט ערוץ אפקט עם רוורב, אז לא שלחתי כלום. אפשר לכתוב "תפתח ריוורב", ואז "תשלח את ${esc(nameOf(src[0]))} ל-FX 1".`, { meta: "לא שיניתי כלום" });
       if (src.length === 1 && fx.length > 1) return ask(`לאיזה ערוץ רוורב לשלוח את ${b(nameOf(src[0]))}?`, fx.map((c) => [String(c.idx), esc(nameOf(c))]).concat([["n", "ביטול"]]), (v) => v === "n" ? bot("לא שלחתי כלום.") : again(`תשלח את ${nameOf(src[0])} ל-${nameOf(P.channels.find((c) => String(c.idx) === v))}`, "reverb send"));
     }
+    // "מה יש על הקיק?" (batch M08): the channel's inserts
+    m = s0.match(/^(?:מה|איזה|אילו) (?:יש|נמצא|שמור) (?:על|ב|בערוץ של|בערוץ) ?-?ה?(.+)$/);
+    if (m && findChannels(norm(m[1])).length === 1 && !/(טמפו|פרויקט|מסך|tempo)/.test(m[1])) return again(`אילו אפקטים יש על ה${m[1].replace(/^ה/, "")}?`, "what is on");
+    // "תוריד את הריוורב ב-3 דציבל" (batch M09): no channel named, one reverb/delay FX channel: its fader
+    m = s0.match(/^(תוריד|הורד|תנמיך|הנמך|תעלה|העלה|תגביר|הגבר) את ה-?(ריוורב|רוורב|reverb|דיליי|delay|הד)( .+)?$/);
+    if (m && !findChannels(norm(s0)).length && !/(מ|מה|from) ?-?\S+$/.test((m[3] || "").replace(/(ב-?|by )?-?\d+(\.\d+)? ?(דציבל|db|dB)?/g, "").trim())) {
+      const fx = P.channels.filter((c) => (/(rev|verb|room|hall|plate)/i.test(m[2]) || /ריוורב|רוורב|הד/.test(m[2]) ? /(room ?works|reverence|revelation|reverb|verb|hall|plate|^fx ?\d+-ro)/i : /(delay|echo|^fx ?\d+-(st|mo|pi))/i).test(nameOf(c)));
+      if (fx.length === 1) return again(`${m[1]} את ${nameOf(fx[0])}${m[3] || ""}`, "effect channel's fader");
+    }
+    // "תסדר לי את הסאונד של הקיק" (batch M15): too vague to change anything; said what can be asked
+    m = s0.match(/^(?:תסדר|סדר|תשפר|שפר|תתקן|fix|improve)(?: לי)? את ה?(?:סאונד|צליל|מיקס|sound|mix) (?:של )?ה?(.+)$/);
+    if (m && findChannels(norm(m[1])).length === 1) { const nm = esc(nameOf(findChannels(norm(m[1]))[0]));
+      return bot(`"לסדר את הסאונד" זה רחב מדי בשבילי, אז לא שיניתי כלום. אפשר לבקש משהו מדויק, למשל: "תעשה את ${nm} יותר חם", "פחות חד", "תוריד את ${nm} ב-2", "תוסיף קומפרסור ל-${nm}", או "תעשה לואו קאט ב-100 ב-${nm}".`, { meta: "לא שיניתי כלום" }); }
     // "תבטל את הסולו" with no channel (live batch L15 asked which): every solo off
     if (/^(?:ת?בטל|לבטל|תוריד|הורד|תכבה|כבה) (?:את )?(?:ה)?(?:סולו|solo)$/.test(s0)) return again("תבטל את כל הסולו", "solo off");
     // "תוסיף 4 ערוצי אודיו מונו בשמות Kick, Bass, Snare, Hats" (live, 3a9ec2d: the names were left out): one at a time

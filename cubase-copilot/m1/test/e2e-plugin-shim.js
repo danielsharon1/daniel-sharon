@@ -1967,6 +1967,14 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.locator(".msg.bot button", { hasText: "מחיקה" }).last().click();
     await page.waitForFunction(() => !window.__mcu.byName("Gtr"), null, { timeout: 30000 });
   });
+  await check("batch M ahead: 'what is on the Kick' lists its inserts, 'lower the reverb' is the reverb FX channel's fader, a vague 'fix the sound' changes nothing and says what to ask", async () => {
+    await sayWait("מה יש על הקיק?", /Kick: /);
+    const f0 = await page.evaluate(() => window.__mcu.S.tracks.find((t) => t.type === "fx" && /RoomWorks/.test(t.name)).fader);
+    await sayWait("תוריד את הריוורב ב-3 דציבל", /FX ?1-R.*→ ≈/);
+    if ((await page.evaluate(() => window.__mcu.S.tracks.find((t) => t.type === "fx" && /RoomWorks/.test(t.name)).fader)) >= f0) throw new Error("the reverb channel's fader didn't go down");
+    await sayWait("בטל", /ביטלתי/);
+    await sayWait("תסדר לי את הסאונד של הקיק", /רחב מדי/);
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
