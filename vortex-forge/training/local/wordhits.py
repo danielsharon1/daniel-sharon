@@ -12,6 +12,7 @@ GROUPS = {
     "kh": "חוזר לחיים חברים חבורה לחשוש שתחנך מחפשים מחכה בחוץ החוף החיים חזקים חם".split(),
     "glottal": "פעמיים להאשים".split(),
     "other": "אנשים אימבצילים שקרנים אמיתיים".split(),
+    "named": "אימבצילים ממי לחשוש שקרנים להאשים".split(),   # still wrong with the Hebrew layer (Daniel, round 4)
 }
 
 

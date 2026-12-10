@@ -37,14 +37,14 @@ T_START = time.time()
 HOURS = 10.0        # training stops after this, or 11.2 hours after the run started (Kaggle ends a run at 12 hours)
 RANK = 32           # LoRA size
 LR = 1e-4
-EPOCHS = 60         # about 50 clips (32 minutes of his songs): more rounds would learn them by heart
+EPOCHS = 80         # about 50 clips (32 minutes of his songs): more rounds would learn them by heart
 SAVE_EVERY = 20     # a checkpoint every 20 rounds; the best one is chosen on songs it never heard
 MAX_SECONDS = 60    # longest clip used
-LYRICS = 'roman'    # 'hebrew', 'roman' (as sung: dataset_phon.json, from real/romanize.py) or 'both'
-# Spellings of the roman form trained side by side, one on each GPU: letters replaced in it. 'kh' is split by the text
-# encoder's tokenizer into k + h in a third of the words (the model then sings k for ח); 'ch' never is, and the Hebrew
-# letter itself is always a token of its own, read the Hebrew way.
-VARIANTS = {'hebkh': {'kh': 'ח'}, 'ch': {'kh': 'ch'}}
+# Lyric versions trained side by side, one on each GPU: (field of dataset_phon.json, letters replaced in it).
+#   lyrics_hebclean: the Hebrew, repeats ("x2") written out. Daniel heard the Hebrew layer best on his own lines.
+#   lyrics_hebniq:   the same with niqqud on a quarter of the words, so a niqqud hint on a hard word is read.
+#   lyrics_roman:    Latin letters as sung (real/romanize.py); the tokenizer splits its "kh", so ח comes out as k.
+VARIANTS = {'hebrew': ('lyrics_hebclean', {}), 'hebniq': ('lyrics_hebniq', {})}
 CLEAN = True        # leave out the clips whose lyrics are the recogniser's words, mistakes included"""),
         ("code", """import glob, json, os, shutil, subprocess, sys, time
 import torch
@@ -60,32 +60,21 @@ missing = [s['filename'] for s in meta['samples'] if not os.path.exists(s['audio
 assert not missing, f'{len(missing)} clips missing, e.g. {missing[:3]}'
 if CLEAN:
     meta['samples'] = [s for s in meta['samples'] if s.get('lyrics_from') != 'recogniser']
-NAMES = ['hebrew'] if LYRICS == 'hebrew' else list(VARIANTS)
+NAMES = list(VARIANTS)
 DATA_JSON = {}
-if LYRICS != 'hebrew':                          # the lyrics written as they sound, so the model need not guess vowels
-    phon = glob.glob('/kaggle/input/**/dataset_phon.json', recursive=True)
-    assert phon, 'No dataset_phon.json in the dataset: upload it, or set LYRICS = "hebrew".'
-    roman = {s['filename']: s['lyrics_roman'] for s in json.load(open(phon[0], encoding='utf-8'))['samples']}
-for v in NAMES:
+phon = glob.glob('/kaggle/input/**/dataset_phon.json', recursive=True)
+assert phon, 'No dataset_phon.json in the dataset: upload it (real/romanize.py and the lyric fields).'
+forms = {s['filename']: s for s in json.load(open(phon[0], encoding='utf-8'))['samples']}
+for v, (field, subs) in VARIANTS.items():
     out = []
     for s in meta['samples']:
-        if LYRICS == 'hebrew':
-            out.append(s)
-            continue
-        text = roman[s['filename']]
-        for a, b in VARIANTS[v].items():
+        text = forms[s['filename']][field]
+        for a, b in subs.items():
             text = text.replace(a, b)
-        r = dict(s, lyrics=text)
-        if LYRICS == 'both':                    # the trainer keys samples by file name: the copy gets its own
-            link = f"/kaggle/working/roman_{s['filename']}"
-            if not os.path.exists(link):
-                os.symlink(s['audio_path'], link)
-            r.update(filename=os.path.basename(link), audio_path=link)
-            out.append(s)
-        out.append(r)
+        out.append(dict(s, lyrics=text))
     DATA_JSON[v] = f'/kaggle/working/dataset_{v}.json'
     json.dump(dict(meta, samples=out), open(DATA_JSON[v], 'w', encoding='utf-8'), ensure_ascii=False)
-    print(len(out), 'clips, lyrics:', LYRICS, v, '(clean)' if CLEAN else '', '|', out[0]['lyrics'][:80].replace('\\n', ' / '))
+    print(len(out), 'clips, lyrics:', v, field, '(clean)' if CLEAN else '', '|', out[0]['lyrics'][:80].replace('\\n', ' / '))
 assert torch.cuda.is_available(), 'No GPU: Settings -> Accelerator -> GPU T4'
 for i in range(torch.cuda.device_count()):
     p = torch.cuda.get_device_properties(i)
