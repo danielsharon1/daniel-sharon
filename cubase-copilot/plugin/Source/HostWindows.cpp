@@ -7,6 +7,7 @@
 #include <cwctype>
 #include <iterator>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -660,7 +661,27 @@ bool raiseWindowOf (void* nativeHandle)
     if (root == nullptr)
         return false;
     BringWindowToTop (root);
-    return SetForegroundWindow (root) != FALSE;
+    const bool fg = SetForegroundWindow (root) != FALSE;
+    // The keyboard into the web view itself (live, 57c74da: after a reply the next key went to Cubase as a key
+    // command, "T" opened Add Track). The page's own window, Chromium's render widget, is in WebView2's process: its
+    // input queue is joined for SetFocus.
+    struct Find { HWND render = nullptr, widget = nullptr; } f;
+    EnumChildWindows (root, [] (HWND w, LPARAM lp) -> BOOL {
+        auto* f = reinterpret_cast<Find*> (lp);
+        wchar_t cls[64] {};
+        GetClassNameW (w, cls, 64);
+        if (wcscmp (cls, L"Chrome_RenderWidgetHostHWND") == 0 && f->render == nullptr && IsWindowVisible (w)) f->render = w;
+        else if (wcsncmp (cls, L"Chrome_WidgetWin_", 17) == 0 && f->widget == nullptr && IsWindowVisible (w)) f->widget = w;
+        return TRUE;
+    }, reinterpret_cast<LPARAM> (&f));
+    if (const HWND target = f.render != nullptr ? f.render : f.widget)
+    {
+        const DWORD me = GetCurrentThreadId(), other = GetWindowThreadProcessId (target, nullptr);
+        const bool joined = other != me && AttachThreadInput (me, other, TRUE);
+        SetFocus (target);
+        if (joined) AttachThreadInput (me, other, FALSE);
+    }
+    return fg;
 }
 
 FocusedEdit focusedEdit (const std::wstring& title, const std::wstring& action, const std::wstring& text)
@@ -812,10 +833,18 @@ InputResult pressKey (const std::wstring& key)
     if (! cubaseInFront())
         return InputResult::notCubase;
 
-    for (auto m : modifiers) sendKey (m, false);
-    sendKey (vk, false);
-    sendKey (vk, true);
-    for (auto it = modifiers.rbegin(); it != modifiers.rend(); ++it) sendKey (*it, true);
+    // From another thread, the modifiers held while Cubase's thread (this one) takes the key: sent from here, all of it
+    // was queued before Cubase read any, so by then Ctrl and Alt were up again, and Ctrl+Left arrived as a plain Left
+    // (the event deselected) and Ctrl+Alt+L did nothing (live, 57c74da; a real keyboard event with the keys held worked)
+    std::thread ([modifiers, vk]
+    {
+        for (auto m : modifiers) { sendKey (m, false); Sleep (30); }
+        sendKey (vk, false);
+        Sleep (80);
+        sendKey (vk, true);
+        Sleep (30);
+        for (auto it = modifiers.rbegin(); it != modifiers.rend(); ++it) sendKey (*it, true);
+    }).detach();
     return InputResult::sent;
 }
 

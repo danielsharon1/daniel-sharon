@@ -4614,6 +4614,7 @@ async function keyCmd(req) {
     const fg = await native.foreground();
     if (!(fg && fg.title === pw.title)) return false;   // a key elsewhere would land in another window
     const r = await native.key(nativeKey(keys[0]));
+    await sleep(/\+/.test(nativeKey(keys[0])) ? 450 : 150);   // the plug-in sends a combo over ~300 ms, modifiers held
     logLine("keys", `${req.cat}/${req.name}: ${keys[0]} → ${nativeKey(keys[0])} ${JSON.stringify(r)}`);
     return !!(r && r.ok);
   };
@@ -6105,6 +6106,8 @@ async function afterCommand() {
   const keep = P.leaveFocus; P.leaveFocus = false;
   if (native.available() && !keep) {
     await sleep(300); await window.__copilotNative("raise", {}).catch(() => {});
+    // the caret back in the box: the next key typed is a request, never a Cubase key command (live, 57c74da: "T" opened Add Track)
+    try { document.getElementById("input").focus({ preventScroll: true }); } catch (e) {}
     clearTimeout(raiseLater);   // Cubase sometimes pulls the MixConsole up a moment later; a new command cancels this
     raiseLater = setTimeout(() => window.__copilotNative("raise", {}).catch(() => {}), 1800);
   }
