@@ -1495,7 +1495,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // audio batch: each to its own command; Direct Offline Processing said as applied, a value asked for named as not entered
     for (const [say, path, re] of [["תוריד DC אופסט", "Audio > Processes > Remove DC Offset", /שלחתי/], ["תפתח את העורך של האודיו", "Audio > Open Sample Editor", /Sample Editor/],
       ["תחתוך את השקט מהווקאל", "Audio > Advanced > Detect Silence...", /Detect Silence/], 
-      ["תעשה פייד אאוט קצר", "Audio > Processes > Fade Out", /שלחתי.*"קצר"/], ["תנעל את האירוע", "Edit > Lock...", /בוצע/]]) {
+      ["תעשה פייד אאוט קצר", "Audio > Fade Out to Cursor", /Fade Out to Cursor/], ["תעשה פייד אין לאירוע", "Audio > Fade In to Cursor", /Fade In to Cursor/], ["תנעל את האירוע", "Edit > Lock...", /בוצע/]]) {
       const k = (await runs()).length; await sayWait(say, re);
       const r = (await runs()).slice(k); if (!r.some((x) => x.replace(/\.\.\.$/, "") === path.replace(/\.\.\.$/, ""))) throw new Error(say + " ran " + JSON.stringify(r));
     }
@@ -1942,10 +1942,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (await page.evaluate(() => window.__mcu.S.recordPresses || 0)) throw new Error("record was pressed");
     await sayWait("תדליק מוניטור על הבס", /Monitor/);
     await sayWait("סולו לסנר", /Snare: solo = On/);
-    await sayWait("תשתיק את הקיק", /יש ערוץ אחר בסולו/);
+    await sayWait("תשתיק את הקיק", /ערוץ בסולו[\s\S]*לא שיניתי כלום/);
+    if ((await T("Kick")).mute) throw new Error("Kick muted under a solo");
     await sayWait("תבטל את הסולו", /ביטלתי את כל הסולו/);
     if ((await T("Snare")).solo) throw new Error("Snare still soloed");
-    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
     await sayWait("תחמש את הסנר", /Snare: rec = On/);
     await sayWait("תוריד את הדריכה מהסנר", /Snare: rec = Off/);
     await sayWait("תזיז את הקיק קצת שמאלה", /Kick: Pan 0 → -20/);

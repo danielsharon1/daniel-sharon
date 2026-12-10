@@ -469,9 +469,12 @@ function makeMackieDriver(inp, out) {
     const blankTitle = (i) => `ערוץ ${i + 1} (בלי שם)`;
     const fill = (arr) => { let last = -1; arr.forEach((x, i) => { if (x) last = i; });
       const out = []; for (let i = 0; i <= last; i++) out.push(arr[i] ? { key: i, idx: i, title: arr[i] } : { key: i, idx: i, title: blankTitle(i), blank: true }); return out; };
+    // The shortcut only when the bank is at the start: a bank shifted by one with a blank MIDI strip last looked like
+    // a whole short list, and Kick (channel 1) was dropped while names moved by one (live, ec7583b). One BANK LEFT
+    // shows it: at the start nothing moves.
     if (!full && !names()[7] && names()[0]) {
-      M.offset = 0; M.all = fill(names());
-      return M.all;
+      const before = names(); await press(MCU.bankL); await settle();
+      if (same(before, names())) { M.offset = 0; M.all = fill(names()); return M.all; }
     }
     for (let k = 0; k < 64; k++) { const before = names(); await press(MCU.bankL); await settle(); if (same(before, names())) break; }
     M.offset = 0;
@@ -1879,7 +1882,7 @@ function undoAll() {
     if (v !== "y") return bot("לא שיניתי כלום.");
     // this request's own "nothing" sits on top: the loop stopped there at once (live, af81a58: nothing happened)
     while (journal.length > j0 && journal[journal.length - 1].none) journal.pop();
-    for (let k = 0; k < plain.length; k++) { const top = journal[journal.length - 1]; if (!top || top.confirm || top.choose || (top.none && !top.answered)) break; await undoLast(); }
+    for (let k = 0; k < plain.length; k++) { const top = journal[journal.length - 1]; if (!top || top.confirm || top.choose || (top.none && !top.answered)) break; await undoLast(); await sleep(800); }   // back to back, the second fader write was lost (live, ec7583b)
   }, { danger: true });
 }
 /* ---- Pending questions ---- */
@@ -2090,6 +2093,12 @@ async function switchStateCmd(chs, kind) {
   return bot(lines.join("<br>"), { meta: "נקרא מ-Cubase, בלי לשנות כלום" });
 }
 async function switchOn(chs, kind, on) {
+  // While a channel is soloed, Cubase lights MUTE on every other channel, so a real mute can't be told from the solo's
+  // (live, ec7583b: "Snare כבר מושתק" with Bass soloed, and nothing was muted). Said, nothing pressed.
+  if (kind === "mute" && drv.soloActive && drv.soloActive()) {
+    const soloed = []; for (const ch of chs) if (drv.readSwitch && (await drv.readSwitch(ch, "solo"))) soloed.push(ch);
+    if (!soloed.length) return bot(`יש עכשיו ערוץ בסולו, ובזמן הזה Cubase מסמן את כל שאר הערוצים כמושתקים, אז אני לא יכול לדעת אם ${chs.map((c) => b(nameOf(c))).join(", ")} ${chs.length > 1 ? "מושתקים" : "מושתק"} באמת. לא שיניתי כלום. אפשר לבטל קודם את הסולו ("תבטל את הסולו") ואז לבקש שוב.`, { meta: "לא שיניתי כלום" });
+  }
   const lines = [], restores = []; let allAlready = true;
   for (const ch of chs) {
     const r = await drv.setSwitch(ch, kind, on);
@@ -2099,8 +2108,7 @@ async function switchOn(chs, kind, on) {
   }
   // "תבטל את המיוט של הקיק" when it's off: said so (live, 2026-12-09: only the card showed, as if it changed)
   const SW_HE = { mute: ["מושתק", "לא מושתק"], solo: ["בסולו", "לא בסולו"], rec: ["מוכן להקלטה", "לא מוכן להקלטה"] };
-  // muting while another channel is soloed changes nothing you hear (live batch L27: "already" looked wrong)
-  const soloNote = kind === "mute" && on && drv.soloActive && drv.soloActive() ? " שים לב: יש ערוץ אחר בסולו, אז עכשיו ממילא שומעים רק אותו. כדי לשמוע את השינוי צריך לבטל את הסולו." : "";
+  const soloNote = "";
   bot((allAlready && SW_HE[kind] ? `${chs.map((c) => b(nameOf(c))).join(", ")} כבר ${SW_HE[kind][on ? 0 : 1]}, לא שיניתי כלום.` : "") + soloNote, { card: allAlready && SW_HE[kind] ? "" : rbCard(lines), meta: `${kind} · אומת מול Cubase` });
   remember(kind, restores);
 }
@@ -3983,8 +3991,11 @@ const MENU_HE = [
   [/ (פאזה|פאזות|phase) .*(עיבוד|process|קבוע|לצמיתות)|(עיבוד|process) .*(פאזה|phase) /, "Audio > Processes > Invert Phase", "edit"],
   [/ (תהפוך|הפוך|היפוך|invert|תשנה|תחליף) (את )?(ה)?(פאזה|פאזות|phase) |(פאזה|phase) (הפוכה|הפוך|invert) /, "Audio > Invert Phase On/Off", "edit"],
   [/ (תהפוך|הפוך|reverse|רוורס) (?!.*(פאזה|phase|בחירה|סימון|selection|cc|אוטומציה|automation|מלודיה|מנגינה|תווים|מידי|midi|פדל|pedal)).*(אודיו|קטע|סאונד|audio)? /, "Audio > Processes > Reverse", "edit"],
-  [/ (פייד אין|fade in) /, "Audio > Processes > Fade In", "dialog"],
-  [/ (פייד אאוט|fade out) /, "Audio > Processes > Fade Out", "dialog"],
+  // a fade on the event, from its start to the cursor (batch M10: Processes > Fade In faded the whole event, destructively)
+  [/ (פייד אין|fade in) .*(עיבוד|process|לצמיתות)/, "Audio > Processes > Fade In", "dialog"],
+  [/ (פייד אאוט|fade out) .*(עיבוד|process|לצמיתות)/, "Audio > Processes > Fade Out", "dialog"],
+  [/ (פייד אין|fade in) /, "Audio > Fade In to Cursor", "edit"],
+  [/ (פייד אאוט|fade out) /, "Audio > Fade Out to Cursor", "edit"],
   [/ (גיין|gain) .*(לקטע|לאירוע|event|process)/, "Audio > Processes > Gain", "dialog"],
   [/ (פיץ'? שיפט|pitch shift|תשנה פיץ'?|טרנספוז אודיו) /, "Audio > Processes > Pitch Shift", "dialog"],
   [/ (טיים סטרץ'?|time stretch|למתוח) /, "Audio > Processes > Time Stretch", "dialog"],
@@ -4337,16 +4348,20 @@ async function menuCmd(req, text) {
       return bot(`שלחתי ${label} לאירוע האודיו המסומן ב-Cubase (Direct Offline Processing מחיל מיד). אם בחלון כתוב ${b("No Event selected")}, לא היה אירוע אודיו מסומן ולא השתנה כלום: מסמנים אירוע אודיו ומבקשים שוב.${val ? ` את "${esc(val.trim())}" אני עוד לא מזין: משנים אותו בחלון Direct Offline Processing שנפתח, והתוצאה מתעדכנת.` : " ההגדרות בחלון Direct Offline Processing שנפתח, ושינוי שם מתעדכן."}${mono}`, { meta: "פקודה מהתפריט של Cubase · \"בטל\" מבטל דרך ה-Undo של Cubase" });
     }
     if (req.kind === "dialog") {
+      // "תעלה את התווים באוקטבה" (batch M03): the amount said, since Copilot doesn't type it into the window
+      let trHint = "";
+      if (/Transpose Setup/i.test(r.item.path)) { const tt = norm(String(text || "")), oct = /(אוקטבה|אוקטבות|octave)/.test(tt), down = /(תוריד|הורד|למטה|down)/.test(tt), k = (+(tt.match(/ (\d+) (?:אוקטבות|חצאי טונים|סמיטונים)/) || [])[1]) || 1;
+        if (oct || /(חצי טון|חצאי טונים|סמיטון)/.test(tt)) trHint = ` בחלון: לכתוב ${b((down ? "-" : "") + (oct ? 12 * k : k))} בשדה ${b("Transpose")} וללחוץ ${b("OK")}. את המספר Copilot עוד לא כותב לבד.`; }
       const title = leafOf(r.item.path), already = r.before.find((w) => w === title || w.startsWith(title + " "));
-      if (already) { await native.activate(already); P.leaveFocus = true; return bot(`החלון ${b(already)} כבר פתוח. הבאתי אותו לפנים.${req.where ? ` ההגדרה נמצאת ב: ${b(req.where.replace(/ > /g, " ← "))}.` : ""}`, { meta: "פקודה מהתפריט של Cubase" }); }
+      if (already) { await native.activate(already); P.leaveFocus = true; return bot(`החלון ${b(already)} כבר פתוח. הבאתי אותו לפנים.${trHint}${req.where ? ` ההגדרה נמצאת ב: ${b(req.where.replace(/ > /g, " ← "))}.` : ""}`, { meta: "פקודה מהתפריט של Cubase" }); }
       let opened = null;
       for (const end = now() + 2500; now() < end && !opened; ) { await sleep(200); opened = ((await native.windows()) || []).find((w) => !r.before.includes(w)) || null; }
       P.leaveFocus = !!opened;   // the dialog stays in front for the user
-      const where = /Editor$/i.test(r.item.path) ? "" : req.where ? ` ההגדרה נמצאת ב: ${b(req.where.replace(/ > /g, " ← "))}. את הערך בוחרים שם (את החלונות האלה Copilot עוד לא יודע למלא לבד).` : " ההגדרות בחלון הזה נבחרות בו.";
+      let where = /Editor$/i.test(r.item.path) ? "" : req.where ? ` ההגדרה נמצאת ב: ${b(req.where.replace(/ > /g, " ← "))}. את הערך בוחרים שם (את החלונות האלה Copilot עוד לא יודע למלא לבד).` : " ההגדרות בחלון הזה נבחרות בו.";
       const need = opened ? "" : menuNeeds(r.item.path);
       // Preferences is modal (live run 55): while it is open Cubase takes no command, so the user is told to close it
       const modalNote = opened && /^Preferences/i.test(opened) ? " כל עוד חלון Preferences פתוח, Cubase לא מקבל פקודות אחרות, אז כדאי לסגור אותו (OK או Cancel) לפני הבקשה הבאה." : "";
-      return bot(opened ? `פתחתי את ${label}.${where}${modalNote}` : `שלחתי ל-Cubase: ${label}, אבל לא נפתח חלון.${need ? ` כנראה צריך ${need}.` : " ייתכן שהוא כבר פתוח או שהפקודה לא זמינה עכשיו."}${req.where ? where : ""}`, { meta: "פקודה מהתפריט של Cubase" });
+      return bot(opened ? `פתחתי את ${label}.${trHint || where}${modalNote}` : `שלחתי ל-Cubase: ${label}, אבל לא נפתח חלון.${need ? ` כנראה צריך ${need}.` : " ייתכן שהוא כבר פתוח או שהפקודה לא זמינה עכשיו."}${req.where ? where : ""}`, { meta: "פקודה מהתפריט של Cubase" });
     }
     // Project > Add Track > Folder/Marker/…: these open Cubase's Add Track dialog (live run 42); the user asked for the
     // track, so its Add Track button is pressed, as for audio tracks.
@@ -4386,7 +4401,11 @@ async function menuCmd(req, text) {
       bot(`בוצע: ${label}${scope}.`, { meta: "נקרא בחזרה מרשימת הערוצים" });
       return remember(leafOf(r.item.path), [async () => { const u = await runMenuPath("Edit > Undo"); await sleep(600); await refreshChannels(); return u.ok && P.channels.length === n0; }]);
     }
-    bot(`בוצע: ${label}${scope}.${req.where ? ` משם: ${b(req.where.replace(/ > /g, " ← "))}.` : ""}`, { meta: "פקודה מהתפריט של Cubase" });
+    // what a command needs to do anything, said (batch M10: a fade with nothing selected did nothing, the reply the same)
+    const NEEDS = { "Audio > Fade In to Cursor": "הפייד נמתח מתחילת האירוע המסומן עד הסמן, אז הסמן צריך לעמוד בתוך האירוע. בלי אירוע מסומן לא קורה כלום.",
+      "Audio > Fade Out to Cursor": "הפייד נמתח מהסמן עד סוף האירוע המסומן, אז הסמן צריך לעמוד בתוך האירוע. בלי אירוע מסומן לא קורה כלום." };
+    const need = NEEDS[String(req.path || "").replace(/\.\.\.$/, "")];
+    bot(`${need ? "שלחתי" : "בוצע"}: ${label}${scope}.${req.where ? ` משם: ${b(req.where.replace(/ > /g, " ← "))}.` : ""}${need ? " " + need : ""}`, { meta: "פקודה מהתפריט של Cubase" });
     if (req.kind === "edit") return rememberCubaseUndo(leafOf(r.item.path));
     // a mode ("Transport > Audio Record Mode > Replace"): "בטל" asks which mode to go back to; Cubase's menu doesn't
     // say which one was on before (live run 47: "בטל" removed older inserts instead)
