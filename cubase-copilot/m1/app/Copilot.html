@@ -2333,7 +2333,7 @@ async function autoInsert(ch, name, named, cat) {
   const installedExact = (installedEffects() || []).some((x) => x.name.toLowerCase() === String(name).toLowerCase());
   if (named && !shownIs(r.name, name) && installedExact && (await pickInSelector(ch, where, r, name))) return true;
   if (named && !shownIs(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט", installedExact);
-  else bot(`פתחתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
+  else bot(`הוספתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
   // a message of the plug-in's own (AmpliTube 5's "שגיאה" OK/Cancel, M1 sweep): said, never answered for the user
   const pop = (((await native.windows()) || []).filter((w) => w && !before.includes(w) && !w.startsWith(CHANNEL_SETTINGS.prefix) && !/: Ins\. \d+ - /.test(w) && !/^(Cubase|MixConsole)/.test(w)));
   if (pop.length) bot(`${b(r.name)} פתח חלון הודעה משלו (${esc(pop.join(", "))}). לא לחצתי עליו: כדאי לקרוא מה כתוב בו. בדרך כלל זו הודעת רישיון או הפעלה של היצרן.`, { err: true });
@@ -2866,6 +2866,7 @@ async function addMany(jobs, raw) {
   bot(`נוספו ${added} ערוצים (עכשיו יש ${P.channels.length}).`);
 }
 async function addTrack(t, raw, opts = {}) {
+  if (!opts.instrument && ASKING_RE.test(String(raw))) return askedNotDone(raw);
   const inst = opts.instrument || instrumentOf(t.replace(/ בשם .*$/, " "));   // "...בשם 303" is a name, not an instrument
   const type = inst || /(אינסטרומנט|instrument|כלי|סינת|סינט)/.test(t) ? "addInstrument" : /(מידי|midi)/.test(t) ? "addMidi" : /(גרופ|group|קבוצה)/.test(t) ? "addGroup" : /(אפקט|fx|ריטרן|return)/.test(t) ? "addFx" : "addAudio";
   const cat = catOf(t);
@@ -3849,6 +3850,7 @@ const MENU_HE = [
   [/ (תדביק|גלו|glue|תחבר את הקטעים) /, "Edit > Glue", "edit"],
   [/ (תנעל|נעל|lock) .*(קטע|אירוע|event)? /, "Edit > Lock...", "edit"],   // no dialog appears; it locks at once (tester)
   [/ (תשתיק את הקטע|mute event|תשתיק אירוע) /, "Edit > Mute", "edit"],
+  [/ (זום|zoom) .*(כל הפרויקט|כל השיר|הכל|full|whole|entire)| (zoom full|זום פול|תראה את כל הפרויקט|להראות את כל הפרויקט) /, "Edit > Zoom > Zoom Full", "view"],   // live batch G
   [/ (זום אין|תתקרב|zoom in|תגדיל תצוגה) /, "Edit > Zoom > Zoom In", "view"],
   [/ (זום אאוט|תתרחק|zoom out|תקטין תצוגה) /, "Edit > Zoom > Zoom Out", "view"],
   [/ (זום מלא|תראה את כל השיר|zoom full|תראה הכל) /, "Edit > Zoom > Zoom Full", "view"],
@@ -4550,7 +4552,12 @@ async function sendEditCmd(req, t, text) {
 function routingRequest(t, text) {
   // an installed plug-in's name holds no routing word ("Input Filter", Steinberg built-ins batch 2)
   if (literalEffect(text)) { const lf = literalEffect(text); t = " " + String(t).replace(nameRe(lf), " ") + " "; text = String(text).replace(nameRe(lf), " "); }
-  const target = (String(text).match(/(?:ל-?|אל |to )\s*([A-Za-z0-9][A-Za-z0-9 \-]*[A-Za-z0-9])\s*$/i) || [])[1] || (/(no bus|בלי כניסה|ללא כניסה|לנתק)/.test(t) ? "No Bus" : null);
+  // "לגרופ Drums", "לערוץ הגרופ Drums", "to the group Drums" (live batch G: only "ל-Drums" was read)
+  const target = (String(text).match(/(?:ל-?|אל |to )\s*(?:(?:ה|the )?(?:ערוץ |channel )?(?:ה)?(?:גרופ|גרופּ|קבוצה|group|באס|bus|ערוץ|channel) )?([A-Za-z0-9][A-Za-z0-9 \-]*[A-Za-z0-9])\s*[?.!]?\s*$/i) || [])[1] || (/(no bus|בלי כניסה|ללא כניסה|לנתק)/.test(t) ? "No Bus" : null);
+  // "לאן הקיק מנותב?" / "where is the kick routed": the output, read
+  if (/(מנותב|מנותבת|מנותבים|routed|לאן .*(יוצא|הולך))/.test(t) && !/(כניסה|אינפוט|input)/.test(t)) return { page: 1, label: "Output", want: {} };
+  // "תחזיר את הקיק ל-Stereo Out": back to the main output, no routing word said
+  if (target && /^(stereo|stereo out|main|main out|master)$/i.test(target.trim()) && / [וה]?(תחזיר|תחזור|החזר|תנתב|נתב|תשלח|שלח|תעביר|העבר) /.test(t) && !/(סנד|send)/.test(t)) return { page: 1, label: "Output", want: { value: target } };
   if (/(מוניטור|מוניטורינג|monitor)/.test(t)) return { page: 2, label: "Monitor", want: { on: !OFF_RE.test(t) } };
   const gainTo = (String(text).match(/(?:ל-?|to )\s*(-?\d+(?:\.\d+)?)\s*(?:db|דציבל|דיבי)?\s*$/i) || [])[1];
   if (/(גיין|gain)/.test(t) && /(כניסה|אינפוט|input|גיין)/.test(t) && gainTo != null && !/ [וה]?(תוריד|הורד|תנמיך|תעלה|העלה|תגביר) .* ב-?\s*\d/.test(t)) return { page: 4, label: "Input Gain", want: { db: parseFloat(gainTo) } };
@@ -4787,7 +4794,7 @@ async function eqCmd(req, t, text) {
 }
 async function routingCmd(req, t) {
   if (drv.kind !== "mackie" || !drv.routing) return bot("ניתוב עובד דרך Mackie Control בתוך Cubase.");
-  const tt = req.want && req.want.value ? t.replace(new RegExp("(ל-?|אל |to )\\s*" + reEsc(String(req.want.value).toLowerCase()) + "\\s*$"), " ") : t;
+  const tt = req.want && req.want.value ? t.replace(new RegExp("(ל-?|אל |to )\\s*(?:(?:ה|the )?(?:ערוץ |channel )?(?:ה)?(?:גרופ|קבוצה|group|באס|bus|ערוץ|channel) )?" + reEsc(String(req.want.value).toLowerCase()) + "\\s*[?.!]?\\s*$"), " ") : t;
   return withTarget(tt, `לשנות ${req.label}`, async (chs) => {
     for (const ch of chs.slice(0, 4)) {
       const r = await drv.routing(ch, req.page, req.want);
@@ -4838,11 +4845,16 @@ async function transportCmd(req, t) {
   }
   where = req.where || (req.all ? " בכל הערוצים" : "");
   // with SHIFT (all channels) the LED shows only the selected channel (live run 42): pressed once, never skipped
+  // "תוסיף מרקר בתיבה 5" (live batch G: the bar was left out): the cursor there first, then the marker
+  if (req.name === "markerAdd" && !req.atBar) {
+    const bm = String(t).match(/ (?:ב|ל|at |in |on )-?(?:ה)?(?:תיבה|בר|bar|measure) ?(\d{1,4}) /i);
+    if (bm) { if (!(await cursorCmd(+bm[1], t))) return; return transportCmd({ ...req, atBar: +bm[1] }, t); }
+  }
   const r = await drv.button(req.name, { shift: !!(req.shift || req.all), want: req.once || req.all ? null : req.want });
   if (req.all) { bot(`החלפתי את ${req.label} בכל הערוצים. בערוץ הנבחר עכשיו: ${r.led == null ? "לא ידוע" : r.led ? "דלוק" : "כבוי"}.`, { meta: "Mackie Control · SHIFT" }); return remember(`${req.label} בכל הערוצים`, [async () => (await drv.button(req.name, { shift: true })).ok]); }
   logLine("mcu", `${req.name} ${JSON.stringify(r)}`);
   if (req.once) {
-    bot(req.name === "markerAdd" ? `הוספתי ${req.label} במקום הסמן.` : `${req.label}.`, { meta: "Mackie Control" });
+    bot(req.name === "markerAdd" ? `הוספתי ${req.label} ${req.atBar ? `בתחילת תיבה ${req.atBar}` : "במקום הסמן"}.` : `${req.label}.`, { meta: "Mackie Control" });
     if (req.undo) rememberCubaseUndo("הוספת מרקר");
     return;
   }
@@ -5047,11 +5059,15 @@ async function sigCmd(text) {
 // anything not a position is left with Escape. { value: [bar, beat, sixteenth, ticks] } or { error }.
 const posText = (x) => { const m = /^\s*(\d+)\s*\.\s*(\d+)\s*\.\s*(\d+)\s*\.\s*(\d+)\s*$/.exec(x || ""); return m ? m.slice(1).map(Number) : null; };
 async function posField(pw, action, text) {
-  if (pw.W < TRANSPORT.minTempoW * pw.s) return { error: "NARROW" };
-  const c = await native.click(pw.title, pw.W / 2 + TRANSPORT.posX * pw.s, pw.H + TRANSPORT.y * pw.s, true, true);
+  if (pw.W < TRANSPORT.minTempoW * pw.s) { logLine("native", `position field: window ${pw.W}px at scale ${pw.s}, too narrow`); return { error: "NARROW" }; }
+  for (let attempt = 0; attempt < 2; attempt++) {
+  const x = pw.W / 2 + TRANSPORT.posX * pw.s, y = pw.H + TRANSPORT.y * pw.s;
+  const c = await native.click(pw.title, x, y, true, true);
+  logLine("native", `position field: double-click ${Math.round(x)},${Math.round(y)} in ${pw.W}x${pw.H} (scale ${pw.s}) → ${JSON.stringify(c)}`);
   if (c && c.result === "covered") return { error: "COVERED" };
+  let last = null;
   for (const end = now() + 1500; now() < end; ) {
-    const e = await native.focusedEdit(pw.title, "read");
+    const e = await native.focusedEdit(pw.title, "read"); last = e;
     if (e && e.ok) {
       const v = posText(e.text);
       if (!v) { await native.focusedEdit(pw.title, "cancel"); logLine("native", `position field: opened "${e.text}", not a position`); return { error: "NO_POS" }; }
@@ -5061,24 +5077,27 @@ async function posField(pw, action, text) {
     }
     await sleep(150);
   }
+  logLine("native", `position field did not open (try ${attempt + 1}): ${JSON.stringify(last)}`);
+  }
   return { error: "NO_POS" };
 }
 // "תזיז את הסמן לתיבה 9", "תקפוץ לבר 17", "go to bar 9" (live batch F)
 const CURSOR_RE = /(?:^| )[וה]?(?:תזיז|הזז|תעביר|העבר|תקפוץ|קפוץ|תלך|לך|תעבור|עבור|move|go|jump)(?: את)?(?: ה?(?:סמן|קרסר|cursor))?(?: to)? (?:ל|אל |ב)?-?ה?(?:תיבה|תיבת|בר|מקום|תקט|bar|measure) ?(?:מספר |number )?(\d{1,4}) /i;
 async function cursorCmd(bar, text) {
   const guide = (why) => bot(`${why}ב-Cubase: לחיצה כפולה על המיקום (למשל 1. 1. 1. 0) בסרגל הטרנספורט, להקליד ${b(bar + ".1.1.0")} ו-Enter.`);
-  if (!native.available()) return guide("את הסמן Copilot מזיז רק כשהוא פתוח כפלאגין בתוך Cubase. ");
+  if (!native.available()) { guide("את הסמן Copilot מזיז רק כשהוא פתוח כפלאגין בתוך Cubase. "); return false; }
   const pw = await projectWindow();
-  if (!pw) return guide("לא מצאתי את חלון הפרויקט של Cubase. ");
+  if (!pw) { guide("לא מצאתי את חלון הפרויקט של Cubase. "); return false; }
   const rd = await posField(pw, "cancel");
-  if (rd.error) return guide(rd.error === "NARROW" ? "חלון הפרויקט צר מכדי להציג את המיקום בסרגל הטרנספורט. " : rd.error === "COVERED" ? "שדה המיקום מוסתר מאחורי חלון אחר. " : "לא הצלחתי לפתוח את שדה המיקום. ");
-  if (rd.value[0] === bar && rd.value[1] === 1 && rd.value[2] === 1 && rd.value[3] === 0) return bot(`הסמן כבר בתחילת תיבה ${b(bar)}.`, { meta: "נקרא משדה המיקום ב-Cubase" });
+  if (rd.error) { guide(rd.error === "NARROW" ? "חלון הפרויקט צר מכדי להציג את המיקום בסרגל הטרנספורט. " : rd.error === "COVERED" ? "שדה המיקום מוסתר מאחורי חלון אחר. " : "לא הצלחתי לפתוח את שדה המיקום. "); return false; }
+  if (rd.value[0] === bar && rd.value[1] === 1 && rd.value[2] === 1 && rd.value[3] === 0) { bot(`הסמן כבר בתחילת תיבה ${b(bar)}.`, { meta: "נקרא משדה המיקום ב-Cubase" }); return true; }
   const set = async (v) => { const r = await posField(pw, "set", v); if (r.error) return null; await sleep(400); const r2 = await posField(pw, "cancel"); return r2.value || null; };
   const after = await set(`${bar}.1.1.0`);
-  if (!after || after[0] !== bar) return botErr(`שלחתי את הסמן לתיבה ${bar}, אבל Cubase מציג ${after ? after.join(".") : "משהו אחר"}.`);
+  if (!after || after[0] !== bar) { botErr(`שלחתי את הסמן לתיבה ${bar}, אבל Cubase מציג ${after ? after.join(".") : "משהו אחר"}.`); return false; }
   bot(`הסמן עבר לתיבה ${b(bar)} (${esc(after.join("."))}).`, { meta: "אומת בשדה המיקום של Cubase" });
   const back = rd.value.join(".");
   remember(`הזזת הסמן לתיבה ${bar}`, [async () => { const v = await set(back); return !!v && v.join(".") === back; }]);
+  return true;
 }
 const TEMPO_ERR = {
   NO_FIELD: "לא הצלחתי לפתוח את שדה הטמפו של Cubase.",
@@ -5476,7 +5495,14 @@ const NOT_YET = [
 // "תפתח סינת רטרולוג ותטען עליו בס": two requests, one after the other.
 const CLAUSE_SPLIT = / ו(?=(?:תטען|תשים|תכבה|תדליק|תשנה|תגביר|תוריד|תעלה|תנמיך|תקבע|תשלח|תפתח|תמחק|תעיף|תוסיף|תשתיק|תזיז) )/;
 // "תשים X על Y": an unknown X is asked about before any channel is touched.
+// A question never adds anything (live batch G: "אילו פריסטים יש לקומפרסור בבס?" put a second Compressor on)
+const ASKING_RE = /^\s*(?:אילו|איזה|איזו|אלו|האם|כמה|לאן|למה|מתי|איך|מה|which|what|how|where|why|is|are|does|do)\s/i;
+function askedNotDone(text) {
+  if (/(פריסט|preset)/i.test(text)) return bot(`את רשימת הפריסטים של פלאגין אני עוד לא קורא, ולא הוספתי כלום. פריסט בשם אני טוען, למשל: ${b("תטען את הפריסט Vocal Comp בקומפרסור של הבס")}. ב-Cubase: בחלון של הפלאגין, שדה הפריסט למעלה.`);
+  return bot(`זו שאלה, אז לא הוספתי כלום. כדי להוסיף אפשר לבקש ישר, למשל: ${b("תוסיף קומפרסור לבס")}.`);
+}
 function insertRequest(t, text, cat) {
+  if (ASKING_RE.test(String(text))) return askedNotDone(text);
   const r = effectRequest(text, cat || null);
   // the effect's own words don't name the channel: "תשים ולהאלה דיליי על הרטרולוג" (live run 34 read "דיליי" as one)
   const tt = channelPart(t, r, cat);
@@ -5791,7 +5817,7 @@ async function useLocal(text, opts) {
   const SWITCH_WORD = { mute: /(מיוט|השתק|שקט|י?ישמע|לשמוע|נשמע|שומע|mute|hear|silen|quiet)/i, unmute: /(מיוט|השתק|מושתק|קול|י?ישמע|לשמוע|נשמע|שומע|mute|hear)/i, solo: /(סולו|solo|(^|\s)רק\s|בלבד|לבד|only|alone)/i, unsolo: /(סולו|solo)/i };
   const base = r.intent.split(":")[0];
   if (SWITCH_WORD[base] && !SWITCH_WORD[base].test(text)) { logLine("intent", `${base} without its word: not run`); return false; }
-  if (/^(האם|is |are |does |do )/i.test(String(text).trim()) && !/^(list|status|what|tempo_read)/.test(base)) { logLine("intent", "a question: not run"); return false; }
+  if (ASKING_RE.test(String(text)) && !/^(list|status|what|tempo_read)/.test(base)) { logLine("intent", "a question: not run"); return false; }
   if (r.intent === "unsupported") { if (r.score < 0.6) return false; toTeach(text, "unsupported"); bot("זה מחוץ למה ש-Copilot עושה. אני עוזר בתוך Cubase: ערוצים, מיקס, אפקטים, כלים, טרנספורט והגדרות.", { meta: "הבנה מקומית" }); return true; }
   const cmd = intentCommand(r.intent, text);
   if (!cmd) { if (r.intent === "tempo") { bot(`לאיזה טמפו? למשל: ${b("טמפו 128")}`, { meta: "הבנה מקומית" }); return true; } return false; }
@@ -5841,9 +5867,11 @@ function offerToLearn(text, changed) {
   // a new request that shares nothing with the one not understood isn't the same request said another way ("ומוט קיקה"
   // then "תפתח ערוץ אודיו", Daniel's mic test 2026-12-09)
   const sk = (w) => (/[\u05d0-\u05ea]/.test(w) ? skelHe(w.replace(/^[והבלמש](?=[\u05d0-\u05ea]{3})/, "")) : skelEn(w));
-  const ws = (x) => norm(x).split(/\s+/).filter((w) => w.length >= 3 && !/^(את|של|על|לי|the|to|on|of|תעשה|תפתח)$/.test(w)).map(sk).filter(Boolean);
+  // the verbs don't count: "תחזיר" and "תוסיף" are one letter apart as sounds (live batch G offered to learn
+  // "תחזיר את הסנר ל-Stereo Out" as "תוסיף מרקר")
+  const ws = (x) => norm(x).split(/\s+/).filter((w) => w.length >= 3 && !/^(את|של|על|לי|the|to|on|of|תעשה|תפתח)$/.test(w) && !/^[ו]?ת[\u05d0-\u05ea]{3,}$/.test(w)).map(sk).filter(Boolean);
   const a = ws(u.text), b2 = ws(text);
-  if (!a.some((x) => b2.some((y) => x === y || (x.length >= 3 && lev(x, y) <= 1)))) return;
+  if (!a.some((x) => b2.some((y) => x === y || (x.length >= 4 && lev(x, y) <= 1)))) return;
   ask(`ללמוד ש-${b(u.text)} זה כמו ${b(text)}?`, [["y", "כן, ללמוד"], ["-", "לא"]], (v) => (v === "-" ? bot("בסדר, לא למדתי.") : teach(u.text, text)));
 }
 function memoSet(text, command, taught = false) {
@@ -5960,7 +5988,7 @@ function honestGuard(t, text) {
   const menu = (path) => () => menuCmd({ path, kind: menuKind(path), danger: false }, text);
   const say = (msg) => () => { toTeach(text, "guided"); return bot(msg + " לא שיניתי כלום."); };
   const has = (re) => re.test(t);
-  { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return cursorCmd(+cm[1], text); }   // live batch F
+  { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return () => cursorCmd(+cm[1], text); }   // live batch F (a function, as every guard: live run on a00cc5c threw)
   if (has(/ [וה]?(לך|תלך|תעבור|עבור|תקפוץ|קפוץ|go|jump) (ל|אל |to )?-?(תיבה|בר|bar|מקום|מיקום) ?\d+ /) || has(/ [וה]?(לך|תלך|תעבור|תקפוץ|קפוץ) לתיבה ?\d+ /)) return say(`מעבר לתיבה מסוימת אני עוד לא עושה. ב-Cubase: לחיצה כפולה על שדה המיקום בטרנספורט, להקליד את התיבה ו-Enter, או מרקר (למשל "תלך למרקר 3").`);
   if (/^ (ביטול|cancel) $/.test(t)) return () => bot(`אין עכשיו שאלה פתוחה לבטל. כדי לבטל את הפעולה האחרונה שעשיתי: "בטל".`);
   // MIDI batch (tester on 32dc40b). A note or CC deletion never becomes a channel's removal; it asks first.
@@ -6167,6 +6195,17 @@ async function runCommand(text, opts = {}) {
     const k = !opts.intent && memoGet(text);
     if (k && k.taught) return runTaught(text, k.command, opts);
   }
+  // "איך מוסיפים ריוורב לווקאל?" (live batch G): the request said as a command, offered to run
+  if (!opts.howTo) {
+    const HOW = { מוסיפים: "תוסיף", מוסיף: "תוסיף", שמים: "תשים", פותחים: "תפתח", פותח: "תפתח", מוחקים: "תמחק", מורידים: "תוריד", מעלים: "תעלה", משתיקים: "תשתיק", מגבירים: "תגביר", מנמיכים: "תנמיך",
+      משנים: "תשנה", שולחים: "תשלח", מכבים: "תכבה", מדליקים: "תדליק", מנתבים: "תנתב", מקליטים: "תקליט", מחמשים: "תחמש", טוענים: "תטען", יוצרים: "תיצור", מזיזים: "תזיז", עושים: "תעשה", מוסיפה: "תוסיף" };
+    const hm = String(text).trim().match(/^איך (?:אני |אפשר |אפשר ל|עושים |מה )?(\S+) (.+?)\s*\??$/);
+    if (hm && HOW[hm[1]]) {
+      const cmd = HOW[hm[1]] + " " + hm[2];
+      return ask(`אפשר פשוט לבקש ממני: ${b(cmd)}. לעשות את זה עכשיו?`, [["y", "כן, לעשות"], ["n", "לא"]], (v) => (v === "y" ? runCommand(cmd, { howTo: true }) : bot("לא עשיתי כלום.")));
+    }
+  }
+  if (ASKING_RE.test(String(text)) && /(פריסט|preset)/i.test(text)) return askedNotDone(text);
   // "ערוץ" misheard before a channel type ("תפתח הרוץ אודיו" made an FX channel with RareSE, Daniel's mic test 2026-12-09)
   { const fx = String(text).replace(/(^|\s)(?:ה?א?רוץ|הארוץ|אירוץ|הערוץ)(?=\s+(?:אודיו|audio|מידי|midi|אפקט|אפקטים|fx|קבוצה|גרופ|group|אינסטרומנט|instrument|סינת))/gi, "$1ערוץ");
     if (fx !== String(text)) { logLine("he", `"${text}" → "${fx}"`); text = fx; } }
@@ -6347,6 +6386,7 @@ async function runCommand(text, opts = {}) {
     if (settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
     const presetWord = / [והבל]?(פריסט|פריסטים|preset|סאונד|צליל) /.test(t);
     const preset = presetWord || (!cat0 && !effectNamed(text)) ? presetRequest(t, text) : null;   // 'תטען בדיליי את הפריסט "Ping Pong"' (live run 30)
+    if (preset && ASKING_RE.test(String(text))) return askedNotDone(text);   // "אילו פריסטים יש לקומפרסור בבס?" (live batch G)
     if (preset) return loadPresetCmd(t, text, preset);
     // "תכבה את הקומפרסור בבס" / "תעקוף את הדיליי": that insert off (on: "תדליק את …"), not removed
     // "תבטל bypass ל-X" / "תוריד את העקיפה": the insert back on (tester, regression pass: it said "כבר כבוי")

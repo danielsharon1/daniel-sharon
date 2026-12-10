@@ -237,7 +237,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.selectorBehindOnce = true; window.__mcu.S.chsAutoCloseOnce = true; });
     await say("תשים קומפרסור על ערוץ 1");
     await until(`T("Kick").inserts[0] === "Compressor"`, 25000);
-    await page.locator(".msg.bot", { hasText: "פתחתי Compressor ב-Insert 1" }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: "הוספתי Compressor ב-Insert 1" }).last().waitFor({ timeout: 20000 });
     await noWindowsLeft();
     if (!(await page.evaluate(() => window.__mcu.S.editors.includes("Kick: Ins. 1 - Compressor")))) throw new Error("editor not open");
     if ((await page.evaluate(() => window.__mcu.S.activated)) !== "Kick: Ins. 1 - Compressor") throw new Error("editor not brought to the front");
@@ -246,7 +246,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.byName("Vocal Chop").inserts[0] = "StereoDelay"; });
     await say("תשים רוורב על ערוץ 6");
     await until(`T("Vocal Chop").inserts[1] === "RoomWorks"`, 25000);
-    await page.locator(".msg.bot", { hasText: "פתחתי RoomWorks ב-Insert 2" }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: "הוספתי RoomWorks ב-Insert 2" }).last().waitFor({ timeout: 20000 });
     if (await page.evaluate(() => window.__mcu.S.editors.some((e) => e.includes("Ins. 1 - StereoDelay")))) throw new Error("toggled slot 1's editor");
     await say("בטל");
     await until(`!T("Vocal Chop").inserts[1] && T("Vocal Chop").inserts[0] === "StereoDelay"`, 25000);
@@ -333,7 +333,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.busyAfterInsert = 2500; });
     const n = await page.evaluate(() => window.__raised || 0);
     await say("תשים פרו קיו על ערוץ 5");
-    await page.locator(".msg.bot", { hasText: "פתחתי Pro-Q 3 ב-Insert 1" }).last().waitFor({ timeout: 40000 });
+    await page.locator(".msg.bot", { hasText: "הוספתי Pro-Q 3 ב-Insert 1" }).last().waitFor({ timeout: 40000 });
     await page.evaluate(() => { window.__mcu.S.busyAfterInsert = 0; });
     if (await page.locator(".msg.bot", { hasText: "Left-Right" }).count()) throw new Error("read the PAN header as a slot");
     await page.waitForFunction((k) => (window.__raised || 0) > k, n, { timeout: 5000 }).catch(() => { throw new Error("Copilot not raised above the too-wide editor"); });
@@ -342,14 +342,14 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   await check("a plugin that is slow to show in its slot: read back again, not reported as failed (Replika, live run 22)", async () => {
     await page.evaluate(() => { window.__mcu.S.slowSlotOnce = 3000; });
     await say("תשים קומפרסור על ערוץ 4");
-    await page.locator(".msg.bot", { hasText: "פתחתי Compressor ב-Insert 1" }).last().waitFor({ timeout: 30000 });
+    await page.locator(".msg.bot", { hasText: "הוספתי Compressor ב-Insert 1" }).last().waitFor({ timeout: 30000 });
     await say("בטל"); await until(`!S.tracks[3].inserts[0]`, 25000);
   });
   await check("'תשים לימיטר על הסטריאו אאוט' (Cubase closes the window by itself 4 times first): Brickwall Limiter in Stereo Out's first free slot (slot 1 = Copilot), views restored; 'בטל' removes it even when a view switch is lost", async () => {
     await page.evaluate(() => { window.__mcu.S.chsAutoClose = 4; });
     await say("תשים לימיטר על הסטריאו אאוט");
     await until(`S.master[1] === "Brickwall Limiter" && S.master[0] === "Copilot"`, 30000);
-    await page.locator(".msg.bot", { hasText: "פתחתי Brickwall Limiter ב-Insert 2 של Stereo Out" }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: "הוספתי Brickwall Limiter ב-Insert 2 של Stereo Out" }).last().waitFor({ timeout: 20000 });
     await noWindowsLeft();
     await page.evaluate(() => { window.__mcu.S.loseShiftOnce = true; });
     await say("בטל");
@@ -360,7 +360,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   await check("a failed undo keeps its entry: the next 'בטל' retries it, not an earlier action (live run 17)", async () => {
     await say("תשים קומפרסור על ערוץ 3");
     await until(`T("Lead Synth").inserts[0] === "Compressor"`, 25000);
-    await page.locator(".msg.bot", { hasText: "פתחתי Compressor ב-Insert 1 של" }).last().waitFor({ timeout: 20000 });
+    await page.locator(".msg.bot", { hasText: "הוספתי Compressor ב-Insert 1 של" }).last().waitFor({ timeout: 20000 });
     await page.evaluate(() => { window.__mcu.S.editDeaf = true; });
     const k = await page.locator(".msg.bot", { hasText: "ניסיתי לבטל" }).count();
     await say("בטל");
@@ -698,7 +698,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const S = () => page.evaluate(() => window.__mcu.S);
     await sayWait("תביא לי קיק מספלייס", /מצאתי \d+ סאונדים/);
     const imp0 = ((await S()).imported || []).length;
-    await sayWait("תשים ולהאלה רום על ערוץ 1", /פתחתי ValhallaRoom ב-Insert \d+ של/);
+    await sayWait("תשים ולהאלה רום על ערוץ 1", /הוספתי ValhallaRoom ב-Insert \d+ של/);
     if (((await S()).imported || []).length !== imp0) throw new Error("a sample was imported");
     await sayWait("תעלה את ה-Decay בוולהאלה ל-3", /decay 2\.00 s → (2\.9\d|3\.0\d) s/);
     await sayWait("תוריד את הדיקיי בוולהאלה", /decay \S+ s → \S+ s/);
@@ -728,7 +728,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   await check("live run 59: plug-ins by Hebrew nicknames (פרו-סי, סאטורן, אופטו, פרש אייר, מיני קורג); 'ה-Decay' is ValhallaRoom's, not DC1A3; 'High Air'; 'תוריד את Pro-Q 3' removes; Cubase's Discard question answered; a nudge isn't a jump; 'בטל' after a question; 'טרק סינת עם miniKORG'; a plug-in without Mackie parameters opens its window", async () => {
     const S = () => page.evaluate(() => window.__mcu.S);
     const kick = async () => (await S()).tracks[0].inserts.filter(Boolean);
-    await sayWait("תשים ולהאלה רום על ערוץ 1", /פתחתי ValhallaRoom ב-Insert \d+ של/);
+    await sayWait("תשים ולהאלה רום על ערוץ 1", /הוספתי ValhallaRoom ב-Insert \d+ של/);
     await sayWait("תעלה את ה-Decay בוולהאלה ל-3", /ValhallaRoom ב-\S+: decay 2\.00 s → (2\.9\d|3\.0\d) s/);
     await sayWait("תעלה את lateMod בוולהאלה", /יש 2 הגדרות בשם lateMod/);
     await sayWait("lateMod 2", /lateMod 0\.50 → 0\.5[5-9]|lateMod 0\.50 → 0\.6\d/);
@@ -767,7 +767,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if (!(await page.evaluate(() => soundMatch("פרו-סי", ["Fresh Air", "FabFilter Pro-C 2"])[0].name === "FabFilter Pro-C 2"))) throw new Error("פרו-סי is Fresh Air");
     // live run 60: "masterdesk" isn't the master; a plug-in's own message after insert is said, not answered
     if (await page.evaluate(() => saysMaster(" תוסיף bx_masterdesk לערוץ 1 ") || !saysMaster(" תוסיף לימיטר למאסטר ") || !saysMaster(" put a limiter on the master "))) throw new Error("saysMaster");
-    await sayWait("תוסיף bx_masterdesk לערוץ 1", /פתחתי bx_masterdesk ב-Insert \d+ של Kick/);
+    await sayWait("תוסיף bx_masterdesk לערוץ 1", /הוספתי bx_masterdesk ב-Insert \d+ של Kick/);
     await page.evaluate(() => { window.__mcu.S.popupOn = "bx_masterdesk"; });
     await sayWait("תוסיף bx_masterdesk לערוץ 2", /bx_masterdesk פתח חלון הודעה משלו \(שגיאה\)/);
     await page.evaluate(() => { const S = window.__mcu.S; S.popupOn = null; S.openWindows = (S.openWindows || []).filter((w) => w !== "שגיאה"); });
@@ -777,7 +777,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const S = () => page.evaluate(() => window.__mcu.S);
     const nT = (await S()).tracks.length;
     if (await page.evaluate(() => soundMatch("פרו-קיו", ["Pro-C 2", "Pro-Q 3", "FabFilter Pro-Q 3"])[0].name !== "Pro-Q 3" || soundMatch("פרו-סי", ["Fresh Air", "Pro-C 2"])[0].name !== "Pro-C 2" || productOf("FabFilter Pro-C 2 (Mono)") !== productOf("Pro-C 2"))) throw new Error("names");
-    await sayWait("תוסיף פרו-קיו לערוץ 2", /פתחתי (FabFilter )?Pro-Q 3 ב-Insert \d+ של /);
+    await sayWait("תוסיף פרו-קיו לערוץ 2", /הוספתי (FabFilter )?Pro-Q 3 ב-Insert \d+ של /);
     await sayWait("תעלה את ה-Output Level בפרו-קיו ב-2", /OutputL 0\.0 dB → [12]\.\d dB/);
     const said = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].slice(-2).map((m) => m.textContent).join(" "));
     if (/OutputP|GainSca/.test(said)) throw new Error("another parameter changed too: " + said.slice(0, 200));
@@ -808,12 +808,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
   await check("M1 sweep batch 3: Graillon 2 shows as 'Auburn Sounds Gr2-64' and is still Graillon 2 (list, remove); 'Guitar Rig 6' on a channel is an insert, not a guitar track; 'I Wish' and 'MAGC' as written don't ask", async () => {
     const S = () => page.evaluate(() => window.__mcu.S);
     const nT = (await S()).tracks.length;
-    await sayWait("תוסיף Graillon 2 לערוץ 5", /פתחתי Auburn Sounds Gr2-64 ב-Insert \d+ של /);
+    await sayWait("תוסיף Graillon 2 לערוץ 5", /הוספתי Auburn Sounds Gr2-64 ב-Insert \d+ של /);
     await sayWait("מה אפשר לשנות ב-Graillon 2?", /Auburn Sounds Gr2-64 (לא חושף|של)/);
     await sayWait("תסיר את Graillon 2 מערוץ 5", /הסרתי את Auburn Sounds Gr2-64/);
-    await sayWait("תוסיף Guitar Rig 6 לערוץ 5", /פתחתי Guitar Rig 6 ב-Insert/);
-    await sayWait("תוסיף I Wish לערוץ 5", /פתחתי I Wish ב-Insert/);
-    await sayWait("תוסיף MAGC לערוץ 5", /פתחתי MAGC ב-Insert/);
+    await sayWait("תוסיף Guitar Rig 6 לערוץ 5", /הוספתי Guitar Rig 6 ב-Insert/);
+    await sayWait("תוסיף I Wish לערוץ 5", /הוספתי I Wish ב-Insert/);
+    await sayWait("תוסיף MAGC לערוץ 5", /הוספתי MAGC ב-Insert/);
     if ((await S()).tracks.length !== nT) throw new Error("a track was added");
     for (const n of ["Guitar Rig 6", "I Wish", "MAGC"]) await sayWait(`תסיר את ${n} מערוץ 5`, new RegExp("הסרתי את " + n));
     // "מה אפשר" isn't MPhaser; "Mix" in a plug-in without one says so (MCompressor's "Maximiz" isn't it)
@@ -1811,6 +1811,24 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // pan words with a plug-in parameter learned before stay the channel's pan (live: "לא מצאתי Tape MELLO-FI")
     await sayWait("תזיז את ההיי האטס 30 אחוז שמאלה", /Hats: Pan .*→ -30/);
     await sayWait("תחזיר את הפאן של ההיי האטס למרכז", /Hats: Pan/);
+  });
+  await check("live batch G: questions never add (presets), how-to offers the command, Zoom Full, a marker at bar N, output to a group by name, the routing read", async () => {
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
+    const ins0 = await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => t.inserts)));
+    await sayWait("אילו פריסטים יש לקומפרסור בבס?", /רשימת הפריסטים/);
+    await sayWait("איזה ריוורב כדאי לשים על הווקאל?", /זו שאלה, אז לא הוספתי כלום/);
+    if ((await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => t.inserts)))) !== ins0) throw new Error("a question changed the inserts");
+    await sayWait("איך משתיקים את הקיק?", /אפשר פשוט לבקש ממני: תשתיק את הקיק/);
+    await page.locator(".msg.bot button", { hasText: "כן, לעשות" }).last().click();
+    await until(`T("Kick").mute === true`);
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    { const k = (await runs()).length; await sayWait("תעשה זום על כל הפרויקט", /Zoom Full/); if (!(await runs()).slice(k).includes("Edit > Zoom > Zoom Full")) throw new Error("no Zoom Full"); }
+    await sayWait("תוסיף מרקר בתיבה 5", /הוספתי מרקר בתחילת תיבה 5/);
+    if ((await page.evaluate(() => window.__mcu.S.pos || [1])) [0] !== 5) throw new Error("cursor not at bar 5");
+    await sayWait("תזיז את הסמן לתיבה 1", /תיבה 1/);
+    await sayWait("לאן הקיק מנותב?", /Output של Kick: Stereo/);
+    await sayWait("תנתב את הקיק לגרופ Group1", /Output של Kick: Stereo → Group1/);
+    await sayWait("תחזיר את הקיק ל-Stereo Out", /Output של Kick: Group1 → Stereo/);
   });
   await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
     await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
