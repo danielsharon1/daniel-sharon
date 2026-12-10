@@ -265,6 +265,30 @@ preparation one after the other, then both trainings at full speed, 72 s a round
 - Daniel was sent `hebrew-layer-listen\round4`: his lines (ח test, seed 22, every take complete) four ways: run 4,
   `ch`, ח, Hebrew layer. The three downloaded layers were deleted after the test.
 
+**Daniel listened (round 4):** the Hebrew-script layer is the best of the four. Still wrong: אימבצילים, "אין ממי לחשוש",
+שקרנים, להאשים. The recogniser heard all of them right in that take except אימבצילים (it never writes that word), so
+on these words only his ear can judge.
+
+**Kaggle run 6** (2 h): Hebrew script again, on the 49 clean clips (`real\hebrew_forms.py`): plain, with "x2" lines
+written out, and with phonikud's niqqud on a random quarter of the words, so that a niqqud hint on a hard word would be
+read. 80 rounds. On the ח test, 5 takes each:
+
+| layer | ח test | words he named | Daniel's songs, 12 takes | test lyric |
+| --- | --- | --- | --- | --- |
+| Hebrew layer, run 2 round 80 | 80.2% | 13/25 | 78.9% | 78.5% |
+| run 6 Hebrew, round 80 | 76.4% | 13/25 | 77.2% | 72.7% |
+| run 6 partial niqqud, round 80 | 78.4% | 15/25 | 77.0% | 74.3% |
+| the same, niqqud on the named words only | 62.1% | 5/25 | | |
+
+- Run 6 is no better than run 2 (which also had the 11 clips with the recogniser's lyrics). Niqqud hints make the
+  model skip whole lines, with or without niqqud in training (the same hints with the run 2 layer: 8/25 against 13).
+  Both run 6 layers were deleted after the test.
+- **Hard words in Latin letters inside the Hebrew line** (`lyrics_mix` in `khtest_phon.json`), run 2 layer: שקרנים as
+  `shakranim` was heard right in 5 of 5 takes (1 of 5 in Hebrew); `lehaashim` loses its "le" more often than Hebrew
+  letters; `imbetsilim` is still never written as אימבצילים. Marking the stress with an accent (`shakraním`) did worse.
+  Daniel was sent `hebrew-layer-listen\round5`: the Latin-word version of the very take he heard as file 4, and one
+  more take.
+
 ## Status before training (2026-12-09)
 
 - **Songs** (`D:\vf-build\train\real\realsongs.py`): 33 videos on his channel are not VORTEX tracks; 8 of them are
