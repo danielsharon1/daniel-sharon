@@ -206,6 +206,37 @@ phonikud: niqqud, stress, then Latin letters, e.g. "omrím telékh shalósh shan
 - Still open: the lyric encoder (frozen now) reads unvocalised Hebrew. Training it needs the prepared tensors to keep
   the lyric embeddings, the trainer to run the encoder, and `ace-synth` to merge `encoder.*` adapters.
 
+**Daniel listened (2026-12-10):** the Latin layer was the best of the three, but none was good enough: ידיים, רגליים and
+words ending in -ים / -יים were said wrong. So the notebook went back to `LYRICS = 'roman'`, with the Latin form fixed
+where phonikud got Daniel's words wrong (`romanize.py` v2, 460 of 1079 lines changed):
+
+- -ayim words (a list of duals, or niqqud patah + hiriq + yod + mem) are stressed on the last "a": yadáyim, ragláyim,
+  shamáyim, máyim. Plurals in -im / -ot / -ut are stressed on the ending: anashím, khaverím, khalomót.
+- Daniel's shortenings and slang the model misread get a fixed spelling (תה → ta, אנלא → anló, יו נואו איט → yu nóu it);
+  "x2" repeat marks are dropped instead of being sung; doubled consonants and phonikud's stray "ie" are cleaned up.
+- `CLEAN = True` leaves out the 11 clips whose lyrics are the recogniser's words, so run 4 trained on 49 clips.
+
+**Kaggle run 4** (80 rounds, 1 h 52 min, 49 clips), sung from the fixed Latin form, 12 takes at 1.5 times:
+
+| | letters heard | words heard that are right | against the Hebrew layer, take by take |
+| --- | --- | --- | --- |
+| none | 76.4% | 84.1% | -2.4, better in 5 of 12 (standard error 1.8) |
+| Hebrew layer, run 2 round 80 | 78.9% | 84.0% | |
+| Latin layer, run 3 round 80 | 73.2% | 81.0% | |
+| fixed Latin layer, run 4 round 40 | 75.2% | 85.1% | -3.7, better in 4 of 12 (2.4) |
+| fixed Latin layer, run 4 round 80 | 76.0% | 85.6% | -2.8, better in 6 of 12 (2.8) |
+
+- The fix lifts the Latin layer by about 3 points and gives the most words right of any version, but the recogniser
+  still hears a little more with the Hebrew layer. Words that run 3 got wrong are now heard right in the same take:
+  "כולם פה שקרנים" (was "שתי הקרנים"), "גם הגברים" (was "הקברים").
+- A test lyric written for this, not from Daniel's songs, with the words he named (`real\dataset\wordtest.json`,
+  `VF_SET=wordtest`; 24 s, sung for 36 s, the caption of the held-out verse, 2 takes): none 55.2%, Hebrew layer 78.5%,
+  run 4 round 40 81.2%, round 80 82.2%. In run 4's seed 22 take ידיים, רגליים, עיניים, שמיים, צהריים, פעמיים, אנשים and
+  חברים אמיתיים are all heard right; מים comes out "מועים" and הפחדים "הבחרים". In seed 11 it skips the first lines.
+- Daniel was sent `hebrew-layer-listen\round3`: the test lyric three ways (none, Hebrew layer, run 4 round 80, seed 22)
+  and the run 4 take of the song he heard in round 2. Both downloaded run 4 layers were deleted after the test; they are
+  still in the run's output on Kaggle.
+
 ## Status before training (2026-12-09)
 
 - **Songs** (`D:\vf-build\train\real\realsongs.py`): 33 videos on his channel are not VORTEX tracks; 8 of them are

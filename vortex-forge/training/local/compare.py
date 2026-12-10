@@ -17,15 +17,16 @@ HERE = Path("D:/vf-build/train/real")
 LONGER = float(os.environ.get("VF_LONGER", "1"))   # more time than Daniel took, for a slower singer
 SEEDS = tuple(int(x) for x in os.environ.get("VF_SEEDS", "11,22,33").split(","))   # more seeds: a steadier average
 MODELS = "C:/VortexForge/models"
+SET = os.environ.get("VF_SET", "heldout")          # or "wordtest": pairs and plurals, judged by Daniel's ear
 
 
 def main(tag, adapters=None, adapter=None, scale=1.0):
     out = HERE / "compare" / tag
     out.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "PATH": r"D:\vf-build\cpp\env\Library\bin;" + os.environ["PATH"]}
-    held = json.loads((HERE / "dataset/heldout.json").read_text(encoding="utf-8"))
+    held = json.loads((HERE / f"dataset/{SET}.json").read_text(encoding="utf-8"))
     form = os.environ.get("VF_LYRICS", "")              # "roman" or "niqqud": sung from romanize.py's form, judged on the Hebrew
-    sung = {x["name"]: x[f"lyrics_{form}"] for x in json.loads((HERE / "dataset/heldout_phon.json").read_text(
+    sung = {x["name"]: x[f"lyrics_{form}"] for x in json.loads((HERE / f"dataset/{SET}_phon.json").read_text(
         encoding="utf-8"))} if form else {}
     rf = out / "results.json"
     res = json.loads(rf.read_text(encoding="utf-8")) if rf.exists() else {}
