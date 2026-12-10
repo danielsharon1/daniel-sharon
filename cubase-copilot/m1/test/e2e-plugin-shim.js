@@ -1893,7 +1893,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("לך לתיבה 2 פעמה 3", /הסמן עבר לתיבה 2 פעמה 3/);
     if ((await page.evaluate(() => window.__mcu.S.pos || [1]))[1] !== 3) throw new Error("not on beat 3");
     await sayWait("לך לתיבה 1", /תיבה 1/);
-    await sayWait("תשים את הבס על 6- דציבל", /Bass: .* → ≈-6\.0 dB/);
+    await sayWait("תשים את הסנר על 6- דציבל", /Snare: .* → ≈-6\.0 dB/);
     await sayWait("בטל", /ביטלתי/);
     await sayWait("תשנה את השם של הערוץ השביעי ל-Piano", /→ Piano/);
     await sayWait("בטל", /ביטלתי: שינוי שם/);
