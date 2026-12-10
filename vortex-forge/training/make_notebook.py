@@ -40,7 +40,8 @@ LR = 1e-4
 EPOCHS = 80         # about 60 clips (40 minutes of his songs): more rounds would learn them by heart
 SAVE_EVERY = 10     # a checkpoint every 10 rounds; the best one is chosen on songs it never heard
 MAX_SECONDS = 60    # longest clip used
-LYRICS = 'hebrew'   # 'hebrew', 'roman' (as sung: dataset_phon.json, from real/romanize.py; run 3: no better) or 'both'"""),
+LYRICS = 'roman'    # 'hebrew', 'roman' (as sung: dataset_phon.json, from real/romanize.py) or 'both'
+CLEAN = True        # leave out the clips whose lyrics are the recogniser's words, mistakes included"""),
         ("code", """import glob, json, os, shutil, subprocess, sys, time
 import torch
 
@@ -53,6 +54,8 @@ for s in meta['samples']:                       # wherever Kaggle put the files:
     s['audio_path'] = audio.get(s['filename'], s.get('audio_path', ''))
 missing = [s['filename'] for s in meta['samples'] if not os.path.exists(s['audio_path'])]
 assert not missing, f'{len(missing)} clips missing, e.g. {missing[:3]}'
+if CLEAN:
+    meta['samples'] = [s for s in meta['samples'] if s.get('lyrics_from') != 'recogniser']
 if LYRICS != 'hebrew':                          # the lyrics written as they sound, so the model need not guess vowels
     phon = glob.glob('/kaggle/input/**/dataset_phon.json', recursive=True)
     assert phon, 'No dataset_phon.json in the dataset: upload it, or set LYRICS = "hebrew".'
@@ -70,7 +73,7 @@ if LYRICS != 'hebrew':                          # the lyrics written as they sou
     meta['samples'] = out
 DATA_JSON = '/kaggle/working/dataset.json'
 json.dump(meta, open(DATA_JSON, 'w', encoding='utf-8'), ensure_ascii=False)
-print(len(meta['samples']), 'clips, lyrics:', LYRICS)
+print(len(meta['samples']), 'clips, lyrics:', LYRICS, '(clean)' if CLEAN else '')
 assert torch.cuda.is_available(), 'No GPU: Settings -> Accelerator -> GPU T4'
 for i in range(torch.cuda.device_count()):
     p = torch.cuda.get_device_properties(i)
