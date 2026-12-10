@@ -1857,6 +1857,30 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await until(`T("Kick") && T("Snare")`);
     await sayWait("תבחר את הסנר", /Snare: select = On/);
   });
+  await check("live batch I: disarm phrasings never start recording, all channels except one, all faders reset, volume and parameter questions, an effect taken off, a send level with a trailing minus, a loop over bars, channel phase guided", async () => {
+    const T = (n) => page.evaluate((x) => window.__mcu.byName(x), n);
+    await sayWait("תעשה arm להקלטה לסנר", /Snare: rec = On/);
+    await sayWait("תבטל את ה-arm של הסנר", /Snare: rec = Off/);
+    await sayWait("תעשה arm להקלטה לסנר", /Snare: rec = On/);
+    await sayWait("תכבה את ההקלטה בסנר", /Snare: rec = Off/);
+    if (await page.evaluate(() => window.__mcu.S.recording)) throw new Error("recording started");
+    await sayWait("מה הווליום של הסנר?", /Snare: ≈-?\d/);
+    const kick0 = (await T("Kick")).fader;
+    await sayWait("תוריד את כל הערוצים ב-2 דציבל חוץ מהקיק", /Snare: .* → ≈/);
+    if ((await T("Kick")).fader !== kick0) throw new Error("the Kick changed");
+    await sayWait("תאפס את כל הפיידרים", /Kick: .* → ≈0\.0 dB/);
+    await sayWait("תחזיר את כל הערוצים ל-0 דציבל", /Snare: .* → ≈0\.0 dB/);
+    await sayWait("תוסיף קומפרסור לסנר", /Compressor/);
+    await sayWait("מה ה-attack של הקומפרסור בסנר?", /Attack ב-Compressor של Snare: /);
+    await sayWait("תוסיף דיליי לסנר", /StereoDelay/);
+    await sayWait("תוריד את הדיליי מהסנר", /הסרתי את StereoDelay/);
+    await sayWait("תסיר את הקומפרסור מהסנר", /הסרתי את Compressor/);
+    await sayWait("תפעיל לופ מתיבה 1 עד תיבה 5", /הלופ עכשיו מתיבה 1 עד סוף תיבה 5/);
+    { const S = await page.evaluate(() => ({ l: window.__mcu.S.leftLoc, r: window.__mcu.S.rightLoc, c: window.__mcu.S.cycle }));
+      if (!(Array.isArray(S.l) && S.l[0] === 1 && Array.isArray(S.r) && S.r[0] === 6 && S.c)) throw new Error("locators/cycle: " + JSON.stringify(S)); }
+    await sayWait("תכבה את הלופ", /כבוי/);
+    await sayWait("תהפוך את הפאזה של הסנר", /Phase/);
+  });
   await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
     await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
     const nm = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => /^FX \d+-StereoDelay$/.test(t.name)).map((t) => t.name).pop());

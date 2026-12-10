@@ -351,7 +351,7 @@
       else if (n === 0x57) S.punch = !S.punch;
       else if (n === 0x59) { (S.markers = S.markers || []).push(S.cursor || 0); S.undo.push({ type: "marker" }); }
       else if (n === 0x4A || n === 0x4B) { var k = n === 0x4A ? "autoRead" : "autoWrite", sl = selected(), list = S.shift ? S.tracks : sl ? [sl] : []; var v = !(sl && sl[k]); list.forEach(function (x) { x[k] = v; }); }
-      else if (n === 0x54 || n === 0x55) { if (S.shift) S[n === 0x54 ? "leftLoc" : "rightLoc"] = S.cursor || 0; else S.cursor = S[n === 0x54 ? "leftLoc" : "rightLoc"] || 0; }
+      else if (n === 0x54 || n === 0x55) { if (S.shift) S[n === 0x54 ? "leftLoc" : "rightLoc"] = S.pos ? S.pos.slice() : [1, 1, 1, 0]; else { S.cursor = S[n === 0x54 ? "leftLoc" : "rightLoc"] || 0; if (Array.isArray(S.cursor)) S.pos = S.cursor.slice(); } }
       else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
       S.offset = Math.min(S.offset, maxOff());
       feedback(); return;
