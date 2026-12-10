@@ -518,6 +518,7 @@
         if (S.coverBar && y > PW.h - 40) return { ok: false, result: "covered" };
         if (Math.abs(x - (PW.w - 246)) < 12 && Math.abs(y - (PW.h - 26)) < 10 && !dbl) S.metronome = !S.metronome;
         else if (dbl && S.sigX != null && Math.abs(x - (PW.w / 2 + S.sigX)) < 15 && Math.abs(y - (PW.h - 26)) < 10) S.tempoEdit = { text: S.sig || "4/4", sig: true };
+        else if (dbl && PW.w >= 1500 && Math.abs(x - (PW.w / 2 + 357)) < 40 && Math.abs(y - (PW.h - 26)) < 10) { var p0 = S.pos || [1, 1, 1, 0]; S.tempoEdit = { text: p0[0] + ". " + p0[1] + ". " + p0[2] + ".   " + p0[3], pos: true }; }   // the position display (probe 2026-12-10)
         else if (dbl && Math.abs(x - (PW.w / 2 + 503)) < 25 && Math.abs(y - (PW.h - 26)) < 10) { if (PW.w >= 1500) S.tempoEdit = { text: S.tempo.toFixed(3) }; else S.metronomeSetup = true; }
         return { ok: true, result: "sent" };
       }
@@ -668,6 +669,7 @@
     focusedEdit: function (title, action, text) {
       if ((title !== PROJ && title !== PANEL) || !S.tempoEdit || S.fg !== title) return { ok: false };
       var was = S.tempoEdit.text;
+      if (action === "set" && S.tempoEdit.pos) { var pm = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text); if (pm) S.pos = pm.slice(1).map(Number); S.tempoEdit = null; return { ok: true, text: was }; }
       if (action === "set" && S.tempoEdit.sig) { if (/^\d{1,2}\/(1|2|4|8|16|32)$/.test(text)) S.sig = text; S.tempoEdit = null; return { ok: true, text: was }; }
       if (action === "set") { var v = parseFloat(text); if (v >= 30 && v <= 300) S.tempo = v; S.tempoEdit = null; }
       if (action === "cancel") S.tempoEdit = null;

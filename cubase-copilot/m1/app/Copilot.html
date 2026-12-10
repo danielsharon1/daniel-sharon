@@ -3216,6 +3216,7 @@ async function applySetting(t, text, cat) {
   if (compIn) { fxText = compIn; cat = null; }   // "הקומפרסור" is the parameter here, not the kind of plug-in
   else if (litFx) { fxText = " " + litFx + " "; cat = null; }   // the whole name, after any other reading ("BC Chorus 4 VST(Mono)": "chorus" is no category here)
   const r = effectRequest(fxText, cat || null);
+  logLine("route", `setting: "${text}" → effect text "${fxText.trim()}" → ${JSON.stringify(r).slice(0, 160)}`);   // live batch F: a reply naming a plug-in no one said
   // With a category word ("בלימיטר") only an effect of that kind counts: after a delay, the limiter was looked for as
   // StereoDelay (live run 30). "עליו" is the very slot just placed.
   // the named plug-in under the name Cubase shows counts too ("ShadowHillsMastering" for "…Mastering Compressor", batch 8)
@@ -3356,7 +3357,7 @@ function settingRequest(t, cat, text) {
   const learned = learnedParamHit(text.replace(new RegExp("(^|\\s)[והבלמש]{0,2}(" + Object.values(CATS).flatMap((c) => c.words).map(reEsc).join("|") + ")(?=\\s|$)", "gi"), " "));
   const paramWord = PARAMS.some((p) => p.he.test(t)) || !!learned;
   // "תזיז את הבס 30 אחוז שמאלה": the channel's pan, not a plug-in's learned parameter (live batch F: "לא מצאתי Tape MELLO-FI")
-  if (!PARAMS.some((p) => p.he.test(t)) && /(שמאל|ימינה|ימין|למרכז|\bleft\b|\bright\b|\bcenter\b)/.test(t) && !cat && !effectNamed(t) && !literalEffect(t) && !placedHit(t)) return false;
+  if (!PARAMS.some((p) => p.he.test(t)) && /(שמאל|ימינה|ימין|למרכז|\bleft\b|\bright\b|\bcenter\b)/.test(t) && !cat && !literalEffect(t) && !placedHit(t)) { logLine("route", `"${text}": pan words, no plug-in written out: the channel's pan`); return false; }
   const setVerb = / [וה]?(תוריד|הורד|תעלה|העלה|תגביר|הגבר|תנמיך|הנמך|תשנה|שנה|תזיז|תקבע|קבע|תכוון|כוון|תסובב|תגדיל|תקטין) /.test(t);
   const putVerb = / [וה]?(תטען|טען|תשים|שים|תעמיד|תכניס) /.test(t);
   if (!setVerb && !(putVerb && paramWord)) return false;
@@ -4866,7 +4867,7 @@ async function transportCmd(req, t) {
    (1120, 32), Click at (1270, 32)) is used, moved out from under Copilot, and closed again if Copilot opened it.
    The Click button reads ≈ 124–151 ON and ≈ 78 OFF on Copilot's 6×6 box, so the line is at ≈ 105. */
 // sigX: the time signature field, right of the tempo (probe P53; measured +592/−25 at 3440 px, its box ±30)
-const TRANSPORT = { y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, sigX: 590, minSigW: 1800, trackBox: [432, -17], minTempoW: 1900,
+const TRANSPORT = { posX: 357, y: -26, clickX: -246, clickBox: [-256, -13], tempoX: 503, sigX: 590, minSigW: 1800, trackBox: [432, -17], minTempoW: 1900,
   panel: { title: "Transport Panel", tempo: [1120, 32], click: [1270, 32] } };
 async function projectWindow() {
   const title = ((await native.windows()) || []).find((w) => /^Cubase .*Project - /.test(w));
@@ -5040,6 +5041,44 @@ async function sigCmd(text) {
   if (after !== want) return botErr(`שלחתי משקל ${want}, אבל Cubase מציג ${after || "משהו אחר"}.`);
   bot(`המשקל: ${rd.value} → ${b(want)}.${/(תיבה|בר|bar|מתיבה|מהתיבה) ?\d/.test(text) ? " את המשקל מתיבה מסוימת שמים בטרק משקל (Project ← Add Track ← Signature); השדה בסרגל משנה את המשקל שלפני הסמן." : ""}`, { meta: "אומת בשדה המשקל של Cubase · השדה משנה את המשקל האחרון שלפני הסמן; בלי טרק משקל, זה המשקל של כל הפרויקט" });
   remember(`משקל ${want}`, [async () => (await set(rd.value)) === rd.value]);
+}
+// The project cursor's position in the Transport Bar (probe 2026-12-10): a double-click on the primary time display
+// opens an inline Edit holding "1. 1. 1.   0" (bars.beats.16ths.ticks); Enter moves the cursor there. Read first:
+// anything not a position is left with Escape. { value: [bar, beat, sixteenth, ticks] } or { error }.
+const posText = (x) => { const m = /^\s*(\d+)\s*\.\s*(\d+)\s*\.\s*(\d+)\s*\.\s*(\d+)\s*$/.exec(x || ""); return m ? m.slice(1).map(Number) : null; };
+async function posField(pw, action, text) {
+  if (pw.W < TRANSPORT.minTempoW * pw.s) return { error: "NARROW" };
+  const c = await native.click(pw.title, pw.W / 2 + TRANSPORT.posX * pw.s, pw.H + TRANSPORT.y * pw.s, true, true);
+  if (c && c.result === "covered") return { error: "COVERED" };
+  for (const end = now() + 1500; now() < end; ) {
+    const e = await native.focusedEdit(pw.title, "read");
+    if (e && e.ok) {
+      const v = posText(e.text);
+      if (!v) { await native.focusedEdit(pw.title, "cancel"); logLine("native", `position field: opened "${e.text}", not a position`); return { error: "NO_POS" }; }
+      await native.focusedEdit(pw.title, action, text);
+      logLine("native", `position field: ${v.join(".")} (${action}${text ? " " + text : ""})`);
+      return { value: v };
+    }
+    await sleep(150);
+  }
+  return { error: "NO_POS" };
+}
+// "תזיז את הסמן לתיבה 9", "תקפוץ לבר 17", "go to bar 9" (live batch F)
+const CURSOR_RE = /(?:^| )[וה]?(?:תזיז|הזז|תעביר|העבר|תקפוץ|קפוץ|תלך|לך|תעבור|עבור|move|go|jump)(?: את)?(?: ה?(?:סמן|קרסר|cursor))?(?: to)? (?:ל|אל |ב)?-?ה?(?:תיבה|תיבת|בר|מקום|תקט|bar|measure) ?(?:מספר |number )?(\d{1,4}) /i;
+async function cursorCmd(bar, text) {
+  const guide = (why) => bot(`${why}ב-Cubase: לחיצה כפולה על המיקום (למשל 1. 1. 1. 0) בסרגל הטרנספורט, להקליד ${b(bar + ".1.1.0")} ו-Enter.`);
+  if (!native.available()) return guide("את הסמן Copilot מזיז רק כשהוא פתוח כפלאגין בתוך Cubase. ");
+  const pw = await projectWindow();
+  if (!pw) return guide("לא מצאתי את חלון הפרויקט של Cubase. ");
+  const rd = await posField(pw, "cancel");
+  if (rd.error) return guide(rd.error === "NARROW" ? "חלון הפרויקט צר מכדי להציג את המיקום בסרגל הטרנספורט. " : rd.error === "COVERED" ? "שדה המיקום מוסתר מאחורי חלון אחר. " : "לא הצלחתי לפתוח את שדה המיקום. ");
+  if (rd.value[0] === bar && rd.value[1] === 1 && rd.value[2] === 1 && rd.value[3] === 0) return bot(`הסמן כבר בתחילת תיבה ${b(bar)}.`, { meta: "נקרא משדה המיקום ב-Cubase" });
+  const set = async (v) => { const r = await posField(pw, "set", v); if (r.error) return null; await sleep(400); const r2 = await posField(pw, "cancel"); return r2.value || null; };
+  const after = await set(`${bar}.1.1.0`);
+  if (!after || after[0] !== bar) return botErr(`שלחתי את הסמן לתיבה ${bar}, אבל Cubase מציג ${after ? after.join(".") : "משהו אחר"}.`);
+  bot(`הסמן עבר לתיבה ${b(bar)} (${esc(after.join("."))}).`, { meta: "אומת בשדה המיקום של Cubase" });
+  const back = rd.value.join(".");
+  remember(`הזזת הסמן לתיבה ${bar}`, [async () => { const v = await set(back); return !!v && v.join(".") === back; }]);
 }
 const TEMPO_ERR = {
   NO_FIELD: "לא הצלחתי לפתוח את שדה הטמפו של Cubase.",
@@ -5921,6 +5960,7 @@ function honestGuard(t, text) {
   const menu = (path) => () => menuCmd({ path, kind: menuKind(path), danger: false }, text);
   const say = (msg) => () => { toTeach(text, "guided"); return bot(msg + " לא שיניתי כלום."); };
   const has = (re) => re.test(t);
+  { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return cursorCmd(+cm[1], text); }   // live batch F
   if (has(/ [וה]?(לך|תלך|תעבור|עבור|תקפוץ|קפוץ|go|jump) (ל|אל |to )?-?(תיבה|בר|bar|מקום|מיקום) ?\d+ /) || has(/ [וה]?(לך|תלך|תעבור|תקפוץ|קפוץ) לתיבה ?\d+ /)) return say(`מעבר לתיבה מסוימת אני עוד לא עושה. ב-Cubase: לחיצה כפולה על שדה המיקום בטרנספורט, להקליד את התיבה ו-Enter, או מרקר (למשל "תלך למרקר 3").`);
   if (/^ (ביטול|cancel) $/.test(t)) return () => bot(`אין עכשיו שאלה פתוחה לבטל. כדי לבטל את הפעולה האחרונה שעשיתי: "בטל".`);
   // MIDI batch (tester on 32dc40b). A note or CC deletion never becomes a channel's removal; it asks first.
@@ -5978,7 +6018,7 @@ function honestGuard(t, text) {
     return say(`ווליום, הזזה או שינוי של קליפ בודד אני עוד לא עושה (Mackie שולט בערוצים, לא בקליפים), ולא נגעתי באף ערוץ. ב-Cubase: הידית בראש הקליפ, או ה-Info Line.`);
   }
   if (has(/ (התוכן|תוכן|content) (בתוך|של) ה?(אירוע|קטע|event) /)) return say(`הזזה של התוכן בתוך אירוע אני עוד לא עושה. ב-Cubase: Ctrl+Alt וגרירה בתוך האירוע.`);
-  if (has(/ [וה]?(תזיז|הזז|move) (את )?ה?(סמן|קרסר|cursor) /)) return say(`הזזה של הסמן אני עוד לא עושה.`);
+  if (has(/ [וה]?(תזיז|הזז|move) (את )?ה?(סמן|קרסר|cursor) /)) return say(`הזזה של הסמן אני עושה לתחילת תיבה, למשל: ${b("תזיז את הסמן לתיבה 9")}.`);
   if (has(/(דגימות|סמפלים|samples)/) && has(/(הקלטות|הקלטה|recordings?|record)/)) return say(`הזזת הקלטות בכמה דגימות היא Record Shift ב-${b("Studio ← Studio Setup ← Audio System")}; את זה אני עוד לא משנה.`);
   if (has(/ (מעל|מתחת ל|above|below) /) && has(/ [וה]?(תעלה|העלה|תוריד|הורד|תזיז|הזז|move) /)) return say(`שינוי הסדר של ערוצים אני עוד לא עושה, ולא שיניתי ווליום. ב-Cubase: גרירה של הערוץ ברשימה.`);
   return null;
@@ -6180,6 +6220,7 @@ async function runCommand(text, opts = {}) {
     const ok = native.available() && !/^\s*(בטל|תבטל|undo)\s*$/.test(t) && !(MCU_ONLY.test(t) && !menuHit(t) && !keyRequest(t)) && (/(מטרונום|metronome|קליק|טמפו|tempo|bpm)/.test(t) || prefRequest(t) || sampleRequest(t, text) || appRequest(t, text) || sampleFolderRequest(text) || settingByEnglish(t) || keyRequest(t) || menuHit(t) || (await menuRequest(t, text)) || catalogHit(t));
     if (!ok) return botErr("אין חיבור ל-Cubase דרך Mackie Control. אם loopMIDI פועל בלי פורטים (קורה אחרי הפעלה מחדש של המחשב), צריך לסגור ולפתוח אותו, ואז להפעיל מחדש את Cubase.");
     if (/(מטרונום|metronome|קליק)/.test(withoutPluginNames(t, /metronom|click|tempo/i)) && !menuHit(t)) return metronomeCmd(t, text);
+    { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return cursorCmd(+cm[1], text); }
     if (/(טמפו|tempo|bpm)/.test(withoutPluginNames(t, /metronom|click|tempo/i)) && !menuHit(t)) return tempoCmd(t, text);
     const pr0 = prefRequest(t); if (pr0) return menuCmd(pr0, text);
     const sf0 = sampleFolderRequest(text); if (sf0) return addSampleFolder(sf0);

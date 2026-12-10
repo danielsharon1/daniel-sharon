@@ -1516,7 +1516,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const k = (await runs()).length; await sayWait("תנרמל ל-מינוס 1", /עם הערכים שנשארו בחלון/); await sayWait("ביטול", /לא הרצתי כלום/);
       if ((await runs()).slice(k).some((x) => /Normalize/.test(x))) throw new Error("Normalize ran before the answer"); }
     await sayWait("ביטול", /אין עכשיו שאלה פתוחה/);
-    await sayWait("לך לתיבה 2", /מעבר לתיבה/);
+    await sayWait("לך לתיבה 2", /הסמן עבר לתיבה 2/); await sayWait("בטל", /ביטלתי: הזזת הסמן/);
     const s2 = await st(); if (s2.tempo !== s0.tempo || s2.met !== s0.met || s2.f.filter((x) => x !== undefined).length < s0.f.length || s2.m.filter(Boolean).length !== s0.m.filter(Boolean).length || JSON.stringify(s2.f.slice(0, 2)) !== JSON.stringify(s0.f.slice(0, 2))) throw new Error("state changed: " + JSON.stringify([s0, s2]));
   });
   await check("Daniel 2026-12-08: several channels in one request (delete, mute, add N, add mixed) and English understood like Hebrew", async () => {
@@ -1803,6 +1803,14 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תחזיר את הסנר ל-0 דציבל", /Snare: \S+ → ≈0\.0 dB/);
     await sayWait("תוריד את הבס ב-2 דציבל", /Bass: .*→/);
     await sayWait("תחזיר את הווליום של הבס לאפס", /Bass: \S+ → ≈0\.0 dB/);
+    // the cursor to a bar through the Transport Bar's position field, read back; "בטל" puts it back
+    await sayWait("תזיז את הסמן לתיבה 9", /הסמן עבר לתיבה 9 \(9\.1\.1\.0\)/);
+    if (JSON.stringify(await page.evaluate(() => window.__mcu.S.pos)) !== "[9,1,1,0]") throw new Error("cursor not at 9.1.1.0");
+    await sayWait("בטל", /ביטלתי: הזזת הסמן/);
+    if (JSON.stringify(await page.evaluate(() => window.__mcu.S.pos)) !== "[1,1,1,0]") throw new Error("cursor not back");
+    // pan words with a plug-in parameter learned before stay the channel's pan (live: "לא מצאתי Tape MELLO-FI")
+    await sayWait("תזיז את הבס 30 אחוז שמאלה", /Bass: Pan .*→ -30/);
+    await sayWait("תחזיר את הפאן של הבס למרכז", /Bass: Pan/);
   });
   await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
     await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
