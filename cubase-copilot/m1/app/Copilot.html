@@ -2092,18 +2092,28 @@ async function switchStateCmd(chs, kind) {
   for (const ch of chs) { const v = drv.readSwitch ? await drv.readSwitch(ch, kind) : null; lines.push(`${b(nameOf(ch))}: ${v == null ? "לא ידוע (Cubase עוד לא הראה)" : SAY[kind][v ? 0 : 1]}`); }
   return bot(lines.join("<br>"), { meta: "נקרא מ-Cubase, בלי לשנות כלום" });
 }
+// a channel's real mute as Copilot last set or saw it, by name (the LED can't tell it under a solo)
+const realMute = new Map(), chKey = (ch) => String(nameOf(ch));
 async function switchOn(chs, kind, on) {
   // While a channel is soloed, Cubase lights MUTE on every other channel, so a real mute can't be told from the solo's
-  // (live, ec7583b: "Snare כבר מושתק" with Bass soloed, and nothing was muted). Said, nothing pressed.
+  // (live, ec7583b: "Snare כבר מושתק" with Bass soloed, and nothing was muted). What Copilot itself set or read with no
+  // solo on is still known (mute the Kick, solo the Snare, unmute the Kick); anything else is said, nothing pressed.
   if (kind === "mute" && drv.soloActive && drv.soloActive()) {
-    const soloed = []; for (const ch of chs) if (drv.readSwitch && (await drv.readSwitch(ch, "solo"))) soloed.push(ch);
-    if (!soloed.length) return bot(`יש עכשיו ערוץ בסולו, ובזמן הזה Cubase מסמן את כל שאר הערוצים כמושתקים, אז אני לא יכול לדעת אם ${chs.map((c) => b(nameOf(c))).join(", ")} ${chs.length > 1 ? "מושתקים" : "מושתק"} באמת. לא שיניתי כלום. אפשר לבטל קודם את הסולו ("תבטל את הסולו") ואז לבקש שוב.`, { meta: "לא שיניתי כלום" });
+    const unknown = [], sameAs = [];
+    for (const ch of chs) {
+      if (drv.readSwitch && (await drv.readSwitch(ch, "solo"))) continue;
+      const k = realMute.get(chKey(ch));
+      if (k === undefined || (on && k === false)) unknown.push(ch); else if (k === on) sameAs.push(ch);
+    }
+    if (unknown.length) return bot(`יש עכשיו ערוץ בסולו, ובזמן הזה Cubase מסמן את כל שאר הערוצים כמושתקים, אז אני לא יכול לדעת מה המצב האמיתי של ${unknown.map((c) => b(nameOf(c))).join(", ")}. לא שיניתי כלום. אפשר לבטל קודם את הסולו ("תבטל את הסולו") ואז לבקש שוב.`, { meta: "לא שיניתי כלום" });
+    if (sameAs.length === chs.length) return bot(`${chs.map((c) => b(nameOf(c))).join(", ")} כבר ${on ? "מושתק" : "לא מושתק"}, לא שיניתי כלום.`, { meta: "mute · לפי מה ש-Copilot קבע קודם" });
   }
   const lines = [], restores = []; let allAlready = true;
   for (const ch of chs) {
     const r = await drv.setSwitch(ch, kind, on);
     lines.push(r.ok ? `${nameOf(ch)}: ${kind} = ${r.after}` : `${nameOf(ch)}: ${r.error} ${r.message || ""}`);
-    if (r.ok) restores.push(r.restore); else allAlready = false;
+    if (r.ok) restores.push(kind === "mute" && r.restore ? async () => { const x = await r.restore(); realMute.set(chKey(ch), !on); return x; } : r.restore); else allAlready = false;
+    if (r.ok && kind === "mute") realMute.set(chKey(ch), on);
     if (r.ok && !r.already) allAlready = false;
   }
   // "תבטל את המיוט של הקיק" when it's off: said so (live, 2026-12-09: only the card showed, as if it changed)
@@ -4989,6 +4999,7 @@ async function transportCmd(req, t) {
   const r = await drv.button(req.name, { shift: !!(req.shift || req.all), want: req.once || req.all ? null : req.want });
   if (req.all) { bot(`החלפתי את ${req.label} בכל הערוצים. בערוץ הנבחר עכשיו: ${r.led == null ? "לא ידוע" : r.led ? "דלוק" : "כבוי"}.`, { meta: "Mackie Control · SHIFT" }); return remember(`${req.label} בכל הערוצים`, [async () => (await drv.button(req.name, { shift: true })).ok]); }
   logLine("mcu", `${req.name} ${JSON.stringify(r)}`);
+  if (req.name === "soloDefeat" && req.shift && r.ok) P.channels.forEach((c) => realMute.set(chKey(c), false));   // every mute off: known
   if (req.once) {
     const mName = req.name === "markerAdd" ? (String(t).match(/ (?:בשם|שנקרא|עם השם|called|named) (.+?) $/) || [])[1] : null;   // live batch K/A10: the name was dropped silently
     bot(req.name === "markerAdd" ? `הוספתי ${req.label} ${req.atBar ? `בתחילת תיבה ${req.atBar}` : "במקום הסמן"}.${mName ? ` את השם ${b(mName.trim())} אני עוד לא כותב: ב-${b("Project ← Markers")} (Ctrl+M), לחיצה כפולה בעמודה Description.` : ""}` : `${req.label}.`, { meta: "Mackie Control" });
