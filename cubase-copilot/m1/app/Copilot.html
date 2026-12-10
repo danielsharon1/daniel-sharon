@@ -2096,17 +2096,10 @@ async function switchStateCmd(chs, kind) {
 const realMute = new Map(), chKey = (ch) => String(nameOf(ch));
 async function switchOn(chs, kind, on) {
   // While a channel is soloed, Cubase lights MUTE on every other channel, so a real mute can't be told from the solo's
-  // (live, ec7583b: "Snare כבר מושתק" with Bass soloed, and nothing was muted). What Copilot itself set or read with no
-  // solo on is still known (mute the Kick, solo the Snare, unmute the Kick); anything else is said, nothing pressed.
+  // (live, ec7583b: "Snare כבר מושתק" with Bass soloed), and a MUTE press then reached the channel's SOLO (live,
+  // 799af98: "תבטל מיוט לסנר" soloed the Snare, its mute stayed, and the LED said Off). Nothing is pressed under a solo.
   if (kind === "mute" && drv.soloActive && drv.soloActive()) {
-    const unknown = [], sameAs = [];
-    for (const ch of chs) {
-      if (drv.readSwitch && (await drv.readSwitch(ch, "solo"))) continue;
-      const k = realMute.get(chKey(ch));
-      if (k === undefined || (on && k === false)) unknown.push(ch); else if (k === on) sameAs.push(ch);
-    }
-    if (unknown.length) return bot(`יש עכשיו ערוץ בסולו, ובזמן הזה Cubase מסמן את כל שאר הערוצים כמושתקים, אז אני לא יכול לדעת מה המצב האמיתי של ${unknown.map((c) => b(nameOf(c))).join(", ")}. לא שיניתי כלום. אפשר לבטל קודם את הסולו ("תבטל את הסולו") ואז לבקש שוב.`, { meta: "לא שיניתי כלום" });
-    if (sameAs.length === chs.length) return bot(`${chs.map((c) => b(nameOf(c))).join(", ")} כבר ${on ? "מושתק" : "לא מושתק"}, לא שיניתי כלום.`, { meta: "mute · לפי מה ש-Copilot קבע קודם" });
+    return bot(`יש עכשיו ערוץ בסולו. בזמן הזה Cubase מסמן את שאר הערוצים כמושתקים, ולחיצה על Mute דרך Mackie לא עובדת נכון, אז לא שיניתי כלום ב-${chs.map((c) => b(nameOf(c))).join(", ")}. אפשר לבטל קודם את הסולו ("תבטל את הסולו") ואז לבקש שוב.`, { meta: "לא שיניתי כלום" });
   }
   const lines = [], restores = []; let allAlready = true;
   for (const ch of chs) {
@@ -6443,14 +6436,21 @@ async function runCommand(text, opts = {}) {
     if (m && findChannels(norm(m[1])).length === 1 && !/(טמפו|פרויקט|מסך|tempo)/.test(m[1])) return again(`אילו אפקטים יש על ה${m[1].replace(/^ה/, "")}?`, "what is on");
     // "תוריד את הריוורב ב-3 דציבל" (batch M09): no channel named, one reverb/delay FX channel: its fader
     m = s0.match(/^(תוריד|הורד|תנמיך|הנמך|תעלה|העלה|תגביר|הגבר) את ה-?(ריוורב|רוורב|reverb|דיליי|delay|הד)( .+)?$/);
-    if (m && !findChannels(norm(s0)).length && !/(מ|מה|from) ?-?\S+$/.test((m[3] || "").replace(/(ב-?|by )?-?\d+(\.\d+)? ?(דציבל|db|dB)?/g, "").trim())) {
+    if (m && !Array.from(findChannels(norm(s0)) || []).some((c) => c && typeof c === "object" && !/(room|rev|verb|hall|plate|delay|echo|^fx)/i.test(nameOf(c))) && !/(מ|מה|from) ?-?\S+$/.test((m[3] || "").replace(/(ב-?|by )?-?\d+(\.\d+)? ?(דציבל|db|dB)?/g, "").trim())) {
       const fx = P.channels.filter((c) => (/(rev|verb|room|hall|plate)/i.test(m[2]) || /ריוורב|רוורב|הד/.test(m[2]) ? /(room ?works|reverence|revelation|reverb|verb|hall|plate|^fx ?\d+-ro)/i : /(delay|echo|^fx ?\d+-(st|mo|pi))/i).test(nameOf(c)));
-      if (fx.length === 1) return again(`${m[1]} את ${nameOf(fx[0])}${m[3] || ""}`, "effect channel's fader");
+      // by number and with "הווליום": the name "FX 1-RoomWorks" holds an effect's name, and went to RoomWorks' LoShelf (live, 799af98)
+      if (fx.length === 1) { bot(`פירשתי: הפיידר של ערוץ האפקט ${b(nameOf(fx[0]))}.`); return again(`${m[1]} את הווליום של ערוץ ${P.channels.indexOf(fx[0]) + 1}${m[3] || ""}`, "effect channel's fader"); }
     }
     // "תסדר לי את הסאונד של הקיק" (batch M15): too vague to change anything; said what can be asked
     m = s0.match(/^(?:תסדר|סדר|תשפר|שפר|תתקן|fix|improve)(?: לי)? את ה?(?:סאונד|צליל|מיקס|sound|mix) (?:של )?ה?(.+)$/);
     if (m && findChannels(norm(m[1])).length === 1) { const nm = esc(nameOf(findChannels(norm(m[1]))[0]));
       return bot(`"לסדר את הסאונד" זה רחב מדי בשבילי, אז לא שיניתי כלום. אפשר לבקש משהו מדויק, למשל: "תעשה את ${nm} יותר חם", "פחות חד", "תוריד את ${nm} ב-2", "תוסיף קומפרסור ל-${nm}", או "תעשה לואו קאט ב-100 ב-${nm}".`, { meta: "לא שיניתי כלום" }); }
+    // "תצבע את הקיק באדום" (live, 799af98): Project > Colorize is "Colorize Selected Events", the selected parts, not the
+    // track, so it isn't opened for a channel; said where a track's color is set
+    if (/^(?:תצבע|צבע|תשנה (?:את )?ה?צבע|תחליף (?:את )?ה?צבע|color|colour)/i.test(s0) && findChannels(norm(s0)).length && !/(אירוע|אירועים|קטע|קטעים|event|part|clip)/.test(s0)) {
+      const ch = findChannels(norm(s0))[0];
+      return bot(`צבע של ערוץ אני עוד לא משנה, ולא פתחתי כלום (החלון Colorize של Cubase צובע את האירועים המסומנים, לא את הערוץ). ב-Cubase: לבחור את ${b(nameOf(ch))} ברשימת הערוצים, ואז לבחור צבע בכפתור הצבע שבראש ה-Inspector, או בקליק ימני על הערוץ ← ${b("Track Color")}.`, { meta: "הנחיה · לא שיניתי כלום" });
+    }
     // "תבטל את הסולו" with no channel (live batch L15 asked which): every solo off
     if (/^(?:ת?בטל|לבטל|תוריד|הורד|תכבה|כבה) (?:את )?(?:ה)?(?:סולו|solo)$/.test(s0)) return again("תבטל את כל הסולו", "solo off");
     // "תוסיף 4 ערוצי אודיו מונו בשמות Kick, Bass, Snare, Hats" (live, 3a9ec2d: the names were left out): one at a time

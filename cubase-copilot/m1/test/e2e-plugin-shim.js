@@ -1649,8 +1649,8 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await until(`T("Snare").mute === true && T("Kick").solo === true`);
     await sayWait('תשכח את "תהרוג את הקיק"', /שכחתי/);
     if (!(await page.evaluate(() => !JSON.parse(localStorage.getItem("copilot.intentMemo") || "{}")["תהרוג את הקיק"]))) throw new Error("not forgotten");
+    await sayWait("תבטל סולו לקיק", /Kick: solo = Off/);   // first: a mute isn't touched under a solo (live, 799af98)
     await sayWait("תבטל מיוט לסנר", /Snare: mute = Off/);
-    await sayWait("תבטל סולו לקיק", /Kick: solo = Off/);
     // not understood, then said another way that works: asked once whether to learn it, and then it runs
     await sayWait("זרבובית פלמינגו לקיק", /עוד לא למדתי|לא בטוח שהבנתי/);
     if (await page.locator(".msg.bot button", { hasText: "לא, משהו אחר" }).count()) { const b = page.locator(".msg.bot button", { hasText: "לא, משהו אחר" }).last(); if (await b.isEnabled()) await b.click(); }
@@ -1730,7 +1730,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תשתיק את הקיק ואז סולו לסנר", /Snare: solo = On/);
     await until(`T("Kick").mute === true && T("Snare").solo === true`);
     const t0 = Date.now();
-    await sayWait("תבטל מיוט לקיק ואחרי שתי שניות תבטל סולו לסנר", /Snare: solo = Off/);
+    await sayWait("תבטל סולו לסנר ואחרי שתי שניות תבטל מיוט לקיק", /Kick: mute = Off/);   // solo first: no mute under a solo
     if (Date.now() - t0 < 2000) throw new Error("no wait between the two");
     await until(`T("Kick").mute === false && T("Snare").solo === false`);
     await sayWait("תשנה את הטמפו ל-128", /→ 128 BPM/);
@@ -1974,6 +1974,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await page.evaluate(() => window.__mcu.S.tracks.find((t) => t.type === "fx" && /RoomWorks/.test(t.name)).fader)) >= f0) throw new Error("the reverb channel's fader didn't go down");
     await sayWait("בטל", /ביטלתי/);
     await sayWait("תסדר לי את הסאונד של הקיק", /רחב מדי/);
+    { const k = (await page.evaluate(() => (window.__mcu.S.menuRuns || []).length));
+      await sayWait("תצבע את הקיק באדום", /Track Color/);
+      if ((await page.evaluate(() => (window.__mcu.S.menuRuns || []).length)) !== k) throw new Error("a menu item ran for a track color"); }
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });

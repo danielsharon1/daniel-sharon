@@ -126,8 +126,14 @@ namespace
         INPUT in {};
         in.type = INPUT_KEYBOARD;
         in.ki.wVk = vk;
-        in.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+        // the scan code too, as a real key sends it (live, 799af98: Ctrl+Alt+L from here didn't toggle the Inspector,
+        // the same keys from a real keyboard event did); arrows and the like are extended keys
+        in.ki.wScan = (WORD) MapVirtualKeyW (vk, MAPVK_VK_TO_VSC);
+        const bool extended = vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN || vk == VK_HOME || vk == VK_END
+                           || vk == VK_PRIOR || vk == VK_NEXT || vk == VK_INSERT || vk == VK_DELETE || vk == VK_DIVIDE;
+        in.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
         SendInput (1, &in, sizeof (INPUT));
+        Sleep (15);   // modifiers seen as held before the key
     }
 }
 
