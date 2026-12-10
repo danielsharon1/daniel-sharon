@@ -100,6 +100,17 @@ CopilotEditor::~CopilotEditor()
     processor.bridge.onIncoming = nullptr;
 }
 
+void CopilotEditor::focusWebView()
+{
+    for (auto* child : web.getChildren())
+    {
+        child->setWantsKeyboardFocus (true);
+        child->grabKeyboardFocus();
+        return;
+    }
+    web.grabKeyboardFocus();
+}
+
 void CopilotEditor::resized()
 {
     web.setBounds (getLocalBounds());
@@ -164,7 +175,10 @@ void CopilotEditor::onPageMessage (const juce::var& message)
         // Keys go to the chat, not to the window Cubase had active (live runs 16–17). Unfocusing first makes JUCE move
         // the keyboard focus into WebView2 again even when it believes the web view still has it.
         juce::Component::unfocusAllComponents();
-        web.grabKeyboardFocus();
+        focusWebView();
+        // once more when the window is active: Chromium takes the focus only then (live, a52679f: "page lacks the focus")
+        juce::Component::SafePointer<CopilotEditor> safe (this);
+        juce::Timer::callAfterDelay (120, [safe] { if (safe != nullptr) safe->focusWebView(); });
         reply->setProperty ("type", "reply");
         reply->setProperty ("id", message["id"]);
         reply->setProperty ("result", juce::var (result));

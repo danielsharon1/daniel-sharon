@@ -13,6 +13,9 @@ public:
     ~CopilotEditor() override;
 
     void resized() override;
+    // The keyboard into the page: the web view's own component takes the focus, which makes JUCE call WebView2's
+    // MoveFocus (the WebBrowserComponent itself doesn't want focus, so grabbing it reached nothing)
+    void focusWebView();
 
 private:
     void onPageMessage (const juce::var& message);
