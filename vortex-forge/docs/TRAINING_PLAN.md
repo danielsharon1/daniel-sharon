@@ -74,7 +74,7 @@ with `C:\VortexForge\ACE-Step-1.5\.venv` from that folder (Side-Step reads tenso
   layer into the Q4_K_M model: Vulkan cannot cast K-quants to F32. `training/local/acestep-cpp-adapter-vulkan.patch` (on
   acestep.cpp 973517b) dequantizes such tensors on the CPU and spreads the requant over the CPU's threads. With it: 256 of
   256 pairs merged and a clean take; the threads change nothing in the audio (same bytes). The merge took 87 s while
-  training shared the GPU. Built in `D:f-build\cppcestep.cppuild-vk`; the app's copy is still the old one, since the
+  training shared the GPU. Built in `D:\vf-build\cpp\acestep.cpp\build-vk`; the app's copy is still the old one, since the
   app passes no layer yet.
 
 ## Runs (2026-12-09)
@@ -148,13 +148,42 @@ clip):
 | Daniel | 86.4% | |
 
 - Rounds 60 and 80 are the same within noise (take by take: 0.3 points apart, standard error 0.4); round 80 is kept,
-  at `D:f-build	rain\kaggle\epoch_80_loss_0.9044` (fp16, 84 MB). The zip and the other layers were deleted after the
+  at `D:\vf-build\train\kaggle\epoch_80_loss_0.9044` (fp16, 84 MB). The zip and the other layers were deleted after the
   test, as agreed with Daniel.
 - Most of the gain is in dense lines: on צבא העם, seed 11, the model without the layer sings only the opening chorus
   (24% heard); with round 60 it sings the verse too (62%).
-- **Not checked yet:** whether the music and the voice still sound right; that is Daniel's ear, on a before and after pair.
-  Then the layer goes into the app: the patched `ace-synth` (`training/local/acestep-cpp-adapter-vulkan.patch`) into
-  `C:\VortexForgecestep.cpp`, and the adapter passed from `engine/forge_engine/providers/acestep_cpp.py`.
+- **Daniel listened** to a before and after pair (round 60, the same take): the words are still not pronounced right.
+  So the layer does not go into the app yet. When one is approved: the patched `ace-synth`
+  (`training/local/acestep-cpp-adapter-vulkan.patch`) into `C:\VortexForge\acestep.cpp`, and the adapter passed from
+  `engine/forge_engine/providers/acestep_cpp.py`.
+
+### Pronunciation: what was measured (2026-12-10)
+
+A second measure in `compare.py`: of the words the recogniser hears, the share that are close to one of the lyrics'
+words (75% of the letters alike). An exact match is too strict: on Daniel's own singing it gives only 73.6%, so the
+first reading of it ("about 70% right with or without the layer", in commit ea25af6) was wrong. With 75%:
+
+| 12 takes, seeds 11, 22, 33 | letters heard | words heard that are right |
+| --- | --- | --- |
+| Daniel | 86.4% | 89.2% |
+| none | 45.4% | 84.5% |
+| Kaggle round 80 | 59.6% | 86.1% |
+| round 80, scale 1.5 | 64.0% | 80.1% |
+| round 80, scale 2.0 | 50.7% | |
+| round 80, 16 steps (8 by default) | 57.6% | 85.0% |
+| round 80, 32 steps, guidance 3.0 | 55.6% (10 takes) | 88.4% |
+| none, lyrics in Latin letters as they sound | 27.5% | |
+| none, lyrics with niqqud | 21.0% | |
+| round 80, lyrics in Latin letters | 34.9% | |
+
+- The words that are heard are mostly right, close to Daniel. What is missing is the rest: of the 87 words in the
+  held-out lines about 60 are heard with the layer (48.5 without it). Words are swallowed or slurred.
+- More steps, stronger guidance or a stronger layer do not fix it: scale 1.5 hears more letters but fewer words right.
+- The model was not taught Hebrew in Latin letters or with niqqud, so given them untrained it sings worse. Next:
+  Kaggle run 3 trains on the Latin form (`LYRICS = 'roman'`; `real\romanize.py`, with phonikud: niqqud, stress, then
+  Latin letters, e.g. "omrím telékh shalósh shaním").
+- If that is not enough: the lyric encoder (frozen now) reads unvocalised Hebrew. Training it needs the prepared
+  tensors to keep the lyric embeddings, the trainer to run the encoder, and `ace-synth` to merge `encoder.*` adapters.
 
 ## Status before training (2026-12-09)
 

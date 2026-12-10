@@ -40,6 +40,7 @@ def main(tag, adapters=None, adapter=None, scale=1.0):
                        "vocal_language": "he", "seed": seed, "output_format": "wav16",
                        "synth_model": "acestep-v15-xl-sftturbo50-Q4_K_M.gguf", "peak_clip": 0}
                 cmd = ["D:/vf-build/cpp/acestep.cpp/build-vk/ace-synth.exe", "--models", MODELS, "--vae-chunk", "256"]
+                req.update(json.loads(os.environ.get("VF_EXTRA", "{}")))   # e.g. {"inference_steps": 16}
                 if adapter:
                     req.update(adapter=adapter, adapter_scale=float(scale))
                     cmd += ["--adapters", adapters]
@@ -70,13 +71,15 @@ def main(tag, adapters=None, adapter=None, scale=1.0):
           f"of the words heard {sum(right) / len(right):.1f}% are right")
 
 
-def words_right(lyrics, heard):
+def words_right(lyrics, heard, close=0.75):
     """How well the sung words come across, apart from how much of the lyrics was sung: of the words the recogniser
-    heard, the share that are the lyrics' own, in order (letters heard falls also when a take sings fewer lines)."""
+    heard, the share close to one of the lyrics' words (75% of the letters alike: an exact match is too strict, since
+    on Daniel's own singing it gives only 73.6%; this way he gets 89.2%). Letters heard also falls when words are
+    swallowed or left out; this one does not."""
     import difflib
     want, got = hejudge.words(lyrics), hejudge.words(heard)
-    sm = difflib.SequenceMatcher(None, want, got, autojunk=False)
-    return 100 * sum(b.size for b in sm.get_matching_blocks()) / max(1, len(got))
+    ok = sum(1 for g in got if max((difflib.SequenceMatcher(None, g, w).ratio() for w in want), default=0) >= close)
+    return 100 * ok / max(1, len(got))
 
 
 if __name__ == "__main__":
