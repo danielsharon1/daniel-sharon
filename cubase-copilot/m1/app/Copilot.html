@@ -6107,7 +6107,10 @@ async function afterCommand() {
   if (native.available() && !keep) {
     await sleep(300); await window.__copilotNative("raise", {}).catch(() => {});
     // the caret back in the box: the next key typed is a request, never a Cubase key command (live, 57c74da: "T" opened Add Track)
-    try { document.getElementById("input").focus({ preventScroll: true }); } catch (e) {}
+    // SetFocus reached the web view's window, but a focus() at once didn't take in the page (live, a3a1ee5): again once
+    // the window focus has settled, the page's window focused first
+    const caret = () => { try { window.focus(); const el = document.getElementById("input"); if (document.activeElement !== el) el.focus({ preventScroll: true }); } catch (e) {} };
+    caret(); setTimeout(caret, 80); setTimeout(() => { caret(); logLine("focus", `after a reply: page ${document.hasFocus() ? "has" : "lacks"} the focus, box ${document.activeElement === document.getElementById("input") ? "focused" : "not focused"}`); }, 300);
     clearTimeout(raiseLater);   // Cubase sometimes pulls the MixConsole up a moment later; a new command cancels this
     raiseLater = setTimeout(() => window.__copilotNative("raise", {}).catch(() => {}), 1800);
   }
