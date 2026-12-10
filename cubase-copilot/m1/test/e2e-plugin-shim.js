@@ -1809,7 +1809,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("בטל", /ביטלתי: הזזת הסמן/);
     if (JSON.stringify(await page.evaluate(() => window.__mcu.S.pos)) !== "[1,1,1,0]") throw new Error("cursor not back");
     // pan words with a plug-in parameter learned before stay the channel's pan (live: "לא מצאתי Tape MELLO-FI")
-    await sayWait("תזיז את ההיי האטס 30 אחוז שמאלה", /Hats: Pan .*→ -30/);
+    await sayWait("תזיז את ההיי האטס 30 אחוז שמאלה", /Hats: Pan .*→ שמאלה 30/);
     await sayWait("תחזיר את הפאן של ההיי האטס למרכז", /Hats: Pan/);
   });
   await check("live batch G: questions never add (presets), how-to offers the command, Zoom Full, a marker at bar N, output to a group by name, the routing read", async () => {
@@ -1948,7 +1948,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await T("Snare")).solo) throw new Error("Snare still soloed");
     await sayWait("תחמש את הסנר", /Snare: rec = On/);
     await sayWait("תוריד את הדריכה מהסנר", /Snare: rec = Off/);
-    await sayWait("תזיז את הקיק קצת שמאלה", /Kick: Pan 0 → -20/);
+    await sayWait("תזיז את הקיק קצת שמאלה", /Kick: Pan מרכז → שמאלה 20/);
     await sayWait("תחזיר את הפאן של הקיק למרכז", /Kick: Pan/);
     await sayWait("מה הטמפו?", /טמפו/);   // a boundary: "put everything back" stops at a request that changed nothing
     const f0 = (await T("Hats")).fader, c0 = (await T("Clap")).fader;
@@ -2017,6 +2017,32 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
       await sayWait("מה הטמפו?", /הטמפו/);
       if ((await page.evaluate(() => window.__mcu.S.recordPresses || 0)) !== r0) throw new Error("record was pressed"); }
+  });
+  await check("live batch O: which channels are muted (read only), a mono request answered, the EQ of a channel is its Channel Settings (no plug-in added) and 'it' is that window, a limiter off 'the master', pan said in words, the cursor back after a loop, both locators at a bar", async () => {
+    const T = (n) => page.evaluate((x) => window.__mcu.byName(x), n);
+    await sayWait("תשתיק את ההיי האטס", /Hats: mute = On/);
+    await sayWait("איזה ערוצים מושתקים?", /מושתקים: Hats/);
+    await sayWait("what is muted?", /מושתקים: Hats/);
+    await sayWait("תבטל את המיוט של ההיי האטס", /Hats: mute = Off/);
+    await sayWait("תעשה את הבס מונו", /Stereo Dual Panner/);
+    { const ins0 = JSON.stringify((await T("Bass")).inserts);
+      await sayWait("תפתח את האקולייזר של הבס", /פתחתי את Channel Settings של Bass/);
+      if (JSON.stringify((await T("Bass")).inserts) !== ins0) throw new Error("a plug-in was added: " + JSON.stringify((await T("Bass")).inserts));
+      await sayWait("תסגור אותו", /סגרתי את Channel Settings של Bass/);
+      await sayWait("תסגור אותו", /לא ברור לי איזה חלון לסגור/); }
+    await sayWait("תשים לימיטר על המאסטר", /Brickwall Limiter/);
+    await sayWait("תוריד את הלימיטר מהמאסטר", /הסרתי את Brickwall Limiter/);
+    if ((await page.evaluate(() => window.__mcu.S.master)).includes("Brickwall Limiter")) throw new Error("the limiter is still on the master");
+    await sayWait("תזיז את הסנר 10 ימינה", /Snare: Pan מרכז → ימינה 10/);
+    await sayWait("תחזיר את הפאן של הסנר למרכז", /→ מרכז/);
+    await sayWait("תזיז את הסמן לתיבה 3", /תיבה 3/);
+    await sayWait("תעשה לופ מתיבה 5 עד 9", /הסמן חזר ל-3\.1\.1\.0/);
+    if ((await page.evaluate(() => window.__mcu.S.pos))[0] !== 3) throw new Error("the cursor isn't back at bar 3");
+    await sayWait("תכבה את הלופ", /כבוי/);
+    await sayWait("תשים את שני הלוקייטורים בתיבה 1", /שני הלוקייטורים עכשיו בתחילת תיבה 1/);
+    { const S = await page.evaluate(() => ({ l: window.__mcu.S.leftLoc, r: window.__mcu.S.rightLoc }));
+      if (!(S.l && S.l[0] === 1 && S.r && S.r[0] === 1)) throw new Error("locators: " + JSON.stringify(S)); }
+    await sayWait("תזיז את הסמן לתיבה 1", /תיבה 1/);
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
