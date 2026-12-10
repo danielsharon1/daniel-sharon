@@ -6592,6 +6592,9 @@ async function runCommand(text, opts = {}) {
     if (/(מוניטור|מוניטורינג|monitor|ניטור)/i.test(s0) && !/(שליטה|control room)/i.test(s0) && !findChannels(norm(s0)).length && !/ערוץ \d/.test(s0)) return bot(`את ה-Monitor של ערוץ אני עוד לא מדליק. ב-Cubase: כפתור הרמקול (${b("Monitor")}) בערוץ, ליד כפתור ההקלטה, ב-MixConsole או ברשימת הערוצים.`, { meta: "הנחיה · לא שיניתי כלום" });
     // tone words for one channel (live batch L: "תן לבס צליל יותר חם" was offered louder / pan): a small, said EQ move
     { const t = norm(s0), chs = findChannels(t);
+      // "תעשה את הבס מונו" (live batch O09: not learned): Cubase 11 has no mono button on a channel; said how, nothing changed
+      if (chs.length >= 1 && / (מונו|mono) /.test(t) && !/ (ערוץ|טראק|track) (אודיו |audio )?(מונו|mono) /.test(t) && !/ [וה]?(תפתח|פתח|תוסיף|הוסף|open|add) /.test(t))
+        return bot(`לערוץ ב-Cubase 11 אין כפתור מונו, אז לא שיניתי כלום. דרכים לעשות את ${chs.map((c) => b(nameOf(c))).join(", ")} מונו: ב-MixConsole, לחיצה ימנית על ה-Panner של הערוץ ← ${b("Stereo Dual Panner")}, ולהזיז את שני הצדדים (L ו-R) למרכז. אם הערוץ עצמו מונו (אייקון של עיגול אחד), הוא כבר מונו. לבדיקה של כל המיקס במונו יש כפתור ${b("Mono")} ב-Control Room.`, { meta: "לא שיניתי כלום" });
       if (chs.length === 1 && !EQ_WORD.test(t) && !/\d/.test(s0)) {
         const TONE = [
           [/(יותר )?(חם|חמים|חמימות|warmer|warm)/, "תעלה 2 דציבל ב-250 הרץ", "יותר חם = ‎+2 dB ב-250 Hz"],
@@ -6603,9 +6606,6 @@ async function runCommand(text, opts = {}) {
           bot(`פירשתי: ${b(why)} ב-EQ של ${b(nameOf(chs[0]))}. אם התכוונת למשהו אחר, אפשר לבטל ולבקש במילים אחרות.`);
           return again(`${cmd} ב${nameOf(chs[0])}`, "tone word");
         }
-        // "תעשה את הבס מונו" (live batch O09: not learned): Cubase 11 has no mono button on a channel; said how, nothing changed
-        if (/ (מונו|mono) /.test(t) && !/ (ערוץ|טראק|track) (אודיו |audio )?(מונו|mono) /.test(t) && !/ [וה]?(תפתח|פתח|תוסיף|הוסף|open|add) /.test(t))
-          return bot(`לערוץ ב-Cubase 11 אין כפתור מונו, אז לא שיניתי כלום. דרכים לעשות את ${b(nameOf(chs[0]))} מונו: ב-MixConsole, לחיצה ימנית על ה-Panner של הערוץ ← ${b("Stereo Dual Panner")}, ולהזיז את שני הצדדים (L ו-R) למרכז. אם הערוץ עצמו מונו (אייקון של עיגול אחד), הוא כבר מונו. לבדיקה של כל המיקס במונו יש כפתור ${b("Mono")} ב-Control Room.`, { meta: "לא שיניתי כלום" });
         if (/(מרווח|רחב יותר|יותר רחב|תרחיב|הרחבה|wider|spacious|stereo width)/.test(t)) return bot(`"יותר רחב" אני עוד לא עושה בעצמי. שתי דרכים ב-Cubase: שליחה לערוץ רוורב (למשל "תשלח את ${esc(nameOf(chs[0]))} ל-FX 1 ב-15-"), או פלאגין Imager / StereoEnhancer על הערוץ.`, { meta: "הנחיה · לא שיניתי כלום" });
       }
     }

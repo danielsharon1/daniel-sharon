@@ -86,7 +86,7 @@ const check = async (name, fn) => {
     const list = await page.evaluate(() => JSON.parse(localStorage.getItem("copilot.toTeach") || "[]").map((x) => x.text));
     if (!list.includes("תכין לי קפה עם הרבה קצף")) throw new Error(JSON.stringify(list));
   });
-  await check("pan pad left 50, closed loop on the values Cubase shows in the upper row", async () => { await say("תזיז את הפד שמאלה"); await until(`T("Pad Synth").pan === -50`); await botHas("Pan 0 → -50"); });
+  await check("pan pad left 50, closed loop on the values Cubase shows in the upper row", async () => { await say("תזיז את הפד שמאלה"); await until(`T("Pad Synth").pan === -50`); await botHas("Pan מרכז → שמאלה 50"); });
   await check("pan pad right 30: 'ימינה' (regular nun) and the number is an amount, not a channel name", async () => {
     await say("תזיז את הפד ימינה 30"); await until(`T("Pad Synth").pan === 30`); await botHas("Pan שמאלה 50 → ימינה 30");
   });

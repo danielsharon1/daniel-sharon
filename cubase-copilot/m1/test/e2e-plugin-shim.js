@@ -2025,10 +2025,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("what is muted?", /מושתקים: Hats/);
     await sayWait("תבטל את המיוט של ההיי האטס", /Hats: mute = Off/);
     await sayWait("תעשה את הבס מונו", /Stereo Dual Panner/);
-    { const ins0 = JSON.stringify((await T("Bass")).inserts);
-      await sayWait("תפתח את האקולייזר של הבס", /פתחתי את Channel Settings של Bass/);
-      if (JSON.stringify((await T("Bass")).inserts) !== ins0) throw new Error("a plug-in was added: " + JSON.stringify((await T("Bass")).inserts));
-      await sayWait("תסגור אותו", /סגרתי את Channel Settings של Bass/);
+    // the Clap: a full run has a copy of the Bass, and "הבס" then asks which
+    { const ins0 = JSON.stringify((await T("Clap")).inserts);
+      await sayWait("תפתח את האקולייזר של הקלאפ", /פתחתי את Channel Settings של Clap/);
+      if (JSON.stringify((await T("Clap")).inserts) !== ins0) throw new Error("a plug-in was added: " + JSON.stringify((await T("Clap")).inserts));
+      await sayWait("תסגור אותו", /סגרתי את Channel Settings של Clap/);
       await sayWait("תסגור אותו", /לא ברור לי איזה חלון לסגור/); }
     await sayWait("תשים לימיטר על המאסטר", /Brickwall Limiter/);
     await sayWait("תוריד את הלימיטר מהמאסטר", /הסרתי את Brickwall Limiter/);
