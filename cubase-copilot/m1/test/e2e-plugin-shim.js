@@ -1881,6 +1881,26 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תכבה את הלופ", /כבוי/);
     await sayWait("תהפוך את הפאזה של הסנר", /Phase/);
   });
+  await check("live batch J: events by the Edit menu (select all, mute, unmute, glue, copy to a bar), a beat in a cursor move, an ordinal channel, a trailing minus on a level, editors and the MixConsole closed as windows", async () => {
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
+    const ran = async (say, path, re) => { const k = (await runs()).length; await sayWait(say, re || /Edit/); if (!(await runs()).slice(k).includes(path)) throw new Error(`"${say}" didn't run ${path}: ${(await runs()).slice(k)}`); };
+    await ran("תבחר את כל האירועים", "Edit > Select > All");
+    await ran("תשתיק את האירועים הנבחרים", "Edit > Mute");
+    await ran("תבטל את ההשתקה של האירועים", "Edit > Unmute");
+    await ran("תדביק את החלקים בחזרה", "Edit > Glue");
+    await ran("תעתיק את האירועים לתיבה 5", "Edit > Paste", /Paste/);
+    if ((await page.evaluate(() => window.__mcu.S.pos || [1]))[0] !== 5) throw new Error("cursor not at bar 5");
+    await sayWait("לך לתיבה 2 פעמה 3", /הסמן עבר לתיבה 2 פעמה 3/);
+    if ((await page.evaluate(() => window.__mcu.S.pos || [1]))[1] !== 3) throw new Error("not on beat 3");
+    await sayWait("לך לתיבה 1", /תיבה 1/);
+    await sayWait("תשים את הבס על 6- דציבל", /Bass: .* → ≈-6\.0 dB/);
+    await sayWait("בטל", /ביטלתי/);
+    await sayWait("תשנה את השם של הערוץ השביעי ל-Piano", /→ Piano/);
+    await sayWait("בטל", /ביטלתי: שינוי שם/);
+    await sayWait("תסגור את העורך", /אין עורך פתוח|סגרתי/);
+    await sayWait("תפתח את המיקסר", /MixConsole/);
+    await sayWait("תסגור את המיקסר", /סגרתי את ה-MixConsole/);
+  });
   await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
     await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
     const nm = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => /^FX \d+-StereoDelay$/.test(t.name)).map((t) => t.name).pop());
