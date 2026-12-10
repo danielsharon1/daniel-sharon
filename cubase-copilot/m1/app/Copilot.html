@@ -4556,8 +4556,8 @@ const KEY_HE = [
   [/ (סנאפ|סנפ|\bsnap\b|הצמדה לגריד|ההצמדה) /, "Edit", "Snap On/Off", "toggle", "Snap (הצמדה לגריד)", "snap"],
   [/ (אוטו ?סקרול|autoscroll|גלילה אוטומטית) /, "Edit", "Autoscroll", "toggle", "Autoscroll"],
   // events only, by an event word: "תזיז את הקיק קצת שמאלה" is the Kick's pan (live batch L08 sent Nudge Left)
-  [/ (תזיז|הזז|nudge) .*(אירוע|אירועים|קטע|קטעים|חלק|חלקים|קליפ|event|part|clip|נאדג'?|nudge) .*(שמאלה|left) | (נאדג'?|nudge) (שמאלה|left) /, "Nudge", "Left", "edit", "Nudge שמאלה"],
-  [/ (תזיז|הזז|nudge) .*(אירוע|אירועים|קטע|קטעים|חלק|חלקים|קליפ|event|part|clip|נאדג'?|nudge) .*(ימינה|right) | (נאדג'?|nudge) (ימינה|right) /, "Nudge", "Right", "edit", "Nudge ימינה"],
+  [/ (תזיז|הזז|nudge) .*(אירוע|אירועים|קטע|קטעים|חלק|חלקים|קליפ|event|part|clip|נאדג'?|nudge) .*(שמאלה|left) | (נאדג'?|nudge) (שמאלה|left) |^ (תזיז|הזז) (את זה |אותו |אותם )?(קצת|טיפה) (שמאלה|left) $/, "Nudge", "Left", "edit", "Nudge שמאלה"],
+  [/ (תזיז|הזז|nudge) .*(אירוע|אירועים|קטע|קטעים|חלק|חלקים|קליפ|event|part|clip|נאדג'?|nudge) .*(ימינה|right) | (נאדג'?|nudge) (ימינה|right) |^ (תזיז|הזז) (את זה |אותו |אותם )?(קצת|טיפה) (ימינה|right) $/, "Nudge", "Right", "edit", "Nudge ימינה"],
   [/ (אינספקטור|inspector|האזור השמאלי|left zone) /, "Window Zones", "Show/Hide Left Zone", "view", "האזור השמאלי (Inspector)"],
   [/ (האזור הימני|right zone|מדיה בצד ימין) /, "Window Zones", "Show/Hide Right Zone", "view", "האזור הימני"],
   [/ (האזור התחתון|lower zone) /, "Window Zones", "Show/Hide Lower Zone", "view", "האזור התחתון"],
@@ -6383,7 +6383,7 @@ async function runCommand(text, opts = {}) {
     // setting, never the record button
     if (/(ספירה|ספירת|קאונט ?אין|קאונטאין|פרי ?קאונט|פריקאונט|precount|pre-count|count[- ]?in)/i.test(s0)) return bot(`את ה-Precount אני עוד לא מדליק או מכבה, ולא התחלתי הקלטה. ב-Cubase: הכפתור ${b("Precount")} בסרגל הטרנספורט, ליד המטרונום (Click). מספר התיבות נקבע ב-${b("Transport ← Metronome Setup")}.`, { meta: "הנחיה · לא שיניתי כלום" });
     // Monitor (live batch L18/L19: taken for loop/metronome): not on Mackie Control here, said where it is
-    if (/(מוניטור|מוניטורינג|monitor|ניטור)/i.test(s0) && !/(שליטה|control room)/i.test(s0)) return bot(`את ה-Monitor של ערוץ אני עוד לא מדליק. ב-Cubase: כפתור הרמקול (${b("Monitor")}) בערוץ, ליד כפתור ההקלטה, ב-MixConsole או ברשימת הערוצים.`, { meta: "הנחיה · לא שיניתי כלום" });
+    if (/(מוניטור|מוניטורינג|monitor|ניטור)/i.test(s0) && !/(שליטה|control room)/i.test(s0) && !findChannels(norm(s0)).length && !/ערוץ \d/.test(s0)) return bot(`את ה-Monitor של ערוץ אני עוד לא מדליק. ב-Cubase: כפתור הרמקול (${b("Monitor")}) בערוץ, ליד כפתור ההקלטה, ב-MixConsole או ברשימת הערוצים.`, { meta: "הנחיה · לא שיניתי כלום" });
     // tone words for one channel (live batch L: "תן לבס צליל יותר חם" was offered louder / pan): a small, said EQ move
     { const t = norm(s0), chs = findChannels(t);
       if (chs.length === 1 && !EQ_WORD.test(t) && !/\d/.test(s0)) {
@@ -6401,7 +6401,7 @@ async function runCommand(text, opts = {}) {
       }
     }
     // "תוסיף סנד של רוורב לקיק" / "Add a reverb send to the kick" (live batch L30): a send to the reverb FX channel
-    if (/(סנד|שליחה|\bsend\b)/i.test(s0) && /(רוורב|ריוורב|reverb|הד)/i.test(s0) && !/\d/.test(s0)) {
+    if (/(סנד|שליחה|\bsend\b)/i.test(s0) && /(רוורב|ריוורב|reverb|הד)/i.test(s0) && !/\d/.test(s0) && !/(תסיר|הסר|תוריד|הורד|תמחק|מחק|תעיף|תבטל|בטל|תכבה|remove|delete|mute)/i.test(s0)) {
       const t = norm(s0), src = findChannels(t).filter((c) => !/(room|rev|verb|hall|plate)/i.test(nameOf(c)));
       const fx = P.channels.filter((c) => /(room ?works|reverence|revelation|reverb|verb|hall|plate|^fx ?\d+-ro)/i.test(nameOf(c)));
       if (src.length === 1 && fx.length === 1) return again(`תשלח את ${nameOf(src[0])} ל-${nameOf(fx[0])}`, "reverb send");

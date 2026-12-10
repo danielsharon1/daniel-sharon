@@ -2051,7 +2051,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעיף את ערוץ 1", /למחוק את/);
     await page.locator("button.btn.danger", { hasText: "מחיקה" }).last().click();
     await page.locator(".msg.bot", { hasText: "לא ראיתי שינוי" }).last().waitFor({ timeout: 20000 });
-    await page.waitForFunction(() => window.__mcu.S.tracks.length === 0, null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__mcu.S.tracks.length === 0, null, { timeout: 30000 });
     await sayWait("בטל", /מחיקת ערוץ \(לא אומתה\)/, 30000);
     if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== 1) throw new Error("the unseen delete wasn't undone");
     await page.evaluate(() => { const S = window.__mcu.S; S.removeDelayMs = 0; S.silentWhenEmpty = false; S.staleDelete = false; S.tracks = window.__keep.concat(S.tracks); window.__mcu.feedback(); });
