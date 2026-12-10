@@ -14,6 +14,7 @@ sys.path.insert(0, "D:/vf-build/eval")
 import hejudge  # noqa: E402
 
 HERE = Path("D:/vf-build/train/real")
+LONGER = float(os.environ.get("VF_LONGER", "1"))   # more time than Daniel took, for a slower singer
 SEEDS = tuple(int(x) for x in os.environ.get("VF_SEEDS", "11,22,33").split(","))   # more seeds: a steadier average
 MODELS = "C:/VortexForge/models"
 
@@ -36,7 +37,7 @@ def main(tag, adapters=None, adapter=None, scale=1.0):
             wav = out / f"{key}.wav"
             if not wav.exists():
                 req = {"caption": h["caption"], "lyrics": sung.get(h["name"], h["lyrics"]), "bpm": int(float(h["bpm"])),
-                       "keyscale": h.get("keyscale", ""), "duration": int(round(h["end"] - h["start"])),
+                       "keyscale": h.get("keyscale", ""), "duration": int(round((h["end"] - h["start"]) * LONGER)),
                        "vocal_language": "he", "seed": seed, "output_format": "wav16",
                        "synth_model": "acestep-v15-xl-sftturbo50-Q4_K_M.gguf", "peak_clip": 0}
                 cmd = ["D:/vf-build/cpp/acestep.cpp/build-vk/ace-synth.exe", "--models", MODELS, "--vae-chunk", "256"]

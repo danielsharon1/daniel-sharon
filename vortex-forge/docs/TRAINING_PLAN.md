@@ -179,11 +179,32 @@ first reading of it ("about 70% right with or without the layer", in commit ea25
 - The words that are heard are mostly right, close to Daniel. What is missing is the rest: of the 87 words in the
   held-out lines about 60 are heard with the layer (48.5 without it). Words are swallowed or slurred.
 - More steps, stronger guidance or a stronger layer do not fix it: scale 1.5 hears more letters but fewer words right.
-- The model was not taught Hebrew in Latin letters or with niqqud, so given them untrained it sings worse. Next:
-  Kaggle run 3 trains on the Latin form (`LYRICS = 'roman'`; `real\romanize.py`, with phonikud: niqqud, stress, then
-  Latin letters, e.g. "omrím telékh shalósh shaním").
-- If that is not enough: the lyric encoder (frozen now) reads unvocalised Hebrew. Training it needs the prepared
-  tensors to keep the lyric embeddings, the trainer to run the encoder, and `ace-synth` to merge `encoder.*` adapters.
+- The model was not taught Hebrew in Latin letters or with niqqud, so given them untrained it sings worse.
+
+**Kaggle run 3** (80 rounds, 2 h 17 min) trained on the Latin form (`LYRICS = 'roman'`; `real\romanize.py`, with
+phonikud: niqqud, stress, then Latin letters, e.g. "omrím telékh shalósh shaním"), sung from the same form:
+
+| 12 takes | Daniel's length | 1.5 times longer (`VF_LONGER=1.5`) |
+| --- | --- | --- |
+| none | 45.4% | 76.4% (words right 84.1%) |
+| Hebrew layer, run 2 round 80 | 59.6% | 78.9% (84.0%) |
+| Latin layer, run 3 round 40 | 35.5% | |
+| Latin layer, run 3 round 80 | 36.6% | 73.2% (81.0%) |
+
+- **Most words were swallowed for lack of time, not pronunciation.** Daniel sings about 2.3 words a second; given only
+  his length the model squeezes or drops lines. The app itself gives more: `natural_length` (4.5 s a line) comes to 1.5
+  to 1.7 times his length on the held-out clips, so 1.5 times is the fair test of what the app makes.
+- At that length the Hebrew layer is only +2.4 points over none (better in 7 of 12 takes, standard error 1.8): what it
+  mostly adds is Daniel's fast pace. The before and after pair Daniel heard was made at his exact length.
+- The Latin layer pronounces the lines it sings well, but sings slower than the Hebrew one and is not better at 1.5
+  times (-5.7, better in 4 of 12, standard error 3.4). The notebook goes back to `LYRICS = 'hebrew'`. Both its
+  downloaded layers were deleted after the test.
+- Daniel was sent one take three ways at 1.5 times (`hebrew-layer-listen\round2`: none, Hebrew layer, Latin layer).
+- **Training data:** 11 of the 60 clips (484 s, a fifth of the audio, from 4 songs) have the recogniser's words as
+  lyrics, mistakes included. Without them, or with Daniel's real lyrics for those songs, the next run teaches no wrong
+  words.
+- Still open: the lyric encoder (frozen now) reads unvocalised Hebrew. Training it needs the prepared tensors to keep
+  the lyric embeddings, the trainer to run the encoder, and `ace-synth` to merge `encoder.*` adapters.
 
 ## Status before training (2026-12-09)
 
