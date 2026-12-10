@@ -237,6 +237,34 @@ where phonikud got Daniel's words wrong (`romanize.py` v2, 460 of 1079 lines cha
   and the run 4 take of the song he heard in round 2. Both downloaded run 4 layers were deleted after the test; they are
   still in the run's output on Kaggle.
 
+**Daniel listened (2026-12-10, round 3):** run 4 is the best so far but still not good enough. Said wrong: פעמיים, לחיים,
+אנשים, אימבצילים, חבורה, לחשוש, "מי אתה שתחנך", "מחפשים את מי להאשים".
+
+- **Why ח comes out as k:** the lyrics reach the model through Qwen3's subword tokenizer and a frozen lyric encoder. It
+  splits "kh" into k + h in 35% of the training lyrics (243 of 688): mekhapsím → `me | k | haps | ím`, shetekhanékh →
+  `ek | han`, and "lakh" is an English word said "lak". Run 4 sings "מקפשים" and "שתכנך". "ch" is never split (0 of 688),
+  "tz" is split more than "ts" (68% against 15%). לחשוש was spelled with an extra vowel (phonikud): fixed.
+- Untrained, on a test lyric dense with ח (`real\dataset\khtest.json`, Daniel's lines and a few more; `wordhits.py`
+  counts the target words heard exactly, 13 ח words × 3 takes): Hebrew script 30/39, `kh` 16, the Hebrew letter ח
+  inside the Latin form 19, `ch` 6, `x` 4, `j` 1. Dropping the apostrophe between vowels did not help (פעמיים, להאשים).
+
+**Kaggle run 5** (1 h 31 min): the notebook now trains several spellings side by side, one per T4 (`VARIANTS`; the
+preparation one after the other, then both trainings at full speed, 72 s a round each). 60 rounds, 49 clips, `ח` and
+`ch` in place of `kh`:
+
+| round 60 / 80, 1.5 times | Daniel's songs, 12 takes | test lyric, 2 takes | ח test: letters | ח words |
+| --- | --- | --- | --- | --- |
+| none, Hebrew script | 76.4% | 55.2% | 81.3% | 30/39 |
+| Hebrew layer, run 2 | 78.9% | 78.5% | 84.5% | 33/39 |
+| Latin `kh`, run 4 | 76.0% | 82.2% | 63.8% | 23/39 |
+| Latin `ch`, run 5 | 73.3% | 78.2% | 72.7% | 18/39 |
+| Latin with ח, run 5 | 68.5% | 79.2% | 52.6% | 19/39 |
+
+- Neither spelling fixes ח after training; the Hebrew-script layer reads ח best. The ח spelling skips lines more often
+  (2 of 3 ח-test takes start at the chorus); in its full take the ח words are right.
+- Daniel was sent `hebrew-layer-listen\round4`: his lines (ח test, seed 22, every take complete) four ways: run 4,
+  `ch`, ח, Hebrew layer. The three downloaded layers were deleted after the test.
+
 ## Status before training (2026-12-09)
 
 - **Songs** (`D:\vf-build\train\real\realsongs.py`): 33 videos on his channel are not VORTEX tracks; 8 of them are
