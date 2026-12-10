@@ -23,6 +23,9 @@ def main(tag, adapters=None, adapter=None, scale=1.0):
     out.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "PATH": r"D:\vf-build\cpp\env\Library\bin;" + os.environ["PATH"]}
     held = json.loads((HERE / "dataset/heldout.json").read_text(encoding="utf-8"))
+    form = os.environ.get("VF_LYRICS", "")              # "roman" or "niqqud": sung from romanize.py's form, judged on the Hebrew
+    sung = {x["name"]: x[f"lyrics_{form}"] for x in json.loads((HERE / "dataset/heldout_phon.json").read_text(
+        encoding="utf-8"))} if form else {}
     rf = out / "results.json"
     res = json.loads(rf.read_text(encoding="utf-8")) if rf.exists() else {}
     for h in held:
@@ -32,7 +35,7 @@ def main(tag, adapters=None, adapter=None, scale=1.0):
                 continue
             wav = out / f"{key}.wav"
             if not wav.exists():
-                req = {"caption": h["caption"], "lyrics": h["lyrics"], "bpm": int(float(h["bpm"])),
+                req = {"caption": h["caption"], "lyrics": sung.get(h["name"], h["lyrics"]), "bpm": int(float(h["bpm"])),
                        "keyscale": h.get("keyscale", ""), "duration": int(round(h["end"] - h["start"])),
                        "vocal_language": "he", "seed": seed, "output_format": "wav16",
                        "synth_model": "acestep-v15-xl-sftturbo50-Q4_K_M.gguf", "peak_clip": 0}
@@ -61,7 +64,19 @@ def main(tag, adapters=None, adapter=None, scale=1.0):
             print(f"{key} letters {letters:5.1f} (Daniel {h['letters_heard']:5.1f})", flush=True)
     v = [r["letters"] for r in res.values() if r["seed"] in SEEDS]
     d = [h["letters_heard"] for h in held]
-    print(f"{tag}: model {sum(v) / len(v):.1f}% of letters heard over {len(v)} takes; Daniel {sum(d) / len(d):.1f}%")
+    lyr = {h["name"]: h["lyrics"] for h in held}
+    right = [words_right(lyr[r["clip"]], r["heard"]) for r in res.values() if r["seed"] in SEEDS]
+    print(f"{tag}: model {sum(v) / len(v):.1f}% of letters heard over {len(v)} takes; Daniel {sum(d) / len(d):.1f}%; "
+          f"of the words heard {sum(right) / len(right):.1f}% are right")
+
+
+def words_right(lyrics, heard):
+    """How well the sung words come across, apart from how much of the lyrics was sung: of the words the recogniser
+    heard, the share that are the lyrics' own, in order (letters heard falls also when a take sings fewer lines)."""
+    import difflib
+    want, got = hejudge.words(lyrics), hejudge.words(heard)
+    sm = difflib.SequenceMatcher(None, want, got, autojunk=False)
+    return 100 * sum(b.size for b in sm.get_matching_blocks()) / max(1, len(got))
 
 
 if __name__ == "__main__":
