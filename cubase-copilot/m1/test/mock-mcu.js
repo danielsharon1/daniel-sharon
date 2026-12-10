@@ -193,7 +193,9 @@
     }
     fader(8, S.io[1].fader, forceFaders);   // the master fader (Stereo Out)
     if (first) shown.led[0x5E] = S.playing ? 127 : 0; else led(0x5E, S.playing ? 127 : 0);
-    var selT = selected(), extra = { 0x56: S.cycle, 0x57: S.punch, 0x4A: selT && selT.autoRead, 0x4B: selT && selT.autoWrite };
+    // the RUDE SOLO light (0x73): on while any track is soloed
+    var anySolo = S.tracks.some(function (t) { return t.solo; });
+    var selT = selected(), extra = { 0x73: anySolo, 0x56: S.cycle, 0x57: S.punch, 0x4A: selT && selT.autoRead, 0x4B: selT && selT.autoWrite };
     Object.keys(extra).forEach(function (k) { var v = extra[k] ? 127 : 0; if (first) shown.led[k] = v; else led(+k, v); });
   }
   // Plug-in parameters on PLUG-INS / MASTER pages 02.. (M1-probe-params-presets.md): 8 per page, 7-character names,
@@ -329,6 +331,8 @@
       else if (n === 0x2C || n === 0x2D) { S.mode = n === 0x2C ? (S.shift ? "eqs" : "eq") : "dynfx"; S.page = 1; S.stripCat = 0; S.stripFresh = false; }   // the category starts at Gate on each entry (P48)
       else if (n === 0x5E) S.playing = true;
       else if (n === 0x5D) S.playing = false;
+      else if (n === 0x5F) S.recordPresses = (S.recordPresses || 0) + 1;
+      else if (n === 0x52) S.tracks.forEach(function (t) { if (S.shift) t.mute = false; else t.solo = false; });   // SOLO DEFEAT (SHIFT: every mute off)
       else if (n === 0x48) S.saved = true;
       else if (n === 0x4E) S.mixerOpen = !S.mixerOpen;
       else if (n === 0x33 && S.shift) S.shiftEdit++;
@@ -804,7 +808,7 @@
     },
   };
   navigator.requestMIDIAccess = function () { return Promise.resolve({ inputs: new Map([["i", appIn]]), outputs: new Map([["o", appOut]]), onstatechange: null }); };
-  window.__mcu = { addInstrument: function (n) { if (LISTS.instrument.indexOf(n) < 0) LISTS.instrument.push(n); }, S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
+  window.__mcu = { mk: mk, addInstrument: function (n) { if (LISTS.instrument.indexOf(n) < 0) LISTS.instrument.push(n); }, S: S, emit: emit, feedback: feedback, confirm: confirm, abbrev: abbrev, ui: ui,
     windows: function () { var w = ["Cubase Pro Project - Untitled1"]; if (S.panel) w.push(PANEL); if (S.addTrackMenu) w.push("Add Track"); (S.openWindows || []).forEach(function (x) { w.push(x); }); if (S.modal) w.push(S.modal.title); if (S.discard) w.push("Cubase Pro"); if (S.metronomeSetup) w.push("Metronome Setup"); if (S.mixerOpen) w.push("MixConsole - Untitled1"); if (S.dialog) w.push(S.dialog.title); if (S.chs) w.push(chsTitle()); if (S.results) w.push("Results"); return w.concat(S.editors).concat(S.copilotWindow ? ["Stereo Out: Ins. 1 - Copilot"] : []); },
     byName: function (n) { return S.tracks.filter(function (t) { return t.name === n; })[0]; } };
 })();

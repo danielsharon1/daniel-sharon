@@ -1934,6 +1934,51 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
     await sayWait("תוריד את הווילוסיטי של התווים ב-10", /Velocity/);
   });
+  await check("live batch L: the pre-count never records, monitor is a guide, solo off with no channel, 'דריכה' disarms, a channel moved 'a bit left' is its pan, put everything back really undoes, mute under a solo is said, tone words are a said EQ move, a synth track's volume question, a reverb send, deleting a short name that reads as a plug-in", async () => {
+    const T = (n) => page.evaluate((x) => window.__mcu.byName(x), n);
+    await sayWait("מה הטמפו?", /טמפו/);
+    await sayWait("תפעיל ספירה לפני הקלטה", /Precount/);
+    await sayWait("תכבה את הספירה", /Precount/);
+    if (await page.evaluate(() => window.__mcu.S.recordPresses || 0)) throw new Error("record was pressed");
+    await sayWait("תדליק מוניטור על הבס", /Monitor/);
+    await sayWait("סולו לסנר", /Snare: solo = On/);
+    await sayWait("תשתיק את הקיק", /יש ערוץ אחר בסולו/);
+    await sayWait("תבטל את הסולו", /ביטלתי את כל הסולו/);
+    if ((await T("Snare")).solo) throw new Error("Snare still soloed");
+    await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
+    await sayWait("תחמש את הסנר", /Snare: rec = On/);
+    await sayWait("תוריד את הדריכה מהסנר", /Snare: rec = Off/);
+    await sayWait("תזיז את הקיק קצת שמאלה", /Kick: Pan 0 → -20/);
+    await sayWait("תחזיר את הפאן של הקיק למרכז", /Kick: Pan/);
+    await sayWait("מה הטמפו?", /טמפו/);   // a boundary: "put everything back" stops at a request that changed nothing
+    const f0 = (await T("Hats")).fader, c0 = (await T("Clap")).fader;
+    await sayWait("תגביר את ההיי האטס ב-2", /Hats: .* → ≈/);
+    await sayWait("תנמיך את הקלאפ ב-3", /Clap: .* → ≈/);
+    await sayWait("תחזיר הכל כמו שהיה", /להחזיר 2 פעולות/);
+    await page.locator(".msg.bot button", { hasText: "להחזיר" }).last().click();
+    await page.waitForFunction((a) => window.__mcu.byName("Hats").fader === a[0] && window.__mcu.byName("Clap").fader === a[1], [f0, c0], { timeout: 30000 }).catch(async () => { throw new Error(`not put back: Hats ${(await T("Hats")).fader}/${f0}, Clap ${(await T("Clap")).fader}/${c0}`); });
+    await sayWait("תן לסנר צליל יותר חם", /250 Hz|252 Hz/);
+    await sayWait("בטל", /ביטלתי/);
+    await sayWait("מה הווליום של ה-TB-303 01?", /TB-30.*dB/);
+    await sayWait("Add a reverb send to the clap", /Clap נשלח אל FX/);
+    await sayWait("בטל", /ביטלתי/);
+    await sayWait("תוסיף ערוץ אודיו בשם Gtr", /נוצר ערוץ Gtr/);
+    await sayWait("תמחק את הערוץ Gtr", /למחוק את Gtr\?/);
+    await page.locator(".msg.bot button", { hasText: "מחיקה" }).last().click();
+    await page.waitForFunction(() => !window.__mcu.byName("Gtr"), null, { timeout: 30000 });
+  });
+  await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
+    await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
+    try {
+      await sayWait("אילו ערוצים יש בפרויקט?", /בלי שם/);
+      await sayWait("תשתיק את ההיי האטס", /Hats: mute = On/);
+      if (!(await page.evaluate(() => window.__mcu.byName("Hats").mute))) throw new Error("Hats not muted");
+      await sayWait("תבטל מיוט להיי האטס", /Hats: mute = Off/);
+    } finally {
+      await page.evaluate(() => { const S = window.__mcu.S; const i = S.tracks.findIndex((t) => t.name === ""); if (i >= 0) S.tracks.splice(i, 1); window.__mcu.feedback(true); });
+      await sayWait("אילו ערוצים יש בפרויקט?", /Kick/);
+    }
+  });
   await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
     await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
     const nm = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => /^FX \d+-StereoDelay$/.test(t.name)).map((t) => t.name).pop());
