@@ -562,6 +562,10 @@
         if (dbl && near(x, y, CHS.w, CHS.h, CHS.name)) S.chs.editing = true;
         // the piano icon toggles the instrument's window "NN - <instrument>" (probe P46)
         if (!dbl && Math.abs(x - (CHS.w / 2 + 146)) < 10 && Math.abs(y - 24) < 8 && S.chs.track.instrument) toggleEditor(rackTitle(S.chs.track));
+        // the left panel's tabs (live probe on 3a9ec2d, 1400×656): Inserts at (0.049w, 0.108h), Strip at (0.134w, 0.108h);
+        // Cubase keeps the choice. On Strip, the first slot's point is the Gate module's switch.
+        if (!dbl && Math.abs(y / CHS.h - 0.108) < 0.03) { if (Math.abs(x / CHS.w - 0.049) < 0.035) { S.csTab = "inserts"; return { ok: true, result: "sent" }; } if (Math.abs(x / CHS.w - 0.134) < 0.035) { S.csTab = "strip"; return { ok: true, result: "sent" }; } }
+        if (S.csTab === "strip") { if (!dbl && x / CHS.w < 0.17 && y / CHS.h > 0.14 && y / CHS.h < 0.21) { S.chs.track.gate = !S.chs.track.gate; S.gateToggles = (S.gateToggles || 0) + 1; } return { ok: true, result: "sent" }; }
         var hit = !dbl && chsSlot(x, y), tr = S.chs.track;
         if (hit && (hit.part === "arrow" || !tr.inserts[hit.n - 1])) { S.selector = { query: "", cs: { track: tr, n: hit.n, remove: hit.part === "arrow" }, behind: !!S.selectorBehindOnce }; S.selectorBehindOnce = false; }
         else if (hit) toggleEditor(editorTitle(tr, hit.n, tr.inserts[hit.n - 1]));
@@ -663,6 +667,12 @@
           px.push(name && r2 > 4 && r2 < h - 4 && (ch * 31 + r2 * 7 + c2) % 4 === 0 ? 0xDDDDDD : 0x222223);
         }
         return { ok: true, x: x, y: y, width: w, height: h, clientWidth: 658, clientHeight: 400, rgb: px };
+      }
+      if (S.chs && title === chsTitle()) {   // the tabs' headers: the active one 37,40,43, the other 9,9,10
+        var ins = S.csTab !== "strip", out2 = [];
+        for (var r4 = 0; r4 < h; r4++) for (var c4 = 0; c4 < w; c4++) { var fx4 = (x + c4) / CHS.w, fy4 = (y + r4) / CHS.h;
+          out2.push(fy4 > 0.085 && fy4 < 0.125 && fx4 > 0.006 && fx4 < 0.091 ? (ins ? 0x25282B : 0x09090A) : fy4 > 0.085 && fy4 < 0.125 && fx4 >= 0.091 && fx4 < 0.177 ? (ins ? 0x09090A : 0x25282B) : 0x303438); }
+        return { ok: true, x: x, y: y, width: w, height: h, clientWidth: CHS.w, clientHeight: CHS.h, rgb: out2 };
       }
       if (title !== PROJ) return { ok: false };
       var rgb = []; for (var r = 0; r < h; r++) for (var c = 0; c < w; c++) rgb.push(projPixel(x + c, y + r));

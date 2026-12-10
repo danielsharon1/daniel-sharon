@@ -459,10 +459,12 @@ function makeMackieDriver(inp, out) {
     }
     return hits.length === 1 ? hits[0] : (hits.includes(M.offset) ? M.offset : (hits[0] ?? null));
   }
-  async function enumerate() {
+  async function enumerate(full) {
     // Fewer than 8 names means all channels are already on the strips (Cubase fills a bank whenever it can), so no
     // BANK presses: each one also scrolls the MixConsole, which can pull it in front of Copilot (live run 13).
-    if (names().filter(Boolean).length < 8 && names()[0]) {
+    // full: banked through anyway, after a change in the count (live batch K: a shifted bank of 7 hid the Kick, and a
+    // delete and a duplicate that worked were said not to have)
+    if (!full && names().filter(Boolean).length < 8 && names()[0]) {
       M.offset = 0; M.all = names().filter(Boolean).map((t, i) => ({ key: i, idx: i, title: t }));
       return M.all;
     }
@@ -626,7 +628,7 @@ function makeMackieDriver(inp, out) {
     // and back), which only touches the Mackie display. Switching modes would pull the MixConsole to the front (live run 12).
     // within: how recent Cubase's last message may be to count as alive (before a command: 10 s, live run 44)
     async ping(within = 20000) { if (now() - M.lastRx < within) return true; return run(async () => { await press(MCU.nameValue); await settle(400); await press(MCU.nameValue); await settle(400); return now() - M.lastRx < 3000; }); },
-    channels() { return run(async () => { await ensurePan(); return enumerate(); }); },
+    channels(full) { return run(async () => { await ensurePan(); return enumerate(full); }); },
     getVolume(ch) {
       return run(async () => {
         // Stereo Out: the master fader, pitch bend on channel 9 (live batch H21)
@@ -1380,7 +1382,7 @@ async function boot() {
 let holdPing = 0, lastLinkOk = 0;
 const linkedOk = () => !!drv && /^מחובר/.test(($("#status") || {}).textContent || "");   // > 0 while Copilot waits for the user in a Cubase dialog
 let refreshedAt = 0;
-async function refreshChannels() { if (!drv) return false; const list = await drv.channels(); if (list) { P.channels = list; refreshedAt = now(); followTitles(); saveKnown(); } return !!list; }
+async function refreshChannels(full) { if (!drv) return false; const list = await drv.channels(full); if (list) { P.channels = list; refreshedAt = now(); followTitles(); saveKnown(); } return !!list; }
 // Cubase puts a new track after the selected one, so positions move (live run 32): what Copilot knows by position
 // (names it set, effects it placed) follows its channel's display name when exactly one channel now has it.
 function followTitles() {
@@ -1470,7 +1472,8 @@ function numberedTrack(t) {
 }
 function fullNameHit(t) {
   const lt = String(t).toLowerCase();
-  const full = P.channels.filter((c) => { const n = String(nameOf(c) || "").toLowerCase(); if (n.length < 4 || !/[\s\-]/.test(n)) return false;
+  // the name as the request was normalized: "Snare (D)" is "snare d" there (live batch K: the delete offered Snare)
+  const full = P.channels.filter((c) => { const n = norm(String(nameOf(c) || "")).trim(); if (n.length < 4 || !/[\s\-]/.test(n)) return false;
     // " FX 2-StereoDelay ", also after a prefix: "ל-FX 2-StereoDelay", "מFX 2-StereoDelay"
     return new RegExp("(^|\\s)[והבלמש]{0,2}-?" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=\\s|$|[.,?!])").test(lt); });
   return full.length === 1 ? full : null;
@@ -1856,6 +1859,17 @@ async function undoLast() {
   bot(ok ? `ביטלתי: ${esc(j.label)}.` : `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase. "בטל" ינסה שוב את אותה פעולה.`, { err: !ok, meta: "Undo של Copilot" });
 }
 
+// "תחזיר הכל כמו שהיה": the actions Copilot can undo itself, newest first, after one question. It stops at one that goes
+// through Cubase's own Undo (that one asks on its own) or a menu mode.
+function undoAll() {
+  const plain = [];
+  for (let i = journal.length - 1; i >= 0; i--) { const e = journal[i]; if (e.none) { if (e.answered) continue; break; } if (e.confirm || e.choose) break; plain.push(e.label); }
+  if (!plain.length) return bot("אין פעולות של Copilot שאני יכול להחזיר לבד. את מה שנעשה דרך Cubase אפשר לבטל ב-Edit ← Undo.");
+  return ask(`להחזיר ${plain.length === 1 ? "פעולה אחת" : `${plain.length} פעולות`} של Copilot, מהאחרונה אחורה: ${plain.slice(0, 5).map(b).join(", ")}${plain.length > 5 ? "…" : ""}?`, [["y", "להחזיר", "danger"], ["n", "לא"]], async (v) => {
+    if (v !== "y") return bot("לא שיניתי כלום.");
+    for (let k = 0; k < plain.length; k++) { const top = journal[journal.length - 1]; if (!top || top.confirm || top.choose || (top.none && !top.answered)) break; await undoLast(); }
+  }, { danger: true });
+}
 /* ---- Pending questions ---- */
 const pend = new Map(), pendOpts = new Map(); let pendId = 0;
 // An answer typed instead of clicked ("FabFilter Twin 3 01" for a question about which channel, Daniel 2026-12-01):
@@ -1987,7 +2001,7 @@ function multiChannels(t) {
 async function withTarget(t, verb, cont) {
   // "… חוץ מהקיק" (live batch I02: the Kick changed too): the named channels are left out
   { const exM = t.match(/ (?:חוץ מ-?|למעט |פרט ל-?|except |but not )(?:ה-?)?(.+?) $/);
-    if (exM) { const ex = findChannels(" " + exM[1] + " ");
+    if (exM) { const ex = /^(תופים|התופים|דראמס|drums)$/.test(exM[1].trim()) ? P.channels.filter((c) => /(kick|snare|hat|hh|clap|tom|perc|drum|cymb|ride|crash|קיק|סנר|תוף|תופים)/i.test(nameOf(c) + " " + c.title)) : findChannels(" " + exM[1] + " ");
       if (Array.isArray(ex) && ex.length) { const ids = new Set(ex.map((c) => c.idx)), c0 = cont; t = t.slice(0, exM.index) + " ";
         cont = (chs) => { const keep = chs.filter((c) => !ids.has(c.idx)); logLine("target", `except ${ex.map(nameOf).join(", ")}: ${keep.length} left`); return keep.length ? c0(keep) : bot("לא נשאר ערוץ אחרי ההחרגה, אז לא שיניתי כלום."); }; } } }
   // names change in Cubase too (a rename by hand, live run 32): a list older than a few seconds is read again
@@ -2212,6 +2226,19 @@ async function openSelector(title, x, y) {
 }
 const slotTableOf = (ch) => (ch ? drv.slotTable(ch) : drv.masterSlotTable());
 async function slotRow(ch, n) { const t = await slotTableOf(ch); return t.ok ? t.table.find((x, i) => slotNo(x, i) === n) || null : null; }
+// Which tab Channel Settings' left panel shows (live probe on 3a9ec2d, 1400×656 physical): the active header is lighter
+// (≈40) than the other (≈9), sampled at (0.071w, 0.098h) for Inserts and (0.161w, 0.098h) for Strip. On Strip, the
+// Inserts tab (0.049w, 0.108h; the round bypass dot at 0.016w is avoided) is clicked once and read again.
+async function insertsTab(title, info) {
+  const at = async (fx, fy) => brightness(await native.pixels(title, Math.round(fx * info.width), Math.round(fy * info.height), 4, 4));
+  const read = async () => { const a = await at(0.071, 0.098), z = await at(0.161, 0.098);
+    if (a == null || z == null) return "unknown";
+    return a > 22 && z < 16 ? "inserts" : a < 16 && z > 22 ? "strip" : "unknown"; };
+  let tab = await read();
+  if (tab === "strip") { await native.click(title, 0.049 * info.width, 0.108 * info.height, true); await sleep(400); tab = await read(); logLine("native", `${title}: the Strip tab was showing → Inserts clicked → ${tab}`); }
+  else logLine("native", `${title}: left panel tab ${tab}`);
+  return tab;
+}
 async function insertInCubase(ch, plugin, wantSlot, downs = 0, leaveOpen = false) {
   const tbl = await slotTableOf(ch);
   if (!tbl.ok) return tbl;
@@ -2225,6 +2252,10 @@ async function insertInCubase(ch, plugin, wantSlot, downs = 0, leaveOpen = false
     const o = await openChannelSettings(ch);
     if (!o.ok) { if (round === 2 || o.error === "DIALOG_OPEN") return o; continue; }
     const info = await native.windowInfo(o.title);
+    // Cubase keeps Channel Settings on the Strip tab once chosen, and there the slot's point is the Gate module's switch
+    // (live, 3a9ec2d: a Noise Gate went on twice): the tab is read first, Inserts chosen, and nothing clicked on Strip
+    if (info && info.ok && info.width > 0) { const tab = await insertsTab(o.title, info);
+      if (tab === "strip") { await closeChannelSettings(o); return { ok: false, error: "STRIP_TAB" }; } }
     if (info && info.ok && info.width > 0 && (await openSelector(o.title, CS_INSERTS.x * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height))) { opened = o; break; }
     logLine("native", `insert ${plugin}: no selector in round ${round}`);
     await closeChannelSettings(o);   // a selector left open behind closes with it
@@ -2277,6 +2308,7 @@ async function removeInsert(ch, n) {
   if (!opened.ok) { logLine("native", `remove slot ${n}: Channel Settings not opened (${JSON.stringify(opened)})`); return false; }
   const title = opened.title, info = await native.windowInfo(title);
   let open = false;
+  if (info && info.ok && info.width > 0 && (await insertsTab(title, info)) === "strip") { logLine("native", `remove slot ${n}: Strip tab, nothing clicked`); await closeChannelSettings(opened); return false; }
   if (info && info.ok && info.width > 0) open = await openSelector(title, CS_INSERTS.arrowX * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height);
   let asked = null;
   if (open) { const before = (await native.windows()) || []; await native.type("No Effect"); await sleep(500); await native.key("enter"); await sleep(300); asked = await answerDiscard(before); }
@@ -2302,6 +2334,7 @@ async function editorInCubase(ch, n, want) {
   }
   const info = await native.windowInfo(opened.title);
   if (!(info && info.ok && info.width > 0)) { await closeChannelSettings(opened); return { ok: false, error: "NO_WINDOW_INFO" }; }
+  if ((await insertsTab(opened.title, info)) === "strip") { await closeChannelSettings(opened); return { ok: false, error: "STRIP_TAB" }; }
   const title = ed;
   await native.click(opened.title, CS_INSERTS.x * info.width, (CS_INSERTS.y1 + (n - 1) * CS_INSERTS.pitch) * info.height);
   for (let k = 0; k < 15 && !!(ed = await find()) !== want; k++) await sleep(150);
@@ -2342,6 +2375,7 @@ async function autoInsert(ch, name, named, cat) {
   // wrong plug-in is said plainly below (offerKeep), never retried.
   if (!r.ok) {
     if (r.error === "NOT_FOUND") { bot(`לא מצאתי את ${b(name)} ברשימת הפלאגינים של Cubase, אז לא שיניתי כלום. אפשר לכתוב את השם כמו שהוא מופיע ב-Cubase.`, { err: true }); return true; }
+    if (r.error === "STRIP_TAB") { botErr(`חלון Channel Settings של ${b(where)} מציג את הלשונית ${b("Strip")}, ולא הצלחתי לעבור ל-${b("Inserts")}. לא לחצתי על כלום בחלון, כי שם הלחיצה מדליקה מודולים. אפשר לעבור ל-Inserts (בראש הפאנל השמאלי) ולבקש שוב.`); return true; }
     if (r.error === "NO_FREE_SLOT") { botErr(`אין סלוט Insert פנוי ב-${b(where)} (1–14 תפוסים).`); return true; }
     if (r.error === "DIALOG_OPEN") { botErr("דיאלוג Add Track עדיין פתוח ב-Cubase, ובזמן הזה Cubase לא מקבל פקודות. אחרי שהוא נסגר אפשר לבקש שוב."); return true; }
     if (r.error === "NOT_CONFIRMED") {   // chosen and Enter pressed, but the slot didn't read back: it may well be there
@@ -3622,6 +3656,7 @@ function deleteTracks(chs) {
       }
     }
     if (tooMany) return;
+    if (before - P.channels.length < chs.length) { await refreshChannels(true); logLine("delete", `read again in full: ${P.channels.length} channels`); }
     const removed = before - P.channels.length;
     if (stopped && removed === 0) return;
     // one undo per Remove command, never more: a second one undid the track's Add Track (live run 38)
@@ -3957,7 +3992,7 @@ const MENU_HE = [
   [/ (לגאטו|legato) /, "MIDI > Functions > Legato", "edit"],
   [/ (אורך קבוע|fixed length) /, "MIDI > Functions > Fixed Lengths", "edit"],
   [/ (וולוסיטי קבוע|fixed velocity) /, "MIDI > Functions > Fixed Velocity", "edit"],
-  [/ (וולוסיטי|velocity) /, "MIDI > Functions > Velocity...", "dialog"],
+  [/ (וולוסיטי|ווילוסיטי|וילוסיטי|velocity) /, "MIDI > Functions > Velocity...", "dialog"],
   [/ (תמחק כפולים|delete doubles|תווים כפולים) /, "MIDI > Functions > Delete Doubles", "edit"],
   [/ (תמחק חפיפות|delete overlaps) /, "MIDI > Functions > Delete Overlaps (mono)", "edit"],
   [/ (תבאנס מידי|bounce midi) /, "MIDI > Bounce MIDI", "edit"],
@@ -4284,7 +4319,8 @@ async function menuCmd(req, text) {
       const val = (String(text || "").match(/(מינוס ?|-)?\d+(\.\d+)?\s*(db|דציבל|%|אחוז|ms|שניות)?/i) || [])[0] || (String(text || "").match(/(קצר|ארוך|ארוכה|קצרה|מהיר|איטי)/) || [])[0];
       const mono = /(flip|swap|stereo|ערוצים|שמאל|ימין)/i.test(leaf + " " + text) ? " בקליפ מונו אין שמאל וימין, אז אין שם מה להחליף." : "";
       rememberCubaseUndo(leaf);
-      return bot(`החלתי ${label} על מה שמסומן ב-Cubase (Direct Offline Processing מחיל מיד).${val ? ` את "${esc(val.trim())}" אני עוד לא מזין: משנים אותו בחלון Direct Offline Processing שנפתח, והתוצאה מתעדכנת.` : " ההגדרות בחלון Direct Offline Processing שנפתח, ושינוי שם מתעדכן."}${mono} אם לא היה כלום מסומן, לא השתנה כלום.`, { meta: "פקודה מהתפריט של Cubase · \"בטל\" מבטל דרך ה-Undo של Cubase" });
+      // a MIDI part selected: Cubase's window said "No Event selected" while this said applied (live batch K/B07)
+      return bot(`שלחתי ${label} לאירוע האודיו המסומן ב-Cubase (Direct Offline Processing מחיל מיד). אם בחלון כתוב ${b("No Event selected")}, לא היה אירוע אודיו מסומן ולא השתנה כלום: מסמנים אירוע אודיו ומבקשים שוב.${val ? ` את "${esc(val.trim())}" אני עוד לא מזין: משנים אותו בחלון Direct Offline Processing שנפתח, והתוצאה מתעדכנת.` : " ההגדרות בחלון Direct Offline Processing שנפתח, ושינוי שם מתעדכן."}${mono}`, { meta: "פקודה מהתפריט של Cubase · \"בטל\" מבטל דרך ה-Undo של Cubase" });
     }
     if (req.kind === "dialog") {
       const title = leafOf(r.item.path), already = r.before.find((w) => w === title || w.startsWith(title + " "));
@@ -4327,6 +4363,7 @@ async function menuCmd(req, text) {
     }
     if (req.kind === "edit" && /^Project > Duplicate Tracks/.test(r.item.path)) {
       for (const end = now() + 3000; now() < end && P.channels.length <= n0; ) { await sleep(400); await refreshChannels(); }
+      if (P.channels.length <= n0) await refreshChannels(true);
       if (P.channels.length <= n0) return bot(`שלחתי ל-Cubase: ${label}${scope}, אבל לא ראיתי ערוץ חדש. לא רשמתי פעולה לביטול.`, { err: true });
       // a copy shows Mackie's short name ("Audio0"); it takes the full name of the track it copies (tester)
       // Cubase names it "<name> (D)" and puts it right below the track it copies (tester: "Audio 01 (D)")
@@ -4919,7 +4956,8 @@ async function transportCmd(req, t) {
   if (req.all) { bot(`החלפתי את ${req.label} בכל הערוצים. בערוץ הנבחר עכשיו: ${r.led == null ? "לא ידוע" : r.led ? "דלוק" : "כבוי"}.`, { meta: "Mackie Control · SHIFT" }); return remember(`${req.label} בכל הערוצים`, [async () => (await drv.button(req.name, { shift: true })).ok]); }
   logLine("mcu", `${req.name} ${JSON.stringify(r)}`);
   if (req.once) {
-    bot(req.name === "markerAdd" ? `הוספתי ${req.label} ${req.atBar ? `בתחילת תיבה ${req.atBar}` : "במקום הסמן"}.` : `${req.label}.`, { meta: "Mackie Control" });
+    const mName = req.name === "markerAdd" ? (String(t).match(/ (?:בשם|שנקרא|עם השם|called|named) (.+?) $/) || [])[1] : null;   // live batch K/A10: the name was dropped silently
+    bot(req.name === "markerAdd" ? `הוספתי ${req.label} ${req.atBar ? `בתחילת תיבה ${req.atBar}` : "במקום הסמן"}.${mName ? ` את השם ${b(mName.trim())} אני עוד לא כותב: ב-${b("Project ← Markers")} (Ctrl+M), לחיצה כפולה בעמודה Description.` : ""}` : `${req.label}.`, { meta: "Mackie Control" });
     if (req.undo) rememberCubaseUndo("הוספת מרקר");
     return;
   }
@@ -6116,7 +6154,9 @@ function honestGuard(t, text) {
     if (has(/ [וה]?(תדביק|הדבק|glue|תחבר|חבר|תאחד|אחד) /) && (has(/(בחזרה|יחד|ביחד|לאחד|לאחת|together|back)/) || has(/ (glue|תאחד|אחד) /))) return menu("Edit > Glue");
     // "תעתיק את האירועים לתיבה 5": copy, the cursor to that bar, paste (Cubase pastes at the cursor, on the selected track)
     const cb = t.match(/ [וה]?(?:תעתיק|העתק|copy) .*(?: ל| אל | to )-?(?:ה)?(?:תיבה|בר|bar|measure) ?(\d{1,4}) /);
-    if (cb) return async () => { await mc("Edit > Copy"); if (!(await cursorCmd(+cb[1], text))) return; await mc("Edit > Paste"); };
+    // Cubase pastes on the SELECTED track, which a click on an event doesn't change (live, 3a9ec2d: the copy went to Bass)
+    if (cb) return async () => { await mc("Edit > Copy"); if (!(await cursorCmd(+cb[1], text))) return; await mc("Edit > Paste");
+      bot(`Cubase מדביק על הערוץ ${b("הנבחר")}, לא בהכרח על הערוץ של האירוע. אם ההעתק נחת על ערוץ אחר: "בטל", לבחור את הערוץ הנכון (למשל "תבחר את הקיק") ולבקש שוב.`, { meta: "הערה" }); };
   }
   if (has(/ ה?(קליפ|קליפים|clip|clips)( הזה| הזאת)? /) && !has(/(אוטומציה|automation)/)) {   // "שהאוטומציה לא תזוז עם הקליפים" is a preference
     // "הקליפ" sounds like a channel ("Clap"): the command goes to what is selected, no channel taken from the words
@@ -6293,6 +6333,34 @@ async function runCommand(text, opts = {}) {
   if (!opts.he && !forgeRequest(fixVerbs(norm(text)), text)) { const he = heSpoken(text); if (he) { logLine("he", `"${text}" → "${he}"`); return runCommand(he, { ...opts, he: text }); } }
   // English in another word order: said the Hebrew way first (enRewrite above)
   if (!opts.en && isEnglish(text)) { const he = enRewrite(text); if (he) { logLine("en", `"${text}" → "${he}"`); return runCommand(he, { en: text }); } }
+  // everyday phrasings (live batch K, said by users): written the way the routes know them
+  if (!opts.everyday) {
+    const s0 = String(text).trim().replace(/[.!?]+$/, "");
+    const again = (x, why) => { logLine("he", `"${text}" → "${x}" (${why})`); return runCommand(x, { ...opts, everyday: true }); };
+    // "תן לי קצת יותר בס" put a bus compressor on Bass (K/D01): more or less of a channel is its fader
+    let m = s0.match(/^(?:תן|תני|תביא|תביאי|אני רוצה|אפשר) (?:לי )?(קצת |טיפה |הרבה |עוד )?(יותר|פחות) (?:את )?(ה)?(.+)$/);
+    if (m && !/(ריוורב|רוורב|דיליי|קומפרסיה|דחיסה|הד |אפקט|גיין|reverb|delay)/.test(m[4])) return again(`${m[2] === "יותר" ? "תגביר" : "תנמיך"} את ה${m[4]}${m[1] ? " " + m[1].trim() : ""}`, "more/less of a channel");
+    // "תעשה שהקיק יבלוט יותר" (K/D08)
+    m = s0.match(/^(?:תעשה ש|שה?|תגרום ש)?ה?(.+?) (?:יבלוט|תבלוט|יבלטו|יישמע|ישמע|תישמע|יהיה|תהיה) (?:יותר )?(?:חזק|חזקה|ברור|ברורה)?\s*(?:יותר)?$/);
+    if (m && /(יבלוט|תבלוט|יבלטו|חזק|ברור)/.test(s0) && !/(פחות|שקט)/.test(s0)) return again(`תגביר את ה${m[1].replace(/^ה/, "")} קצת`, "stand out");
+    // "תנגן מההתחלה" (K/D06): back to the start, then play
+    if (/^(?:תנגן|נגן|תפעיל|play) (?:את השיר |את הפרויקט )?(?:מההתחלה|מהתחלה|from the (?:start|beginning))$/.test(s0)) { await runCommand("תחזור להתחלה", { ...opts, everyday: true }); return runCommand("תנגן", { ...opts, everyday: true }); }
+    // "תשתיק לי את הכל חוץ מהתופים" (K/D03): "הכל" is every channel
+    m = s0.match(/^(.*?)(?:לי )?(?:את )?הכל( חוץ מ.+| למעט .+)?$/);
+    if (m && m[1] && /(תשתיק|השתק|תבטל|תוריד|תעלה|תגביר|תנמיך|סולו|תאפס)/.test(m[1]) && !/(כמו שהיה|בחזרה)/.test(s0)) return again(`${m[1].trim()} את כל הערוצים${m[2] || ""}`, "everything");
+    // "תחזיר הכל כמו שהיה" (K/D04): every Copilot change of this session that Copilot itself can undo, asked first
+    if (/^(?:תחזיר|תחזירי|החזר) (?:את )?(?:הכל|הכול|כל מה ששינית)(?: כמו שהיה| למצב הקודם| למה שהיה| בחזרה)?$/.test(s0)) return undoAll();
+    // "תוסיף 4 ערוצי אודיו מונו בשמות Kick, Bass, Snare, Hats" (live, 3a9ec2d: the names were left out): one at a time
+    m = s0.match(/^(.*?)(?:\d+ |שני |שתי |שלושה |ארבעה |חמישה )?(ערוצי|טרקי|טראקי|ערוצים|טרקים)( [^\s]+)?( מונו| סטריאו)? בשמות (.+)$/);
+    if (m) { const names = m[5].split(/\s*,\s*|\s+ו-?(?=\S)|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
+      if (names.length >= 2 && names.length <= 16) { logLine("he", `"${text}" → ${names.length} tracks, one by one`);
+        for (const nm of names) await runCommand(`${m[1].trim() || "תוסיף"} ערוץ${m[3] || ""}${m[4] || ""} בשם ${nm}`, { ...opts, everyday: true });
+        return; } }
+    // "תוריד את הווילוסיטי של התווים ב-10" (K/B05: taken for a channel's volume): the notes' velocity, in Cubase's window
+    if (/(וולוסיטי|ווילוסיטי|וילוסיטי|velocity)/i.test(s0)) return menuCmd({ path: "MIDI > Functions > Velocity...", kind: "dialog", danger: false, where: "MIDI > Functions > Velocity" }, text);
+    // "תפתח את ה-Key Editor" (K/B06: "ה-key" was taken for a synth)
+    if (/(?:^|\s)ה?-?key editor\b/i.test(s0)) return again(s0.replace(/ה?-?key editor/i, "קי אדיטור"), "Key Editor");
+  }
   // "תשים את הקאטאוף ברטרולוג על 50" / "תשים את ה-Mix ב-ValhallaRoom על 5": a parameter of a plug-in set to a value,
   // said as "תשנה את … ל-N" says it (tester, build 06d8684: fader level, "לא מצאתי אפקט", "על איזה ערוץ")
   {
@@ -6332,7 +6400,7 @@ async function runCommand(text, opts = {}) {
   // "תשנה את השם של הקיק ל-Kick In ואת הבס ל-Bass DI" (live batch H: the whole tail became the Kick's name): each pair in turn
   { const pre = String(text).match(/^\s*(?:תשנה|שנה|תחליף|החלף|לשנות) (?:את )?ה?(?:שמות|שם) (?:של |ל)?/);
     if (pre) {
-      const parts = String(text).slice(pre[0].length).split(/\s+ואת\s+(?:ה?שם של\s+)?|\s*,\s*(?:ואת\s+|את\s+)?(?:ה?שם של\s+)?|\s+ו(?:של|ל)?-?(?=ערוץ\s)/);
+      const parts = String(text).slice(pre[0].length).split(/\s+ושל\s+|\s+ואת\s+(?:ה?שם של\s+)?|\s*,\s*(?:ואת\s+|את\s+)?(?:ה?שם של\s+)?|\s+ו(?:של|ל)?-?(?=ערוץ\s)/);
       const pairs = parts.map((x) => x.match(/^(.+?)\s+ל-?\s*["״']?([^"״']+?)["״']?\s*$/));
       if (parts.length >= 2 && pairs.every(Boolean)) {
         logLine("route", `rename ${pairs.length}: ${pairs.map((m) => m[1] + " → " + m[2]).join(" · ")}`);
@@ -6439,7 +6507,7 @@ async function runCommand(text, opts = {}) {
     if (/^\s*(תקליט|הקלט|record)\s*$/.test(t)) return ask("להתחיל הקלטה?", [["yes", "הקלטה", "danger"], ["no", "ביטול"]], async (v) => { if (v === "yes") { await drv.command("record"); bot("הקלטה התחילה."); } else bot("לא הקלטתי."); }, { danger: true });
     if (HELP_RE.test(t)) return helpCmd(!!opts.en);
     if (/(אילו|איזה|מה|רשימת|תראה).*(פלאגינים|פלגינים|אפקטים|סינתים|אינסטרומנטים).*(מותקנים|יש לי|שלי)|^ ?(הפלאגינים|הפלגינים) שלי ?$/.test(t) && !/ (על|ב-?ערוץ|בערוץ) /.test(t)) return installedListCmd();
-    if (/(אילו|איזה|רשימת|תראה).*(ערוצים|טראקים|tracks)/.test(t)) { await refreshChannels(); if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו."); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
+    if (/(אילו|איזה|רשימת|תראה|מה).*(ערוצים|טראקים|tracks)/.test(t) && !/(מצב|state|status)/.test(t)) { await refreshChannels(true); if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו."); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
     // "אילו אפקטים יש על הסטריאו אאוט?" reads the Stereo Out inserts, not an FX channel's (live batch H23)
     if (/(אילו|איזה|מה|which|what).*(פלאגינים|אפקטים|אינסרטים|plugins|effects|inserts).*(על|ב|on)/.test(t) && saysMaster(t) && drv.masterSlotTable) {
       const mt = await drv.masterSlotTable();
@@ -6638,6 +6706,16 @@ async function runCommand(text, opts = {}) {
     if (/(תפתח|פתח|תוסיף|הוסף|תיצור| צור |\bnew\b|\badd\b)/.test(t) && (/(ערוץ|טראק|\btrack\b)/.test(t) || (!cat && / (גרופ|group|קבוצה|מידי|midi|אודיו|audio) /.test(t)))) return addTrack(t, text);   // "תפתח גרופ" (live run 22)
     if ((cat || /(פלאגין|plugin)/.test(t) || /[a-z]{3,}/i.test(text) || effectNamed(text)) && /(שים|תשים|הוסף|תוסיף|טען|תטען|תטעין|תן|put|add|insert|load)/.test(t)) return insertRequest(t, text, cat);
     // "האם הקיק מושתק?" (overnight sweep 2026-12-09: it muted the Kick): a question reads the state and changes nothing
+    // "מה המצב של הערוצים?" (live batch K/D05: names only): each channel's fader, mute and solo, read and nothing changed
+    if (/^ (?:מה|תראה|תגיד) (?:לי )?(?:את )?(?:ה)?(?:מצב|סטטוס|status|state) (?:של |ב)?(?:כל )?ה?(?:ערוצים|מיקס|מיקסר|channels|mix) /.test(t)) {
+      await refreshChannels(true);
+      const fmt = (x) => (x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1)), rows = [];
+      for (const ch of P.channels.slice(0, 32)) {
+        const v = await drv.getVolume(ch), mu = drv.readSwitch ? await drv.readSwitch(ch, "mute") : null, so = drv.readSwitch ? await drv.readSwitch(ch, "solo") : null;
+        rows.push(`${b(nameOf(ch))}: ${v.ok && v.db != null ? `${v.approx ? "≈" : ""}${fmt(v.db)} dB` : "?"}${mu ? " · מושתק" : ""}${so ? " · סולו" : ""}`);
+      }
+      return bot(rows.join("<br>") || "אין ערוצים בפרויקט.", { meta: `${P.channels.length} ערוצים · נקרא מ-Cubase, בלי לשנות כלום` });
+    }
     // "מה הווליום של הבס?" (live batch I30: not learned) reads the fader and changes nothing
     if (/^ (?:מה|כמה|what(?:'s| is)?) (?:זה )?(?:ה-?)?(?:ווליום|וליום|עוצמה|פיידר|ה?פיידר|volume|level|לבל) /.test(t) && !/(מטרונום|קליק|click|metronome|send|סנד|שליחה)/.test(t)) {
       const fmt = (x) => (x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));

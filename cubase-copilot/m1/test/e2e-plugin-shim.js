@@ -1901,6 +1901,39 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תפתח את המיקסר", /MixConsole/);
     await sayWait("תסגור את המיקסר", /סגרתי את ה-MixConsole/);
   });
+  await check("Channel Settings left on the Strip tab (live, 3a9ec2d: a Noise Gate went on): Copilot switches to Inserts first and never clicks a module", async () => {
+    await page.evaluate(() => { window.__mcu.S.csTab = "strip"; window.__mcu.S.gateToggles = 0; });
+    await sayWait("תוסיף קומפרסור לסנר", /הוספתי Compressor/);
+    const st = await page.evaluate(() => ({ tab: window.__mcu.S.csTab, g: window.__mcu.S.gateToggles }));
+    if (st.tab !== "inserts" || st.g) throw new Error("tab/gate: " + JSON.stringify(st));
+    await page.evaluate(() => { window.__mcu.S.csTab = "strip"; });
+    await sayWait("תסיר את הקומפרסור מהסנר", /הסרתי את Compressor/);
+    if (await page.evaluate(() => window.__mcu.S.gateToggles)) throw new Error("a module was clicked");
+  });
+  await check("live batch K: everyday phrasings (more of a channel, stand out, play from the start, all but the drums, put everything back), channel status, named tracks added one by one, 'ושל' renames, a name with parentheses", async () => {
+    const T = (n) => page.evaluate((x) => window.__mcu.byName(x), n);
+    const ins0 = await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => t.inserts)));
+    await sayWait("מה הטמפו?", /טמפו/);   // a request that changed nothing: "put everything back" stops there
+    await sayWait("תן לי קצת יותר סנר", /Snare: .* → ≈/);
+    if ((await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => t.inserts)))) !== ins0) throw new Error("an insert was added");
+    await sayWait("תעשה שהקיק יבלוט יותר", /Kick: .* → ≈/);
+    await sayWait("תחזיר הכל כמו שהיה", /להחזיר 2 פעולות/);
+    await page.locator(".msg.bot button", { hasText: "להחזיר" }).last().click();
+    await sayWait("מה הטמפו?", /טמפו/);
+    await sayWait("תשתיק לי את הכל חוץ מהתופים", /mute = On/);
+    if ((await T("Kick")).mute || (await T("Snare")).mute || !(await T("Bass")).mute) throw new Error("drums muted or Bass not");
+    await sayWait("תבטל את כל המיוטים", /ביטלתי את כל ההשתקות/);
+    await sayWait("תנגן מההתחלה", /ניגון/); await sayWait("עצור", /עצרתי/);
+    await sayWait("מה המצב של הערוצים?", /Kick: ≈/);
+    await sayWait("תוסיף 2 ערוצי אודיו בשמות Gtr, Keys", /נוצר ערוץ Keys/);
+    if (!(await T("Gtr")) || !(await T("Keys"))) throw new Error("named tracks missing");
+    await sayWait("תשנה את השם של Gtr ל-Gtr1 ושל Keys ל-Keys1", /Keys → Keys1/);
+    if (!(await T("Gtr1"))) throw new Error("Gtr not renamed");
+    await sayWait("תשנה את השם של Keys1 ל-Keys (D)", /Keys \(D\)/);
+    await sayWait("תמחק את הערוץ Keys (D)", /למחוק את Keys \(D\)\?/);
+    await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
+    await sayWait("תוריד את הווילוסיטי של התווים ב-10", /Velocity/);
+  });
   await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
     await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
     const nm = await page.evaluate(() => window.__mcu.S.tracks.filter((t) => /^FX \d+-StereoDelay$/.test(t.name)).map((t) => t.name).pop());
