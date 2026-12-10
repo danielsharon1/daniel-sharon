@@ -1801,16 +1801,16 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תאפס את הווליום של הקיק", /Kick: \S+ → ≈0\.0 dB/);
     await sayWait("תוריד את הסנר ב-3 דציבל", /Snare: .*→/);
     await sayWait("תחזיר את הסנר ל-0 דציבל", /Snare: \S+ → ≈0\.0 dB/);
-    await sayWait("תוריד את הבס ב-2 דציבל", /Bass: .*→/);
-    await sayWait("תחזיר את הווליום של הבס לאפס", /Bass: \S+ → ≈0\.0 dB/);
+    await sayWait("תוריד את ההיי האטס ב-2 דציבל", /Hats: .*→/);
+    await sayWait("תחזיר את הווליום של ההיי האטס לאפס", /Hats: \S+ → ≈0\.0 dB/);
     // the cursor to a bar through the Transport Bar's position field, read back; "בטל" puts it back
     await sayWait("תזיז את הסמן לתיבה 9", /הסמן עבר לתיבה 9 \(9\.1\.1\.0\)/);
     if (JSON.stringify(await page.evaluate(() => window.__mcu.S.pos)) !== "[9,1,1,0]") throw new Error("cursor not at 9.1.1.0");
     await sayWait("בטל", /ביטלתי: הזזת הסמן/);
     if (JSON.stringify(await page.evaluate(() => window.__mcu.S.pos)) !== "[1,1,1,0]") throw new Error("cursor not back");
     // pan words with a plug-in parameter learned before stay the channel's pan (live: "לא מצאתי Tape MELLO-FI")
-    await sayWait("תזיז את הבס 30 אחוז שמאלה", /Bass: Pan .*→ -30/);
-    await sayWait("תחזיר את הפאן של הבס למרכז", /Bass: Pan/);
+    await sayWait("תזיז את ההיי האטס 30 אחוז שמאלה", /Hats: Pan .*→ -30/);
+    await sayWait("תחזיר את הפאן של ההיי האטס למרכז", /Hats: Pan/);
   });
   await check("a channel's whole name with an effect in it ('FX 9-StereoDelay'): effects go on it by their own name, and deleting it asks about that one channel", async () => {
     await sayWait("תפתח ערוץ אפקט עם דיליי", /FX \d+-StereoDelay/);
