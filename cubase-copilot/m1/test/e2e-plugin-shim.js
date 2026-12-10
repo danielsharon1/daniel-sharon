@@ -1843,11 +1843,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("מה הווליום של המטרונום?", /זו שאלה.*Metronome Setup.*לפתוח/);
       await page.locator(".msg.bot button", { hasText: "לא" }).last().click();
       if ((await page.evaluate(() => (window.__mcu.S.menuRuns || []).length)) !== k) throw new Error("a question opened a window"); }
-    await sayWait("תשנה את השם של הקיק לקיק עם בס", /Kick → קיק עם בס/);
-    await sayWait("תשתיק את הבס", /Bass: mute = On/);
-    if (await page.evaluate(() => (window.__mcu.byName("קיק עם בס") || {}).mute)) throw new Error("the Kick was muted");
+    await sayWait("תשנה את השם של הקיק לקיק עם סנר", /Kick → קיק עם סנר/);
+    await sayWait("תשתיק את הסנר", /Snare: mute = On/);
+    if (await page.evaluate(() => (window.__mcu.byName("קיק עם סנר") || {}).mute)) throw new Error("the Kick was muted");
     await sayWait("בטל", /ביטלתי: mute/); await sayWait("בטל", /ביטלתי: שינוי שם/);
-    await sayWait("תבטל את המיוט של הבס", /Bass כבר לא מושתק/);
+    await sayWait("תבטל את המיוט של הסנר", /Snare כבר לא מושתק/);
     if (await page.evaluate(() => /mute = Off/.test([...document.querySelectorAll(".msg.bot")].pop().innerText))) throw new Error("the already-off card was shown too");
     await sayWait("תוריד את ה-high בקיק", /EQ של Kick, בנד 4/);
     await sayWait("בטל", /ביטלתי/);

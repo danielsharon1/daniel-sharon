@@ -4757,7 +4757,7 @@ function eqRequest(t, text) {
   const hzM = String(text).match(/(\d+(?:\.\d+)?)\s*-?\s*(khz|kHz|k|קילוהרץ|קילו|הרץ|hz)(?![a-z])/i);
   const bandM = t.match(/ ה?(בנד|band|רצועה) (ה)?(ראשון|שני|שלישי|רביעי|[1-4]) /);
   // "תוריד את ה-high בקיק" (live batch H: it lowered the fader): the range said as a word is a band of the channel EQ
-  const rangeM = t.match(/ (?:את )?(?:ה-?)?(?:ה)?(low ?mid|לואו ?מיד|high ?mid|היי ?מיד|highs?|היי|הייז|טרבל|treble|גבוהים|גבוהות|lows?|לואו|לואוז|נמוכים|נמוכות|mids?|מיד|מידז|אמצע|אמצעים)(?: של| ב-?|)\s/i);
+  const rangeM = t.match(/ (?:את )?(?:ה-?)?(?:ה)?(low ?mid|לואו ?מיד|high ?mid|היי ?מיד|highs?|היי|הייז|טרבל|treble|גבוהים|גבוהות|lows?|לואו|לואוז|נמוכים|נמוכות|mids?|מיד|מידז|אמצע|אמצעים)(?! ?(?:האט|hat|air|אייר|פ(?:א)?ס|pass|קאט|cut))(?: של| ב-?|)\s/i);   // not "היי האטס" or Fresh Air's "High Air" (suite after batch H)
   const RANGE_BAND = (w) => /^(low ?mid|לואו ?מיד)$/i.test(w) ? 2 : /^(high ?mid|היי ?מיד)$/i.test(w) ? 3 : /^(highs?|היי|הייז|טרבל|treble|גבוהים|גבוהות)$/i.test(w) ? 4 : /^(lows?|לואו|לואוז|נמוכים|נמוכות)$/i.test(w) ? 1 : 2;
   const band = bandM ? (/^\d$/.test(bandM[3]) ? +bandM[3] : BAND_NO[bandM[3]]) : rangeM && / [וה]?(תוריד|הורד|תחתוך|חתוך|תנמיך|הנמך|תעלה|העלה|תגביר|הגבר|תוסיף|הוסף|בוסט) /.test(t) && !/(ווליום|וליום|עוצמה|פיידר|volume|fader)/.test(t) ? RANGE_BAND(rangeM[1].trim()) : null;
   const rangeBand = !bandM && band != null;

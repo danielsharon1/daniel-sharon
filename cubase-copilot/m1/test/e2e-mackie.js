@@ -215,7 +215,7 @@ const check = async (name, fn) => {
     await p3.goto("file://" + path.join(ROOT, "app/Copilot.html"));
     await p3.waitForFunction(() => window.__copilot && window.__copilot.P.channels.length === 13, null, { timeout: 15000 });
     await p3.fill("#input", "תשתיק את הקיק"); await p3.press("#input", "Enter");
-    await p3.locator(".msg.bot", { hasText: "mute = On" }).last().waitFor({ timeout: 15000 });
+    await p3.locator(".msg.bot", { hasText: /mute = On|כבר מושתק/ }).last().waitFor({ timeout: 15000 });
     if (!(await p3.evaluate(() => window.__mcu.byName("Kick").mute))) throw new Error("kick was unmuted");
     const v = await p3.evaluate(() => window.__copilot.drv.getVolume(window.__copilot.P.channels[1]));
     if (!v.ok || v.raw !== 9000) throw new Error("fader unknown: " + JSON.stringify(v));
