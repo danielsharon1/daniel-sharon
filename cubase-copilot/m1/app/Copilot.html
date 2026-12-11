@@ -6982,8 +6982,10 @@ async function runCommand(text, opts = {}) {
         if (/^Channel Settings : Stereo Out/i.test(ed)) await drv.allChannels();   // the strips back from the output view
         const still = ((await native.windows()) || []).includes(ed);
         const what = /^Channel Settings/i.test(ed) ? `את ${b("Channel Settings")} של ${b(ed.replace(/^Channel Settings\s*:\s*/i, "").replace(/\s*\[.*$/, ""))}` : `את החלון של ${b(ed.replace(/^\d+ - /, ""))}`;
+        if (!still) P.lastEditor = null;   // "תסגור אותו" once more: no window of Copilot's is open (live batch O)
         return still ? botErr(`לא הצלחתי לסגור ${what}.`) : bot(`סגרתי ${what}.`);
       }
+      P.lastEditor = null;
       return bot(`החלון של ${b(ed.replace(/^\d+ - /, ""))} כבר סגור.`);
     }
     // "תפתח את החלון של הסרום" / "תסגור את החלון של הסרום": the editor of a synth already in the project, never a new one

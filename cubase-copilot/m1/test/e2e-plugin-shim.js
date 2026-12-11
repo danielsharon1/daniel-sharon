@@ -2112,7 +2112,8 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
     const splits = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).filter((x) => /Split/i.test(x)).length);
     { const s0 = await splits();
-      await sayWait("תחתוך מתחת ל-200 הרץ בבס", /(Low Cut|פילטר|EQ)/);
+      // the Kick: a full run has a copy of the Bass, and "בבס" then asks which
+      await sayWait("תחתוך מתחת ל-200 הרץ בקיק", /(Low Cut|פילטר|EQ)/);
       const r = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent);
       if (/Split/i.test(r)) throw new Error("a frequency cut went to Split: " + r);
       if ((await splits()) !== s0) throw new Error("Split at Cursor was run"); }
@@ -2122,10 +2123,10 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תסגור אותו", /סגרתי את Channel Settings של Stereo Out/);
     if ((await page.evaluate(() => window.__mcu.S.view)) !== "all") throw new Error("the strips stayed on the I/O busses");
     await sayWait("תפתח את המאסטר", /פתחתי את Channel Settings של Stereo Out/);
-    { const m0 = await page.evaluate(() => window.__mcu.S.io[1].fader), b0 = (await page.evaluate(() => window.__mcu.byName("Bass"))).fader;
-      await sayWait("תוריד את הבס ב-2", /Bass: .*→/);
+    { const m0 = await page.evaluate(() => window.__mcu.S.io[1].fader), b0 = (await page.evaluate(() => window.__mcu.byName("Kick"))).fader;
+      await sayWait("תוריד את הקיק ב-2", /Kick: .*→/);
       if ((await page.evaluate(() => window.__mcu.S.io[1].fader)) !== m0) throw new Error("Stereo Out's fader moved");
-      if (!((await page.evaluate(() => window.__mcu.byName("Bass"))).fader < b0)) throw new Error("the Bass didn't go down");
+      if (!((await page.evaluate(() => window.__mcu.byName("Kick"))).fader < b0)) throw new Error("the Kick didn't go down");
       await sayWait("בטל", /ביטלתי/); }
     await page.evaluate(() => { window.__mcu.S.tracks.push(window.__mcu.mk("HALion Sonic SE 01", "instrument", { instrument: "HALion Sonic SE" })); window.__mcu.S.tracks.find((t) => t.name === "Hats").mute = true; window.__mcu.feedback(true); });
     try {
