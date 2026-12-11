@@ -314,3 +314,25 @@ read. 80 rounds. On the ח test, 5 takes each:
 - **Not checked:** the speed on a T4, and whether training stays finite there in fp16 (if not, it carries on in fp32).
 - **Daniel's part:** `Documents\VortexForge\אימון\הוראות.txt` (account with phone check, upload the clips, import the notebook,
   Save & Run All). Then the layer is judged on the held-out songs, with and without it, before it goes into the app.
+
+### English and psytrance with the Hebrew layer (2026-12-11)
+
+Daniel asked that the model also sing English well and make psytrance. The training clips are all Hebrew hip-hop, lo-fi
+and trap: no English, no psytrance. `training/local/styletest.py` sings 5 songs from `eval/songs.py` (English pop, rap,
+trance, psytrance, and the Hebrew psy song) with the base model and with the run 2 layer, seeds 1 and 2, and
+`judge_style.py` scores them (`judge.py`, the Hebrew psy song against real psytrance).
+
+| Mean of 10 takes | Base | Run 2 layer |
+| --- | --- | --- |
+| Total | 8.46 | 8.35 |
+| Style | 6.33 | 6.25 |
+| Words heard | 8.04 | 7.85 |
+
+English is intact: pop, rap and trance lyrics are heard as well as with the base model. Psytrance style is weak in both:
+the English psytrance song lands near trance and deep house (style 5–8), and the Hebrew psy song near Israeli pop and EDM
+(style 1–4). The layer neither causes this nor fixes it; a psytrance style needs psytrance training audio, and Daniel
+has no human-made psytrance of his own, so that waits on his decision about other artists' music.
+
+The lyric encoder has been frozen in every run: Side-Step precomputes the condition encoder's output, and
+acestep.cpp merges adapters into `decoder.*` only. Training it means encoding live in training and merging into
+`encoder.lyric_encoder.*` in the engine.
