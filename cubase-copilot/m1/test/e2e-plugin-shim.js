@@ -1329,8 +1329,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("תוסיף StereoDelay באודיו 1", /StereoDelay ב-Insert \d של Audi01/, 60000);
       await sayWait("תכבה את הדיליי ב-Audio 01", /StereoDelay ב-Audi01: כבוי/, 60000);
       await sayWait("תדליק את הדיליי ב-Audio 01", /StereoDelay ב-Audi01: דלוק/, 60000);
-      await sayWait("תעקוף את כל האפקטים באודיו 1", /כל האפקטים ב-Audi01 כבויים/, 60000);
-      await sayWait("בטל", /ביטלתי: 1 אפקטים דלוקים|ביטלתי: 1 אפקטים כבויים/, 60000);
+      // one effect there: said in the singular (tester Y13)
+      await sayWait("תעקוף את כל האפקטים באודיו 1", /האפקט ב-Audi01 כבוי: StereoDelay/, 60000);
+      await sayWait("בטל", /ביטלתי: StereoDelay כבוי ב-Audi01/, 60000);
       await sayWait("תעקוף את כל האפקטים באודיו 7", /באיזה ערוץ/, 30000);
       await sayWait("בטל", /לא שינתה משהו ש-Copilot יכול לבטל.*לבטל את הפעולה שלפניה: StereoDelay דלוק/, 30000);
       await page.locator(".msg.bot button", { hasText: "לא" }).last().click();
@@ -1463,7 +1464,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     // a plug-in named but not installed (Wolf Shaper, deleted) is said missing first, not "several fit 'shaper'"
     await sayWait("תוסיף Wolf Shaper על הבס", /לא מצאתי "Wolf Shaper" בפלאגינים שמותקנים אצלך/, 60000);
     await sayWait("ביטול", /לא שיניתי כלום/);
-    await sayWait("תעקוף את כל האפקטים בבס", /כל האפקטים ב-.*כבויים/, 60000); if (!(await off())) throw new Error("all off");
+    await sayWait("תעקוף את כל האפקטים בבס", /(כל האפקטים ב-.*כבויים|האפקט ב-.*כבוי)/, 60000); if (!(await off())) throw new Error("all off");
     await sayWait("בטל", /ביטלתי/); if (await off()) throw new Error("all undo");
   });
   await check("🟢 rows (tester on 857143c): a request next to a command Copilot has gets its own command or an honest 'not yet', never the neighbour (tempo, new track, Reverse, metronome, a channel's volume or mute)", async () => {

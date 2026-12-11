@@ -1855,7 +1855,8 @@ function rememberCubaseUndo(label) {
 }
 // The last journal entry undoes through Cubase's own Undo: it asks first, since anything the user did in Cubase
 // since then would be undone instead (live run 43: a track the user redid by hand was removed).
-function cubaseUndoAsks(label, alt) { const j = journal[journal.length - 1]; if (j && j.label === label) { j.confirm = `לבטל את ${b(label)} דרך ה-Undo של Cubase? אם עשית משהו ב-Cubase מאז, ה-Undo יבטל אותו במקום.${alt ? " " + esc(alt) : ""}`; j.cubase = true; } }
+// alt: a function, read when asked: the track's whole name is known by then (tester Z01: "תמחק את Audi01")
+function cubaseUndoAsks(label, alt) { const j = journal[journal.length - 1]; if (j && j.label === label) { const q = `לבטל את ${b(label)} דרך ה-Undo של Cubase? אם עשית משהו ב-Cubase מאז, ה-Undo יבטל אותו במקום.`; j.confirm = alt ? () => `${q} ${esc(typeof alt === "function" ? alt() : alt)}` : q; j.cubase = true; } }
 // Cubase's own Undo takes back what Cubase did last. When the channel list changed since Copilot's action (a track the
 // user added or imported: tester Y07 had "Import MIDI" on top of Cubase's Undo), it would take that back instead, so
 // the undo stops there and says why (undoWhy).
@@ -1935,7 +1936,7 @@ async function undoLast(confirmed) {
     bot(ok ? `ביטלתי: ${esc(j.label)}.` : undoWhy || `ניסיתי לבטל "${esc(j.label)}" ולא הצלחתי לאמת. כדאי לבדוק ב-Cubase.`, { err: !ok, meta: "Undo של Cubase" });
   };
   if (j.confirm && confirmed) return viaCubase();
-  if (j.confirm) return ask(j.confirm, [["yes", "לבטל ב-Cubase", "danger"], ["no", "לא"]], async (v) => {
+  if (j.confirm) return ask(typeof j.confirm === "function" ? j.confirm() : j.confirm, [["yes", "לבטל ב-Cubase", "danger"], ["no", "לא"]], async (v) => {
     if (v !== "yes") { journal.push(j); return bot("לא ביטלתי כלום."); }
     return viaCubase();
   }, { danger: true });
@@ -3225,7 +3226,7 @@ async function addTrack(t, raw, opts = {}) {
   // said it couldn't verify while Cubase had removed it)
   const addedPrint = channelPrint();
   remember("הוספת ערוץ", [async () => { if (!(await sameChannelsSince(addedPrint, "שהוספתי את הערוץ"))) return false; await drv.command("undo"); for (let k = 0, end = now() + 6000; ; k++) { await sleep(800); await refreshChannels(k > 0); if (P.channels.length === before.length || now() > end) break; } return P.channels.length === before.length; }]);
-  cubaseUndoAsks("הוספת ערוץ", `אפשר גם למחוק אותו: "תמחק את ${nameOf(added)}".`);
+  cubaseUndoAsks("הוספת ערוץ", () => `אפשר גם למחוק אותו: "תמחק את ${nameOf(P.channels.find((c) => c.idx === added.idx) || added)}".`);
   if (type === "addInstrument") P.kinds[added.title] = "instrument";
   if (type === "addFx") P.kinds[added.title] = "fx";
   saveKnown();
