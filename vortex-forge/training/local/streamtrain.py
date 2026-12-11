@@ -13,7 +13,12 @@ fp16 compute keeps the residual stream and the timestep gates in fp32 (XL's resi
 
     python streamtrain.py --checkpoint-dir D --model-variant NAME --dataset-dir TENSORS --output-dir OUT
                           [--rank 32] [--lr 1e-4] [--epochs 40] [--save-every 5] [--hours 0] [--steps 0] [--fp32]
-                          [--resident] [--keep 0] [--resume]
+                          [--resident] [--keep 0] [--resume] [--lyric-encoder LR_TIMES]
+
+With --lyric-encoder (tensors from prep.py --keep-encoder-inputs) the lyric encoder trains too: a LoRA of the same rank
+on its token projection and on every layer's attention and MLP, in fp32 (it overflows in fp16), its learning rate the
+decoder's times LR_TIMES. Each step runs the condition encoder on the clip's saved text and lyric embeddings instead of
+reading its output from the tensors. The saved layer holds both, the encoder's under encoder.lyric_encoder.*.
 """
 import argparse
 import json
@@ -63,6 +68,34 @@ def stream_layers(decoder_model, dev, compute, resident=False):
         layer.forward = forward
 
 
+class LoRALinear(torch.nn.Module):
+    """A frozen Linear plus (alpha / rank) * B @ A, PEFT's LoRA, kept in fp32."""
+
+    def __init__(self, base, rank, alpha, dropout=0.1):
+        super().__init__()
+        self.base, self.scale = base, alpha / rank
+        self.lora_A = torch.nn.Parameter(torch.empty(rank, base.in_features))
+        self.lora_B = torch.nn.Parameter(torch.zeros(base.out_features, rank))
+        torch.nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
+        self.drop = torch.nn.Dropout(dropout)
+
+    def forward(self, x):
+        return self.base(x) + (self.drop(x).float() @ self.lora_A.t() @ self.lora_B.t() * self.scale).to(x.dtype)
+
+
+def lyric_encoder_lora(encoder, rank, alpha):
+    """LoRA on the lyric encoder's embed_tokens and on each layer's q/k/v/o and gate/up/down: {GGUF name: module}."""
+    found = {}
+    for name, mod in list(encoder.lyric_encoder.named_modules()):
+        for child, lin in list(mod.named_children()):
+            full = f"{name}.{child}" if name else child
+            if isinstance(lin, torch.nn.Linear) and (full == "embed_tokens" or child.endswith("_proj")):
+                wrapped = LoRALinear(lin, rank, alpha)
+                setattr(mod, child, wrapped)
+                found[f"encoder.lyric_encoder.{full}"] = wrapped
+    return found
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--checkpoint-dir", required=True)
@@ -82,6 +115,8 @@ def main():
     ap.add_argument("--resume", action="store_true", help="carry on from OUTPUT/state.pt (written at each save)")
     ap.add_argument("--resident", action="store_true", help="keep the frozen weights on the GPU (16 GB cards)")
     ap.add_argument("--keep", type=int, default=0, help="keep only the newest N saved layers (0: all)")
+    ap.add_argument("--lyric-encoder", type=float, default=0, metavar="LR_TIMES",
+                    help="train the lyric encoder too, at the decoder's learning rate times this (0: frozen)")
     a = ap.parse_args()
 
     from acestep.training_v2.cli.args import build_fixed_standalone_parser
@@ -134,6 +169,32 @@ def main():
         for m in base.modules():
             m.register_forward_hook(hook)
     trainable = [p for p in decoder.parameters() if p.requires_grad]
+    enc_lora, enc = {}, None
+    if a.lyric_encoder:
+        enc = model.encoder                              # only its lyric encoder and text projection go on the GPU (fp32)
+        for p in enc.parameters():
+            p.requires_grad_(False)
+        with torch.no_grad():                            # no reference audio: the timbre part is the same every clip
+            timbre = enc.timbre_encoder.float()(torch.zeros(1, 1, 64), torch.zeros(1, dtype=torch.long))
+        enc.timbre_encoder.to(torch.float16)
+        timbre = [x.to(dev) for x in timbre]
+        enc.lyric_encoder.to(dev, torch.float32)
+        enc.text_projector.to(dev, torch.float32)
+        enc_lora = lyric_encoder_lora(enc, a.rank, 2 * a.rank)
+        enc.lyric_encoder.to(dev)
+        enc.lyric_encoder.train()
+        pack = sys.modules[type(enc).__module__].pack_sequences
+
+        def encode(e):
+            lmask = e["lyric_attention_mask"][None].to(dev)
+            lyr = enc.lyric_encoder(inputs_embeds=e["lyric_hidden_states"][None].to(dev),
+                                    attention_mask=lmask).last_hidden_state
+            text = enc.text_projector(e["text_hidden_states"][None].to(dev))
+            hs, mask = pack(lyr, timbre[0], lmask, timbre[1])
+            return pack(hs, text, mask, e["text_attention_mask"][None].to(dev))
+        print(f"lyric encoder LoRA on {len(enc_lora)} projections, "
+              f"{sum(m.lora_A.numel() + m.lora_B.numel() for m in enc_lora.values()):,} weights", flush=True)
+    enc_params = [p for m in enc_lora.values() for p in (m.lora_A, m.lora_B)]
     print(f"trainable {sum(p.numel() for p in trainable):,} | GPU memory {torch.cuda.memory_allocated() / 2**30:.2f} GB",
           flush=True)
 
@@ -141,7 +202,9 @@ def main():
     dm.setup("fit")
     loader = dm.train_dataloader()
     n = len(dm.train_dataset)
-    opt = torch.optim.AdamW(trainable, lr=a.lr, weight_decay=cfg.weight_decay)
+    groups = [{"params": trainable}] + ([{"params": enc_params, "lr": a.lr * a.lyric_encoder}] if enc_params else [])
+    opt = torch.optim.AdamW(groups, lr=a.lr, weight_decay=cfg.weight_decay)
+    trainable = trainable + enc_params
     total = max(1, a.epochs * math.ceil(n / a.accum))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / a.warmup) * (
         0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1.0, s / total)))))
@@ -159,6 +222,9 @@ def main():
             for nm, p in decoder.named_parameters():
                 if p.requires_grad:
                     p.copy_(st["lora"][nm].to(p.device))
+            for nm, m in enc_lora.items():
+                m.lora_A.copy_(st["enc"][nm + ".A"].to(dev))
+                m.lora_B.copy_(st["enc"][nm + ".B"].to(dev))
         opt.load_state_dict(st["opt"])
         sched.load_state_dict(st["sched"])
         scaler.load_state_dict(st["scaler"])
@@ -169,6 +235,13 @@ def main():
         losses, te = [], time.time()
         opt.zero_grad(set_to_none=True)
         for i, batch in enumerate(loader):
+            if enc is not None:                          # the condition encoder, live: its lyric part is training
+                hs, mask = encode(batch["metadata"][0]["enc_in"])
+                if epoch == first and i == 0:            # with B = 0 it must give the saved output back
+                    saved = batch["encoder_hidden_states"].to(dev, torch.float32)
+                    print(f"encoder check: shape {tuple(hs.shape)} vs saved {tuple(saved.shape)}, largest difference "
+                          f"{(hs - saved).abs().max().item() if hs.shape == saved.shape else 'n/a'}", file=log, flush=True)
+                batch = dict(batch, encoder_hidden_states=hs, encoder_attention_mask=mask)
             with nullcontext():
                 loss = module.training_step(batch)
             if not torch.isfinite(loss):
@@ -201,6 +274,16 @@ def main():
         if epoch % a.save_every == 0 or stop or epoch == a.epochs:
             d = out / "checkpoints" / f"epoch_{epoch}_loss_{mean:.4f}"
             save_adapter_flat(SimpleNamespace(module=module, adapter_type="lora"), str(d))
+            if enc_lora:                                 # the lyric encoder's LoRA, in the same file (PEFT's names)
+                from safetensors.torch import load_file, save_file
+                f = d / "adapter_model.safetensors"
+                w = {k: v.clone() for k, v in load_file(str(f)).items()}   # a copy: Windows can't rewrite a mapped file
+                for nm, m in enc_lora.items():
+                    w[f"base_model.model.{nm}.lora_A.weight"] = m.lora_A.detach().float().cpu().contiguous()
+                    w[f"base_model.model.{nm}.lora_B.weight"] = m.lora_B.detach().float().cpu().contiguous()
+                save_file(w, str(f) + ".tmp", metadata={"format": "pt"})
+                del w
+                os.replace(str(f) + ".tmp", f)
             print(f"saved {d}", file=log, flush=True)
             print(f"Checkpoint saved {d}", flush=True)
             if a.keep:
@@ -210,7 +293,9 @@ def main():
                     shutil.rmtree(q, ignore_errors=True)
             st = {"epoch": epoch, "step": step, "opt": opt.state_dict(), "sched": sched.state_dict(),
                   "scaler": scaler.state_dict(),
-                  "lora": {nm: p.detach().cpu() for nm, p in decoder.named_parameters() if p.requires_grad}}
+                  "lora": {nm: p.detach().cpu() for nm, p in decoder.named_parameters() if p.requires_grad},
+                  "enc": {k: v for nm, m in enc_lora.items()
+                          for k, v in ((nm + ".A", m.lora_A.detach().cpu()), (nm + ".B", m.lora_B.detach().cpu()))}}
             torch.save(st, str(state_path) + ".tmp")
             os.replace(str(state_path) + ".tmp", state_path)
         if stop:

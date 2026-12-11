@@ -1,5 +1,5 @@
 diff --git a/src/adapter-merge.h b/src/adapter-merge.h
-index 3108b54..25cdad5 100644
+index 3108b54..1735453 100644
 --- a/src/adapter-merge.h
 +++ b/src/adapter-merge.h
 @@ -51,6 +51,7 @@
@@ -10,6 +10,17 @@ index 3108b54..25cdad5 100644
  #include <unordered_map>
  #include <vector>
  
+@@ -110,8 +111,8 @@ static std::string lora_base_name(const std::string & key) {
+ 
+     // ensure decoder prefix (PEFT wraps the decoder directly,
+     // so the internal path starts at "layers." not "decoder.layers.")
+-    if (s.compare(0, 8, "decoder.") != 0) {
+-        s = "decoder." + s;
++    if (s.compare(0, 8, "decoder.") != 0 && s.compare(0, 8, "encoder.") != 0) {
++        s = "decoder." + s;   // encoder.* keys: the condition encoder (the lyric encoder), merged by cond_ggml_load
+     }
+ 
+     return s + ".weight";
 @@ -215,6 +216,29 @@ static int adapter_read_lokr_dim(const STFile & st) {
      return dim;
  }
@@ -123,3 +134,134 @@ index 3108b54..25cdad5 100644
      if (tds) {
          ggml_backend_tensor_set(tds, ds, 0, (size_t) ne1 * sizeof(float));
      }
+@@ -484,8 +546,10 @@ static bool adapter_merge_lora(WeightCtx *         wctx,
+                                const STFile &      st,
+                                const std::string & cfg_dir,
+                                float               scale,
+-                               ggml_backend_t      backend) {
++                               ggml_backend_t      backend,
++                               const char *        only) {
+     int alpha_cfg = adapter_read_alpha(cfg_dir.c_str());
++    size_t only_len = strlen(only);
+ 
+     // group lora_A and lora_B entries by their GGUF base tensor name.
+     // also collect per tensor alpha scalars (ComfyUI baked format).
+@@ -509,8 +573,8 @@ static bool adapter_merge_lora(WeightCtx *         wctx,
+         }
+ 
+         std::string base = lora_base_name(e.name);
+-        if (base.empty()) {
+-            continue;
++        if (base.empty() || base.compare(0, only_len, only) != 0) {
++            continue;   // a tensor of the other module (decoder vs condition encoder)
+         }
+         if (lora_is_a(e.name)) {
+             a_map[base] = &e;
+@@ -961,7 +1025,8 @@ static bool adapter_merge(WeightCtx *       wctx,
+                           const GGUFModel & gf,
+                           const char *      adapter_path,
+                           float             scale,
+-                          ggml_backend_t    backend) {
++                          ggml_backend_t    backend,
++                          const char *      only = "decoder.") {
+     std::string sf_path;
+     std::string cfg_dir;
+ 
+@@ -1003,9 +1068,9 @@ static bool adapter_merge(WeightCtx *       wctx,
+ 
+     bool ok;
+     if (adapter_detect_lokr(st)) {
+-        ok = adapter_merge_lokr(wctx, gf, st, scale, backend);
++        ok = strcmp(only, "decoder.") == 0 ? adapter_merge_lokr(wctx, gf, st, scale, backend) : true;
+     } else {
+-        ok = adapter_merge_lora(wctx, gf, st, cfg_dir, scale, backend);
++        ok = adapter_merge_lora(wctx, gf, st, cfg_dir, scale, backend, only);
+     }
+ 
+     st_close(&st);
+diff --git a/src/cond-enc.h b/src/cond-enc.h
+index 8fd28f7..da9bdc2 100644
+--- a/src/cond-enc.h
++++ b/src/cond-enc.h
+@@ -12,6 +12,7 @@
+ //   Pack: cat(lyric, timbre[0:1], text_proj) -> [2048, S_total]
+ 
+ #pragma once
++#include "adapter-merge.h"
+ #include "qwen3-enc.h"
+ 
+ // Lyric/Timbre encoder configs
+@@ -83,7 +84,8 @@ struct CondGGML {
+ // Load from ACEStep DiT GGUF
+ // gguf_path: path to the DiT .gguf file
+ // Tensors have prefix "encoder." for lyric/timbre, and "null_condition_emb"
+-static bool cond_ggml_load(CondGGML * m, const char * gguf_path) {
++static bool cond_ggml_load(CondGGML * m, const char * gguf_path, const char * adapter_path = nullptr,
++                           float adapter_scale = 1.0f) {
+     // Backend init
+     BackendPair bp    = backend_init("CondEncoder");
+     m->backend        = bp.backend;
+@@ -144,6 +146,14 @@ static bool cond_ggml_load(CondGGML * m, const char * gguf_path) {
+     m->text_proj_w   = gf_load_tensor(&m->wctx, gf, "encoder.text_projector.weight");
+     m->null_cond_emb = gf_load_tensor(&m->wctx, gf, "null_condition_emb");
+ 
++    // An adapter trained on the lyric encoder too: merge its encoder.* tensors before upload (a decoder-only adapter
++    // has none, and this merges nothing).
++    if (adapter_path) {
++        if (adapter_merge(&m->wctx, gf, adapter_path, adapter_scale, m->backend, "encoder.")) {
++            fprintf(stderr, "[Adapter] CondEncoder: merged the adapter's encoder tensors\n");
++        }
++    }
++
+     if (!wctx_alloc(&m->wctx, m->backend)) {
+         gf_close(&gf);
+         return false;
+diff --git a/src/model-store.cpp b/src/model-store.cpp
+index 75fda31..5c40886 100644
+--- a/src/model-store.cpp
++++ b/src/model-store.cpp
+@@ -37,7 +37,7 @@ struct ModelKeyHash {
+         if (k.kind == MODEL_LM) {
+             h ^= std::hash<int>{}(k.max_seq) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+             h ^= std::hash<int>{}(k.n_kv_sets) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+-        } else if (k.kind == MODEL_DIT) {
++        } else if (k.kind == MODEL_DIT || k.kind == MODEL_COND_ENC) {
+             h ^= std::hash<std::string>{}(k.adapter_path) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+             // adapter_scale: hash the raw bit pattern so 1.0f and 1.00001f are distinct.
+             uint32_t bits;
+@@ -56,7 +56,7 @@ struct ModelKeyEq {
+         if (a.kind == MODEL_LM) {
+             return a.max_seq == b.max_seq && a.n_kv_sets == b.n_kv_sets;
+         }
+-        if (a.kind == MODEL_DIT) {
++        if (a.kind == MODEL_DIT || a.kind == MODEL_COND_ENC) {
+             return a.adapter_path == b.adapter_path && a.adapter_scale == b.adapter_scale;
+         }
+         return true;
+@@ -321,7 +321,8 @@ CondGGML * store_require_cond_enc(ModelStore * s, const ModelKey & k) {
+     }
+     Timer      t;
+     CondGGML * m = new CondGGML();
+-    if (!cond_ggml_load(m, k.path.c_str())) {
++    if (!cond_ggml_load(m, k.path.c_str(), k.adapter_path.empty() ? nullptr : k.adapter_path.c_str(),
++                        k.adapter_scale)) {
+         delete m;
+         return nullptr;
+     }
+diff --git a/src/pipeline-synth.cpp b/src/pipeline-synth.cpp
+index 9571bc1..260bf69 100644
+--- a/src/pipeline-synth.cpp
++++ b/src/pipeline-synth.cpp
+@@ -74,8 +74,10 @@ AceSynth * ace_synth_load(ModelStore * store, const AceSynthParams * params) {
+     ctx->text_enc_key.kind = MODEL_TEXT_ENC;
+     ctx->text_enc_key.path = params->text_encoder_path;
+ 
+-    ctx->cond_enc_key.kind = MODEL_COND_ENC;
+-    ctx->cond_enc_key.path = params->dit_path;
++    ctx->cond_enc_key.kind          = MODEL_COND_ENC;
++    ctx->cond_enc_key.path          = params->dit_path;
++    ctx->cond_enc_key.adapter_path  = params->adapter_path ? params->adapter_path : "";   // its encoder.* tensors
++    ctx->cond_enc_key.adapter_scale = params->adapter_scale;
+ 
+     ctx->fsq_tok_key.kind = MODEL_FSQ_TOK;
+     ctx->fsq_tok_key.path = params->dit_path;

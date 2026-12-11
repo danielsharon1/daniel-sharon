@@ -29,10 +29,36 @@ def main():
     ap.add_argument("--pass2-encoder-fp32", action="store_true",
                     help="load at --pass2-precision, then keep only the condition encoder, in fp32: in fp16 its activations "
                          "overflow (every clip came out NaN on a T4), and pass 2 uses nothing else of the model")
+    ap.add_argument("--keep-encoder-inputs", action="store_true",
+                    help="also keep what goes into the condition encoder (text and lyric embeddings) in each clip's "
+                         "metadata, so streamtrain.py --lyric-encoder can run the encoder itself and train its lyric part")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     from acestep.training_v2 import preprocess as P
+
+    if a.keep_encoder_inputs:
+        import torch
+        import acestep.training.dataset_builder_modules.preprocess_encoder as PE
+        run_encoder, save, held = PE.run_encoder, torch.save, {}
+
+        def keep_inputs(model, text_hidden_states, text_attention_mask, lyric_hidden_states, lyric_attention_mask,
+                        *args, **kwargs):
+            held.clear()
+            held.update(text_hidden_states=text_hidden_states, text_attention_mask=text_attention_mask,
+                        lyric_hidden_states=lyric_hidden_states, lyric_attention_mask=lyric_attention_mask)
+            return run_encoder(model, text_hidden_states, text_attention_mask, lyric_hidden_states,
+                               lyric_attention_mask, *args, **kwargs)
+
+        def save_with_inputs(obj, f, *args, **kwargs):
+            if isinstance(obj, dict) and "encoder_hidden_states" in obj and held:
+                obj["metadata"] = dict(obj["metadata"], enc_in={k: v.detach().squeeze(0).float().cpu()
+                                                                for k, v in held.items()})
+                held.clear()
+            return save(obj, f, *args, **kwargs)
+
+        PE.run_encoder = keep_inputs                     # _pass2_heavy imports it from the module at call time
+        torch.save = save_with_inputs
 
     if a.pass2_encoder_fp32:
         import gc

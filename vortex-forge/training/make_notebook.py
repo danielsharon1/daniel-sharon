@@ -40,12 +40,14 @@ LR = 1e-4
 EPOCHS = 80         # about 50 clips (32 minutes of his songs): more rounds would learn them by heart
 SAVE_EVERY = 20     # a checkpoint every 20 rounds; the best one is chosen on songs it never heard
 MAX_SECONDS = 60    # longest clip used
-# Lyric versions trained side by side, one on each GPU: (field of dataset_phon.json, letters replaced in it).
+# Versions trained side by side, one on each GPU: (field of dataset_phon.json, letters replaced in it, lyric encoder).
+#   lyrics:          the Hebrew as in dataset.json (run 2's, the layer Daniel chose).
 #   lyrics_hebclean: the Hebrew, repeats ("x2") written out. Daniel heard the Hebrew layer best on his own lines.
 #   lyrics_hebniq:   the same with niqqud on a quarter of the words, so a niqqud hint on a hard word is read.
 #   lyrics_roman:    Latin letters as sung (real/romanize.py); the tokenizer splits its "kh", so ח comes out as k.
-VARIANTS = {'hebrew': ('lyrics_hebclean', {}), 'hebniq': ('lyrics_hebniq', {})}
-CLEAN = True        # leave out the clips whose lyrics are the recogniser's words, mistakes included"""),
+# The lyric encoder: 0 keeps it frozen (runs 1-6); otherwise it trains too, its learning rate LR times this.
+VARIANTS = {'enc1': ('lyrics', {}, 1.0), 'enc3': ('lyrics', {}, 3.0)}
+CLEAN = False       # True leaves out the clips whose lyrics are the recogniser's words (run 2 kept them)"""),
         ("code", """import glob, json, os, shutil, subprocess, sys, time
 import torch
 
@@ -65,7 +67,7 @@ DATA_JSON = {}
 phon = glob.glob('/kaggle/input/**/dataset_phon.json', recursive=True)
 assert phon, 'No dataset_phon.json in the dataset: upload it (real/romanize.py and the lyric fields).'
 forms = {s['filename']: s for s in json.load(open(phon[0], encoding='utf-8'))['samples']}
-for v, (field, subs) in VARIANTS.items():
+for v, (field, subs, _) in VARIANTS.items():
     out = []
     for s in meta['samples']:
         text = forms[s['filename']][field]
@@ -182,6 +184,8 @@ for v in NAMES:                                  # one spelling after the other:
     T[v] = f'{RUN_DIR}/tensors_{v}'
     base = [f'{VF}/prep.py', '--checkpoint-dir', CK, '--model-variant', NAME, '--dataset-json', DATA_JSON[v],
             '--out', T[v], '--max-duration', str(MAX_SECONDS), '--pass1-device', 'cuda:0', '--pass1-precision', 'fp32']
+    if VARIANTS[v][2]:                           # the lyric encoder trains: keep what goes into it
+        base.append('--keep-encoder-inputs')
     rc = run(base + ['--pass2-device', 'cuda:0', '--pass2-precision', 'fp16', '--pass2-encoder-fp32'], PREP_LOG, tag=v)
     if rc != 0:
         print(v, 'some clips not finite or failed: redoing them with the condition encoder on the CPU in bf16')
@@ -201,7 +205,8 @@ def train(v, gpu):
     env, log = dict(ENV, CUDA_VISIBLE_DEVICES=str(gpu)), f'/kaggle/working/train_{v}.log'
     args = [f'{VF}/streamtrain.py', '--checkpoint-dir', CK, '--model-variant', NAME, '--dataset-dir', T[v],
             '--output-dir', OUT[v], '--rank', str(RANK), '--lr', str(LR), '--epochs', str(EPOCHS),
-            '--save-every', str(SAVE_EVERY), '--hours', f'{hours:.2f}', '--resident', '--keep', '8', '--resume']
+            '--save-every', str(SAVE_EVERY), '--lyric-encoder', str(VARIANTS[v][2]),
+            '--hours', f'{hours:.2f}', '--resident', '--keep', '8', '--resume']
     rc = run(args, log, env, v)
     if rc == 2:
         left = max(0.5, hours - (time.time() - t0) / 3600)
