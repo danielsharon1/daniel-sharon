@@ -2422,6 +2422,58 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       if ((await page.evaluate(() => !!window.__mcu.S.cycle)) !== st0.cyc) await sayWait(st0.cyc ? "תפעיל לופ" : "תכבה את הלופ", /Cycle/);
     }
   });
+  await check("mixing words (self-run on the simulated Cubase): levels against another channel's fader (same, N dB below, quieter/louder than), depth asks before lowering, a mix reset asks and undoes as one, the loudest fader and clipping said honestly (no meters), a plural group is all of it, width changes nothing", async () => {
+    const fd = () => page.evaluate(() => Object.fromEntries(window.__mcu.S.tracks.map((t) => [t.name, t.fader])));
+    const db = (name) => page.evaluate((n) => { const c = window.__copilot.P.channels.find((x) => x.title === n); return window.__copilot.drv.getVolume(c).then((v) => v.db); }, name);
+    const clickWait = async (label, re) => { const k = await page.locator(".msg.bot").count();
+      await page.locator(".msg.bot button", { hasText: label }).last().click();
+      await page.waitForFunction(([n, src]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(src).test(m.textContent)), [k, re.source], { timeout: 30000 }); };
+    const f0 = await fd(), pans0 = await page.evaluate(() => window.__mcu.S.tracks.map((t) => t.pan));
+    try {
+      await sayWait("מה הכי חזק עכשיו?", /הפיידר הכי גבוה: [\s\S]*את המטרים Copilot לא קורא/);
+      await sayWait("יש קליפינג?", /את נוריות הקליפינג ואת המטרים Copilot לא קורא/);
+      if (JSON.stringify(await fd()) !== JSON.stringify(f0)) throw new Error("a question moved a fader");
+      // the vocal further: asked, then 2 dB down (it used to go up)
+      { const v0 = await db("VocalC");
+        await sayWait("תעשה את הווקאל יותר רחוק", /להרחיק את VocalC: להנמיך ב-2 dB\?/);
+        if ((await db("VocalC")) !== v0) throw new Error("depth moved before the answer");
+        await clickWait("להנמיך ב-2 dB", /VocalC: [-\d.]+ → ≈[-\d.]+ dB/);
+        if (!((await db("VocalC")) < v0 - 1.5)) throw new Error("the vocal didn't go down");
+        await sayWait("בטל", /ביטלתי: שינוי ווליום/); }
+      await sayWait("תוריד את הסנר ב-2 דציבל ביחס לקיק", /Kick על [\s\S]*Snare על/);
+      { const k = await db("Kick"), sn = await db("Snare"); if (Math.abs(sn - (k - 2)) > 0.6) throw new Error(`snare ${sn} vs kick ${k}`); }
+      await sayWait("בטל", /ביטלתי: שינוי ווליום/);
+      await sayWait("תשים את הקלאפ 4 דציבל מתחת לסנר", /Clap על/);
+      { const c = await db("Clap"), sn = await db("Snare"); if (Math.abs(c - (sn - 4)) > 0.6) throw new Error(`clap ${c} vs snare ${sn}`); }
+      await sayWait("בטל", /ביטלתי: שינוי ווליום/);
+      await sayWait("תעשה את ההאטס שקטים יותר מהסנר", /Hats על [\s\S]*3 dB מתחתיו/);
+      { const h = await db("Hats"), sn = await db("Snare"); if (!(h < sn - 2.4)) throw new Error(`hats ${h} vs snare ${sn}`); }
+      await sayWait("make the hats quieter than the snare", /כבר נמוך מ-Snare/);
+      await sayWait("בטל", /ביטלתי: שינוי ווליום/);
+      // equal: asked which way, then the other matched
+      await sayWait("תוריד את הבס ב-4", /Bass: /);
+      await sayWait("תעשה את הקיק והבס באותה עוצמה", /לאיזה גובה להשוות\?/);
+      await clickWait("Bass כמו Kick", /Bass: [-\d.]+ → ≈/);
+      { const k = await db("Kick"), bs = await db("Bass"); if (Math.abs(k - bs) > 0.6) throw new Error(`kick ${k} bass ${bs}`); }
+      await sayWait("בטל", /ביטלתי: שינוי ווליום/); await sayWait("בטל", /ביטלתי: שינוי ווליום/);
+      // the drums as a group
+      { const before = await fd();
+        await sayWait("תעשה את התופים יותר חזקים", /Kick: [\s\S]*Snare: /);
+        const after = await fd(); if (!["Kick", "Snare", "Clap", "Hats"].every((n) => after[n] > before[n])) throw new Error("not every drum went up");
+        await sayWait("בטל", /ביטלתי: שינוי ווליום/); }
+      await sayWait("תעשה את הסינת יותר רחב", /רוחב סטריאו[\s\S]*לא שיניתי/);
+      // the reset: asked (danger), every fader at 0 dB and pan centred, one undo
+      await page.evaluate(() => { window.__mcu.S.tracks.find((t) => t.name === "Hats").pan = -20; });
+      await sayWait("תאפס את המיקס", /לאפס את המיקס\? כל הפיידרים ל-0 dB וכל הפאנים למרכז/);
+      if (JSON.stringify(await fd()) !== JSON.stringify(f0)) throw new Error("the reset moved before the answer");
+      await clickWait("לאפס", /Pan/);
+      { const v = await db("Kick"); if (Math.abs(v) > 0.3) throw new Error("kick not at 0 dB: " + v); }
+      await sayWait("בטל", /ביטלתי: איפוס המיקס/);
+      if (JSON.stringify(await fd()) !== JSON.stringify(f0)) throw new Error("the reset's undo left faders moved: " + JSON.stringify(await fd()));
+    } finally {
+      await page.evaluate(([f, p]) => { window.__mcu.S.tracks.forEach((t, i) => { if (f[t.name] != null) t.fader = f[t.name]; t.pan = p[i]; }); window.__mcu.feedback(true); }, [f0, pans0]);
+    }
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {

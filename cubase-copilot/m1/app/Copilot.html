@@ -2179,6 +2179,104 @@ const paramNumber = (x) => { const s = String(x || "").trim(); if (/^-oo/.test(s
 /* ==================================================================
    Actions
    ================================================================== */
+/* Mixing words (self-run of the mixing area on the simulated Cubase, 2026-12-11): "תעשה את הקיק והבס באותה עוצמה",
+   "תשים את הסנר 2 דציבל מתחת לקיק", "תעשה את ההאטס שקטים יותר מהסנר", "תעשה את הווקאל יותר רחוק" (it was raised),
+   "תאפס את המיקס", "מה הכי חזק עכשיו?", "יש קליפינג?". Levels are the faders as Cubase 11's curve gives them (Mackie
+   sends no dB), never the meters, which Copilot doesn't read. null: not one of these. */
+const oneCh = (s) => { const f = findChannels(" " + String(s || "").replace(/^(?:את )/, "").trim() + " "); return Array.isArray(f) && f.length === 1 ? f[0] : null; };
+const someChs = (s) => { const f = findChannels(" " + String(s || "").replace(/^(?:את )/, "").trim() + " "); return Array.isArray(f) && f.length ? f : null; };
+function mixRequest(t) {
+  const V = "(?:תעשה|תעשי|תשים|תשימי|תיישר|יישר|תאזן|תביא|make|set|put|bring|get)(?: לי)?(?: את)?";
+  let m;
+  if (/^ [וה]?(?:תאפס|אפס|לאפס|reset)(?: את)? (?:כל )?(?:ה)?(?:מיקס|מיקסר|פיידרים|ווליומים|the mix|mix|mixer|the mixer|faders|all faders) $/.test(t)) return { kind: "reset" };
+  if (/^ (?:מה|מי|איזה|איזה ערוץ|איזה טרק|which|what)(?: ערוץ| טרק| channel| track)? (?:ה)?(?:הכי חזק|הכי רועש|הכי גבוה|is the loudest|is loudest|the loudest|loudest)(?: עכשיו| now| במיקס| in the mix)? $/.test(t)) return { kind: "loudest" };
+  if (/(קליפינג|מקלפ|מקלפים|מקליפ|clipping|clips? |overload|עיוות דיגיטלי)/.test(t) && /^ (?:יש|האם|is|are|any|does|do|מה|איפה|where|why|למה|check|תבדוק|בדוק)/.test(t)) return { kind: "clip" };
+  if ((m = t.match(new RegExp(` ${V} (.+?) (?:ו|and )-?(?:את )?(.+?) (?:ב|על |ל|at |to )?(?:the )?(?:אותה|אותו|same) ?(?:עוצמה|ווליום|רמה|גובה|level|volume)? $`))) && oneCh(m[1]) && oneCh(m[2])) return { kind: "same", a: oneCh(m[1]), b: oneCh(m[2]) };
+  if ((m = t.match(new RegExp(` ${V} (.+?) (?:ב|ל|על |at |to )?(?:the )?(?:אותה |אותו |same )?(?:עוצמה|ווליום|רמה|גובה|level|volume) (?:כמו|של|as|like) (?:ה|the )?(.+?) $`))) && oneCh(m[1]) && oneCh(m[2])) return { kind: "sameAs", x: oneCh(m[1]), ref: oneCh(m[2]) };
+  // "תשים את הסנר 2 דציבל מתחת לקיק", "set the snare 2 dB below the kick", "תוריד את הסנר ב-2 דציבל ביחס לקיק"
+  if ((m = t.match(new RegExp(` ${V} (.+?) (\\d+(?:\\.\\d+)?) ?(?:דציבל|דצבל|db) (מתחת|מעל|below|above|under|over)(?: ל| מ| to| than)? ?-?(?:ה|the )?(.+?) $`))) && oneCh(m[1]) && oneCh(m[4])) return { kind: "offset", x: oneCh(m[1]), ref: oneCh(m[4]), db: (/^(מתחת|below|under)$/.test(m[3]) ? -1 : 1) * +m[2] };
+  if ((m = t.match(/ [וה]?(תוריד|תנמיך|הורד|הנמך|lower|תעלה|תגביר|העלה|הגבר|raise|תשים)(?: את)? (.+?) (?:ב-?|by )?(\d+(?:\.\d+)?) ?(?:דציבל|דצבל|db)? ?(?:ביחס ל|לעומת|מתחת ל|מעל ל|relative to|compared to|below|above|under) ?-?(?:ה|the )?(.+?) $/)) && oneCh(m[2]) && oneCh(m[4]))
+    return { kind: "offset", x: oneCh(m[2]), ref: oneCh(m[4]), db: (/^(תוריד|תנמיך|הורד|הנמך|lower)$/.test(m[1]) || / (מתחת ל|below|under) /.test(t) ? -1 : 1) * +m[3] };
+  // "תעשה את ההאטס שקטים יותר מהסנר", "make the kick a bit louder than the bass"
+  if ((m = t.match(new RegExp(` ${V} (.+?) (קצת |טיפה |הרבה |a bit |a little |slightly |much )?(?:יותר )?(חזק|חזקה|חזקים|חזקות|רועש|רועשת|שקט|שקטה|שקטים|שקטות|חלש|חלשה|חלשים|חלשות|louder|quieter|softer)(?: יותר)? (?:מ|than )-?(?:ה|the )?(.+?) $`))) && someChs(m[1]) && oneCh(m[4]))
+    return { kind: "than", xs: someChs(m[1]), ref: oneCh(m[4]), louder: /^(חזק|חזקה|חזקים|חזקות|רועש|רועשת|louder)$/.test(m[3]), gap: /^(קצת|טיפה|a bit|a little|slightly)/.test((m[2] || "").trim()) ? 2 : /^(הרבה|much)/.test((m[2] || "").trim()) ? 6 : 3 };
+  // "תעשה את הווקאל יותר רחוק" / "תרחיק את הווקאל" / "push the vocal back": quieter (depth also wants reverb: said)
+  if ((m = t.match(new RegExp(` ${V} (.+?) (?:קצת |יותר |פחות )?(רחוק|רחוקה|רחוקים|רחוקות|קרוב|קרובה|קרובים|קרובות|further|farther|further back|closer|more distant)(?: יותר)?(?: במיקס| in the mix)? $`))) && someChs(m[1])) return { kind: "depth", chs: someChs(m[1]), far: /^(רחוק|further|farther|more distant)/.test(m[2]) };
+  if ((m = t.match(/^ [וה]?(תרחיק|הרחק|תקרב|קרב|push|bring)(?: את)? (.+?)(?: back| forward| up front| אחורה| קדימה)?(?: במיקס| in the mix)? $/)) && (/^(תרחיק|הרחק|תקרב|קרב)$/.test(m[1]) || / (back|forward|up front) /.test(t)) && someChs(m[2])) return { kind: "depth", chs: someChs(m[2]), far: /^(תרחיק|הרחק|push)$/.test(m[1]) || / back /.test(t) };
+  // "תעשה את הסינת יותר רחב" asked which synth to raise: width is said, for every channel named
+  if (/(יותר רחב|רחב יותר|רחבים יותר|יותר רחבים|תרחיב|הרחבה|wider|stereo width)/.test(t) && (m = t.match(new RegExp(` ${V} (.+?) (?:יותר )?(?:רחב|רחבה|רחבים|wider)(?: יותר)? $`)) || t.match(/^ [וה]?(?:תרחיב|הרחב|widen)(?: את)? (.+?) $/)) && someChs(m[1])) return { kind: "width", chs: someChs(m[1]) };
+  return null;
+}
+async function mixCmd(req, text) {
+  if (!drv || !drv.getVolume) return bot("את המיקס Copilot משנה דרך Mackie Control בתוך Cubase.");
+  const fmtDb = (v) => (v === -Infinity ? "-∞" : `${v > 0 ? "+" : ""}${Math.round(v * 10) / 10}`);
+  const dbOf = async (ch) => { const v = await drv.getVolume(ch); return v && v.ok && v.db != null ? v.db : null; };
+  const named = (ch) => b(nameOf(ch)), dbT = (v, approx = true) => b(`${approx ? "≈" : ""}${fmtDb(v)} dB`);   // isolated: "-6.2" stays one piece in a Hebrew line
+  const FADER = "מיקום הפיידרים לפי עקומת Cubase 11, לא מה שנשמע בפועל: את המטרים Copilot לא קורא";
+  if (req.kind === "clip") {
+    const mv = await drv.getVolume({ master: true }).catch(() => null), mdb = mv && mv.ok ? mv.db : null;
+    return bot(`את נוריות הקליפינג ואת המטרים Copilot לא קורא מ-Cubase, אז לא יודע. ב-Cubase: ב-MixConsole, נורית אדומה בראש המטר של ערוץ או של ${b("Stereo Out")} אומרת שהיה קליפינג (לחיצה עליה מאפסת).${mdb != null && mdb > 0 ? ` שים לב: הפיידר של ${b("Stereo Out")} על ${dbT(mdb, false)}, מעל 0, וזה מגדיל את הסיכון.` : ""}`, { meta: "הנחיה · לא שיניתי כלום" });
+  }
+  if (req.kind === "loudest") {
+    await refreshChannels(true);
+    const rows = [];
+    for (const ch of P.channels) { if (ch.blank || /^(sysex|midi)/i.test(nameOf(ch))) continue; const v = await dbOf(ch); if (v != null && v > -Infinity) rows.push([ch, v]); }
+    if (!rows.length) return bot("לא הצלחתי לקרוא את הפיידרים.");
+    rows.sort((x, y) => y[1] - x[1]);
+    const top = rows.slice(0, 3).map(([c, v]) => `${named(c)} (${dbT(v)})`);
+    return bot(`הפיידר הכי גבוה: ${top[0]}${top.length > 1 ? `, אחריו ${top.slice(1).join(" ו-")}` : ""}.`, { meta: FADER + " · בלי לשנות כלום" });
+  }
+  if (req.kind === "width") return bot(`"יותר רחב" (רוחב סטריאו) אני עוד לא עושה בעצמי, ולא שיניתי את ${req.chs.map(named).join(", ")}. ב-Cubase: פלאגין ${b("StereoEnhancer")} או ${b("Imager")} על הערוץ ("תוסיף StereoEnhancer ל${esc(nameOf(req.chs[0]))}"), או שליחה לערוץ רוורב.`, { meta: "הנחיה" });
+  if (req.kind === "depth") {
+    const d = req.far ? -2 : 2;
+    return ask(`${req.far ? "להרחיק" : "לקרב"} את ${req.chs.map(named).join(", ")}: ${req.far ? "להנמיך" : "להגביר"} ב-2 dB? ${req.far ? `לעומק אמיתי כדאי גם יותר רוורב, למשל: "תשלח את ${esc(nameOf(req.chs[0]))} לריוורב קצת".` : "ואם יש עליו הרבה רוורב, להוריד אותו עוזר גם."}`,
+      [["y", `${req.far ? "להנמיך" : "להגביר"} ב-2 dB`], ["-", "לא עכשיו"]], (v) => (v === "y" ? changeVolume(req.chs, d) : bot("בסדר, לא שיניתי כלום.")));
+  }
+  if (req.kind === "reset") {
+    await refreshChannels(true);
+    const chs = P.channels.filter((c) => !c.blank && !/^(sysex|midi)/i.test(nameOf(c)));
+    if (!chs.length) return bot("אין ערוצים לאפס.");
+    return ask(`לאפס את המיקס? כל הפיידרים ל-0 dB וכל הפאנים למרכז ב-${chs.length} ערוצים (${b("Stereo Out")} לא נוגע). אינסרטים, Sends, מיוט וסולו נשארים כמו שהם, ו"בטל" מחזיר הכול.`,
+      [["y", "לאפס"], ["-", "לא"]], async (v) => {
+        if (v !== "y") return bot("בסדר, לא שיניתי כלום.");
+        const j0 = journal.length;
+        await changeVolume(chs, null, 0);
+        await pan(chs, 0);
+        const steps = journal.splice(j0);
+        if (steps.length) journal.push({ label: "איפוס המיקס", undo: async () => { let ok = true; for (const e of steps.slice().reverse()) if (!(await e.undo())) ok = false; return ok; } });
+      }, { danger: true });
+  }
+  if (req.kind === "same") {
+    const va = await dbOf(req.a), vb = await dbOf(req.b);
+    if (va == null || vb == null) return botErr("לא הצלחתי לקרוא את הפיידרים.");
+    if (Math.abs(va - vb) < 0.5) return bot(`${named(req.a)} ו-${named(req.b)} כבר באותו גובה (${dbT(va)}), לא שיניתי כלום.`, { meta: FADER });
+    return ask(`${named(req.a)} על ${dbT(va)} ו-${named(req.b)} על ${dbT(vb)}. לאיזה גובה להשוות?`,
+      [["a", `${nameOf(req.b)} כמו ${nameOf(req.a)}`], ["b", `${nameOf(req.a)} כמו ${nameOf(req.b)}`], ["-", "לא עכשיו"]],
+      (v) => (v === "a" ? changeVolume([req.b], null, va) : v === "b" ? changeVolume([req.a], null, vb) : bot("בסדר, לא שיניתי כלום.")));
+  }
+  const vr = await dbOf(req.ref);
+  if (vr == null || vr === -Infinity) return botErr(`לא הצלחתי לקרוא את הפיידר של ${named(req.ref)}${vr === -Infinity ? " (הוא על -∞)" : ""}, אז לא שיניתי כלום.`);
+  if (req.kind === "sameAs") { bot(`${named(req.ref)} על ${dbT(vr)}.`, { meta: FADER }); return changeVolume([req.x], null, vr); }
+  if (req.kind === "offset") {
+    const target = Math.round((vr + req.db) * 10) / 10;
+    if (target > 6) return bot(`${named(req.ref)} על ${dbT(vr)}, אז ${dbT(req.db, false)} ממנו זה מעל +6, הגובה המקסימלי של פיידר. לא שיניתי כלום.`);
+    bot(`${named(req.ref)} על ${dbT(vr)}, אז ${named(req.x)} על ${dbT(target, false)}.`, { meta: FADER });
+    return changeVolume([req.x], null, target);
+  }
+  if (req.kind === "than") {
+    const moved = [], done = [];
+    for (const ch of req.xs) {
+      if (ch.idx === req.ref.idx) continue;
+      const vx = await dbOf(ch); if (vx == null) continue;
+      if (req.louder ? vx >= vr + 0.5 : vx <= vr - 0.5) done.push(`${named(ch)} (${dbT(vx)})`); else moved.push(ch);
+    }
+    if (done.length) bot(`${done.join(", ")} כבר ${req.louder ? "גבוה" : "נמוך"} מ-${named(req.ref)} (${dbT(vr)}), לא שיניתי ${done.length > 1 ? "אותם" : "אותו"}.`, { meta: FADER });
+    if (!moved.length) return;
+    const target = Math.min(6, Math.round((vr + (req.louder ? req.gap : -req.gap)) * 10) / 10);
+    bot(`${named(req.ref)} על ${dbT(vr)}, אז ${moved.map(named).join(", ")} על ${dbT(target, false)} (${req.gap} dB ${req.louder ? "מעליו" : "מתחתיו"}).`, { meta: FADER });
+    return changeVolume(moved, null, target);
+  }
+}
 async function changeVolume(chs, delta, absolute) {
   // a fader goes from −∞ to +6 dB: "ל-500" or "ב-200" is something else (live check: "ה-Fil Cut … ל-500" moved the fader)
   if ((absolute != null && (absolute > 6 || absolute < -100)) || (delta != null && Math.abs(delta) > 60))
@@ -7104,9 +7202,12 @@ async function runCommand(text, opts = {}) {
       if (cm && (() => { const f = findChannels(norm(cm[1])); return Array.isArray(f) && f.length > 0; })()) return again(`תזיז את ${cm[1]} למרכז`, "centre"); }
     // "תעשה את הבס יותר חזק" (live batch T09: asked whether louder or softer): its fader
     // "…יותר חזק מהבס" (tester AA02: asked louder or softer): the channel compared with is left as it is
-    { const lm = s0.match(/^(?:תעשה|תעשי|עשה|תהפוך|הפוך) (?:לי )?(?:את )?(.+?) (?:קצת |טיפה |הרבה )?(?:יותר )?(חזק|חזקה|רועש|רועשת|חלש|חלשה|שקט|שקטה)(?: יותר)?(?: מ-?(?:ה)?\S+(?: \S+)?)?$/);
-      if (lm && /(יותר)/.test(s0) && (() => { const f = findChannels(norm(lm[1])); return Array.isArray(f) && f.length > 0; })())
-        return again(`${/^(חזק|חזקה|רועש|רועשת)$/.test(lm[2]) ? "תגביר" : "תנמיך"} את ${lm[1]}`, "louder/softer"); }
+    { const lm = s0.match(/^(?:תעשה|תעשי|עשה|תהפוך|הפוך) (?:לי )?(?:את )?(.+?) (?:קצת |טיפה |הרבה )?(?:יותר )?(חזק|חזקה|חזקים|חזקות|רועש|רועשת|חלש|חלשה|חלשים|שקט|שקטה|שקטים)(?: יותר)?(?: מ-?(?:ה)?\S+(?: \S+)?)?$/);
+      // "תעשה את התופים יותר חזקים" (self-run: "which of the 5?"): a plural group is all of it, as "תוריד את כל התופים"
+      const lf = lm && findChannels(norm(lm[1]));
+      // "…שקטים יותר מהסנר" against another channel's fader is mixRequest's (it used to move by 3 dB, whatever the other was)
+      if (lm && /(יותר)/.test(s0) && Array.isArray(lf) && lf.length > 0 && !mixRequest(norm(s0)))
+        return again(`${/^(חזק|חזקה|חזקים|חזקות|רועש|רועשת)$/.test(lm[2]) ? "תגביר" : "תנמיך"} את ${lf.length > 1 && /^(?:ה)?\S+(ים|ות)$/.test(lm[1].trim()) && !/^כל /.test(lm[1]) ? "כל " : ""}${lm[1]}`, "louder/softer"); }
     // "תן לי קצת יותר בס" put a bus compressor on Bass (K/D01): more or less of a channel is its fader
     let m = s0.match(/^(?:תן|תני|תביא|תביאי|אני רוצה|אפשר) (?:לי )?(קצת |טיפה |הרבה |עוד )?(יותר|פחות) (?:את )?(ה)?(.+)$/);
     if (m && !/(ריוורב|רוורב|דיליי|קומפרסיה|דחיסה|הד |אפקט|גיין|reverb|delay)/.test(m[4])) return again(`${m[2] === "יותר" ? "תגביר" : "תנמיך"} את ה${m[4]}${m[1] ? " " + m[1].trim() : ""}`, "more/less of a channel");
@@ -7290,6 +7391,8 @@ async function runCommand(text, opts = {}) {
   }
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
+    // mixing words (the AF06 area, run on the simulated Cubase): levels against each other, depth, reset, loudest, clipping
+    { const mx = mixRequest(t); if (mx) return mixCmd(mx, text); }
     // a channel's summary ("מה יש על הבס?", "what's on the snare?") before the routes that read "תן X" as a plug-in to load
     { const sm = t.match(SUMMARY_RE); if (sm && drv.getVolume) { const f = findChannels(" " + sm[1] + " "); if (Array.isArray(f) && f.length) return withTarget(" " + sm[1] + " ", "לבדוק", channelSummaryCmd); } }
     // "תקפוץ לדרופ" (tester AA11: not understood): a marker Copilot added with that name; a section's name it doesn't know is said
