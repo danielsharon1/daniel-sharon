@@ -2313,7 +2313,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const iso = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].filter((x) => /←/.test(x.textContent)).pop(); return m ? [...m.querySelectorAll("bdi")].map((x) => x.textContent) : null; });
       if (iso && !iso.some((x) => /^[A-Za-z]/.test(x))) throw new Error("no English part isolated: " + JSON.stringify(iso)); }
   });
-  await check("batch AD fixes: a loop 'between bars 5 and 13', each locator at its own bar (and left after right refused), 'where is the cursor?' alone and with the tempo, a question that points back, which markers, the next marker's bar, a named marker forgotten by its undo, closing Channel Settings by name", async () => {
+  await check("batch AD fixes: a loop 'between bars 5 and 13', each locator at its own bar (and left after right refused), 'where is the cursor?' alone and with the tempo, a question that points back, which markers, the next marker's bar, a named marker forgotten by its undo, closing Channel Settings by name, relative cursor moves, a Hebrew name's heads-up", async () => {
     const st0 = await page.evaluate(() => { const s = window.__mcu.S; return { cyc: !!s.cycle, n: (s.markers || []).length, l: s.leftLoc, r: s.rightLoc }; });
     const newMsgs = async (k) => page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" ‖ "), k);
     try {
@@ -2325,6 +2325,15 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       { const s = await page.evaluate(() => [window.__mcu.S.leftLoc, window.__mcu.S.rightLoc]);
         if (JSON.stringify(s) !== JSON.stringify([[5, 1, 1, 0], [13, 1, 1, 0]])) throw new Error("a refused request moved the locators " + JSON.stringify(s)); }
       await sayWait("תחזיר את הלוקייטורים להתחלה", /שני הלוקייטורים עכשיו בתחילת תיבה 1 /);
+      // relative moves (tester AD Y7): from the position read now, clamped at bar 1; a clip's move moves nothing
+      await sayWait("תקפוץ לתיבה 9", /תיבה 9/);
+      await sayWait("תזיז את הסמן שתי תיבות אחורה", /הסמן עבר לתיבה 7 \(7\.1\.1\.0\)/);
+      await sayWait("תקפוץ תיבה קדימה", /הסמן עבר לתיבה 8 /);
+      await sayWait("go back 4 bars", /הסמן עבר לתיבה 4 /);
+      await sayWait("תזיז את הקליפ שתי תיבות קדימה", /לא שיניתי כלום/);
+      if ((await page.evaluate(() => (window.__mcu.S.pos || [])[0])) !== 4) throw new Error("a clip's move moved the cursor");
+      await sayWait("תחזור עשר תיבות אחורה", /הסמן עבר לתיבה 1 /);
+      await sayWait("תחזור תיבה אחורה", /הסמן כבר בתיבה 1, ואין תיבות לפניה/);
       await sayWait("תקפוץ לתיבה 2", /תיבה 2/);
       await sayWait("where is the cursor?", /הסמן בתחילת תיבה 2 \(2\.1\.1\.0\)/);
       { const k = await page.locator(".msg.bot").count();
@@ -2351,6 +2360,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("תפתח את הגדרות הערוץ של הבס", /פתחתי את Channel Settings של Bass/);
       await sayWait("תסגור את ה-Channel Settings", /סגרתי את Channel Settings של Bass/);
       await sayWait("תסגור את ה-Channel Settings", /אין חלון Channel Settings פתוח/);
+      // a Hebrew name: Cubase 11 draws it reversed (tester AD Y5)
+      await sayWait("תשנה את השם של ערוץ 3 לבדיקה", /השם שונה: [\s\S]*→ בדיקה\. ב-Cubase 11 שם בעברית מוצג באותיות הפוכות/);
+      await sayWait("בטל", /ביטלתי: שינוי שם/);
     } finally {
       await page.evaluate((st) => { const s = window.__mcu.S; (s.markers || []).splice(st.n); s.undo = s.undo.filter((u) => u.type !== "marker"); s.leftLoc = st.l; s.rightLoc = st.r; s.pos = [1, 1, 1, 0]; }, st0);
       if ((await page.evaluate(() => !!window.__mcu.S.cycle)) !== st0.cyc) await sayWait(st0.cyc ? "תפעיל לופ" : "תכבה את הלופ", /Cycle/);

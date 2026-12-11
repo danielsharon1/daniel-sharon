@@ -2383,7 +2383,8 @@ async function rename(ch, name) {
     if (r.ok) {
       await refreshChannels();
       setAlias(ch.idx, name);   // Mackie shows non-ASCII names as "???": remember the name Copilot set (with the display name it now has)
-      bot(`השם שונה: ${b(r.old || ch.title)} → ${b(name)}.`, { meta: "אומת בכותרת חלון Channel Settings" });
+      const he = /[\u05d0-\u05ea]/.test(name) ? " ב-Cubase 11 שם בעברית מוצג באותיות הפוכות (Cubase לא כותב מימין לשמאל); אם זה מפריע, אפשר שם באנגלית." : "";
+      bot(`השם שונה: ${b(r.old || ch.title)} → ${b(name)}.${he}`, { meta: "אומת בכותרת חלון Channel Settings" });
       // the list read again after: a stale "HiHat" after the undo made the next select fail (found in the AC re-check)
       return remember("שינוי שם", [async () => { const back = await renameInCubase(P.channels[ch.idx] || ch, r.old); if (back.ok) { delete P.alias[ch.idx]; delete P.aliasTitle[ch.idx]; await refreshChannels(true).catch(() => {}); } return back.ok; }]);
     }
@@ -5677,6 +5678,32 @@ async function cursorWhere() {
   const mk = Object.values(P.markerNames).find((x) => x.bar === bar);
   return bot(`הסמן ${start ? "בתחילת " : "ב"}תיבה ${b(bar)}${start ? "" : ` פעמה ${b(beat)}`} (${esc(rd.value.join("."))}).${mk ? ` שם הוספתי את המרקר ${b(mk.name)}.` : ""}`, { meta: "נקרא משדה המיקום ב-Cubase" });
 }
+// "תזיז את הסמן שתי תיבות אחורה", "go back 4 bars", "תקפוץ תיבה קדימה" (tester AD Y7): from the position read now
+const REL_NUM_EN = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, sixteen: 16 };
+function cursorRel(t) {
+  if (!/ [וה]?(?:תזיז|הזז|תעביר|העבר|תקפוץ|קפוץ|תלך|לך|תחזור|חזור|תתקדם|התקדם|תזוז|זוז|move|go|jump|skip|step) /.test(t)) return null;
+  // a clip, a note, a marker or a channel moved is no cursor move
+  if (/(קליפ|clip|אירוע|event|פארט|part|ערוץ|טרק|track|מרקר|marker|לוקייטור|locator|לופ|loop|תו |תווים|נוט|note|אזור|region|בחירה|selection|פאן|pan)/.test(t)) return null;
+  const dir = t.match(/ (אחורה|לאחור|קדימה|לפנים|back|backward|backwards|forward|forwards|ahead) /); if (!dir) return null;
+  // the number is a number word only ("תקפוץ תיבה קדימה" took "תקפוץ" for it)
+  const nums = [...Object.keys(NUM_WORDS), ...Object.keys(REL_NUM_EN)].sort((x, y) => y.length - x.length).join("|");
+  const u = t.match(new RegExp(` (?:(\\d{1,3}|${nums}) )?(?:ב)?-?(תיבות|תיבה|ברים|בר|bars?|measures?)(?: (אחת|אחד))? `));
+  if (!u) return null;
+  const n = u[1] ? +u[1] || NUM_WORDS[u[1]] || REL_NUM_EN[u[1]] : 1;
+  if (!n || n > 999) return null;
+  return { n, back: /^(אחורה|לאחור|back|backward|backwards)$/.test(dir[1]) };
+}
+async function cursorRelCmd(rel, text) {
+  if (!native.available()) return bot("את הסמן Copilot מזיז רק כשהוא פתוח כפלאגין בתוך Cubase.");
+  const pw = await projectWindow();
+  if (!pw) return botErr("לא מצאתי את חלון הפרויקט של Cubase.");
+  const rd = await posField(pw, "cancel");
+  if (rd.error) return botErr("לא הצלחתי לקרוא איפה הסמן עכשיו, אז לא הזזתי אותו.");
+  const [bar, beat] = rd.value, to = bar + (rel.back ? -rel.n : rel.n);
+  logLine("route", `"${text}": the cursor ${rel.back ? "back" : "forward"} ${rel.n} bar(s) from ${rd.value.join(".")}`);
+  if (to < 1) { if (bar === 1) return bot("הסמן כבר בתיבה 1, ואין תיבות לפניה."); return cursorCmd(1, text, 1); }
+  return cursorCmd(to, text, beat);
+}
 const TEMPO_ERR = {
   NO_FIELD: "לא הצלחתי לפתוח את שדה הטמפו של Cubase.",
   COVERED: "שדה הטמפו מוסתר מאחורי חלון אחר (אולי החלון של Copilot). אפשר להזיז את החלון ולבקש שוב.",
@@ -6658,6 +6685,7 @@ function honestGuard(t, text) {
   const say = (msg) => () => { toTeach(text, "guided"); return bot(msg + " לא שיניתי כלום."); };
   const has = (re) => re.test(t);
   if (CURSOR_ASK.test(t)) return () => cursorWhere();
+  { const rel = cursorRel(t); if (rel) return () => cursorRelCmd(rel, text); }
   { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return () => cursorCmd(+cm[1], text, cm[2] ? +cm[2] : 1); }   // live batch F (a function, as every guard: live run on a00cc5c threw)
   if (has(/ [וה]?(לך|תלך|תעבור|עבור|תקפוץ|קפוץ|go|jump) (ל|אל |to )?-?(תיבה|בר|bar|מקום|מיקום) ?\d+ /) || has(/ [וה]?(לך|תלך|תעבור|תקפוץ|קפוץ) לתיבה ?\d+ /)) return say(`מעבר לתיבה מסוימת אני עוד לא עושה. ב-Cubase: לחיצה כפולה על שדה המיקום בטרנספורט, להקליד את התיבה ו-Enter, או מרקר (למשל "תלך למרקר 3").`);
   if (/^ (ביטול|cancel) $/.test(t)) return () => bot(`אין עכשיו שאלה פתוחה לבטל. כדי לבטל את הפעולה האחרונה שעשיתי: "בטל".`);
@@ -7140,6 +7168,7 @@ async function runCommand(text, opts = {}) {
     if (!ok) return botErr("אין חיבור ל-Cubase דרך Mackie Control. אם loopMIDI פועל בלי פורטים (קורה אחרי הפעלה מחדש של המחשב), צריך לסגור ולפתוח אותו, ואז להפעיל מחדש את Cubase.");
     if (/(מטרונום|metronome|קליק)/.test(withoutPluginNames(t, /metronom|click|tempo/i)) && !menuHit(t)) return metronomeCmd(t, text);
     if (CURSOR_ASK.test(t)) return cursorWhere();
+    { const rel = cursorRel(t); if (rel) return cursorRelCmd(rel, text); }
     { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return cursorCmd(+cm[1], text, cm[2] ? +cm[2] : 1); }
     if (/(טמפו|tempo|bpm)/.test(withoutPluginNames(t, /metronom|click|tempo/i)) && !menuHit(t)) return tempoCmd(t, text);
     const pr0 = prefRequest(t); if (pr0) return menuCmd(pr0, text);
