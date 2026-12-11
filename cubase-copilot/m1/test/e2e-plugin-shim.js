@@ -2451,10 +2451,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("make the hats quieter than the snare", /כבר נמוך מ-Snare/);
       await sayWait("בטל", /ביטלתי: שינוי ווליום/);
       // equal: asked which way, then the other matched
-      await sayWait("תוריד את הבס ב-4", /Bass: /);
-      await sayWait("תעשה את הקיק והבס באותה עוצמה", /לאיזה גובה להשוות\?/);
-      await clickWait("Bass כמו Kick", /Bass: [-\d.]+ → ≈/);
-      { const k = await db("Kick"), bs = await db("Bass"); if (Math.abs(k - bs) > 0.6) throw new Error(`kick ${k} bass ${bs}`); }
+      // Clap, not Bass: earlier checks leave a "Bass (D)" duplicate, so "הבס" fairly asks which one
+      await sayWait("תוריד את הקלאפ ב-4", /Clap: /);
+      await sayWait("תעשה את הקיק והקלאפ באותה עוצמה", /לאיזה גובה להשוות\?/);
+      await clickWait("Clap כמו Kick", /Clap: [-\d.]+ → ≈/);
+      { const k = await db("Kick"), bs = await db("Clap"); if (Math.abs(k - bs) > 0.6) throw new Error(`kick ${k} clap ${bs}`); }
       await sayWait("בטל", /ביטלתי: שינוי ווליום/); await sayWait("בטל", /ביטלתי: שינוי ווליום/);
       // the drums as a group
       { const before = await fd();
@@ -2473,6 +2474,83 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     } finally {
       await page.evaluate(([f, p]) => { window.__mcu.S.tracks.forEach((t, i) => { if (f[t.name] != null) t.fader = f[t.name]; t.pan = p[i]; }); window.__mcu.feedback(true); }, [f0, pans0]);
     }
+  });
+  await check("play the loop (self-run: it switched the Cycle off and played nothing): from the left locator with the Cycle on, so Cubase never plays the run-in before L (live run 62); an empty loop is said and nothing plays; while playing it jumps to L", async () => {
+    const st = () => page.evaluate(() => { const S = window.__mcu.S; return { playing: S.playing, cycle: S.cycle, from: S.playFrom, runIn: S.cycleRunIn, L: S.leftLoc, R: S.rightLoc, pos: S.pos }; });
+    const s0 = await page.evaluate(() => { const S = window.__mcu.S; return { L: S.leftLoc, R: S.rightLoc, cycle: S.cycle, pos: S.pos }; });
+    try {
+      await sayWait("תפעיל לופ מתיבה 5 עד תיבה 9", /הלופ עכשיו מתיבה 5 עד סוף תיבה 9/);
+      await sayWait("תכבה את הלופ", /כבוי/);
+      // the mock as Cubase: started at bar 1 with the Cycle on 5–10, playback runs in before it loops
+      await sayWait("תדליק את הלופ", /דלוק/);
+      await page.evaluate(() => { window.__mcu.S.pos = [1, 1, 1, 0]; });
+      await sayWait("תנגן", /ניגון/);
+      { const s = await st(); if (!(s.playing && s.runIn)) throw new Error("mock: no run-in from before L: " + JSON.stringify(s)); }
+      await sayWait("עצור", /עצרתי/);
+      await sayWait("תכבה את הלופ", /כבוי/);
+      // stopped, Cycle off: it goes on, the cursor to L, then play
+      await sayWait("תנגן את הלופ", /מנגן את הלופ מתיבה 5 עד סוף תיבה 9\. הדלקתי את ה-Cycle/);
+      { const s = await st(); if (!(s.playing && s.cycle && s.from && s.from.join(".") === "5.1.1.0" && !s.runIn)) throw new Error("not played from L: " + JSON.stringify(s)); }
+      // while playing: a jump to L, playback goes on
+      await page.evaluate(() => { window.__mcu.S.pos = [7, 1, 1, 0]; window.__mcu.S.playFrom = [7, 1, 1, 0]; });
+      await sayWait("תנגן מתחילת הלופ", /קפצתי לתחילת הלופ/);
+      { const s = await st(); if (!(s.playing && s.cycle && s.from.join(".") === "5.1.1.0")) throw new Error("no jump to L: " + JSON.stringify(s)); }
+      await sayWait("עצור", /עצרתי/);
+      // English, Cycle already on: nothing said about switching it
+      await sayWait("play the loop", /מנגן את הלופ מתיבה 5/);
+      { const t = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().innerText); if (/הדלקתי/.test(t)) throw new Error("said it switched the Cycle: " + t); }
+      { const s = await st(); if (!(s.playing && s.cycle)) throw new Error("play the loop: " + JSON.stringify(s)); }
+      await sayWait("עצור", /עצרתי/);
+      // an empty loop: said, nothing plays, the Cycle is not switched
+      await sayWait("תחזיר את הלוקייטורים להתחלה", /שני הלוקייטורים/);
+      await sayWait("תכבה את הלופ", /כבוי/);
+      await sayWait("תנגן את הלופ", /אין עכשיו לופ לנגן/);
+      { const s = await st(); if (s.playing || s.cycle) throw new Error("played or switched an empty loop: " + JSON.stringify(s)); }
+      // "בטל" after a play that switched the Cycle on turns it off again
+      await sayWait("תפעיל לופ מתיבה 3 עד תיבה 4", /הלופ עכשיו מתיבה 3/);
+      await sayWait("תכבה את הלופ", /כבוי/);
+      await sayWait("תנגן את הלופ", /הדלקתי את ה-Cycle/);
+      await sayWait("עצור", /עצרתי/);
+      await sayWait("בטל", /ביטלתי: הדלקת ה-Cycle/);
+      if ((await st()).cycle) throw new Error("the undo left the Cycle on");
+    } finally {
+      await page.evaluate((s) => { const S = window.__mcu.S; S.playing = false; S.leftLoc = s.L; S.rightLoc = s.R; S.cycle = s.cycle; S.pos = s.pos; window.__mcu.feedback(true); }, s0);
+    }
+  });
+  await check("play only one channel (self-run: not understood, or the Cycle switched for 'הפרק לופ'): solo, then play; a solo left on another channel goes first; 'בטל' takes the solo off", async () => {
+    const st = () => page.evaluate(() => { const S = window.__mcu.S; return { playing: S.playing, cycle: S.cycle, solos: S.tracks.filter((t) => t.solo).map((t) => t.name) }; });
+    try {
+      const c0 = (await st()).cycle;
+      await sayWait("תנגן רק את הקיק", /מנגן רק את Kick \(סולו\)/);
+      { const s = await st(); if (!(s.playing && s.solos.join() === "Kick")) throw new Error("kick only: " + JSON.stringify(s)); }
+      await sayWait("עצור", /עצרתי/);
+      await sayWait("תשמיע לי רק את הסנר", /מנגן רק את Snare \(סולו\)\. הסולו שהיה על ערוצים אחרים ירד/);
+      { const s = await st(); if (!(s.playing && s.solos.join() === "Snare")) throw new Error("snare only: " + JSON.stringify(s)); }
+      await sayWait("play only the hats", /הניגון כבר רץ, ועכשיו רק Hats נשמע/);
+      { const s = await st(); if (s.solos.join() !== "Hats") throw new Error("while playing: " + JSON.stringify(s)); }
+      await sayWait("עצור", /עצרתי/);
+      await sayWait("תבטל את כל הסולואים", /ביטלתי את כל הסולואים/);
+      await sayWait("תנגן את הפרק לופ", /מנגן רק את PercLo/);
+      { const s = await st(); if (s.cycle !== c0) throw new Error("the Cycle was switched"); }
+      await sayWait("עצור", /עצרתי/);
+      // the last undoable step is the solo ("עצור" changes nothing)
+      await sayWait("בטל", /לבטל את הפעולה שלפניה: סולו\?/);
+      await page.locator(".msg.bot button", { hasText: /^לבטל אותה$/ }).last().click();
+      await page.waitForFunction(() => /ביטלתי: סולו/.test([...document.querySelectorAll(".msg.bot")].pop().innerText), null, { timeout: 30000 });
+      if ((await st()).solos.length) throw new Error("the undo left a solo: " + JSON.stringify(await st()));
+    } finally {
+      await page.evaluate(() => { const S = window.__mcu.S; S.playing = false; S.tracks.forEach((t) => { t.solo = false; }); window.__mcu.feedback(true); });
+    }
+  });
+  await check("a clip's Edit and Audio commands (self-run: all got the clip guide): split at the cursor, reverse, normalize (asked first) and 'N times' as Repeat run on the selected event; moving a clip and its volume stay guided", async () => {
+    await sayWait("תחתוך את הקליפ בסמן", /Split at Cursor/);
+    await sayWait("תהפוך את הקליפ", /Reverse/);
+    await sayWait("תנרמל את הקליפ", /Normalize/);
+    { const t = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().innerText); if (!/מוחל מיד/.test(t)) throw new Error("normalize not asked first: " + t); }
+    await page.locator(".msg.bot button", { hasText: /לא עכשיו|ביטול/ }).last().click();
+    await sayWait("תשכפל את הקליפ 4 פעמים", /לכתוב 4 בשדה Count/);
+    await sayWait("תזיז את הקליפ לתיבה 9", /הזזה של קליפ בודד/);
+    await sayWait("תגביר את הקליפ", /ווליום של קליפ בודד/);
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });

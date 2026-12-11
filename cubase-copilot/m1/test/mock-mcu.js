@@ -269,6 +269,8 @@
     return t.iparams;
   }
   function instPages() { var sel = selected(); return sel && sel.instrument ? 1 + Math.ceil(instParams(sel).length / 8) : 1; }
+  function posKey(p) { return ((p[0] * 16 + p[1]) * 16 + p[2]) * 1000 + p[3]; }
+  function playFromHere() { var p = (S.pos || [1, 1, 1, 0]).slice(), L = S.leftLoc || [1, 1, 1, 0], R = S.rightLoc || [5, 1, 1, 0]; S.playFrom = p; S.cycleRunIn = !!(S.cycle && posKey(L) < posKey(R) && posKey(p) < posKey(L)); }
   function removeMany(list) { var removed = list.map(function (x) { return { t: x, idx: S.tracks.indexOf(x) }; }).sort(function (a, b) { return a.idx - b.idx; }); for (var i = removed.length - 1; i >= 0; i--) S.tracks.splice(removed[i].idx, 1); S.undo.push({ type: "delmany", list: removed }); lcd(); }
   function selectOnly(t) { S.tracks.concat(S.io).forEach(function (x) { x.sel = false; }); if (t) t.sel = true; }
   function addTrack(type, choice, name) {
@@ -331,7 +333,9 @@
       else if (n === 0x51) { S.mode = "master"; S.page = 1; S.slot = 0; }
       else if (n === 0x50) { S.mode = S.shift ? "rack" : "instrument"; S.page = 1; }
       else if (n === 0x2C || n === 0x2D) { S.mode = n === 0x2C ? (S.shift ? "eqs" : "eq") : "dynfx"; S.page = 1; S.stripCat = 0; S.stripFresh = false; }   // the category starts at Gate on each entry (P48)
-      else if (n === 0x5E) S.playing = true;
+      // S.playFrom: where playback started; S.cycleRunIn: Cycle on and started before L, so Cubase plays on to R first and
+      // only then loops L–R (live run 62: from bar 17 with the cycle on 21–29)
+      else if (n === 0x5E) { S.playing = true; playFromHere(); }
       else if (n === 0x5D) S.playing = false;
       else if (n === 0x5F) S.recordPresses = (S.recordPresses || 0) + 1;
       else if (n === 0x52) S.tracks.forEach(function (t) { if (S.shift) t.mute = false; else t.solo = false; });   // SOLO DEFEAT (SHIFT: every mute off)
@@ -364,7 +368,7 @@
         if (to) S.pos = to.slice(); }
       else if (n === 0x4A || n === 0x4B) { var k = n === 0x4A ? "autoRead" : "autoWrite", sl = selected(), list = S.shift ? S.tracks : sl ? [sl] : []; var v = !(sl && sl[k]); list.forEach(function (x) { x[k] = v; }); }
       // a new project's locators: bars 1 and 5 (Copilot reads them by locating there)
-      else if (n === 0x54 || n === 0x55) { if (S.shift) S[n === 0x54 ? "leftLoc" : "rightLoc"] = S.pos ? S.pos.slice() : [1, 1, 1, 0]; else { S.cursor = S[n === 0x54 ? "leftLoc" : "rightLoc"] || (n === 0x54 ? [1, 1, 1, 0] : [5, 1, 1, 0]); if (Array.isArray(S.cursor)) S.pos = S.cursor.slice(); } }
+      else if (n === 0x54 || n === 0x55) { if (S.shift) S[n === 0x54 ? "leftLoc" : "rightLoc"] = S.pos ? S.pos.slice() : [1, 1, 1, 0]; else { S.cursor = S[n === 0x54 ? "leftLoc" : "rightLoc"] || (n === 0x54 ? [1, 1, 1, 0] : [5, 1, 1, 0]); if (Array.isArray(S.cursor)) S.pos = S.cursor.slice(); if (S.playing) playFromHere(); } }   // a locate while playing: playback goes on from there
       else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
       S.offset = Math.min(S.offset, maxOff());
       feedback(); return;

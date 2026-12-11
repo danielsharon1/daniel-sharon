@@ -2188,7 +2188,7 @@ const someChs = (s) => { const f = findChannels(" " + String(s || "").replace(/^
 function mixRequest(t) {
   const V = "(?:תעשה|תעשי|תשים|תשימי|תיישר|יישר|תאזן|תביא|make|set|put|bring|get)(?: לי)?(?: את)?";
   let m;
-  if (/^ [וה]?(?:תאפס|אפס|לאפס|reset)(?: את)? (?:כל )?(?:ה)?(?:מיקס|מיקסר|פיידרים|ווליומים|the mix|mix|mixer|the mixer|faders|all faders) $/.test(t)) return { kind: "reset" };
+  if (/^ [וה]?(?:תאפס|אפס|לאפס|reset)(?: את)? (?:כל )?(?:ה)?(?:מיקס|מיקסר|the mix|mix|mixer|the mixer) $/.test(t)) return { kind: "reset" }; // "all faders" keeps the old direct fader reset (live batch I)
   if (/^ (?:מה|מי|איזה|איזה ערוץ|איזה טרק|which|what)(?: ערוץ| טרק| channel| track)? (?:ה)?(?:הכי חזק|הכי רועש|הכי גבוה|is the loudest|is loudest|the loudest|loudest)(?: עכשיו| now| במיקס| in the mix)? $/.test(t)) return { kind: "loudest" };
   if (/(קליפינג|מקלפ|מקלפים|מקליפ|clipping|clips? |overload|עיוות דיגיטלי)/.test(t) && /^ (?:יש|האם|is|are|any|does|do|מה|איפה|where|why|למה|check|תבדוק|בדוק)/.test(t)) return { kind: "clip" };
   if ((m = t.match(new RegExp(` ${V} (.+?) (?:ו|and )-?(?:את )?(.+?) (?:ב|על |ל|at |to )?(?:the )?(?:אותה|אותו|same) ?(?:עוצמה|ווליום|רמה|גובה|level|volume)? $`))) && oneCh(m[1]) && oneCh(m[2])) return { kind: "same", a: oneCh(m[1]), b: oneCh(m[2]) };
@@ -2352,6 +2352,15 @@ function stateQuestion(text) {
   if (!q) return null;
   const hit = STATE_WORDS.find(([, re]) => re.test(s));
   return hit ? hit[0] : null;
+}
+async function soloPlayCmd(chs) {
+  // "רק": a solo left on another channel goes first (Solo Defeat), or that one would be heard too
+  let cleared = "";
+  if (drv.soloActive && drv.soloActive() && drv.button) { const r = await drv.button("soloDefeat", { shift: false, want: null }); if (r && r.ok !== false) cleared = " הסולו שהיה על ערוצים אחרים ירד."; await sleep(150); }
+  await switchOn(chs, "solo", true);
+  if (drv.playing && drv.playing() === true) return bot(`הניגון כבר רץ, ועכשיו רק ${chs.map((c) => b(nameOf(c))).join(", ")} נשמע.${cleared} כדי לשמוע הכל שוב: "תבטל את כל הסולואים".`);
+  const r = await drv.command("play");
+  return bot(r && r.ok === false ? "שמתי סולו ושלחתי ניגון, אבל Cubase לא אישר את הניגון." : `מנגן רק את ${chs.map((c) => b(nameOf(c))).join(", ")} (סולו).${cleared} כדי לשמוע הכל שוב: "תבטל את כל הסולואים"; "בטל" מוריד את הסולו.`, { meta: "Mackie Control · SOLO ואז PLAY" });
 }
 async function switchStateCmd(chs, kind) {
   const SAY = { mute: ["מושתק", "לא מושתק"], solo: ["בסולו", "לא בסולו"], rec: ["מוכן להקלטה", "לא מוכן להקלטה"] };
@@ -4763,7 +4772,8 @@ async function menuCmd(req, text) {
       if (!only.ok) { logLine("select", `only ${nameOf(ch)}: ${only.why || "?"}`); return botErr(`לא הצלחתי לסמן רק את ${b(nameOf(ch))} ב-Cubase, אז לא הרצתי את ${b(pathHe(req.path))}.`); }
       if (EVENT_SCOPED.test(req.path)) { const a = await runMenuPath("Edit > Select > All on Selected Tracks"); if (!a.ok) return botErr("לא הצלחתי לסמן את הקטעים בערוץ."); await sleep(200); }
       scope = ` ב-${b(nameOf(ch))}`;
-    } else if (EVENT_SCOPED.test(req.path)) scope = " על מה שמסומן ב-Cubase (אם לא היה כלום מסומן, לא השתנה כלום)";   // tester: "בוצע" with no clip or part at all
+    } else if (/^edit > functions > split at cursor/i.test(req.path)) scope = " על מה שמסומן ב-Cubase. לפי המדריך של Cubase, כשאין כלום מסומן הוא חותך בסמן את כל האירועים שהסמן עובר בהם, בכל הערוצים; \"בטל\" מחזיר";   // the manual, not seen live yet (LIVE-QUEUE)
+    else if (EVENT_SCOPED.test(req.path)) scope = " על מה שמסומן ב-Cubase (אם לא היה כלום מסומן, לא השתנה כלום)";   // tester: "בוצע" with no clip or part at all
     const n0 = P.channels.length, before0 = P.channels.map((c) => c.title);
     const item0 = await findMenuItem(req.path), s0 = await menuState(item0);
     // MediaBay, Pool, VST Instruments…: their command opens and closes them (live run 55 closed MediaBay), so an
@@ -5413,6 +5423,9 @@ function transportRequest(t) {
   { const go = / [וה]?(תקפוץ|קפוץ|תלך|לך|תעבור|עבור|תחזור|חזור|תזיז את הסמן|go|jump|move|return|back) /.test(t), start = /(לתחילת|להתחלת|לתחילה של|start of)/.test(t), end = /(לסוף|לסיום|end of)/.test(t);
     if (go && (start || end) && /(לופ|סייקל|\bcycle\b|loop)/.test(t)) return { name: start ? "left" : "right", once: true, label: `הסמן עבר ל${start ? "תחילת" : "סוף"} הלופ (הלוקייטור ה${start ? "שמאלי" : "ימני"})` }; }
   const loopWord = /(לופ|סייקל|\bcycle\b|\bloop\b)/.test(t);
+  // "תנגן את הלופ" / "play the loop" / "תנגן מתחילת הלופ" (self-run: the Cycle was switched off, nothing played): from
+  // the left locator with the Cycle on. Started before L, Cubase plays on to R before it loops (live run 62).
+  if (loopWord && / [וה]?(תנגן|נגן|לנגן|תשמיע|השמע|play|playback) /.test(t) && !/\d/.test(t) && !/(פרק|perc|דראם ?לופ|drum ?loop|סאמפל|sample|ערוץ|טרק|track)/.test(t) && !sectionIn(t)) return { name: "playLoop", want: null, label: "הלופ" };
   // "תזיז את הלופ 4 תיבות קדימה" (tester AE10: it panned the Hats): both locators by those bars
   if (loopWord && / [וה]?(תזיז|הזז|תעביר|העבר|move|shift) /.test(t)) { const rel = cursorRel(t.replace(/(ה?לופ|ה?סייקל|(?:the )?(?:cycle|loop))/g, " ")); if (rel) return { name: "loopShift", n: rel.n, back: rel.back, want: null, label: "הלופ" }; }
   // "תעשה לופ על 4 התיבות הבאות" / "loop the next 4 bars" (tester AE10: a sound-library search): from the cursor's bar
@@ -5443,7 +5456,7 @@ function transportRequest(t) {
     if (/ (?:ה)?(?:לוקייטורים|לוקטורים|locators) /.test(t) && (/ [וה]?(תאפס|אפס|reset) /.test(t) || / (?:ל|to )(?:ה)?(?:התחלה|תחילת הפרויקט|תחילה|start|the start|beginning) /.test(t)))
       return { name: "locatorsAt", from: 1, to: 1, want: null, label: "הלוקייטורים" }; }
   // "תשתיק את הפרק לופ" is the Perc Loop channel, never the Cycle (it switched the Cycle on)
-  if (/(לופ|סייקל|\bcycle\b)/.test(t) && !/\d/.test(t) && !/ [וה]?(תשתיק|השתק|תשתיקי|מיוט|mute|סולו|solo|תגביר|הגבר|תנמיך|הנמך|ווליום|volume|פאן|pan|תזיז|תעלה|העלה|תוסיף|הוסף|תשלח|שלח|send) /.test(t) && !/(תמלא|fill|בראוזר|browser|תחפש|חפש|תמצא|מצא|search|find|מדיה ?ביי|mediabay|העדפות|preferences|יעקוב|עוקב|follows)/.test(t)) return { name: "cycle", want, label: "ה-Cycle (לופ)" };
+  if (/(לופ|סייקל|\bcycle\b)/.test(t) && !/\d/.test(t) && !/ [וה]?(תנגן|נגן|לנגן|תשמיע|השמע|play|playback|תשתיק|השתק|תשתיקי|מיוט|mute|סולו|solo|תגביר|הגבר|תנמיך|הנמך|ווליום|volume|פאן|pan|תזיז|תעלה|העלה|תוסיף|הוסף|תשלח|שלח|send) /.test(t) && !/(תמלא|fill|בראוזר|browser|תחפש|חפש|תמצא|מצא|search|find|מדיה ?ביי|mediabay|העדפות|preferences|יעקוב|עוקב|follows)/.test(t)) return { name: "cycle", want, label: "ה-Cycle (לופ)" };
   if (/(פאנץ'?|פאנץ׳?|\bpunch\b) ?(אין|in)/.test(t)) return { name: "punch", want, label: "ה-Punch In" };
   // "תשים מרקר 2" too: Cubase's Set Marker N key did nothing live (runs 42–43), so it is Add Marker; Cubase numbers it
   if (/(תוסיף|הוסף|תשים|שים|\badd\b|תיצור) .*(מרקר|marker)/.test(t) && !/(ערוץ|טרק|טראק|track|חלון)/.test(t) && !/((מרקר|marker) (מחזור|סייקל|לופ|cycle)|cycle marker)/.test(t)) return { name: "markerAdd", once: true, label: "מרקר", undo: true };
@@ -5500,6 +5513,26 @@ async function transportCmd(req, t) {
     if (l < 1) return bot(`הלופ מתחיל בתיבה ${b(lr.L[0])}, אז אי אפשר להזיז אותו ${req.n} תיבות אחורה. לא שיניתי כלום.`);
     const off = lr.L.slice(1).join(".") !== "1.1.0" || lr.R.slice(1).join(".") !== "1.1.0" ? " (הלופ לא התחיל בתחילת תיבה, אז הוא עכשיו בתחילת התיבות)" : "";
     return transportCmd({ name: "locatorsSet", left: l, right: r, want: null, label: "הלוקייטורים", lead: `הזזתי את הלופ ${req.n} ${req.n === 1 ? "תיבה" : "תיבות"} ${req.back ? "אחורה" : "קדימה"}${off}. ` }, t);
+  }
+  if (req.name === "playLoop") {
+    const playing = drv.playing && drv.playing() === true;
+    let lr = null;
+    if (!playing) {
+      lr = await locatorsRead();
+      if (lr && posKey(lr.L) >= posKey(lr.R)) return bot(`אין עכשיו לופ לנגן: ${posKey(lr.L) === posKey(lr.R) ? `שני הלוקייטורים ב-${esc(lr.L.join("."))}` : `הלוקייטור השמאלי (${esc(lr.L.join("."))}) אחרי הימני (${esc(lr.R.join("."))})`}. לא ניגנתי. אפשר קודם: "תעשה לופ על תיבות 17 עד 24", ואז "תנגן את הלופ".`);
+    }
+    let cyc = "";
+    if (!(drv.led && drv.led("cycle") === true)) {
+      const c = await drv.button("cycle", { shift: false, want: true });
+      if (c.ok && !c.already) { remember("הדלקת ה-Cycle", [async () => (await drv.button("cycle", { shift: false, want: false })).ok]); cyc = " הדלקתי את ה-Cycle."; }
+      if (!c.led) cyc = " את ה-Cycle לא הצלחתי לאשר.";
+    }
+    await drv.button("left", { shift: false, want: null });
+    if (playing) return bot(`קפצתי לתחילת הלופ, והניגון ממשיך משם.${cyc}`, { meta: "Mackie Control · LEFT" });
+    const r = await drv.command("play");
+    const atBar = (p) => p[1] === 1 && p[2] === 1 && p[3] === 0;
+    const range = !lr ? "" : atBar(lr.L) && atBar(lr.R) ? ` מתיבה ${b(lr.L[0])} עד סוף תיבה ${b(lr.R[0] - 1)}` : ` מ-${esc(lr.L.join("."))} עד ${esc(lr.R.join("."))}`;
+    return bot(r && r.ok === false ? `העברתי את הסמן לתחילת הלופ ושלחתי ניגון, אבל Cubase לא אישר.${cyc}` : `מנגן את הלופ${range}.${cyc}`, { meta: "Mackie Control · LEFT ואז PLAY · \"עצור\" עוצר" });
   }
   if (req.name === "locatorsSet") {
     if (req.left && req.right && req.left >= req.right) return bot(`הלוקייטור השמאלי (תיבה ${b(req.left)}) צריך להיות לפני הימני (תיבה ${b(req.right)}), אז לא שיניתי כלום.`);
@@ -6964,6 +6997,16 @@ function honestGuard(t, text) {
     if (has(/ [וה]?(תשתיק|השתק|מיוט|mute) /)) return menu("Edit > Mute");
     // tester AB13: "תמחק את הקליפ" got the clip-volume guide
     if (has(/ [וה]?(תמחק|מחק|למחוק|תסיר|הסר|תעיף|העף|delete|remove) /)) return say(`מחיקת קליפ אני עוד לא עושה, ולא מחקתי כלום (Mackie שולט בערוצים, לא בקליפים). ב-Cubase: ללחוץ על הקליפ ואז Delete. אם מחקת בטעות: Ctrl+Z.`);
+    // "תחתוך את הקליפ בסמן" / "תנרמל את הקליפ" / "תהפוך את הקליפ" (self-run: all got the clip guide): an Edit > Functions or
+    // Audio command works on the selected event, as for "האירוע". "תשכפל את הקליפ 4 פעמים": Repeat, whose window takes the count.
+    if (!has(/ [וה]?(תזיז|הזז|תעביר|העבר|move|nudge) /) && !has(/(ווליום|volume|עוצמה|תגביר|תנמיך|gain|גיין)/)) {
+      const tc = t.replace(/ ה?(קליפים|קליפ|clips?)( הזה| הזאת)? /g, " האירוע ");
+      if (has(/ [וה]?(תשכפל|שכפל|תכפיל|הכפל|duplicate|repeat|תחזור על) /) && has(/ (\d{1,3}|שתי|שלוש|ארבע|חמש|שש|שבע|שמונה|two|three|four|five|six|eight) (פעמים|times|copies|עותקים|העתקים) /)) {
+        const n = (t.match(/ (\d{1,3}|שתי|שלוש|ארבע|חמש|שש|שבע|שמונה|two|three|four|five|six|eight) (?:פעמים|times|copies|עותקים|העתקים) /) || [])[1];
+        return async () => { await menu("Edit > Functions > Repeat...")(); bot(`בחלון Repeat Events: לכתוב ${b(n)} בשדה Count ולאשר ב-OK. את המספר עצמו אני עוד לא מזין.`, { meta: "הערה" }); }; }
+      const hit = menuHit(tc);
+      if (hit && /^(Edit > Functions|Audio > )/.test(hit[1])) return () => menuCmd({ path: hit[1], kind: hit[2] || menuKind(hit[1]), danger: !!hit[3] }, String(text).replace(/ה?(קליפים|קליפ|clips?)( הזה| הזאת)?/gi, " "));
+    }
     const what = has(/ [וה]?(תזיז|הזז|תעביר|העבר|move|nudge) /) ? "הזזה של קליפ בודד" : has(/(ווליום|volume|עוצמה|תגביר|תנמיך|gain|גיין)/) ? "ווליום של קליפ בודד" : "שינוי של קליפ בודד";
     return say(`${what} אני עוד לא עושה (Mackie שולט בערוצים, לא בקליפים), ולא נגעתי באף ערוץ. ב-Cubase: ${has(/ [וה]?(תזיז|הזז|תעביר|העבר|move|nudge) /) ? "לגרור את הקליפ, או לשנות את ה-Start שלו ב-Info Line" : "הידית בראש הקליפ, או ה-Info Line"}.`);
   }
@@ -7393,6 +7436,12 @@ async function runCommand(text, opts = {}) {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
     // mixing words (the AF06 area, run on the simulated Cubase): levels against each other, depth, reset, loudest, clipping
     { const mx = mixRequest(t); if (mx) return mixCmd(mx, text); }
+    // "תנגן רק את הקיק" / "תשמיע לי רק את הבס" / "play only the snare" (self-run: not understood): solo, then play
+    { const pm = t.match(/^ [וה]?(?:תנגן|נגן|תשמיע|השמע|play|let me hear)(?: לי| me)?( רק| only| just)? (?:את |the )?(.+?)( לבד| בלבד| alone| on its own| by itself)? $/);
+      if (pm && !/^(ה?לופ|ה?סייקל|loop|cycle|הכל|הכול|את הכל|השיר|song|everything|it|all)$/.test(pm[2]) && !/^(מ|from )/.test(pm[2])) {
+        const f = findChannels(" " + pm[2] + " ");
+        if (Array.isArray(f) && f.length && (pm[1] || pm[3] || f.length === 1)) return withTarget(" " + pm[2] + " ", "לנגן לבד", soloPlayCmd);
+      } }
     // a channel's summary ("מה יש על הבס?", "what's on the snare?") before the routes that read "תן X" as a plug-in to load
     { const sm = t.match(SUMMARY_RE); if (sm && drv.getVolume) { const f = findChannels(" " + sm[1] + " "); if (Array.isArray(f) && f.length) return withTarget(" " + sm[1] + " ", "לבדוק", channelSummaryCmd); } }
     // "תקפוץ לדרופ" (tester AA11: not understood): a marker Copilot added with that name; a section's name it doesn't know is said

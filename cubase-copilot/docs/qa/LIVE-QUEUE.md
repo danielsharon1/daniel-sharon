@@ -29,4 +29,21 @@ Details are in the peer's batch AF text and in M1-live-run-62.md.
   - "תוריד את הסנר ב-2 דציבל ביחס לקיק" with Kick and Snare at different faders: the Snare's fader in the MixConsole should read the Kick's value minus 2 dB (±0.5: Copilot computes dB from Cubase 11's fader curve).
   - "תאפס את המיקס" → "לאפס" on a copy of a real mix: every channel's fader at 0.00 and pan C, Stereo Out untouched; then "בטל" puts every fader and pan back (compare with a screenshot from before).
 
+## Batch AG, not yet run (build after 0e2c7f2)
+
+Built and checked on the simulated Cubase (e2e checks "play the loop", "play only one channel", "a clip's Edit and Audio commands"). Only what the mock can't show is here. Use a copy of a project with audio events on at least two tracks.
+
+- AG01, play the loop:
+  - Set "תפעיל לופ מתיבה 5 עד תיבה 9", then "תכבה את הלופ", and put the cursor at bar 1.
+  - "תנגן את הלופ". Expect: the Cycle LED on, playback starts at 5.1.1.0 (not at bar 1), and it loops 5–10 without playing bars 1–4. Reply: "מנגן את הלופ מתיבה 5 עד סוף תיבה 9. הדלקתי את ה-Cycle."
+  - While it plays, put the cursor in bar 7 by clicking the ruler, then "תנגן מתחילת הלופ". Expect: playback jumps to 5.1.1.0 and keeps playing.
+  - "עצור", then "בטל". Expect: "ביטלתי: הדלקת ה-Cycle" and the Cycle LED off.
+- AG02, play only one channel:
+  - Solo the Bass by hand. Then "תנגן רק את הקיק". Expect: the Bass solo goes off (Solo Defeat), only the Kick is soloed, playback starts.
+  - "עצור", then "בטל" and pick "לבטל אותה". Expect: no solo left.
+- AG03, a clip's commands:
+  - Select one audio event, put the cursor inside it. "תחתוך את הקליפ בסמן". Expect: that event is split at the cursor, Edit History "Split".
+  - With nothing selected and the cursor over events on two tracks, run it again. Copilot now says, from the Cubase manual, that every event under the cursor is split on all tracks. Record what Cubase really does, then Ctrl+Z.
+  - "תשכפל את הקליפ 4 פעמים". Expect: the Repeat Events window opens; close it with Cancel.
+
 Mock candidates (no real Cubase needed): AF02's wording, AF03's reply text, and AF04's labels can be checked against the mock once it models the behaviour listed in M1-live-run-62.md, "Cubase behaviour seen, for the mock".
