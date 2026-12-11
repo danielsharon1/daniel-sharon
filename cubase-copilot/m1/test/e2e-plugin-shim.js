@@ -2291,6 +2291,28 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("zoom in on bars 1 to 8", /זום לתיבות מסוימות אני עוד לא יודע לעשות, ולא שיניתי את התצוגה/);
       if ((await page.evaluate(() => (window.__mcu.S.menuRuns || []).length)) !== n0) throw new Error("a zoom ran"); }
   });
+  await check("batch AC follow-ups: 'the first 8 bars' loop, 'תקרא להאטס HiHat' renames (and its undo leaves a list a select works on), a fade on a named clip asks first, English menu words beside an arrow are isolated", async () => {
+    await sayWait("תעשה לופ על 8 התיבות הראשונות", /לוקייטורים 1\.1\.1\.0 – 9\.1\.1\.0/);
+    await sayWait("loop the first four bars", /לוקייטורים 1\.1\.1\.0 – 5\.1\.1\.0/);
+    await sayWait("תחזיר את הלוקייטורים להתחלה", /שני הלוקייטורים עכשיו בתחילת תיבה 1 /);
+    await sayWait("תכבה את הלופ", /Cycle/);
+    await sayWait("תקרא להאטס HiHat", /השם שונה: Hats → HiHat/);
+    await sayWait("בטל", /ביטלתי: שינוי שם/);
+    { const n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+      await sayWait("תשכפל את הסנר", /בוצע: Project ← Duplicate Tracks ב-Snare/);
+      await sayWait("בטל", /ביטלתי: Duplicate Tracks/);
+      if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("the copy is still there"); }
+    { const r0 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+      await sayWait("תעשה פייד אין לקליפ של הטסטטון", /את הקליפ עצמו Copilot לא בוחר ב-Cubase[\s\S]*הקליפ שביקשת מסומן והסמן בתוכו\?/);
+      const k = await page.locator(".msg.bot").count();
+      await page.locator(".msg.bot button", { hasText: /^לא$/ }).last().click();
+      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /לא הרצתי כלום/.test(m.textContent)), k, { timeout: 15000 });
+      if ((await page.evaluate(() => (window.__mcu.S.menuRuns || []).length)) !== r0) throw new Error("a fade ran unasked"); }
+    // "ב-Studio ← Audio Connections ← Outputs": each English part isolated
+    await sayWait("איך מגדירים את המקלדת?", /./);
+    { const iso = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].filter((x) => /←/.test(x.textContent)).pop(); return m ? [...m.querySelectorAll("bdi")].map((x) => x.textContent) : null; });
+      if (iso && !iso.some((x) => /^[A-Za-z]/.test(x))) throw new Error("no English part isolated: " + JSON.stringify(iso)); }
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {

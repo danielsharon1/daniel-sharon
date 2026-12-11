@@ -1812,9 +1812,24 @@ function bot(html, { card = "", meta = "", err = false } = {}) {
   if (html) { const side = "(?:<(?:bdi|b)>[^<]*</(?:bdi|b)>|≈?[^\\s<>]+(?:\\s(?:dB|ms|%|Hz|st))?)";
     html = String(html).replace(new RegExp(`(${side}) → (${side})`, "g"), '<span dir="ltr" class="chg">$1 → $2</span>'); }
   el.innerHTML = safeHtml((html ? `<div class="txt">${html}</div>` : "") + card + (meta ? `<div class="meta">${meta}</div>` : ""));
+  isolateArrowPaths(el);
   msgs.append(el); msgs.scrollTop = msgs.scrollHeight; if (html) speak(html); saveChat(); return el;
 }
 const botErr = (html) => bot(html, { err: true });
+// "ב-Studio ← Audio Connections ← Outputs" in a Hebrew line: the English words and the arrows made one left-to-right
+// run that read backwards (tester AC04). Each English part of a text with an arrow is isolated, so the path reads
+// right to left like the sentence. Text only (never inside a tag or an attribute); the words stay the same.
+function isolateArrowPaths(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
+  for (let n; (n = w.nextNode()); ) if (n.nodeValue.includes("←") && !(n.parentElement && n.parentElement.closest("bdi, button, .rb, [dir=ltr]"))) nodes.push(n);
+  for (const n of nodes) {
+    const parts = n.nodeValue.split(/([A-Za-z][\w.&'+\/-]*(?: [A-Za-z0-9][\w.&'+\/-]*)*)/);
+    if (parts.length < 3) continue;
+    const frag = document.createDocumentFragment();
+    parts.forEach((p, i) => { if (i % 2) { const bd = document.createElement("bdi"); bd.textContent = p; frag.append(bd); } else if (p) frag.append(p); });
+    n.replaceWith(frag);
+  }
+}
 // Each line a block in its own direction, a Hebrew one right-aligned ("ערוץ 9 (בלי שם): -∞, לא שיניתי" came out jumbled in
 // the left-to-right box, live batches Q3/V7: an inline dir="auto" changed nothing on screen). A pan value in words is
 // isolated, else "Pan מרכז → שמאלה 30" read backwards (live batch U03). The text stays the same, line breaks and all.
@@ -1864,6 +1879,12 @@ function cubaseUndoAsks(label, alt) { const j = journal[journal.length - 1]; if 
 // the undo stops there and says why (undoWhy).
 let undoWhy = null;
 const channelPrint = () => P.channels.map((c) => c.title).join("\u0001");
+// after Cubase's Undo the channel list can take a few seconds to show it (tester AC01: a duplicate's undo was said
+// unverified once in four, read 0.6 s after): read again until there are n channels, 6 s at most
+async function channelsSettle(n, ms = 6000) {
+  for (let k = 0, end = now() + ms; ; k++) { await sleep(k ? 700 : 500); await refreshChannels(k > 0); if (P.channels.length === n || now() > end) break; }
+  return P.channels.length === n;
+}
 async function sameChannelsSince(print, what) {
   await refreshChannels(true);
   if (channelPrint() === print) return true;
@@ -2264,15 +2285,16 @@ async function switchOn(chs, kind, on) {
 // a pan value in words: "ימינה 10", "שמאלה 30", "מרכז" (live batch O05: "0 → 9" didn't say which side)
 const panWords = (v) => { const n = Math.round(+v); return !isFinite(n) ? String(v) : n === 0 ? "מרכז" : n > 0 ? `ימינה ${n}` : `שמאלה ${-n}`; };
 async function pan(chs, v) {
-  const lines = [], restores = []; let approx = false;
+  const lines = [], restores = [], notes = []; let approx = false;
   for (const ch of chs) {
     const r = await drv.setPan(ch, v);
     if (!r.ok) { lines.push(`${nameOf(ch)}: ${r.error}`); continue; }
     // Cubase can step the pan by 2: the nearest it has, said as such
-    const off = !r.approx && Math.round(+r.after) !== Math.round(v) ? ` (המטרה: ${panWords(v)}; זה הכי קרוב ש-Cubase נתן)` : "";
-    approx = approx || r.approx; lines.push(`${nameOf(ch)}: Pan ${panWords(r.before)} → ${r.approx ? "≈" : ""}${panWords(r.after)}${off}`); restores.push(r.restore);
+    // said under the box, not in it: the Hebrew note in a left-to-right line wrapped out of order (tester AC08)
+    if (!r.approx && Math.round(+r.after) !== Math.round(v)) notes.push(`${chs.length > 1 ? `${b(nameOf(ch))}: ` : ""}המטרה הייתה ${panWords(v)}; הכי קרוב ש-Cubase נתן: ${panWords(r.after)}.`);
+    approx = approx || r.approx; lines.push(`${nameOf(ch)}: Pan ${panWords(r.before)} → ${r.approx ? "≈" : ""}${panWords(r.after)}`); restores.push(r.restore);
   }
-  bot("", { card: rbCard(lines), meta: approx ? "Pan · משוער" : "Pan · נקרא בחזרה" });
+  bot(notes.join("<br>"), { card: rbCard(lines), meta: approx ? "Pan · משוער" : "Pan · נקרא בחזרה" });
   remember("פאן", restores);
 }
 function guideCard(steps) { return `<div class="card"><ol>${steps.map((s) => `<li>${s}</li>`).join("")}</ol></div>`; }
@@ -2362,7 +2384,8 @@ async function rename(ch, name) {
       await refreshChannels();
       setAlias(ch.idx, name);   // Mackie shows non-ASCII names as "???": remember the name Copilot set (with the display name it now has)
       bot(`השם שונה: ${b(r.old || ch.title)} → ${b(name)}.`, { meta: "אומת בכותרת חלון Channel Settings" });
-      return remember("שינוי שם", [async () => { const back = await renameInCubase(P.channels[ch.idx] || ch, r.old); if (back.ok) { delete P.alias[ch.idx]; delete P.aliasTitle[ch.idx]; } return back.ok; }]);
+      // the list read again after: a stale "HiHat" after the undo made the next select fail (found in the AC re-check)
+      return remember("שינוי שם", [async () => { const back = await renameInCubase(P.channels[ch.idx] || ch, r.old); if (back.ok) { delete P.alias[ch.idx]; delete P.aliasTitle[ch.idx]; await refreshChannels(true).catch(() => {}); } return back.ok; }]);
     }
     botErr(r.error === "DIALOG_OPEN" ? "דיאלוג Add Track עדיין פתוח ב-Cubase, ובזמן הזה Cubase לא מקבל פקודות. אחרי שהוא נסגר אפשר לבקש שוב." : `שינוי השם לא הצליח (${esc(r.error)}).`);
   }
@@ -3950,7 +3973,7 @@ function deleteTracks(chs) {
     if (stopped && removed === 0) return;
     // one undo per Remove command, never more: a second one undid the track's Add Track (live run 38)
     const delPrint = channelPrint();
-    if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { if (!(await sameChannelsSince(delPrint, "המחיקה"))) return false; for (let k = 0; k < steps; k++) { await drv.command("undo"); await sleep(600); } if (drv.redraw) await drv.redraw(); await refreshChannels(); return P.channels.length === before; }]);
+    if (removed > 0) remember(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ", [async () => { if (!(await sameChannelsSince(delPrint, "המחיקה"))) return false; for (let k = 0; k < steps; k++) { await drv.command("undo"); await sleep(600); } if (drv.redraw) await drv.redraw(); return channelsSettle(before); }]);
     if (removed > 0) cubaseUndoAsks(removed > 1 ? "מחיקת ערוצים" : "מחיקת ערוץ");
     // not seen, but Cubase may still have done it: "בטל" is for this delete, never for an earlier action (live run 35)
     // its undo is confirmed by the channel being there (a stale display can't tell more; live run 36)
@@ -4597,6 +4620,14 @@ async function menuCmd(req, text) {
     return ask(`${b(leaf)} ב-Cubase 11 מוחל מיד על מה שמסומן, עם הערכים שנשארו בחלון שלו מהפעם הקודמת${val ? `, לא עם "${esc(val.trim())}" שכתבת (אותו אני עוד לא מזין)` : ""}. ב-Normalize זה יכול להיות למשל -50 dB, שמשתיק כמעט לגמרי. להריץ בכל זאת? אחר כך אפשר לשנות בחלון, ו"בטל" מחזיר.`,
       [["y", "להריץ"], ["-", "ביטול"]], (v) => (v === "y" ? menuCmd({ ...req, asked: true }, text) : bot("לא הרצתי כלום.")));
   }
+  // "תעשה פייד אין לקליפ של הטסטטון" (tester X10: nothing was selected, nothing changed, and it wasn't said): a command
+  // on the selection with a clip named asks first, since Copilot can't select the clip
+  if (/^Audio > (Fade In to Cursor|Fade Out to Cursor|Remove Fades)|^Edit > (Mute|Unmute|Copy)$/.test(String(req.path || "").replace(/\.\.\.$/, "")) && !req.asked
+    && /(קליפ|clip|אירוע|event|פארט|part)\S*\s+(?:של|ב|on|of|in)\s+-?\S/i.test(String(text || ""))) {
+    const leaf = leafOf(req.path);
+    return ask(`את הקליפ עצמו Copilot לא בוחר ב-Cubase, אז ${b(leaf)} יפעל על מה שמסומן עכשיו${/Fade (In|Out) to Cursor/.test(req.path) ? ", עד הסמן" : ""}. הקליפ שביקשת מסומן${/Fade (In|Out) to Cursor/.test(req.path) ? " והסמן בתוכו" : ""}?`,
+      [["y", "כן, להריץ"], ["-", "לא"]], (v) => (v === "y" ? menuCmd({ ...req, asked: true }, text) : bot(`לא הרצתי כלום. ללחוץ על הקליפ${/Fade (In|Out) to Cursor/.test(req.path) ? ", לשים את הסמן בתוכו" : ""}, ואז לבקש שוב.`)));
+  }
   // "מה הווליום של המטרונום?" opened Metronome Setup (live batch H26): a question doesn't open a settings window; asked first
   if (ASKING_RE.test(String(text || "")) && /(Setup|Preferences|Settings)/i.test(req.path || "") && !req.asked) {
     return ask(`זו שאלה, ואת הערך הזה אני לא קורא מ-Cubase. הוא נמצא בחלון ${b(pathHe(req.path))}. לפתוח אותו?`,
@@ -4628,7 +4659,7 @@ async function menuCmd(req, text) {
     if (Array.isArray(named) && named.length && drv && drv.select) {
       const ch = named[0];
       const only = await selectOnly(P.channels[ch.idx] || ch);
-      if (!only.ok) return botErr(`לא הצלחתי לסמן רק את ${b(nameOf(ch))} ב-Cubase, אז לא הרצתי את ${b(pathHe(req.path))}.`);
+      if (!only.ok) { logLine("select", `only ${nameOf(ch)}: ${only.why || "?"}`); return botErr(`לא הצלחתי לסמן רק את ${b(nameOf(ch))} ב-Cubase, אז לא הרצתי את ${b(pathHe(req.path))}.`); }
       if (EVENT_SCOPED.test(req.path)) { const a = await runMenuPath("Edit > Select > All on Selected Tracks"); if (!a.ok) return botErr("לא הצלחתי לסמן את הקטעים בערוץ."); await sleep(200); }
       scope = ` ב-${b(nameOf(ch))}`;
     } else if (EVENT_SCOPED.test(req.path)) scope = " על מה שמסומן ב-Cubase (אם לא היה כלום מסומן, לא השתנה כלום)";   // tester: "בוצע" with no clip or part at all
@@ -4714,7 +4745,7 @@ async function menuCmd(req, text) {
       bot(`בוצע: ${label}${scope}.`, { meta: "נקרא בחזרה מרשימת הערוצים" });
       // through Cubase's Undo: asked first, and stopped when the channels changed since (tester Y10: it ran unasked)
       const dupPrint = channelPrint();
-      remember(leafOf(r.item.path), [async () => { if (!(await sameChannelsSince(dupPrint, "השכפול"))) return false; const u = await runMenuPath("Edit > Undo"); await sleep(600); await refreshChannels(); return u.ok && P.channels.length === n0; }]);
+      remember(leafOf(r.item.path), [async () => { if (!(await sameChannelsSince(dupPrint, "השכפול"))) return false; const u = await runMenuPath("Edit > Undo"); return u.ok && (await channelsSettle(n0)); }]);
       return cubaseUndoAsks(leafOf(r.item.path));
     }
     // what a command needs to do anything, said (batch M10: a fade with nothing selected did nothing, the reply the same)
@@ -5270,7 +5301,11 @@ function transportRequest(t) {
     if (go && (start || end) && /(לופ|סייקל|\bcycle\b|loop)/.test(t)) return { name: start ? "left" : "right", once: true, label: `הסמן עבר ל${start ? "תחילת" : "סוף"} הלופ (הלוקייטור ה${start ? "שמאלי" : "ימני"})` }; }
   // "תפעיל לופ מתיבה 1 עד תיבה 5" (live batch I10: only Cycle was switched): the locators around those bars, then Cycle on
   { const lr = t.match(/ (?:מ-?|from )(?:ה)?(?:תיבה|בר|bar|measure) ?(\d{1,4}) (?:עד|ל-?|to|through) ?(?:ה)?(?:תיבה |בר |bar |measure )?(\d{1,4}) /)
-      || t.match(/ (?:על |ב-?|on |over )?(?:ה)?(?:תיבות|ברים|bars|measures) (\d{1,4}) ?(?:עד|to|through|until|-|–) ?(\d{1,4}) /);   // tester AA13: "loop bars 17 to 24" only switched the Cycle on
+      || t.match(/ (?:על |ב-?|on |over )?(?:ה)?(?:תיבות|ברים|bars|measures) (\d{1,4}) ?(?:עד|to|through|until|-|–) ?(\d{1,4}) /)   // tester AA13: "loop bars 17 to 24" only switched the Cycle on
+      // tester X06: "תעשה לופ על 8 התיבות הראשונות" / "loop the first 8 bars": bars 1 to N
+      || (() => { const w = "(\\d{1,3}|" + Object.keys(NUM_WORDS).join("|") + ")";
+        const m = t.match(new RegExp(` (?:על |ב-?|את )?${w} (?:ה)?(?:תיבות|ברים) (?:ה)?ראשונות `)) || t.match(new RegExp(` (?:the )?first ${w} (?:bars|measures) `)) || t.match(new RegExp(` (?:ה)?(?:תיבות|ברים) (?:ה)?ראשונות ${w} `));
+        const n = m && (/^\d+$/.test(m[1]) ? +m[1] : NUM_WORDS[m[1]]); return n >= 1 ? [m[0], "1", String(n)] : null; })();
     if (lr && /(לופ|סייקל|\bcycle\b|loop|לוקייטור|locator)/.test(t) && +lr[2] >= +lr[1]) return { name: "loopRange", from: +lr[1], to: +lr[2], want: want !== false && !/(לוקייטור|locator)/.test(t) ? true : null, label: "ה-Cycle (לופ)" }; }
   // "תשים את שני הלוקייטורים בתיבה 1" (live batch O03: not understood): both locators at the start of that bar
   { const lb = t.match(/ (?:את )?(?:שני |2 )?(?:ה)?(?:לוקייטורים|לוקטורים|locators) (?:ב|ל|at |to )-?(?:ה)?(?:(?:תיבה|בר|bar|measure) ?)?(\d{1,4})(?:\.1){0,2}(?:\.0)? /);
@@ -7001,6 +7036,9 @@ async function runCommand(text, opts = {}) {
         return;
       }
     } }
+  // "תקרא להאטס HiHat" (tester X05: not learned): a rename, when the new name is in Latin letters or in quotes
+  { const cn = text.match(/^\s*(?:תקרא|קרא|לקרוא) (?:ל|את ה?)-?(\S+(?: \S+)?)\s+(?:["״']([^"״']+)["״']|([A-Za-z][A-Za-z0-9 _\-().]*?))\s*$/);
+    if (cn) { const f = findChannels(norm(" " + cn[1] + " ")); if (Array.isArray(f) && f.length === 1) return withTarget(norm(" " + cn[1] + " "), "לשנות שם", (chs) => rename(chs[0], (cn[2] || cn[3]).trim())); } }
   { const rn = text.match(/^\s*(?:תשנה|שנה|תחליף|החלף|לשנות) (?:את )?ה?שם (?:של |ל)?(.+?)\s+ל-?\s*["״']?([^"״']+?)["״']?\s*$/);
     if (rn && !/^(ערוצים|כל)\b/.test(rn[1])) return withTarget(norm(" " + rn[1] + " "), "לשנות שם", (chs) => rename(chs[0], rn[2].trim())); }
   // sound cards and MIDI controllers: Windows' own lists, with or without Cubase's Mackie link
