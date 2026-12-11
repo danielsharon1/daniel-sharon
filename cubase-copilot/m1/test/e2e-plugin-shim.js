@@ -2152,7 +2152,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const F = () => page.evaluate(() => (window.__mcu.S.folders || []).length);
     const f0 = await F();
     await page.evaluate(() => { window.__mcu.S.selectAdds = false; });
-    await sayWait("תשים את הקיק והסנר בתיקייה", /לא הצלחתי לסמן ב-Cubase רק את Kick, Snare יחד, אז לא העברתי כלום/);
+    await sayWait("תשים את הקיק והסנר בתיקייה", /לא הצלחתי לסמן ב-Cubase את Kick, Snare יחד \(דרך Mackie Control נבחר ערוץ אחד בכל פעם\), אז לא העברתי כלום/);
     if ((await F()) !== f0) throw new Error("a folder was made with the selection unchecked");
     await page.evaluate(() => { window.__mcu.S.selectAdds = true; });
     try {
@@ -2162,6 +2162,25 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("בטל", /ביטלתי: העברה לתיקייה/);   // say() answers Cubase's-Undo question itself
       if ((await F()) !== f0) throw new Error("the folder wasn't undone");
     } finally { await page.evaluate(() => { window.__mcu.S.selectAdds = false; }); }
+  });
+  await check("undo through Cubase's own Undo: a track the user added since stops it (it would undo theirs), a duplicate asks first, the locators back to the start, one effect said in the singular", async () => {
+    const n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await sayWait("תפתח ערוץ אודיו", /נוצר ערוץ/);
+    await page.evaluate(() => { window.__mcu.S.tracks.push(window.__mcu.mk("Imported", "midi")); window.__mcu.feedback(true); });
+    try {
+      await sayWait("בטל", /לא ביטלתי: מאז שהוספתי את הערוץ השתנו הערוצים/);
+      if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0 + 2) throw new Error("Cubase's Undo ran though the channels had changed");
+    } finally {
+      await page.evaluate((n) => { const S = window.__mcu.S; S.tracks.splice(n); S.undo = S.undo.filter((u) => !(u.type === "add" && S.tracks.indexOf(u.t) < 0)); window.__mcu.feedback(true); }, n0);
+      await sayWait("אילו ערוצים יש בפרויקט?", /Kick/);
+    }
+    { const k = await page.locator(".msg.bot").count();
+      await sayWait("תשכפל את ערוץ הסנר", /Duplicate Tracks/);
+      await sayWait("בטל", /ביטלתי: Duplicate Tracks/);
+      const asked = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /דרך ה-Undo של Cubase/.test(m.textContent)), k);
+      if (!asked) throw new Error("the duplicate's undo didn't ask first");
+      if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("the copy is still there"); }
+    for (const q of ["תחזיר את הלוקייטורים ל-1.1.1.0", "תאפס את הלוקייטורים", "תחזיר את הלוקייטורים להתחלה"]) await sayWait(q, /שני הלוקייטורים עכשיו בתחילת תיבה 1 /);
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
