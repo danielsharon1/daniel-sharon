@@ -2108,6 +2108,40 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const k = await page.evaluate(() => window.__copilot.P.channels.findIndex((c) => c.title === "Snare") + 1);
       await sayWait("איזה ערוץ נבחר?", new RegExp(`נבחר: Snare \\(ערוץ ${k}\\)`)); }
   });
+  await check("live batch W: a cut below a frequency is a filter (never Split at Cursor), Stereo Out's window keeps the channel list and 'close it' brings the channels back, 'open the HALion' opens the one there, all volumes, 'how many tracks are muted?'", async () => {
+    const n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+    const splits = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).filter((x) => /Split/i.test(x)).length);
+    { const s0 = await splits();
+      await sayWait("תחתוך מתחת ל-200 הרץ בבס", /(Low Cut|פילטר|EQ)/);
+      const r = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent);
+      if (/Split/i.test(r)) throw new Error("a frequency cut went to Split: " + r);
+      if ((await splits()) !== s0) throw new Error("Split at Cursor was run"); }
+    await sayWait("תסגור אותו", /סגרתי|כבר סגור/);
+    await sayWait("תפתח את המאסטר", /פתחתי את Channel Settings של Stereo Out/);
+    await sayWait("אילו ערוצים יש בפרויקט?", /Kick[\s\S]*Snare/);
+    await sayWait("תסגור אותו", /סגרתי את Channel Settings של Stereo Out/);
+    if ((await page.evaluate(() => window.__mcu.S.view)) !== "all") throw new Error("the strips stayed on the I/O busses");
+    await sayWait("תפתח את המאסטר", /פתחתי את Channel Settings של Stereo Out/);
+    { const m0 = await page.evaluate(() => window.__mcu.S.io[1].fader), b0 = (await page.evaluate(() => window.__mcu.byName("Bass"))).fader;
+      await sayWait("תוריד את הבס ב-2", /Bass: .*→/);
+      if ((await page.evaluate(() => window.__mcu.S.io[1].fader)) !== m0) throw new Error("Stereo Out's fader moved");
+      if (!((await page.evaluate(() => window.__mcu.byName("Bass"))).fader < b0)) throw new Error("the Bass didn't go down");
+      await sayWait("בטל", /ביטלתי/); }
+    await page.evaluate(() => { window.__mcu.S.tracks.push(window.__mcu.mk("HALion Sonic SE 01", "instrument", { instrument: "HALion Sonic SE" })); window.__mcu.S.tracks.find((t) => t.name === "Hats").mute = true; window.__mcu.feedback(true); });
+    try {
+      await sayWait("אילו ערוצים יש בפרויקט?", /HALi01/);
+      const n1 = await page.evaluate(() => window.__mcu.S.tracks.length);
+      await sayWait("תפתח את HALion", /לא הוספתי ערוץ חדש/);
+      if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n1) throw new Error("'open the HALion' added a track");
+      await sayWait("תסגור אותו", /סגרתי את החלון של HALion/);
+      await sayWait("how many tracks are muted?", /ערוץ אחד מושתק: Hats/);
+      await sayWait("מה הווליום של כל הערוצים?", /הווליום של \d+ הערוצים[\s\S]*Kick[\s\S]*dB/);
+    } finally {
+      await page.evaluate(() => { const S = window.__mcu.S; S.tracks.find((t) => t.name === "Hats").mute = false; const i = S.tracks.findIndex((t) => t.name === "HALion Sonic SE 01"); if (i >= 0) S.tracks.splice(i, 1); S.editors = S.editors.filter((e) => !/HALion/.test(e)); window.__mcu.feedback(true); });
+      await sayWait("אילו ערוצים יש בפרויקט?", /Kick/);
+    }
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("a track was added");
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {

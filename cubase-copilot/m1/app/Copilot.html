@@ -45,6 +45,7 @@ header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; borde
 .card ol { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; }
 .path { direction: ltr; unicode-bidi: isolate; color: var(--guide); font-family: "Segoe UI", system-ui, sans-serif; font-size: 12.5px; }
 .rb { font-family: var(--mono); font-size: 12px; direction: ltr; text-align: left; background: #14171a; border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; white-space: pre-wrap; }
+.rb .l { display: block; text-align: start; }
 .meta { font-size: 11px; color: var(--faint); }
 .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 12px; min-height: 32px; font-size: 13px; }
@@ -388,7 +389,12 @@ function makeMackieDriver(inp, out) {
     if (cmd === 0x13) { send([0xF0, 0, 0, 0x66, 0x14, 0x14, 0x31, 0x2E, 0x30, 0x32, 0xF7]); return; }
     if (cmd !== 0x10 && cmd !== 0x11) logLine("mcu←", hex(d.slice(0, 24)));
   }
-  const run = (fn) => { const p = M.queue.then(fn, fn); M.queue = p.catch(() => {}); return p; };
+  // M.io: the I/O busses are on the strips, left there while Stereo Out's Channel Settings is open (SHIFT+button 1 closes
+  // that window, live run 17). Any other command first brings all channels back, so it never moves Stereo In/Out's
+  // fader or mute by a channel's strip number (the probe of 2026-12-11: the list read "Stereo, Stereo").
+  const run = (fn, ownView) => {
+    const g = ownView ? fn : async () => { if (M.io) { M.io = false; await withShift(MCU.view1, 80); await settle(800); await ensurePan(); logLine("mcu", "all channels back on the strips (Stereo Out's view was there)"); } return fn(); };
+    const p = M.queue.then(g, g); M.queue = p.catch(() => {}); return p; };
   async function press(note, holdMs = 30) { send([0x90, note, 0x7F]); await sleep(holdMs); send([0x90, note, 0x00]); }
   async function withShift(note, hold = 25) { send([0x90, MCU.shift, 0x7F]); await sleep(hold); await press(note); await sleep(hold); send([0x90, MCU.shift, 0x00]); }
   async function settle(maxMs = 700, quietMs = 90) {
@@ -730,7 +736,7 @@ function makeMackieDriver(inp, out) {
           await ensurePan();
         }
         const r = strip == null ? { ok: false, error: "NO_STEREO_OUT" } : await panStrip(strip, target);
-        await withShift(MCU.view1, 80); await settle(800); await ensurePan();
+        await withShift(MCU.view1, 80); await settle(800); await ensurePan(); M.io = false;
         return r.ok ? { ...r, restore: () => this.panStereoOut(+r.before) } : r;
       });
     },
@@ -774,15 +780,16 @@ function makeMackieDriver(inp, out) {
             await enterMode(MCU.plugins); const sel = selectedName(); seen.push(`${s + 1}: ${sel}`); found = /^stereo out$/i.test(sel); await ensurePan();
           }
         }
-        if (found) { await press(MCU.edit); await settle(400); }
-        else { await withShift(MCU.view1, 80); await settle(800); await ensurePan(); }
+        if (found) { await press(MCU.edit); await settle(400); M.io = true; }
+        else { await withShift(MCU.view1, 80); await settle(800); await ensurePan(); M.io = false; }
         logLine("mcu", `Stereo Out ${found ? "selected, EDIT sent" : "not found"} · ${seen.join(" · ")}`);
         return found ? { ok: true } : { ok: false, error: "NO_STEREO_OUT", seen };
-      });
+      }, true);
     },
+    inIo: () => M.io,
     // SHIFT+button 1: all channels on the strips again (after editStereoOut).
     allChannels() {
-      return run(async () => { await withShift(MCU.view1, 80); await settle(800); await ensurePan(); logLine("mcu", `all channels: ${names().map((x) => x || "-").join("|")}`); return { ok: true }; });
+      return run(async () => { M.io = false; await withShift(MCU.view1, 80); await settle(800); await ensurePan(); logLine("mcu", `all channels: ${names().map((x) => x || "-").join("|")}`); return { ok: true }; }, true);
     },
     masterInserts() {
       return run(async () => {
@@ -1421,7 +1428,10 @@ async function boot() {
 let holdPing = 0, lastLinkOk = 0;
 const linkedOk = () => !!drv && /^מחובר/.test(($("#status") || {}).textContent || "");   // > 0 while Copilot waits for the user in a Cubase dialog
 let refreshedAt = 0;
-async function refreshChannels(full) { if (!drv) return false; const list = await drv.channels(full); if (list) { P.channels = list; refreshedAt = now(); followTitles(); saveKnown(); } return !!list; }
+async function refreshChannels(full) { if (!drv) return false;
+  // Stereo Out's Channel Settings open from the I/O view: the list known keeps that window open (reading closes it)
+  if (drv.inIo && drv.inIo() && P.channels.length) return true;
+  const list = await drv.channels(full); if (list) { P.channels = list; refreshedAt = now(); followTitles(); saveKnown(); } return !!list; }
 // Cubase puts a new track after the selected one, so positions move (live run 32): what Copilot knows by position
 // (names it set, effects it placed) follows its channel's display name when exactly one channel now has it.
 function followTitles() {
@@ -1783,7 +1793,7 @@ function safeHtml(html) {
   t.content.querySelectorAll("*").forEach((x) => { for (const a of [...x.attributes]) if (/^on/i.test(a.name) || /^\s*(javascript|data|vbscript):/i.test(a.value) && /^(href|src|action|formaction|xlink:href)$/i.test(a.name)) x.removeAttribute(a.name); });
   return t.innerHTML;
 }
-function addUser(text) { const el = document.createElement("div"); el.className = "msg user"; el.textContent = text; msgs.append(el); msgs.scrollTop = msgs.scrollHeight; saveChat(); }
+function addUser(text) { const el = document.createElement("div"); el.className = "msg user"; el.dir = "auto"; el.textContent = text; msgs.append(el); msgs.scrollTop = msgs.scrollHeight; saveChat(); }
 function bot(html, { card = "", meta = "", err = false } = {}) {
   const el = document.createElement("div"); el.className = "msg bot" + (err ? " err" : "");
   // "75% → 69%" read left to right inside the RTL line: else the browser shows it as "69% → 75%" (live)
@@ -1794,8 +1804,10 @@ function bot(html, { card = "", meta = "", err = false } = {}) {
   msgs.append(el); msgs.scrollTop = msgs.scrollHeight; if (html) speak(html); saveChat(); return el;
 }
 const botErr = (html) => bot(html, { err: true });
-// each line in its own direction ("ערוץ 9 (בלי שם): -∞, לא שיניתי" came out jumbled in the left-to-right box, live batch Q3)
-const rbCard = (lines) => `<div class="card"><div class="rb">${lines.map((l) => `<span dir="auto">${esc(l)}</span>`).join("\n")}</div></div>`;
+// Each line a block in its own direction, a Hebrew one right-aligned ("ערוץ 9 (בלי שם): -∞, לא שיניתי" came out jumbled in
+// the left-to-right box, live batches Q3/V7: an inline dir="auto" changed nothing on screen). A pan value in words is
+// isolated, else "Pan מרכז → שמאלה 30" read backwards (live batch U03). The text stays the same, line breaks and all.
+const rbCard = (lines) => `<div class="card"><div class="rb">${lines.map((l) => `<span class="l" dir="auto">${esc(l).replace(/(מרכז|(?:שמאלה|ימינה) \d+)/g, "<bdi>$1</bdi>")}\n</span>`).join("")}</div></div>`;
 function greet() {
   if (msgs.dataset.greeted) return; msgs.dataset.greeted = "1";
   if (msgs.dataset.restored) return bot("", { meta: `מחובר שוב ל-${esc(drv && drv.label ? (drv.kind === "mackie" ? cubaseLabel() : drv.label()) : "Cubase")} · ${P.channels.length} ערוצים` });
@@ -2142,10 +2154,10 @@ const STATE_WORDS = [["mute", /(מושתק|מושתקים|מושתקת|במיו�
 /* "איזה ערוצים מושתקים?" / "מה מושתק?" / "מי בסולו?" / "what is muted?": every channel's light, read, nothing changed
    (live batch O12: it listed all the channels, and "מה מושתק?" asked which channel). null: not this question. */
 function allStateQuestion(t) {
-  if (!/ (איזה|אילו|מה|מי|כמה|יש|which|what|any) /.test(t) || / [וה]?(תשתיק|תבטל|תעשה|תדרוך|תכין|תוריד|תדליק|תכבה|mute|unmute|solo|arm) /.test(t.replace(/ (is|are) (muted|soloed|armed) /, " "))) return null;
+  if (!/ (איזה|אילו|מה|מי|כמה|יש|which|what|any|how many) /.test(t) || / [וה]?(תשתיק|תבטל|תעשה|תדרוך|תכין|תוריד|תדליק|תכבה|mute|unmute|solo|arm) /.test(t.replace(/ (is|are) (muted|soloed|armed) /, " "))) return null;
   const hit = STATE_WORDS.find(([, re]) => re.test(t));
   if (!hit) return null;
-  const rest = t.trim().split(/\s+/).filter((w) => !/^(איזה|אילו|מה|מי|כמה|יש|משהו|ערוצים|ערוץ|טראקים|עכשיו|כרגע|which|what|any|tracks?|channels?|is|are|anything|now|the|currently)$/.test(w) && !hit[1].test(w)).join(" ");
+  const rest = t.trim().split(/\s+/).filter((w) => !/^(איזה|אילו|מה|מי|כמה|יש|משהו|ערוצים|ערוץ|טראקים|עכשיו|כרגע|which|what|any|how|many|tracks?|channels?|is|are|anything|now|the|currently)$/.test(w) && !hit[1].test(w)).join(" ");
   if (!rest) return hit[0];
   const f = findChannels(" " + rest + " ");
   return Array.isArray(f) && f.length ? null : hit[0];
@@ -2168,6 +2180,19 @@ async function allStateCmd(kind, count = false) {
   }
   const head = on.length ? (count ? `${on.length === 1 ? `ערוץ אחד ${{ mute: "מושתק", solo: "בסולו", rec: "דרוך להקלטה" }[kind]}` : `${on.length} ערוצים ${NAME}`}: ${on.map((c) => b(nameOf(c))).join(", ")}.` : `${NAME}: ${on.map((c) => b(nameOf(c))).join(", ")}.`) : unknown.length ? `לא מצאתי ערוצים ${NAME}.` : `אף ערוץ לא ${{ mute: "מושתק", solo: "בסולו", rec: "דרוך להקלטה" }[kind]}.`;
   return bot(head + (unknown.length ? ` על ${unknown.length} ערוצים Cubase עוד לא הראה את המצב.` : ""), { meta: `${P.channels.length} ערוצים · נקרא מ-Cubase, בלי לשנות כלום` });
+}
+// "מה הווליום של כל הערוצים?": each fader read, nothing changed
+async function allVolumesCmd() {
+  await refreshChannels(true);
+  if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט.");
+  const fmt = (x) => (x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1)), rows = [], t0 = now();
+  let approx = false;
+  for (const ch of P.channels.slice(0, 32)) {
+    if (now() - t0 > 20000) { rows.push(`${nameOf(ch)}: ?`); continue; }
+    const v = await drv.getVolume(ch); approx = approx || !!(v && v.approx);
+    rows.push(`${nameOf(ch)}: ${v && v.ok && v.db != null ? `${v.approx ? "≈" : ""}${fmt(v.db)} dB` : "?"}`);
+  }
+  return bot(`הווליום של ${P.channels.length} הערוצים:`, { card: rbCard(rows), meta: approx ? "לפי מיקום הפיידרים ועקומת Cubase 11 · בלי לשנות כלום" : "נקרא מ-Cubase, בלי לשנות כלום" });
 }
 function stateQuestion(text) {
   const s = String(text).trim();
@@ -2227,7 +2252,14 @@ const CHANNEL_SETTINGS = { prefix: "Channel Settings : ", nameField: [0.421, 0.0
 const findChannelSettings = async (pred) => ((await native.windows()) || []).find((t) => t.startsWith(CHANNEL_SETTINGS.prefix) && (!pred || pred(t)));
 // Open Cubase's Channel Settings for a channel (select it over Mackie, then EDIT), or for Stereo Out when ch is null.
 // Returns the window title or an error.
+// The window sometimes closes by itself on every EDIT of a try, with MixConsole coming in front (live batches V/U: 2 of 7
+// opens), and a new request right after opened it: the whole try once more after a pause
 async function openChannelSettings(ch) {
+  let r = await openChannelSettingsOnce(ch);
+  if (!r.ok && r.error === "NO_WINDOW") { logLine("native", `Channel Settings for ${ch ? ch.title : "Stereo Out"}: trying once more`); await sleep(900); r = await openChannelSettingsOnce(ch); }
+  return r;
+}
+async function openChannelSettingsOnce(ch) {
   // While a Cubase dialog is open, Cubase holds all Mackie input, so EDIT would do nothing (live run 10).
   if (((await native.windows()) || []).includes("Add Track")) return { ok: false, error: "DIALOG_OPEN" };
   const open = await findChannelSettings(); if (open) { await native.close(open); await sleep(400); }   // EDIT toggles: start from closed
@@ -2473,7 +2505,7 @@ async function channelSettingsCmd(ch) {
   const o = await openChannelSettings(ch);
   logLine("native", `channel settings ${where}: ${JSON.stringify(o)}`);
   if (!o.ok) return botErr(o.error === "DIALOG_OPEN" ? "דיאלוג Add Track עדיין פתוח ב-Cubase, ובזמן הזה Cubase לא מקבל פקודות. אחרי שהוא נסגר אפשר לבקש שוב." : `לא הצלחתי לפתוח את Channel Settings של ${b(where)} (${esc(o.error || "")}).`);
-  if (o.view) await drv.allChannels();   // Stereo Out's view on the Mackie strips: back to all channels, the window stays
+  // Stereo Out's view stays on the Mackie strips while its window is open: the next command brings all channels back
   await native.activate(o.title);
   return bot(`פתחתי את Channel Settings של ${b(where)}.`, { meta: "אומת בכותרת החלון ב-Cubase · אפשר לבקש ממני לשנות בו דברים, למשל \"תוסיף קומפרסור\"" });
 }
@@ -3935,20 +3967,23 @@ function instrumentInText(t) {
 function existingSynthAsk(t, name) {
   if (!/ [וה]?(תפתח|פתח|תראה|תציג|הצג|open|show) /.test(t)) return null;
   if (/ [וה]?(תוסיף|הוסף|תטען|טען|תשים|שים|תיצור|צור|add|load|create|insert) /.test(t) || / (חדש|חדשה|חדשים|עוד|נוסף|נוספת|another|new|second) /.test(t)) return null;
-  if (!/ (את ה|the )/.test(t)) return null;
+  // "את ה…" / "the …", or "את" before a Latin name: "תפתח את HALion" is the HALion there (live batch V3 added one)
+  if (!/ (את ה|את [a-z0-9]|the )/i.test(t)) return null;
   const all = P.channels.filter(isInstChannel);
-  const chs = name ? all.filter((c) => instChannelsByName(name).includes(c)) : all;
+  // a track Cubase named after its synth, as the LCD shows it ("HALi01"), is that synth's though Copilot didn't add it
+  const chs = name ? instChannelsByName(name).filter((c) => all.includes(c) || /^[^\s\d]{2,5}\d{2}$/.test(nameOf(c))) : all;
   return chs.length ? chs : null;
 }
 // "תפתח את הקיק": an instrument channel's synth window, any other channel's Channel Settings; nothing changed
 async function openChannelView(chs, text) {
   const go = async (ch) => {
-    if (isInstChannel(ch)) return openExistingSynth([ch], text);
-    if (!native.available()) return bot(`את החלון של ערוץ Copilot פותח רק כשהוא פתוח כפלאגין בתוך Cubase. ב-Cubase: הכפתור ${b("e")} בערוץ של ${b(nameOf(ch))}.`);
+    if (ch && isInstChannel(ch)) return openExistingSynth([ch], text);
+    const nm = ch ? nameOf(ch) : "Stereo Out";
+    if (!native.available()) return bot(`את החלון של ערוץ Copilot פותח רק כשהוא פתוח כפלאגין בתוך Cubase. ב-Cubase: הכפתור ${b("e")} בערוץ של ${b(nm)}.`);
     const o = await openChannelSettings(ch);
-    if (!o.ok) return botErr(`לא הצלחתי לפתוח את Channel Settings של ${b(nameOf(ch))} (${esc(o.error || "")}). ב-Cubase: הכפתור ${b("e")} בערוץ.`);
+    if (!o.ok) return botErr(`לא הצלחתי לפתוח את Channel Settings של ${b(nm)} (${esc(o.error || "")}). ב-Cubase: הכפתור ${b("e")} בערוץ.`);
     P.lastEditor = o.title;
-    return bot(`פתחתי את ${b("Channel Settings")} של ${b(nameOf(ch))} (ערוץ ${P.channels.indexOf(ch) + 1}): ה-Inserts, ה-EQ וה-Sends שלו. לא שיניתי כלום.`, { meta: "אומת ברשימת החלונות של Cubase" });
+    return bot(`פתחתי את ${b("Channel Settings")} של ${b(nm)}${ch ? ` (ערוץ ${P.channels.indexOf(ch) + 1})` : ""}: ה-Inserts, ה-EQ וה-Sends שלו. לא שיניתי כלום.`, { meta: "אומת ברשימת החלונות של Cubase" });
   };
   if (chs.length === 1) return go(chs[0]);
   return ask("איזה ערוץ לפתוח?", chs.map((c) => [c.idx, chLabel(c, chs)]), (v) => { const ch = chs.find((c) => String(c.idx) === String(v)); return ch ? go(ch) : bot("בסדר, לא פתחתי כלום."); });
@@ -4135,7 +4170,8 @@ const MENU_HE = [
   [/ (תעתיק|העתק|copy) /, "Edit > Copy", "view"],
   [/ (תדביק|הדבק|paste) /, "Edit > Paste", "edit"],
   [/ (תגזור|גזור|^ ?cut) (?!.*(בסרום|בסינת|ב-?[a-z]))/, "Edit > Cut", "edit"],
-  [/ (תחתוך|חתוך|ספליט|split) .*(בסמן|במיקום|cursor)? /, "Edit > Functions > Split at Cursor", "edit"],
+  // never with a frequency: "תחתוך בהיי האטס את כל מה שמתחת ל-200 הרץ" is a low cut, and it split the clips (live batch U10)
+  [/ (תחתוך|חתוך|ספליט|split) (?!.*(\d\s*-?\s*(הרץ|hz|khz|קילו)|הרץ|hz |תדר|frequenc|מתחת ל|מעל ל|below|above|לואו ?קאט|לו ?קאט|low ?cut|high ?cut|היי ?קאט|פילטר|filter))/, "Edit > Functions > Split at Cursor", "edit"],
   [/ (תשכפל|שכפל|דופליקייט|duplicate) .*(ערוץ|ערוצים|טראק|טרק|טרקים|track)/, "Project > Duplicate Tracks", "edit"],   // "טרק" too: it ran Edit > Duplicate (tester)
   [/ (תשכפל|שכפל|דופליקייט|duplicate) /, "Edit > Functions > Duplicate", "edit"],
   [/ (תמחק|מחק|delete) .*(זמן|תיבות|time) /, "Edit > Range > Delete Time", "edit", true],
@@ -4328,6 +4364,9 @@ const menuHit = (t) => { const t2 = noArticle(t); return MENU_HE.find(([re]) => 
 // A menu item's whole English name (two words or more) is that item, before any phrasing that holds one of its words
 // ("Convert to Real Copy" ran Edit > Copy, "Create Markers from Hitpoints" Calculate Hitpoints, "Use Tempo Track" the
 // tempo value; sweep 2026-12-08). One under File > Export / Import gives way to one elsewhere ("Tempo Track").
+// Cubase's Window menu lists the open windows ("Channel Settings : HSSE Main [stereo]"); the menu read a minute ago may
+// list one closed since, and "תפתח את HSSE Main" ran that stale item (live batch V2): never a match by name
+const windowListItem = (x) => /^window > /i.test(x.path) && /( : | - |\[)/.test(leafOf(x.path));
 async function exactMenuItem(text) {
   const raw = String(text).trim().replace(/[?!.]+$/, "");
   const names = [raw, raw.replace(/^(?:תפעיל|הפעל|תריץ|הרץ|תפתח|פתח|תעשה|עשה|run|open|do|apply|execute|use|show|perform)\s+(?:את\s+|the\s+)?/i, "")];
@@ -4335,7 +4374,7 @@ async function exactMenuItem(text) {
   const items = await menuItems();
   for (const name of names) {
     if (!/^[A-Za-z][A-Za-z0-9 &\-\/\.\(\)']+$/.test(name) || !/\S\s+\S/.test(name)) continue;
-    const want = normPath(name), exact = items.filter((x) => normPath(leafOf(x.path)) === want && !/^audio > plug-ins/i.test(x.path));
+    const want = normPath(name), exact = items.filter((x) => normPath(leafOf(x.path)) === want && !/^audio > plug-ins/i.test(x.path) && !windowListItem(x));
     const main = exact.length > 1 ? exact.filter((x) => !/^file > (export|import) /i.test(normPath(x.path))) : exact;
     const pick = main.length ? main : exact;
     if (pick.length === 1) return { path: pick[0].path, kind: menuKind(pick[0].path), danger: MENU_DANGER.test(pick[0].path) };
@@ -4373,7 +4412,7 @@ async function menuRequest(t, text) {
     if ((await menuItems()).some((x) => normPath(leafOf(x.path)) === want0)) m = [null, String(text).trim().replace(/[?!.]+$/, "")];
   }
   if (!m) return null;
-  const want = normPath(m[1]), items = (await menuItems()).filter((x) => !/^audio > plug-ins/i.test(x.path) || /plug/i.test(want));
+  const want = normPath(m[1]), items = (await menuItems()).filter((x) => (!/^audio > plug-ins/i.test(x.path) || /plug/i.test(want)) && !windowListItem(x));
   const leaf = (x) => normPath(leafOf(x.path));
   const hits = items.filter((x) => leaf(x) === want);
   // an installed plug-in by its name isn't a menu item that holds its letters ("תפתח One": "None", "Component", batch 1
@@ -5061,7 +5100,9 @@ function eqRequest(t, text) {
   const band = bandM ? (/^\d$/.test(bandM[3]) ? +bandM[3] : BAND_NO[bandM[3]]) : rangeM && / [וה]?(תוריד|הורד|תחתוך|חתוך|תנמיך|הנמך|תעלה|העלה|תגביר|הגבר|תוסיף|הוסף|בוסט) /.test(t) && !/(ווליום|וליום|עוצמה|פיידר|volume|fader)/.test(t) ? RANGE_BAND(rangeM[1].trim()) : null;
   const rangeBand = !bandM && band != null;
   const freq = hzM ? parseFloat(hzM[1]) * (/^(k|קילו|khz|קילוהרץ)$/i.test(hzM[2]) ? 1000 : 1) : null;
-  const filterWord = /(לואו ?קאט|לו ?קאט|low ?cut|היי ?קאט|high ?cut|high-? ?pass|low-? ?pass|היי ?פ(א)?ס|לואו ?פ(א)?ס|לו ?פ(א)?ס|hpf|lpf)/i.test(t);   // "היי פס" (live batch H)
+  const filterWord = /(לואו ?קאט|לו ?קאט|low ?cut|היי ?קאט|high ?cut|high-? ?pass|low-? ?pass|היי ?פ(א)?ס|לואו ?פ(א)?ס|לו ?פ(א)?ס|hpf|lpf)/i.test(t)
+    // "תחתוך את מה שמתחת ל-200 הרץ" / "cut everything below 80 hz": a low cut (high cut for "מעל"), said that way (live batch U10)
+    || (!!freq && / [וה]?(תחתוך|חתוך|תנקה|נקה|cut|remove|תוריד|הורד) /.test(t) && / ש?(מתחת|מעל)( |ל)| (below|under|above) /.test(t) && !dbM);   // "היי פס" (live batch H)
   // "תוריד 3 דציבל ב-800 הרץ בבס", "תעלה את הבנד השני ב-2", "לואו קאט ב-100": the EQ without the word
   if (!eqWord && !band && !filterWord && !(dbM && freq)) return null;
   if (/ [וה]?(תשים|שים|תוסיף|הוסף|תטען|טען) /.test(t) && !dbM && !band && !filterWord) return null;   // "תשים EQ על הבס": an EQ plug-in
@@ -5086,6 +5127,7 @@ async function eqCmd(req, t, text) {
       const where = b(nameOf(ch));
       if (req.filter) {
         const opened = native.available() ? await openChannelSettings(ch) : { ok: false };
+        if (opened.ok) P.lastEditor = opened.title;   // "תסגור אותו" after it
         bot(`${opened.ok ? `פתחתי את ${b("Channel Settings")} של ${where}. ` : ""}לואו-קאט, היי-קאט וסוג הבנד (שלף, פילטר) לא נגישים דרך Mackie Control: הם ב-Channel Settings, באזור ${b("Pre")} (Low Cut / High Cut) או בתפריט הסוג של כל בנד ב-${b("Equalizer")}.`);
         continue;
       }
@@ -6901,6 +6943,7 @@ async function runCommand(text, opts = {}) {
     if (/(אילו|איזה|מה|רשימת|תראה).*(פלאגינים|פלגינים|אפקטים|סינתים|אינסטרומנטים).*(מותקנים|יש לי|שלי)|^ ?(הפלאגינים|הפלגינים) שלי ?$/.test(t) && !/ (על|ב-?ערוץ|בערוץ) /.test(t)) return installedListCmd();
     { const k = allStateQuestion(t); if (k) return allStateCmd(k, / (כמה|how many) /.test(t)); }
     if (SELECTED_Q.test(t)) return selectedCmd();
+    if (/(ווליום|וליום|volume|עוצמה|עוצמת)/.test(t) && / (כל ה?ערוצים|כל ה?טראקים|all (the )?(tracks|channels)|every (track|channel)|הכל) /.test(t) && ASKING_RE.test(text) && drv.getVolume) return allVolumesCmd();
     if (/(אילו|איזה|רשימת|תראה|מה).*(ערוצים|טראקים|tracks)/.test(t) && !/(מצב|state|status)/.test(t)) { await refreshChannels(true); if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו."); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
     // "אילו אפקטים יש על הסטריאו אאוט?" reads the Stereo Out inserts, not an FX channel's (live batch H23)
     if (/(אילו|איזה|מה|which|what).*(פלאגינים|אפקטים|אינסרטים|plugins|effects|inserts).*(על|ב|on)/.test(t) && saysMaster(t) && drv.masterSlotTable) {
@@ -6932,9 +6975,11 @@ async function runCommand(text, opts = {}) {
     // "תסגור אותו" right after a synth's or a plug-in's window opened: that window (live batch N08: not understood)
     if (/^ [וה]?(תסגור|סגור|close|hide) (אותו|אותה|את זה|את החלון|את החלון הזה|it|that|this|the window)? ?$/.test(t) && native.available()) {
       const ed = P.lastEditor;
-      if (!ed || P.lastEditorEpoch < inputEpoch - 1) return bot("לא ברור לי איזה חלון לסגור: הבקשה הקודמת לא פתחה חלון. אפשר לכתוב את השם, למשל: תסגור את החלון של HALion.");
+      // the window opened up to 3 requests back ("תפתח את המאסטר", "אילו ערוצים יש?", "תסגור אותו": the probe of 2026-12-11)
+      if (!ed || P.lastEditorEpoch < inputEpoch - 3) return bot("לא ברור לי איזה חלון לסגור: בבקשות האחרונות לא פתחתי חלון. אפשר לכתוב את השם, למשל: תסגור את החלון של HALion.");
       if (((await native.windows()) || []).includes(ed)) {
         await native.close(ed); await sleep(300);
+        if (/^Channel Settings : Stereo Out/i.test(ed)) await drv.allChannels();   // the strips back from the output view
         const still = ((await native.windows()) || []).includes(ed);
         const what = /^Channel Settings/i.test(ed) ? `את ${b("Channel Settings")} של ${b(ed.replace(/^Channel Settings\s*:\s*/i, "").replace(/\s*\[.*$/, ""))}` : `את החלון של ${b(ed.replace(/^\d+ - /, ""))}`;
         return still ? botErr(`לא הצלחתי לסגור ${what}.`) : bot(`סגרתי ${what}.`);
@@ -7048,13 +7093,17 @@ async function runCommand(text, opts = {}) {
     // only "את ה…" / "the …": "תפתח ווקאל" is a new track named Vocal (Daniel 2), not the Vocal Chop there
     { const om = t.match(/^ (?:ו)?(?:תפתח|פתח|תפתחי|open) (?:לי )?(?:את |the )(.+?) $/);
       const obj = om ? " " + om[1] + " " : null;
+      // "תפתח את המאסטר" / "תפתח את ה-Stereo Out" offered plug-ins (live batch U04): the Stereo Out's Channel Settings
+      if (obj && /^ (ה-?)?(מאסטר|מסטר|master|stereo out|סטריאו אאוט) $/.test(obj)) return openChannelView([null], text);
       if (obj && !/ (ערוץ|ערוצי|טראק|track|channel|חלון|window|editor|עורך|חדש|חדשה|new) /.test(obj) && !INST_KEYWORD.test(obj) && !catOf(withoutChannelName(obj)) && !literalEffect(om[1])
-        // "תפתח את זברה" is a new Zebra track, as before; "תפתח את הזברה" the one there (existingSynthAsk below)
-        && !(instrumentInText(obj) && !/ (את ה|the )/.test(t))) {
+        ) {
         if (!P.channels.length || now() - refreshedAt > 3000) await refreshChannels();
         const f = fullNameHit(obj) || findChannels(obj), chs = Array.isArray(f) ? f : [];
         if (chs.length && !effectNamed(withoutChannelName(obj))) { logLine("route", `"${text}": the channel ${chs.map(nameOf).join(", ")}`); return openChannelView(chs, text); }
-      } }
+      }
+      // "תפתח את HALion": the synth's name, not the LCD's "HALi01", names the instrument channel there (live batch V3)
+      const syn = obj && native.available() && instrumentInText(obj);
+      if (syn) { const ex = existingSynthAsk(t, syn.inst); if (ex) return openExistingSynth(ex, text); } }
     const cat = catOf(withoutChannelName(t));
     const verb = /(תפתח|פתח|תטען|טען|תוסיף|הוסף|תשים|שים|open|load)/.test(t);
     if (!cat && verb && INST_KEYWORD.test(t) && !/(ערוץ|טראק)/.test(t)) {
