@@ -2181,6 +2181,8 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       if (!asked) throw new Error("the duplicate's undo didn't ask first");
       if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("the copy is still there"); }
     for (const q of ["תחזיר את הלוקייטורים ל-1.1.1.0", "תאפס את הלוקייטורים", "תחזיר את הלוקייטורים להתחלה"]) await sayWait(q, /שני הלוקייטורים עכשיו בתחילת תיבה 1 /);
+    await sayWait("תכבה את כל האפקטים ב-FX 1-RoomWorks", /האפקט ב-FX[^:]*כבוי: RoomWorks/);
+    await sayWait("בטל", /ביטלתי: RoomWorks כבוי ב-/);
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });

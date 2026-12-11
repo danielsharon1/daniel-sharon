@@ -716,7 +716,8 @@
       // Duplicate Tracks: "<name> (D)" right below the selected track (tester, Cubase 11)
       if (it.path === "Project > Duplicate Tracks") { var src = selected(); if (src && S.tracks.indexOf(src) >= 0) { var d = mk(src.name + " (D)", src.kind); S.tracks.splice(S.tracks.indexOf(src) + 1, 0, d); S.undo.push({ type: "add", t: d }); } }
       if (/^Project > Add Track > (Folder|Marker|Arranger|Chord|Signature|Tempo|Transpose|Video|Ruler)$/.test(it.path)) S.addTrackMenu = it.path;   // opens the Add Track dialog
-      if (it.path === "Edit > Undo") { S.menuUndos = (S.menuUndos || 0) + 1; var u = S.undo.pop(); if (u && u.type === "special") S.special.pop(); if (u && u.type === "folder") S.folders.pop(); }
+      if (it.path === "Edit > Undo") { S.menuUndos = (S.menuUndos || 0) + 1; var u = S.undo.pop(); if (u && u.type === "special") S.special.pop(); if (u && u.type === "folder") S.folders.pop();
+        if (u) { if (u.type === "add" && S.tracks.indexOf(u.t) >= 0) S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); if (u.type === "delmany") u.list.forEach(function (e) { S.tracks.splice(e.idx, 0, e.t); }); S.redo.push(u); feedback(true); } }   // as Mackie's UNDO (tester Y10: Duplicate Tracks undone)
       // Move Selected Tracks to New Folder: a folder track (no mixer channel, so not on the Mackie strips) holding them
       if (it.path === "Project > Track Folding > Move Selected Tracks to New Folder") { var inF = S.tracks.filter(function (x) { return x.sel; }).map(function (x) { return x.name; }); if (inF.length) { (S.folders = S.folders || []).push({ name: "Folder", tracks: inF }); S.undo.push({ type: "folder" }); } }
       if (/\.\.\.$/.test(it.path) || /^Audio > Processes > /.test(it.path) || /^(Media > MediaBay|Project > Pool|Studio > VST Instruments)$/.test(it.path)) (S.openWindows = S.openWindows || []).push(it.path.split(" > ").pop().replace(/\.\.\.$/, ""));

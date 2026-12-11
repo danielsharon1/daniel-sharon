@@ -3765,10 +3765,11 @@ async function removeEffect(t, text, cat, onOff = null, all = false, editor = nu
         logLine("mcu", `insert ${row.fx} slot ${row.n} on ${where} → ${onOff}: ${JSON.stringify(r2)}`);
         if (!r2.ok) failed.push(row.fx); else if (r2.before !== onOff) changed.push(row);
       }
-      if (changed.length) remember(`${changed.length} אפקטים ${onOff ? "דלוקים" : "כבויים"} ב-${where}`, changed.map((row) => async () => (await drv.insertOn(target, row.n, !onOff)).ok));
+      if (changed.length) remember(changed.length === 1 ? `${changed[0].fx} ${onOff ? "דלוק" : "כבוי"} ב-${where}` : `${changed.length} אפקטים ${onOff ? "דלוקים" : "כבויים"} ב-${where}`, changed.map((row) => async () => (await drv.insertOn(target, row.n, !onOff)).ok));
       const state = onOff ? "דלוקים" : "כבויים";
       if (failed.length) return botErr(`ב-${b(where)}: ${changed.length ? changed.map((x) => b(x.fx)).join(", ") + " " + state + ", " : ""}לא הצלחתי עם ${failed.map(b).join(", ")}.`);
-      return bot(changed.length ? `כל האפקטים ב-${b(where)} ${state}: ${rows.map((x) => b(x.fx)).join(", ")}.` : `כל האפקטים ב-${b(where)} כבר ${state}.`, { meta: "נקרא בחזרה מ-Mackie" });
+      const one = rows.length === 1, st1 = onOff ? "דלוק" : "כבוי";
+      return bot(changed.length ? (one ? `האפקט ב-${b(where)} ${st1}: ${b(rows[0].fx)}.` : `כל האפקטים ב-${b(where)} ${state}: ${rows.map((x) => b(x.fx)).join(", ")}.`) : (one ? `האפקט ב-${b(where)} (${b(rows[0].fx)}) כבר ${st1}.` : `כל האפקטים ב-${b(where)} כבר ${state}.`), { meta: "נקרא בחזרה מ-Mackie" });
     }
     let row = tbl.table.map((x, i) => ({ ...x, n: slotNo(x, i) })).find((x) => !x.empty && hits(x.fx));
     // "הוולהאלה" sounded like ValhallaDelay, but ValhallaRoom is the one loaded: the one Valhalla there (live)
@@ -3850,9 +3851,14 @@ async function folderCmd(chs) {
   const path = "Project > Track Folding > Move Selected Tracks to New Folder", names = chs.map((c) => b(nameOf(c))).join(", ");
   const manual = `ב-Cubase: לסמן אותם ברשימת הערוצים (Ctrl+קליק) ואז ${b(pathHe(path))}.`;
   if (!drv.select) return bot(`העברה לתיקייה Copilot עושה דרך Mackie Control בתוך Cubase. ${manual}`);
+  const lit0 = drv.selectedAmong ? await drv.selectedAmong(P.channels, true) : null;
   const sel = await selectSet(chs);
-  logLine("folder", `${chs.map(nameOf).join(", ")}: select ${JSON.stringify(sel)}`);
-  if (!sel.ok) return botErr(`לא הצלחתי לסמן ב-Cubase רק את ${names} יחד, אז לא העברתי כלום לתיקייה. ${manual}`);
+  logLine("folder", `${chs.map(nameOf).join(", ")}: select ${JSON.stringify(sel)}; selected before: ${lit0 ? lit0.map(nameOf).join(", ") || "none" : "?"}`);
+  if (!sel.ok) {
+    // Mackie's SELECT in Cubase 11 picks one channel at a time (tester Y06: the second replaced the first)
+    const back = lit0 && lit0.length === 1 && (await selectOnly(lit0[0])).ok ? ` הבחירה חזרה ל-${b(nameOf(lit0[0]))}.` : "";
+    return botErr(`לא הצלחתי לסמן ב-Cubase את ${names} יחד (דרך Mackie Control נבחר ערוץ אחד בכל פעם), אז לא העברתי כלום לתיקייה.${back} ${manual}`);
+  }
   const r = await runMenuPath(path);
   if (!r.ok) return botErr(r.error === "NOT_IN_MENU" ? `לא מצאתי בתפריט של Cubase את ${b(pathHe(path))}. ${manual}` : `Cubase לא קיבל את הפקודה ${b(pathHe(path))} (${esc(r.error)}).`);
   bot(`העברתי לתיקייה חדשה: ${names}.`, { meta: "פקודה מהתפריט של Cubase · Track Folding · אפשר לבטל" });
@@ -5249,8 +5255,11 @@ function transportRequest(t) {
   { const lr = t.match(/ (?:מ-?|from )(?:ה)?(?:תיבה|בר|bar|measure) ?(\d{1,4}) (?:עד|ל-?|to|through) ?(?:ה)?(?:תיבה |בר |bar |measure )?(\d{1,4}) /);
     if (lr && /(לופ|סייקל|\bcycle\b|loop|לוקייטור|locator)/.test(t) && +lr[2] >= +lr[1]) return { name: "loopRange", from: +lr[1], to: +lr[2], want: want !== false && !/(לוקייטור|locator)/.test(t) ? true : null, label: "ה-Cycle (לופ)" }; }
   // "תשים את שני הלוקייטורים בתיבה 1" (live batch O03: not understood): both locators at the start of that bar
-  { const lb = t.match(/ (?:את )?(?:שני |2 )?(?:ה)?(?:לוקייטורים|locators) (?:ב|ל|at |to )-?(?:ה)?(?:תיבה|בר|bar|measure) ?(\d{1,4}) /);
-    if (lb) return { name: "locatorsAt", from: +lb[1], to: +lb[1], want: null, label: "הלוקייטורים" }; }
+  { const lb = t.match(/ (?:את )?(?:שני |2 )?(?:ה)?(?:לוקייטורים|לוקטורים|locators) (?:ב|ל|at |to )-?(?:ה)?(?:(?:תיבה|בר|bar|measure) ?)?(\d{1,4})(?:\.1){0,2}(?:\.0)? /);
+    if (lb && +lb[1] >= 1) return { name: "locatorsAt", from: +lb[1], to: +lb[1], want: null, label: "הלוקייטורים" };
+    // "תאפס את הלוקייטורים" / "תחזיר את הלוקייטורים להתחלה": both at bar 1
+    if (/ (?:ה)?(?:לוקייטורים|לוקטורים|locators) /.test(t) && (/ [וה]?(תאפס|אפס|reset) /.test(t) || / (?:ל|to )(?:ה)?(?:התחלה|תחילת הפרויקט|תחילה|start|the start|beginning) /.test(t)))
+      return { name: "locatorsAt", from: 1, to: 1, want: null, label: "הלוקייטורים" }; }
   if (/(לופ|סייקל|\bcycle\b)/.test(t) && !/\d/.test(t) && !/(תמלא|fill|בראוזר|browser|תחפש|חפש|תמצא|מצא|search|find|מדיה ?ביי|mediabay|העדפות|preferences|יעקוב|עוקב|follows)/.test(t)) return { name: "cycle", want, label: "ה-Cycle (לופ)" };
   if (/(פאנץ'?|פאנץ׳?|\bpunch\b) ?(אין|in)/.test(t)) return { name: "punch", want, label: "ה-Punch In" };
   // "תשים מרקר 2" too: Cubase's Set Marker N key did nothing live (runs 42–43), so it is Add Marker; Cubase numbers it
@@ -5300,7 +5309,7 @@ async function transportCmd(req, t) {
     let cyc = "";
     if (req.want) { const c = await drv.button("cycle", { shift: false, want: true }); cyc = c.led ? " ה-Cycle דלוק." : " את ה-Cycle לא הצלחתי לאשר.";
       if (c.ok && !c.already) remember("הדלקת ה-Cycle", [async () => (await drv.button("cycle", { shift: false, want: false })).ok]); }
-    return bot(`הלופ עכשיו מתיבה ${b(req.from)} עד סוף תיבה ${b(req.to)} (לוקייטורים ${req.from}.1.1.0 – ${end}.1.1.0).${cyc}${back}`, { meta: "Mackie Control · SHIFT+LEFT/RIGHT · את הלוקייטורים הקודמים \"בטל\" לא מחזיר" });
+    return bot(`הלופ עכשיו מתיבה ${b(req.from)} עד סוף תיבה ${b(req.to)} (לוקייטורים ${req.from}.1.1.0 – ${end}.1.1.0).${cyc}${back}`, { meta: "Mackie Control · SHIFT+LEFT/RIGHT · את הלוקייטורים הקודמים \"בטל\" לא מחזיר; להתחלה: \"תחזיר את הלוקייטורים להתחלה\"" });
   }
   const r = await drv.button(req.name, { shift: !!(req.shift || req.all), want: req.once || req.all ? null : req.want });
   if (req.all) { bot(`החלפתי את ${req.label} בכל הערוצים. בערוץ הנבחר עכשיו: ${r.led == null ? "לא ידוע" : r.led ? "דלוק" : "כבוי"}.`, { meta: "Mackie Control · SHIFT" }); return remember(`${req.label} בכל הערוצים`, [async () => (await drv.button(req.name, { shift: true })).ok]); }
