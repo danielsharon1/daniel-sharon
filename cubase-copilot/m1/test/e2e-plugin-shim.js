@@ -2373,7 +2373,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       if ((await page.evaluate(() => !!window.__mcu.S.cycle)) !== st0.cyc) await sayWait(st0.cyc ? "תפעיל לופ" : "תכבה את הלופ", /Cycle/);
     }
   });
-  await check("batch AE fixes: a loop on a named part asks its length, the loop moved by bars (no pan), back to the loop's start, play from a part (an unknown one plays nothing), 'jump there and play', the next 4 bars, the tempo doubled, the song's length, next marker past the last wraps, previous reaches the start, an arrow message isolates 'Cubase'", async () => {
+  await check("batch AE fixes: a loop on a named part asks its length, the loop moved by bars (no pan), back to the loop's start, play from a part (an unknown one plays nothing), 'jump there and play', the next 4 bars, the tempo doubled, the song's length, next marker past the last wraps, previous reaches the start, an arrow message isolates 'Cubase', no locating while it plays", async () => {
     const st0 = await page.evaluate(() => { const s = window.__mcu.S; const st = { cyc: !!s.cycle, mk: s.markers, l: s.leftLoc, r: s.rightLoc, pos: (s.pos || [1, 1, 1, 0]).slice(), bpm: s.tempo }; s.markers = []; return st; });
     const clickWait = async (label, re) => { const k = await page.locator(".msg.bot").count();
       await page.locator(".msg.bot button", { hasText: label }).last().click();
@@ -2390,8 +2390,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("תחזור לתחילת הלופ", /תחילת הלופ \(הלוקייטור השמאלי\): תחילת תיבה 21 \(21\.1\.1\.0\)/);
       await sayWait("תנגן מהפזמון", /^ניגון/);
       if (!(await page.evaluate(() => window.__mcu.S.playing && window.__mcu.S.pos[0] === 17))) throw new Error("not playing from bar 17");
+      // while it plays nothing locates the cursor to read (the playhead would jump)
+      await sayWait("מה אורך השיר?", /את אורך השיר אני מודד כשהניגון עצור/);
+      await sayWait("תזיז את הלופ 2 תיבות אחורה", /את הלופ אני מזיז כשהניגון עצור/);
       await sayWait("תעצור", /עצרתי/);
-      await sayWait("תנגן מהדרופ", /לא יודע איפה דרופ[\s\S]*לא ניגנתי/);
+      // (a part no earlier check named: "דרופ" is remembered by the exploration AA check)
+      await sayWait("תנגן מהאאוטרו", /לא יודע איפה אאוטרו[\s\S]*לא ניגנתי/);
       if (await page.evaluate(() => window.__mcu.S.playing)) throw new Error("it played from an unknown part");
       await sayWait("תקפוץ לתיבה 3", /תיבה 3/);
       await sayWait("תקפוץ לפזמון ותנגן", /^ניגון/);

@@ -5394,6 +5394,7 @@ async function transportCmd(req, t) {
     });
   }
   if (req.name === "loopShift") {
+    if (drv.playing && drv.playing() === true) return bot("את הלופ אני מזיז כשהניגון עצור: כדי לקרוא איפה הוא, הסמן קופץ לרגע ללוקייטורים. אפשר \"תעצור\" ולבקש שוב.");
     const lr = await locatorsRead();
     if (!lr) return botErr("לא הצלחתי לקרוא את הלוקייטורים, אז לא הזזתי את הלופ.");
     if (posKey(lr.L) >= posKey(lr.R)) return bot(`אין עכשיו לופ להזיז: שני הלוקייטורים ב-${esc(lr.L.join("."))}. אפשר: "תעשה לופ על תיבות 17 עד 24".`);
@@ -5436,7 +5437,7 @@ async function transportCmd(req, t) {
     return bot(`הלופ עכשיו מתיבה ${b(req.from)} עד סוף תיבה ${b(req.to)} (לוקייטורים ${req.from}.1.1.0 – ${end}.1.1.0).${cyc}${back}`, { meta: "Mackie Control · SHIFT+LEFT/RIGHT · את הלוקייטורים הקודמים \"בטל\" לא מחזיר; להתחלה: \"תחזיר את הלוקייטורים להתחלה\"" });
   }
   let cycRange = "";
-  if (req.name === "cycle" && req.want !== false && !req.force && drv.led && drv.led("cycle") !== true) {
+  if (req.name === "cycle" && req.want !== false && !req.force && drv.led && drv.led("cycle") !== true && !(drv.playing && drv.playing() === true)) {
     const lr = await locatorsRead();
     if (lr && posKey(lr.L) >= posKey(lr.R))
       return ask(`לא הדלקתי את ה-Cycle: ${posKey(lr.L) === posKey(lr.R) ? `שני הלוקייטורים ב-${esc(lr.L.join("."))}` : `הלוקייטור השמאלי (${esc(lr.L.join("."))}) אחרי הימני (${esc(lr.R.join("."))})`}, אז הלופ יהיה ריק. על אילו תיבות? אפשר גם לכתוב, למשל: "תעשה לופ על תיבות 17 עד 24".`,
@@ -5731,6 +5732,7 @@ const SONG_LEN = /^ (?:(?:מה|כמה) (?:ה)?(?:אורך|זמן|ארוך|תיב
 async function songLengthCmd() {
   if (!native.available()) return bot("את אורך השיר Copilot קורא רק כשהוא פתוח כפלאגין בתוך Cubase.");
   const pw = await projectWindow(); if (!pw) return botErr("לא מצאתי את חלון הפרויקט של Cubase.");
+  if (drv && drv.playing && drv.playing() === true) return bot("את אורך השיר אני מודד כשהניגון עצור: המדידה מזיזה את הסמן לסוף הפרויקט ובחזרה. אפשר \"תעצור\" ולשאול שוב.");
   const p0 = await posField(pw, "cancel"); if (!p0.value) return botErr("לא הצלחתי לקרוא את שדה המיקום, אז לא מדדתי.");
   const r = await runMenuPath("Transport > Transport Commands > Go to Project End"); await sleep(500);
   const e = await posField(pw, "cancel");
