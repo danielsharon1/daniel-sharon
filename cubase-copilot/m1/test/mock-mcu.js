@@ -41,7 +41,7 @@
   // Vortex Forge's engine (127.0.0.1:7865): S.forgeDown: not running (its Start-menu shortcut starts it); S.forgeFail: the job fails
   var FORGE_OUT = "C:\\Users\\d\\Music\\Vortex Forge\\";
   S.forge = { jobs: {}, posts: [] };
-  var PS_ITEMS = { sampleRate: ["44.100 kHz", "48.000 kHz", "88.200 kHz", "96.000 kHz", "-", "11.025 kHz", "22.050 kHz", "32.000 kHz", "64.000 kHz", "176.400 kHz", "192.000 kHz"],
+  var PS_ITEMS = { addConfig: ["Mono", "Stereo", "-", "LRCS", "-", "5.0", "5.1", "-", "More..."], sampleRate: ["44.100 kHz", "48.000 kHz", "88.200 kHz", "96.000 kHz", "-", "11.025 kHz", "22.050 kHz", "32.000 kHz", "64.000 kHz", "176.400 kHz", "192.000 kHz"],
     bitDepth: ["16 Bit", "24 Bit", "32 Bit", "32 Bit Float", "64 Bit Float"], fileType: ["Wave File", "Wave 64 File", "Broadcast Wave File", "AIFF File", "FLAC File", "MPEG 1 Layer 3 File"] };
   S.ps = { sampleRate: "44.100 kHz", bitDepth: "24 Bit", fileType: "Wave File" };
   // Preferences (probe P43): opens on the last-used page; Editing's checkboxes at x 343–358 with these tops
@@ -274,7 +274,7 @@
     var count = S.tracks.filter(function (x) { return x.type === type; }).length + 1, nn = ("0" + count).slice(-2), t;
     if (type === "instrument") { var inst = choice || "TB-303"; t = mk(inst.replace(/ x64$/, "64") + " " + nn, "instrument", { instrument: inst }); S.editors.push(("0" + (S.tracks.filter(function (x) { return x.type === "instrument"; }).length + 1)).slice(-2) + " - " + inst); }
     else if (type === "fx") { var eff = choice || null; t = mk("FX " + S.nextFx++ + (eff ? "-" + eff : ""), "fx", { inserts: eff ? [eff] : [] }); }
-    else if (type === "group") t = mk("Group " + nn, "group");
+    else if (type === "group") t = mk("Group " + nn, "group", { config: S.addConfig || "Mono" });
     else if (type === "midi") t = mk("MIDI " + nn, "midi");
     else t = mk("Audio " + nn, "audio");
     t.fader = Math.round(0.787 * 16383);
@@ -456,7 +456,10 @@
   // a repro with Daniel's real plug-in list (docs/qa/M1-plugin-inventory.md): window.__REAL_PLUGINS = { fx, inst }
   if (window.__REAL_PLUGINS) { LISTS.fx = LISTS.fx.concat(window.__REAL_PLUGINS.fx.filter(function (n) { return LISTS.fx.indexOf(n) < 0; })); LISTS.instrument = LISTS.instrument.concat(window.__REAL_PLUGINS.inst.filter(function (n) { return LISTS.instrument.indexOf(n) < 0; })); }
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
-    audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true }, group: { w: 473, h: 411, name: true } };
+    audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true },
+    // the Group dialog (tester, build 3c18399): 491x420, Configuration dropdown at (0.69, 0.40), a native popup menu whose
+    // value stays what was last used (Mono after a mono track)
+    group: { w: 491, h: 420, name: true, config: [0.69, 0.40] } };
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
   // Channel Settings' insert rack (M1-probe-inserts.md): 16 slots, slot 1 centre (0.091, 0.160), pitch 0.0498 of the
   // height, arrow at x 0.160. Centre of an empty slot -> selector; centre of an occupied one -> toggles its editor;
@@ -579,6 +582,7 @@
       if (Date.now() < (S.dialog.readyAt || 0)) return { ok: true, result: "sent" };   // not built yet: the click is lost
       if (S.selector) S.selector = null;   // a click elsewhere closes the selector
       if (dlg().field && near(x, y, dlg().w, dlg().h, dlg().field) && !S.noSelector) S.selector = { query: "" };   // S.noSelector: the field never opens its selector
+      if (real && dlg().config && Math.abs(x - dlg().config[0] * dlg().w) < 0.2 * dlg().w && Math.abs(y - dlg().config[1] * dlg().h) < 0.03 * dlg().h) S.popup = { field: "addConfig", hi: -1 };
       // A click posted to the dialog over its buttons does nothing: they are child windows (live run 8).
       return { ok: true, result: "sent" };
     },
@@ -696,7 +700,7 @@
     keyCommands: function () { var k = window.__keyCommands || []; return { ok: k.length > 0, commands: k }; },
     popupMenu: function () {
       if (!S.popup) return { ok: false, items: [] };
-      var f = S.popup.field, cur = (S.psPending && S.psPending[f]) || S.ps[f];
+      var f = S.popup.field, cur = f === "addConfig" ? (S.addConfig || "Mono") : (S.psPending && S.psPending[f]) || S.ps[f];
       return { ok: true, items: PS_ITEMS[f].map(function (x, i) { return x === "-" ? { text: "", id: 0, separator: true } : { text: x, id: 1284 + i, current: x === cur, separator: false, disabled: false }; }) };
     },
     menu: function () { var m = window.__cubaseMenu || []; return { ok: m.length > 0, items: m }; },
@@ -770,7 +774,7 @@
         var its = PS_ITEMS[S.popup.field].filter(function (x) { return x !== "-"; });
         if (k === "down") S.popup.hi = Math.min(its.length - 1, S.popup.hi + 1);
         if (k === "up") S.popup.hi = Math.max(0, S.popup.hi - 1);
-        if (k === "enter") { if (S.popup.hi >= 0) (S.psPending = S.psPending || {})[S.popup.field] = its[S.popup.hi]; S.popup = null; }
+        if (k === "enter") { if (S.popup.hi >= 0) { if (S.popup.field === "addConfig") S.addConfig = its[S.popup.hi]; else (S.psPending = S.psPending || {})[S.popup.field] = its[S.popup.hi]; } S.popup = null; }
         if (k === "escape") S.popup = null;
         return { ok: true, result: "sent" };
       }

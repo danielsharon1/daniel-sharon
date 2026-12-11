@@ -2010,6 +2010,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const n = await page.evaluate(() => window.__mcu.S.tracks.length);
       await sayWait("תעשה ערוץ קבוצה לתופים", /ניתבתי ל-Drums: /, 60000);
       for (const x of ["Kick", "Snare", "Hats"]) if ((await T(x)).out !== "Drums") throw new Error(x + " goes to " + (await T(x)).out);
+      // the dialog keeps the last Configuration, Mono after a mono audio track (live batch R7/M1): set to Stereo
+      if ((await T("Drums")).config !== "Stereo") throw new Error("the group is " + (await T("Drums")).config);
+      if (await page.locator(".msg.bot", { hasText: "ייתכן שערוץ הקבוצה" }).count()) throw new Error("said the group may be mono");
       await sayWait("בטל", /ביטלתי: ערוץ קבוצה Drums/, 60000);
       await until(`S.tracks.length === ${n} && !S.tracks.some((t) => t.out === "Drums")`, 40000); }
     { const r0 = await page.evaluate(() => window.__mcu.S.recordPresses || 0);
@@ -2044,6 +2047,40 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const S = await page.evaluate(() => ({ l: window.__mcu.S.leftLoc, r: window.__mcu.S.rightLoc }));
       if (!(S.l && S.l[0] === 1 && S.r && S.r[0] === 1)) throw new Error("locators: " + JSON.stringify(S)); }
     await sayWait("תזיז את הסמן לתיבה 1", /תיבה 1/);
+  });
+  await check("live batch P: a swap is answered with nothing changed, a channel at -inf is left out of a relative change, 'the EQ of' a missing channel asks which (no FX channel), which channel is selected, the pan back to centre, a loop says one line", async () => {
+    const T = (n) => page.evaluate((x) => window.__mcu.byName(x), n);
+    const faders = () => page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => [t.name, t.fader, t.pan, t.inserts])));
+    { const f0 = await faders(), n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+      await sayWait("תחליף את הקיק בסנר", /להחליף ערוצים זה בזה אני לא יודע, אז לא שיניתי כלום/);
+      await sayWait("swap the kick with the snare", /להחליף ערוצים זה בזה אני לא יודע/);
+      await sayWait("תחליף את הרוורב בדיליי על הבס", /להחליף אפקט באפקט אחר אני עוד לא עושה/);
+      await sayWait("תפתח את האקולייזר של הגיטרה", /לא מצאתי ערוץ[\s\S]*על איזה ערוץ/);
+      await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
+      await sayWait("תפתח את הרוורב של הגיטרה", /על איזה ערוץ/);
+      await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
+      if ((await faders()) !== f0) throw new Error("a fader, pan or insert changed");
+      if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("a channel was added"); }
+    await sayWait("תבחר את ערוץ הסנר", /Snare: select = On/);
+    await sayWait("איזה ערוץ נבחר?", /נבחר: Snare/);
+    await sayWait("which track is selected?", /נבחר: Snare/);
+    { const f0 = (await T("Clap")).fader, b0 = (await T("Hats")).fader;
+      await page.evaluate(() => { window.__mcu.byName("Clap").fader = 0; window.__mcu.feedback(true); });
+      try {
+        await sayWait("תוריד את ההיי האטס והקלאפ ב-3", /Clap על ‎-∞[\s\S]*לא הנמכתי/);
+        if ((await T("Clap")).fader !== 0) throw new Error("the Clap at -inf moved: " + (await T("Clap")).fader);
+        if (!((await T("Hats")).fader < b0)) throw new Error("the Hats didn't go down");
+        await sayWait("בטל", /ביטלתי/);
+      } finally { await page.evaluate((v) => { window.__mcu.byName("Clap").fader = v; window.__mcu.feedback(true); }, f0); } }
+    await sayWait("תזיז את הקיק 20 שמאלה", /Kick: Pan מרכז → שמאלה 20/);
+    await sayWait("תחזיר את הקיק למרכז", /Kick: Pan שמאלה 20 → מרכז/);
+    await sayWait("תזיז את הקיק 20 שמאלה", /→ שמאלה 20/);
+    await sayWait("תשים את הקיק במרכז", /→ מרכז/);
+    { const m0 = await page.locator(".msg.bot").count();
+      await sayWait("תעשה לופ מתיבה 5 עד 9", /הלופ עכשיו מתיבה 5/);
+      const said = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.innerText).join(" | "), m0);
+      if (/הסמן עבר/.test(said)) throw new Error("cursor lines on the way: " + said);
+      await sayWait("תכבה את הלופ", /כבוי/); }
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });

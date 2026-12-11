@@ -2045,6 +2045,25 @@ function multiChannels(t) {
   }
   return conj && hits.size >= 2 ? [...hits.values()] : null;
 }
+// the channel selected in Cubase: its name on the Mackie display, matched to the list; the Select LEDs when the name fits
+// none or several
+async function readSelected() {
+  const name = String(await drv.selected() || "").trim(), key = name.toLowerCase().replace(/\s+/g, "");
+  const hit = P.channels.filter((c) => { const ttl = c.title.toLowerCase().replace(/\s+/g, ""); return key && (ttl === key || key.startsWith(ttl.replace(/\d+$/, "").slice(0, 4)) && (ttl.match(/\d+$/) || [""])[0] === (key.match(/\d+$/) || [""])[0]); });
+  const lit = hit.length !== 1 && drv.selectedAmong ? await drv.selectedAmong(hit.length ? hit : P.channels) : null;
+  return { name, hit, lit };
+}
+// "איזה ערוץ נבחר?" (live batch P07: not learned): read only
+const SELECTED_Q = /^ (?:איזה|איזו|מה|מי|which|what)(?: (?:ה?ערוץ|ה?טראק|track|channel|tracks|channels))?(?: (?:is|are|הוא|זה|כרגע|עכשיו|currently))* (?:ה?נבחר|ה?מסומן|selected)(?: (?:עכשיו|כרגע|now|ב-?cubase|in cubase))? $/;
+async function selectedCmd() {
+  if (!drv.selected) return bot("את הערוץ הנבחר אני קורא רק דרך Mackie Control, והוא לא מחובר עכשיו.");
+  if (!P.channels.length || now() - refreshedAt > 3000) await refreshChannels();
+  const { name, hit, lit } = await readSelected(), ro = { meta: "נקרא מ-Cubase, בלי לשנות כלום" };
+  const one = hit.length === 1 ? hit[0] : lit && lit.length === 1 ? lit[0] : null;
+  if (one) return bot(`נבחר: ${b(nameOf(one))} (ערוץ ${one.idx}).`, ro);
+  if (name) return bot(`נבחר ב-Cubase: ${b(name)}${hit.length > 1 ? ` (יש ${hit.length} ערוצים בשם הזה)` : ""}.`, ro);
+  return bot("לא הצלחתי לקרוא איזה ערוץ נבחר ב-Cubase.", ro);
+}
 async function withTarget(t, verb, cont) {
   // "… חוץ מהקיק" (live batch I02: the Kick changed too): the named channels are left out
   { const exM = t.match(/ (?:חוץ מ-?|למעט |פרט ל-?|except |but not )(?:ה-?)?(.+?) $/);
@@ -2056,11 +2075,9 @@ async function withTarget(t, verb, cont) {
   if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו.");
   // "לערוץ הנבחר": the channel selected in Cubase (Daniel, 2026-12-01)
   if (/ (ה?נבחר|שנבחר|ה?מסומן|שמסומן|selected) /.test(t) && drv.selected) {
-    const name = String(await drv.selected() || "").trim(), key = name.toLowerCase().replace(/\s+/g, "");
-    const hit = P.channels.filter((c) => { const ttl = c.title.toLowerCase().replace(/\s+/g, ""); return key && (ttl === key || key.startsWith(ttl.replace(/\d+$/, "").slice(0, 4)) && (ttl.match(/\d+$/) || [""])[0] === (key.match(/\d+$/) || [""])[0]); });
     // Same-named channels (live runs 31–32: two "Vocal" tracks): the Select LED tells which one; with no name match,
     // the LEDs of all channels. Never fall through to the request's words: "תוסיף אפקט דילאי לערוץ הנבחר" names no channel.
-    const lit = hit.length !== 1 && drv.selectedAmong ? await drv.selectedAmong(hit.length ? hit : P.channels) : null;
+    const { name, hit, lit } = await readSelected();
     if (hit.length === 1) return cont(hit);
     logLine("target", `selected ${JSON.stringify(name)}: ${hit.length} match, select LED on ${lit ? lit.map((c) => c.idx).join(",") || "none" : "unknown"}`);
     if (lit && lit.length === 1) return cont(lit);
@@ -2097,13 +2114,16 @@ async function changeVolume(chs, delta, absolute) {
   // a fader goes from −∞ to +6 dB: "ל-500" or "ב-200" is something else (live check: "ה-Fil Cut … ל-500" moved the fader)
   if ((absolute != null && (absolute > 6 || absolute < -100)) || (delta != null && Math.abs(delta) > 60))
     return bot(`${b(Math.abs(absolute != null ? absolute : delta))} לא נראה כמו ווליום (הפיידר זז בין −∞ ל-+6 dB), אז לא שיניתי כלום. אם התכוונת להגדרה בתוך פלאגין, כדאי לכתוב את שם הפלאגין, למשל "בסרום".`, { err: true });
-  const lines = [], restores = []; let approx = false;
+  const lines = [], restores = [], skipped = []; let approx = false;
   for (const ch of chs) {
     let target = absolute;
     if (target == null) {
       const cur = await drv.getVolume(ch);
       if (!cur.ok || cur.db == null) { lines.push(`${nameOf(ch)}: לא הצלחתי לקרוא את הווליום (${cur.error || ""})`); continue; }
-      target = Math.round(((cur.db === -Infinity ? -60 : cur.db) + delta) * 10) / 10;
+      // a fader at −∞ is off, or a MIDI track's volume at 0: "3 dB less" or more of it is no number (live batch P05:
+      // "תוריד את כל הערוצים חוץ מהקיק ב-3" took MIDI tracks from off to ≈−63 dB, MIDI volume 2): left as it is
+      if (cur.db === -Infinity) { lines.push(`${nameOf(ch)}: -∞, לא שיניתי`); skipped.push(ch); continue; }
+      target = Math.round((cur.db + delta) * 10) / 10;
     }
     const r = await drv.setVolume(ch, target);
     if (!r.ok) { lines.push(`${nameOf(ch)}: ${r.error} ${r.message || ""}`); continue; }
@@ -2112,6 +2132,7 @@ async function changeVolume(chs, delta, absolute) {
     restores.push(r.restore);
   }
   bot("", { card: rbCard(lines), meta: approx ? "Volume · לפי עקומת הפיידר של Cubase 11 (Cubase לא מחזיר את הערך)" : "Volume · נקרא בחזרה מ-Cubase" });
+  if (skipped.length) bot(`${skipped.map((c) => b(nameOf(c))).join(", ")} על ‎-∞ (כבוי, או ערוץ MIDI בווליום 0), אז לא ${delta < 0 ? "הנמכתי" : "הגברתי"} ${skipped.length > 1 ? "אותם" : "אותו"}. לערך מסוים: ${b(`תשים את הווליום של ${nameOf(skipped[0])} על מינוס 10`)}.`);
   remember("שינוי ווליום", restores);
 }
 const STATE_WORDS = [["mute", /(מושתק|מושתקים|מושתקת|במיוט|על מיוט|muted)/], ["solo", /(בסולו|על סולו|soloed|in solo)/], ["rec", /(מוכן להקלטה|מוכנים להקלטה|חמוש|חמושים|דרוך|דרוכים|דרוכה|armed)/]];
@@ -2856,7 +2877,10 @@ async function loadInstalled(refresh) {
    Enter picks Cubase's (fuzzy) match. The Name field is a Win32 Edit (WM_SETTEXT). "Add Track" / "Cancel" are Win32
    buttons, pressed with BM_CLICK, repeated until the dialog is gone (the first press after Cubase starts can be lost).
    Field positions are fractions of the dialog's client area, so they hold at any display scaling. */
-const ADD_TRACK_LAYOUT = { addInstrument: { field: [0.698, 0.488] }, addFx: { field: [0.698, 0.316], name: true }, addAudio: { name: true }, addMidi: { name: true }, addGroup: { name: true } };
+const ADD_TRACK_LAYOUT = { addInstrument: { field: [0.698, 0.488] }, addFx: { field: [0.698, 0.316], name: true }, addAudio: { name: true }, addMidi: { name: true },
+  // the Group dialog's Configuration keeps what was used last, Mono after a mono audio track (live batch R7/M1: the Drums
+  // group came out mono): 491x420 at 125 %, its dropdown, a native popup menu, at (0.69, 0.40)
+  addGroup: { name: true, config: [0.69, 0.40], size: [491, 420], stereo: true } };
 async function fillAddTrack(type, plugin, trackName) {
   if (!native.available()) return { ok: false, error: "UNAVAILABLE" };
   const D = "Add Track", L = ADD_TRACK_LAYOUT[type] || {};
@@ -2876,6 +2900,16 @@ async function fillAddTrack(type, plugin, trackName) {
     for (let k = 0; k < 5 && !named; k++) { const r = await native.setText(D, trackName, false); named = !!(r && r.ok); if (!named) await sleep(200); }
     logLine("native", `Add Track name "${trackName}": ${named ? "set" : "not set"}`);
   }
+  let config = null;
+  if (L.stereo && L.config) {
+    // only on the dialog measured (its proportions; the DPI scales both sides)
+    if (Math.abs(info.width / info.height - L.size[0] / L.size[1]) < 0.06) {
+      const r = await pickInDropdown(D, L.config[0] * info.width, L.config[1] * info.height, (x) => /^stereo$/i.test(String(x).trim()));
+      logLine("native", `Add Track configuration → Stereo: ${JSON.stringify(r)}`);
+      config = r.ok || r.already ? "Stereo" : r.after || r.before || null;
+    } else logLine("native", `Add Track ${info.width}x${info.height}: not the measured Group dialog, configuration left as it is`);
+  }
+  P.lastAddConfig = config;
   if (plugin && L.field) {
     let open = false;
     for (let attempt = 1; attempt <= 3 && !open; attempt++) {
@@ -3061,6 +3095,7 @@ async function groupFor(chs, t) {
   // the Group's own step goes through Cubase's Undo, so "בטל" asks first, as for any added track
   if (steps.length) journal.push({ label: `ערוץ קבוצה ${bus}`, confirm: steps.some((e) => e.confirm) ? `לבטל את ${b("ערוץ הקבוצה " + bus)} ואת הניתוב אליו? את הערוץ עצמו מבטל ה-Undo של Cubase: אם עשית משהו ב-Cubase מאז, ה-Undo יבטל אותו במקום.` : undefined,
     undo: async () => { let ok = true; for (const e of steps.reverse()) if (!(await e.undo())) ok = false; return ok; } });
+  if (P.lastAddConfig !== "Stereo") bot(`לא הצלחתי לקבוע ${b("Stereo")} בדיאלוג של Cubase, אז ייתכן שערוץ הקבוצה ${b(bus)} מונו (${esc(P.lastAddConfig || "לא ידוע")}). אפשר לבדוק ב-Add Track ← Configuration.`, { err: true });
   if (done.length) bot(`ניתבתי ל-${b(bus)}: ${done.map((c) => b(nameOf(c))).join(", ")}.`, { meta: "Output · נקרא בחזרה מ-Mackie (Routing) · \"בטל\" מבטל את כל זה" });
   if (failed.length) botErr(`לא הצלחתי לנתב ל-${b(bus)}: ${failed.map(([c, v]) => `${b(nameOf(c))} (Cubase מראה ${esc(v)})`).join(", ")}. אפשר לבחור את ${b(bus)} בשדה ה-Output ב-Inspector.`);
 }
@@ -5133,9 +5168,9 @@ async function transportCmd(req, t) {
     // O03: it stayed at bar 5), and its moves on the way are no undo steps of their own.
     const end = req.name === "locatorsAt" ? req.from : req.to + 1, j0 = journal.length;
     const pw0 = native.available() ? await projectWindow() : null, pos0 = pw0 ? await posField(pw0, "cancel") : null;
-    if (!(await cursorCmd(req.from, t))) return;
+    if (!(await cursorCmd(req.from, t, 1, true))) return;
     await drv.button("left", { shift: true, want: null });
-    if (end !== req.from && !(await cursorCmd(end, t))) return;
+    if (end !== req.from && !(await cursorCmd(end, t, 1, true))) return;
     await drv.button("right", { shift: true, want: null });
     let back = "";
     if (pos0 && pos0.value) { const v = pos0.value.join("."); const r = await posField(pw0, "set", v); await sleep(400); const r2 = await posField(pw0, "cancel"); back = !r.error && r2.value && r2.value.join(".") === v ? ` הסמן חזר ל-${v}.` : ""; }
@@ -5381,7 +5416,9 @@ async function posField(pw, action, text) {
 }
 // "תזיז את הסמן לתיבה 9", "תקפוץ לבר 17", "go to bar 9" (live batch F)
 const CURSOR_RE = /(?:^| )[וה]?(?:תזיז|הזז|תעביר|העבר|תקפוץ|קפוץ|תלך|לך|תעבור|עבור|move|go|jump)(?: את)?(?: ה?(?:סמן|קרסר|cursor))?(?: to)? (?:ל|אל |ב)?-?ה?(?:תיבה|תיבת|בר|מקום|תקט|bar|measure) ?(?:מספר |number )?(\d{1,4})(?:,? (?:ו?פעמה|ביט|beat) ?(\d{1,2}))? /i;   // "לך לתיבה 1 פעמה 3" (live batch J06)
-async function cursorCmd(bar, text, beat = 1) {
+// quiet: a step of another request (the loop's locators, live batch S6: two cursor lines before the loop's own), only
+// a failure is said
+async function cursorCmd(bar, text, beat = 1, quiet = false) {
   const at = `${bar}.${beat}.1.0`, where = beat > 1 ? `תיבה ${b(bar)} פעמה ${b(beat)}` : `תיבה ${b(bar)}`;
   const guide = (why) => bot(`${why}ב-Cubase: לחיצה כפולה על המיקום (למשל 1. 1. 1. 0) בסרגל הטרנספורט, להקליד ${b(at)} ו-Enter.`);
   if (!native.available()) { guide("את הסמן Copilot מזיז רק כשהוא פתוח כפלאגין בתוך Cubase. "); return false; }
@@ -5389,11 +5426,11 @@ async function cursorCmd(bar, text, beat = 1) {
   if (!pw) { guide("לא מצאתי את חלון הפרויקט של Cubase. "); return false; }
   const rd = await posField(pw, "cancel");
   if (rd.error) { guide(rd.error === "NARROW" ? "חלון הפרויקט צר מכדי להציג את המיקום בסרגל הטרנספורט. " : rd.error === "COVERED" ? "שדה המיקום מוסתר מאחורי חלון אחר. " : "לא הצלחתי לפתוח את שדה המיקום. "); return false; }
-  if (rd.value[0] === bar && rd.value[1] === beat && rd.value[2] === 1 && rd.value[3] === 0) { bot(`הסמן כבר בתחילת ${where}.`, { meta: "נקרא משדה המיקום ב-Cubase" }); return true; }
+  if (rd.value[0] === bar && rd.value[1] === beat && rd.value[2] === 1 && rd.value[3] === 0) { if (!quiet) bot(`הסמן כבר בתחילת ${where}.`, { meta: "נקרא משדה המיקום ב-Cubase" }); return true; }
   const set = async (v) => { const r = await posField(pw, "set", v); if (r.error) return null; await sleep(400); const r2 = await posField(pw, "cancel"); return r2.value || null; };
   const after = await set(at);
   if (!after || after[0] !== bar || after[1] !== beat) { botErr(`שלחתי את הסמן ל${where.replace(/<[^>]+>/g, "")}, אבל Cubase מציג ${after ? after.join(".") : "משהו אחר"}.`); return false; }
-  bot(`הסמן עבר ל${where} (${esc(after.join("."))}).`, { meta: "אומת בשדה המיקום של Cubase" });
+  if (!quiet) bot(`הסמן עבר ל${where} (${esc(after.join("."))}).`, { meta: "אומת בשדה המיקום של Cubase" });
   const back = rd.value.join(".");
   remember(`הזזת הסמן לתיבה ${bar}${beat > 1 ? ` פעמה ${beat}` : ""}`, [async () => { const v = await set(back); return !!v && v.join(".") === back; }]);
   return true;
@@ -6121,6 +6158,13 @@ async function useLocal(text, opts) {
   if (SWITCH_WORD[base] && !SWITCH_WORD[base].test(text)) { logLine("intent", `${base} without its word: not run`); return false; }
   if (ASKING_RE.test(String(text)) && !/^(list|status|what|tempo_read)/.test(base)) { logLine("intent", "a question: not run"); return false; }
   if (r.intent === "unsupported") { if (r.score < 0.6) return false; toTeach(text, "unsupported"); bot("זה מחוץ למה ש-Copilot עושה. אני עוזר בתוך Cubase: ערוצים, מיקס, אפקטים, כלים, טרנספורט והגדרות.", { meta: "הבנה מקומית" }); return true; }
+  // a verb Copilot knows that none of the intent's examples has: "תחליף את הקיק בסנר" was taken for "תחליש" (n-grams) and
+  // lowered the Kick (live batch P09); such a guess is not run
+  { const words = (k) => new Set((INTENT_BANK[k] || []).flatMap((p) => p.toLowerCase().split(/\s+/)));
+    const own = words(r.intent), vs = String(text).toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "").replace(/^ו(?=ת)/, "")).filter((w) => VERBS.includes(w));
+    // verbs that go with almost anything are no sign ("תשים את הקלאפ בשמאל", "תבטל את הסייקל")
+    const GENERIC = ["תשים", "תפתח", "תבטל", "תשנה", "תקבע", "תפעיל", "תכבה", "תדליק", "תעביר", "תזיז", "תהפוך", "תעבור", "תחזור"];
+    if (vs.length && !vs.some((v) => own.has(v) || GENERIC.includes(v))) { logLine("intent", `"${vs.join(", ")}" is not a verb of ${r.intent}: not run`); return false; } }
   const cmd = intentCommand(r.intent, text);
   if (!cmd) { if (r.intent === "tempo") { bot(`לאיזה טמפו? למשל: ${b("טמפו 128")}`, { meta: "הבנה מקומית" }); return true; } return false; }
   const go = async (c) => { const j0 = journal.length; await run(c); if (journal.length > j0 && !journal[journal.length - 1].none) memoSet(text, c); };
@@ -6572,6 +6616,23 @@ async function runCommand(text, opts = {}) {
   if (!opts.everyday) {
     const s0 = String(text).trim().replace(/[.!?]+$/, "");
     const again = (x, why) => { logLine("he", `"${text}" → "${x}" (${why})`); return runCommand(x, { ...opts, everyday: true }); };
+    // "תחליף את הקיק בסנר" lowered the Kick (live batch P09) and "תחליף את הרוורב בדיליי על הבס" the Bass: swapping is
+    // nothing Copilot does, said so with nothing changed. A new name or a value ("תחליף את השם…", "תחליף את הטמפו ל-128")
+    // goes on to its own route.
+    { const t = norm(s0);
+      if (/ ו?(תחליף|תחליפי|להחליף|החלף|תחלף|swap|replace|exchange) /.test(t) && !/ (שם|השם|לשם|name|rename|פריסט|preset|טמפו|tempo) /.test(t) && !/ ל-?\d/.test(t)) {
+        const f = findChannels(t), named = Array.isArray(f) ? f : [];
+        const fx = /(רוורב|ריוורב|דיליי|קומפרסור|קומפרסיה|אקולייזר|איקיו|לימיטר|כורוס|דיסטורשן|סטורציה|פלאנג|פייזר|אפקט|פלאגין|reverb|delay|compressor|limiter|chorus|distortion|saturat|flanger|phaser|\beq\b|effect|plug-?in)/i.test(s0) || literalEffect(s0);
+        if (fx) { logLine("he", `"${text}": swap an effect, answered`); return bot(`להחליף אפקט באפקט אחר אני עוד לא עושה בבקשה אחת, אז לא שיניתי כלום. אפשר בשני צעדים: קודם ${b("תוריד את <האפקט> מ-<הערוץ>")}, ואז ${b("תוסיף <האפקט החדש> ל-<הערוץ>")}.`); }
+        if (named.length >= 2 || (named.length === 1 && / (ב-?ה?\S+|בין|with|and|for) /.test(t))) {
+          logLine("he", `"${text}": swap channels, answered`);
+          return bot(`להחליף ערוצים זה בזה אני לא יודע, אז לא שיניתי כלום: לא מקום, לא שם ולא הגדרות. להזיז ערוץ למקום אחר: גוררים אותו ברשימת הערוצים ב-Cubase. לשנות שם, למשל: ${b(`תשנה את השם של ${nameOf(named[0])} ל-Kick 2`)}`);
+        }
+      }
+    }
+    // "תחזיר את הסנר למרכז" (not learned) and "תשים את הסנר במרכז" (offered a delay, live batch P): the pan, centred
+    { const cm = s0.match(/^(?:תחזיר|תחזירי|החזר|להחזיר|תשים|שים|תשימי|תמקם|מקם|תעביר|העבר|תביא) (?:לי )?(?:את )?(.+?) (?:ל|ב)-?(?:ה)?(?:מרכז|אמצע)(?: של הסטריאו| בסטריאו| בפאן)?$/);
+      if (cm && (() => { const f = findChannels(norm(cm[1])); return Array.isArray(f) && f.length > 0; })()) return again(`תזיז את ${cm[1]} למרכז`, "centre"); }
     // "תן לי קצת יותר בס" put a bus compressor on Bass (K/D01): more or less of a channel is its fader
     let m = s0.match(/^(?:תן|תני|תביא|תביאי|אני רוצה|אפשר) (?:לי )?(קצת |טיפה |הרבה |עוד )?(יותר|פחות) (?:את )?(ה)?(.+)$/);
     if (m && !/(ריוורב|רוורב|דיליי|קומפרסיה|דחיסה|הד |אפקט|גיין|reverb|delay)/.test(m[4])) return again(`${m[2] === "יותר" ? "תגביר" : "תנמיך"} את ה${m[4]}${m[1] ? " " + m[1].trim() : ""}`, "more/less of a channel");
@@ -6816,6 +6877,7 @@ async function runCommand(text, opts = {}) {
     if (HELP_RE.test(t)) return helpCmd(!!opts.en);
     if (/(אילו|איזה|מה|רשימת|תראה).*(פלאגינים|פלגינים|אפקטים|סינתים|אינסטרומנטים).*(מותקנים|יש לי|שלי)|^ ?(הפלאגינים|הפלגינים) שלי ?$/.test(t) && !/ (על|ב-?ערוץ|בערוץ) /.test(t)) return installedListCmd();
     { const k = allStateQuestion(t); if (k) return allStateCmd(k); }
+    if (SELECTED_Q.test(t)) return selectedCmd();
     if (/(אילו|איזה|רשימת|תראה|מה).*(ערוצים|טראקים|tracks)/.test(t) && !/(מצב|state|status)/.test(t)) { await refreshChannels(true); if (!P.channels.length) return bot("אין עדיין ערוצים בפרויקט. אפשר לפתוח אחד, למשל: תפתח ערוץ אודיו."); return bot(`${P.channels.length} ערוצים:`, { card: rbCard(P.channels.map((c, i) => `${i + 1}. ${nameOf(c)}`)), meta: drv.caps.fullNames ? "" : "ב-Mackie Control Cubase מציג רק 6–7 תווים מכל שם" }); }
     // "אילו אפקטים יש על הסטריאו אאוט?" reads the Stereo Out inserts, not an FX channel's (live batch H23)
     if (/(אילו|איזה|מה|which|what).*(פלאגינים|אפקטים|אינסרטים|plugins|effects|inserts).*(על|ב|on)/.test(t) && saysMaster(t) && drv.masterSlotTable) {
@@ -6926,7 +6988,12 @@ async function runCommand(text, opts = {}) {
     const edNamed = editorVerb != null && !newChannel && (cat0 || effectNamed(text) || placedHit(text)) ? (() => { const f = findChannels(channelPart(t, effectRequest(text, cat0 || null), cat0)); return Array.isArray(f) && f.length > 0; })() : false;
     if (editorVerb != null && !newChannel && canAutoInsert() && (!instrumentInText(t) || edNamed) && (cat0 || effectNamed(text) || placedHit(text))) {
       const chNamed = edNamed;
-      if (chNamed || placedHit(text) || / (החלון|חלון|העורך|עורך|הממשק|ממשק|editor|window) /.test(t) || editorVerb === false || saysMaster(t))
+      // "תפתח את האקולייזר של הקלאפ" with no Clap channel made an FX channel with Frequency (live batch S3): "של X" names
+      // a channel even when there's none by that name; the question which one comes after. Not "רוורב של ולהאלה".
+      const ofM = t.match(/ (?:של|of) (?:ה-?|the )?(\S+(?: \S+)?) $/);
+      const ofChannel = editorVerb === true && !!ofM && !effectNamed(" " + ofM[1] + " ") && !literalEffect(ofM[1]) && !placedHit(" " + ofM[1] + " ") && !instrumentInText(" " + ofM[1] + " ");
+      if (ofChannel) logLine("route", `"${text}": "${ofM[1]}" taken for a channel, not a new FX channel`);
+      if (chNamed || ofChannel || placedHit(text) || / (החלון|חלון|העורך|עורך|הממשק|ממשק|editor|window) /.test(t) || editorVerb === false || saysMaster(t))
         return removeEffect(t, text, cat0, null, false, editorVerb);
     }
     const removing = REMOVE_RE.test(t) && !/(תשלח|שלח|סנד|\bsend\b)/.test(t);
