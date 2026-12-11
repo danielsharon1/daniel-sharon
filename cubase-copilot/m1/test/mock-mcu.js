@@ -17,7 +17,8 @@
 //   combination arrives without SHIFT (a lost view switch). S.selectorBehindOnce: the next plug-in selector opens
 //   behind Channel Settings, so typed keys don't reach it until it is brought to the front (live run 15).
 //   S.chsAutoCloseOnce / S.chsAutoClose = n: the next (n) Channel Settings windows close themselves 200 ms after opening; switching the strips back
-//   to all channels (SHIFT+button 1) closes Stereo Out's window; S.editDeaf: EDIT does nothing (live run 17).
+//   to all channels (SHIFT+button 1) within 1.5 s of EDIT closes Stereo Out's window (live run 17; later it stays, live X05);
+//   an open Channel Settings follows the channel SELECT picks (live X05); S.editDeaf: EDIT does nothing (live run 17).
 (function () {
   var S = { tracks: [], offset: 0, mode: "pan", page: 1, values: false, valuesUntil: 0, playing: false, undo: [], redo: [], log: [],
     mixerOpen: false, saved: false, motors: true, shift: false, slot: 0, master: [], vpot3: 0, dialog: null, queue: [], nextFx: 1, masterHolder: {}, page1Turns: 0,
@@ -309,13 +310,14 @@
       if (n < 0x20) {
         var t = strip(n & 7); if (!t) return;
         var kind = ["rec", "solo", "mute", "sel"][n >> 3];
-        if (kind === "sel") { if (S.selectAdds) t.sel = !t.sel; else selectOnly(t); } else t[kind] = !t[kind];   // S.selectAdds: SELECT adds to the selection (live run 38)
+        if (kind === "sel") { if (S.selectAdds) t.sel = !t.sel; else selectOnly(t); if (S.chs && !S.chs.editing && !S.chs.title && t.sel) S.chs.track = t; } else t[kind] = !t[kind];   // Channel Settings follows the selection (live X05)   // S.selectAdds: SELECT adds to the selection (live run 38)
         feedback(); return;
       }
       if (n >= 0x68 && n <= 0x70) return;
       if (n >= 0x3E && n <= 0x45 && S.shift) {
         if (n === 0x44) S.view = "io";
-        if (n === 0x3E) { S.view = "all"; if (S.chs && S.io.indexOf(S.chs.track) >= 0) { S.chs = null; if (S.selector && S.selector.cs) S.selector = null; } }
+        // right after EDIT it closes Stereo Out's window (live run 17); seconds later it doesn't (live X05)
+        if (n === 0x3E) { S.view = "all"; if (S.chs && S.io.indexOf(S.chs.track) >= 0 && Date.now() - (S.chs.at || 0) < 1500) { S.chs = null; if (S.selector && S.selector.cs) S.selector = null; } }
         feedback(); return;
       }
       if (DIALOG_TYPES[n]) { S.dialog = { title: "Add Track", type: DIALOG_TYPES[n], readyAt: Date.now() + (S.childrenAfter || 0) }; return; }
@@ -338,7 +340,7 @@
       else if (n === 0x33 && S.shift) S.shiftEdit++;
       else if (n === 0x33 && S.editDeaf) S.editIgnored = (S.editIgnored || 0) + 1;
       else if (n === 0x33) {
-        S.chs = S.chs ? null : (function () { var t = selected(); return t ? { track: t, editing: false } : null; })();
+        S.chs = S.chs ? null : (function () { var t = selected(); return t ? { track: t, editing: false, at: Date.now() } : null; })();
         if (!S.chs && S.selector && S.selector.cs) S.selector = null;
         if (S.chs && S.chsAutoCloseOnce) { S.chsAutoCloseOnce = false; S.chsAutoClose = (S.chsAutoClose || 0) + 1; }
         if (S.chs && S.chsAutoClose > 0) { S.chsAutoClose--; var opened = S.chs; setTimeout(function () { if (S.chs === opened) S.chs = null; }, 200); }

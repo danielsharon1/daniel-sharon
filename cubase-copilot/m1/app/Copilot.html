@@ -393,7 +393,15 @@ function makeMackieDriver(inp, out) {
   // that window, live run 17). Any other command first brings all channels back, so it never moves Stereo In/Out's
   // fader or mute by a channel's strip number (the probe of 2026-12-11: the list read "Stereo, Stereo").
   const run = (fn, ownView) => {
-    const g = ownView ? fn : async () => { if (M.io) { M.io = false; await withShift(MCU.view1, 80); await settle(800); await ensurePan(); logLine("mcu", "all channels back on the strips (Stereo Out's view was there)"); } return fn(); };
+    const g = ownView ? fn : async () => {
+      if (M.io) {
+        M.io = false;
+        // Stereo Out's window follows the strip selected next (live X05: it became "Channel Settings : Bass"): closed first
+        const w = M.ioWindow; M.ioWindow = null;
+        try { if (w && ((await native.windows()) || []).includes(w)) { await native.close(w); await sleep(300); logLine("native", `closed ${w} before the channels came back`); } } catch (e) {}
+        await withShift(MCU.view1, 80); await settle(800); await ensurePan(); logLine("mcu", "all channels back on the strips (Stereo Out's view was there)");
+      }
+      return fn(); };
     const p = M.queue.then(g, g); M.queue = p.catch(() => {}); return p; };
   async function press(note, holdMs = 30) { send([0x90, note, 0x7F]); await sleep(holdMs); send([0x90, note, 0x00]); }
   async function withShift(note, hold = 25) { send([0x90, MCU.shift, 0x7F]); await sleep(hold); await press(note); await sleep(hold); send([0x90, MCU.shift, 0x00]); }
@@ -787,9 +795,10 @@ function makeMackieDriver(inp, out) {
       }, true);
     },
     inIo: () => M.io,
+    ioWindow: (title) => { M.ioWindow = title; },
     // SHIFT+button 1: all channels on the strips again (after editStereoOut).
     allChannels() {
-      return run(async () => { M.io = false; await withShift(MCU.view1, 80); await settle(800); await ensurePan(); logLine("mcu", `all channels: ${names().map((x) => x || "-").join("|")}`); return { ok: true }; }, true);
+      return run(async () => { M.io = false; M.ioWindow = null; await withShift(MCU.view1, 80); await settle(800); await ensurePan(); logLine("mcu", `all channels: ${names().map((x) => x || "-").join("|")}`); return { ok: true }; }, true);
     },
     masterInserts() {
       return run(async () => {
@@ -1807,7 +1816,7 @@ const botErr = (html) => bot(html, { err: true });
 // Each line a block in its own direction, a Hebrew one right-aligned ("ערוץ 9 (בלי שם): -∞, לא שיניתי" came out jumbled in
 // the left-to-right box, live batches Q3/V7: an inline dir="auto" changed nothing on screen). A pan value in words is
 // isolated, else "Pan מרכז → שמאלה 30" read backwards (live batch U03). The text stays the same, line breaks and all.
-const rbCard = (lines) => `<div class="card"><div class="rb">${lines.map((l) => `<span class="l" dir="auto">${esc(l).replace(/(מרכז|(?:שמאלה|ימינה) \d+)/g, "<bdi>$1</bdi>")}\n</span>`).join("")}</div></div>`;
+const rbCard = (lines) => `<div class="card"><div class="rb">${lines.map((l) => `<span class="l" dir="auto">${esc(l).replace(/(מרכז|(?:שמאלה|ימינה) \d+)/g, "<bdi>$1</bdi>").replace(/((?:≈|~)?[\u200e]?[-−+]?(?:\d+(?:\.\d+)?|∞) ?dB)/g, '<bdi dir="ltr">$1</bdi>')}\n</span>`).join("")}</div></div>`;
 function greet() {
   if (msgs.dataset.greeted) return; msgs.dataset.greeted = "1";
   if (msgs.dataset.restored) return bot("", { meta: `מחובר שוב ל-${esc(drv && drv.label ? (drv.kind === "mackie" ? cubaseLabel() : drv.label()) : "Cubase")} · ${P.channels.length} ערוצים` });
@@ -2279,7 +2288,7 @@ async function openChannelSettingsOnce(ch) {
     for (let k = 0; k < 25 && !title; k++) { await sleep(100); title = await findChannelSettings(pred); }
     if (title) {
       await sleep(700);
-      if (await findChannelSettings((t) => t === title)) { if (edit > 1) logLine("native", `${title} held after EDIT ${edit}`); return { ok: true, title, view: !ch }; }
+      if (await findChannelSettings((t) => t === title)) { if (edit > 1) logLine("native", `${title} held after EDIT ${edit}`); if (!ch) drv.ioWindow(title); return { ok: true, title, view: !ch }; }
       logLine("native", `${title} closed again by itself (EDIT ${edit}; in front before: ${fg}, now: ${await fgTitle()})`);
     } else logLine("native", `Channel Settings for ${who} did not open, or closed within 0.1 s (EDIT ${edit}; in front before: ${fg}) · windows: ${JSON.stringify(await native.windows())}`);
   }
@@ -2287,6 +2296,8 @@ async function openChannelSettingsOnce(ch) {
   return { ok: false, error: "NO_WINDOW" };
 }
 // Close Channel Settings, and bring all channels back on the Mackie strips after Stereo Out.
+// "Channel Settings : testtone [stereo]" → "testtone": the channel's whole name (Mackie shows "testto")
+const chsTitleName = (t) => String(t || "").replace(/^Channel Settings\s*:\s*/i, "").replace(/\s*\[.*$/, "");
 async function closeChannelSettings(opened) { await native.close(opened.title); if (opened.view) await drv.allChannels(); }
 async function renameInCubase(ch, name) {
   const find = findChannelSettings;
@@ -3983,7 +3994,7 @@ async function openChannelView(chs, text) {
     const o = await openChannelSettings(ch);
     if (!o.ok) return botErr(`לא הצלחתי לפתוח את Channel Settings של ${b(nm)} (${esc(o.error || "")}). ב-Cubase: הכפתור ${b("e")} בערוץ.`);
     P.lastEditor = o.title;
-    return bot(`פתחתי את ${b("Channel Settings")} של ${b(nm)}${ch ? ` (ערוץ ${P.channels.indexOf(ch) + 1})` : ""}: ה-Inserts, ה-EQ וה-Sends שלו. לא שיניתי כלום.`, { meta: "אומת ברשימת החלונות של Cubase" });
+    return bot(`פתחתי את ${b("Channel Settings")} של ${b(chsTitleName(o.title) || nm)}${ch ? ` (ערוץ ${P.channels.indexOf(ch) + 1})` : ""}: ה-Inserts, ה-EQ וה-Sends שלו. לא שיניתי כלום.`, { meta: "אומת ברשימת החלונות של Cubase" });
   };
   if (chs.length === 1) return go(chs[0]);
   return ask("איזה ערוץ לפתוח?", chs.map((c) => [c.idx, chLabel(c, chs)]), (v) => { const ch = chs.find((c) => String(c.idx) === String(v)); return ch ? go(ch) : bot("בסדר, לא פתחתי כלום."); });
@@ -5128,7 +5139,7 @@ async function eqCmd(req, t, text) {
       if (req.filter) {
         const opened = native.available() ? await openChannelSettings(ch) : { ok: false };
         if (opened.ok) P.lastEditor = opened.title;   // "תסגור אותו" after it
-        bot(`${opened.ok ? `פתחתי את ${b("Channel Settings")} של ${where}. ` : ""}לואו-קאט, היי-קאט וסוג הבנד (שלף, פילטר) לא נגישים דרך Mackie Control: הם ב-Channel Settings, באזור ${b("Pre")} (Low Cut / High Cut) או בתפריט הסוג של כל בנד ב-${b("Equalizer")}.`);
+        bot(`${opened.ok ? `פתחתי את ${b("Channel Settings")} של ${b(chsTitleName(opened.title) || nameOf(ch))}. ` : ""}לואו-קאט, היי-קאט וסוג הבנד (שלף, פילטר) לא נגישים דרך Mackie Control: הם ב-Channel Settings, באזור ${b("Pre")} (Low Cut / High Cut) או בתפריט הסוג של כל בנד ב-${b("Equalizer")}.`);
         continue;
       }
       if (req.ask) { bot(`כמה לשנות, ובאיזה תדר או בנד? למשל: "תוריד 3 דציבל ב-800 הרץ ב${esc(nameOf(ch))}" או "תעלה את הבנד השני ב-2 דציבל".`); return; }
@@ -6984,6 +6995,18 @@ async function runCommand(text, opts = {}) {
         const what = /^Channel Settings/i.test(ed) ? `את ${b("Channel Settings")} של ${b(ed.replace(/^Channel Settings\s*:\s*/i, "").replace(/\s*\[.*$/, ""))}` : `את החלון של ${b(ed.replace(/^\d+ - /, ""))}`;
         if (!still) P.lastEditor = null;   // "תסגור אותו" once more: no window of Copilot's is open (live batch O)
         return still ? botErr(`לא הצלחתי לסגור ${what}.`) : bot(`סגרתי ${what}.`);
+      }
+      // Cubase's Channel Settings follows the channel selected next (live X05: "Stereo Out" became "Bass"): the one open now
+      if (/^Channel Settings/i.test(ed)) {
+        const now2 = ((await native.windows()) || []).filter((w) => /^Channel Settings\s*:/i.test(w));
+        if (now2.length === 1) {
+          await native.close(now2[0]); await sleep(300);
+          if (/^Channel Settings : Stereo Out/i.test(now2[0])) await drv.allChannels();
+          const still = ((await native.windows()) || []).includes(now2[0]);
+          if (!still) P.lastEditor = null;
+          return still ? botErr(`לא הצלחתי לסגור את ${b("Channel Settings")} של ${b(chsTitleName(now2[0]))}.`)
+            : bot(`סגרתי את ${b("Channel Settings")}. ב-Cubase החלון עבר בינתיים לערוץ ${b(chsTitleName(now2[0]))}, כי הוא עובר לערוץ שנבחר.`);
+        }
       }
       P.lastEditor = null;
       return bot(`החלון של ${b(ed.replace(/^\d+ - /, ""))} כבר סגור.`);

@@ -2090,7 +2090,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.evaluate(() => { window.__mcu.S.tracks.push(window.__mcu.mk("HSSE Main", "audio")); window.__mcu.feedback(true); });
     try {
       await sayWait("אילו ערוצים יש בפרויקט?", /HSSEMa/);
-      await sayWait("תפתח את HSSE Main", /פתחתי את Channel Settings של HSSEMa/);
+      await sayWait("תפתח את HSSE Main", /פתחתי את Channel Settings של HSSE Main/);
       await sayWait("תסגור אותו", /סגרתי את Channel Settings/);
       await sayWait("תשתיק את HSSE Main", /HSSEMa: mute = On/);
       await sayWait("כמה ערוצים מושתקים?", /ערוץ אחד מושתק: HSSEMa/);
@@ -2125,9 +2125,14 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תפתח את המאסטר", /פתחתי את Channel Settings של Stereo Out/);
     { const m0 = await page.evaluate(() => window.__mcu.S.io[1].fader), b0 = (await page.evaluate(() => window.__mcu.byName("Kick"))).fader;
       await sayWait("תוריד את הקיק ב-2", /Kick: .*→/);
+      if ((await page.evaluate(() => window.__mcu.windows().filter((w) => /^Channel Settings/.test(w)))).length) throw new Error("a Channel Settings window was left open (it follows the selection)");
       if ((await page.evaluate(() => window.__mcu.S.io[1].fader)) !== m0) throw new Error("Stereo Out's fader moved");
       if (!((await page.evaluate(() => window.__mcu.byName("Kick"))).fader < b0)) throw new Error("the Kick didn't go down");
       await sayWait("בטל", /ביטלתי/); }
+    await sayWait("תפתח את הקיק", /פתחתי את Channel Settings של Kick/);
+    await sayWait("תבחר את ערוץ הסנר", /Snare: select = On/);
+    await sayWait("תסגור אותו", /סגרתי את Channel Settings\. ב-Cubase החלון עבר בינתיים לערוץ Snare/);
+    if ((await page.evaluate(() => window.__mcu.windows().filter((w) => /^Channel Settings/.test(w)))).length) throw new Error("Channel Settings left open");
     await page.evaluate(() => { window.__mcu.S.tracks.push(window.__mcu.mk("HALion Sonic SE 01", "instrument", { instrument: "HALion Sonic SE" })); window.__mcu.S.tracks.find((t) => t.name === "Hats").mute = true; window.__mcu.feedback(true); });
     try {
       await sayWait("אילו ערוצים יש בפרויקט?", /HALi01/);
