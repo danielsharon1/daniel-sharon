@@ -1349,12 +1349,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const eq = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__mcu.S.tracks[1].eq || [])));
     await page.evaluate(() => { delete window.__mcu.S.tracks[1].eq; });
     await sayWait("מה ה-EQ של הבס", /בנד 4: כבוי, 12 kHz/, 60000);
-    await sayWait("תוריד 3 דציבל ב-800 הרץ בבס", /בנד 2: .* → דלוק, 800 Hz, -(2\.8|3\.2) dB/, 60000);
+    await sayWait("תוריד 3 דציבל ב-800 הרץ בבס", /בנד 2:[\s\S]* → On · 800 Hz · -(2\.8|3\.2) dB/, 60000);
     if (!(await eq())[1].on) throw new Error("band 2 not on");
     await sayWait("בטל", /ביטלתי: EQ/); { const e = await eq(); if (e[1].on || Math.abs(e[1].g) > 0.01) throw new Error("undo " + JSON.stringify(e[1])); }
     await sayWait("תעלה את הבנד השני ב-2 דציבל בבס", /\+2\.0 dB/, 60000);
     await sayWait("תשנה את הבנד השני ל--6 דציבל בבס", /-6\.0 dB/, 60000);
-    await sayWait("בוסט של 2 דציבל ב-5 קילו בבס", /בנד 4: .* → דלוק, 5 kHz, \+2\.0 dB/, 60000);
+    await sayWait("בוסט של 2 דציבל ב-5 קילו בבס", /בנד 4:[\s\S]* → On · 5 kHz · \+2\.0 dB/, 60000);
     await sayWait("תעשה לואו קאט ב-100 בבס", /לא נגישים דרך Mackie/, 60000);
     await page.evaluate(() => { window.__mcu.S.chs = null; });
     await sayWait("תאפס את האקווליזר של הבס", /איפסתי את ה-EQ/, 90000);
@@ -2184,6 +2184,48 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     for (const q of ["תחזיר את הלוקייטורים ל-1.1.1.0", "תאפס את הלוקייטורים", "תחזיר את הלוקייטורים להתחלה"]) await sayWait(q, /שני הלוקייטורים עכשיו בתחילת תיבה 1 /);
     await sayWait("תכבה את כל האפקטים ב-FX 1-RoomWorks", /האפקט ב-FX[^:]*כבוי: RoomWorks/);
     await sayWait("בטל", /ביטלתי: RoomWorks כבוי ב-/);
+  });
+  await check("exploration AA: session words never match a channel (marker, loop, fade, clip), mud is an EQ cut, 'loop bars 17 to 24', a named marker to jump to, 'לואו-קאט', a sidechain question, 'louder than the bass'", async () => {
+    const S = () => page.evaluate(() => { const s = window.__mcu.S; return { cyc: !!s.cycle, n: s.tracks.length, f: s.tracks.map((t) => t.fader), m: s.tracks.map((t) => !!t.mute), runs: (s.menuRuns || []).slice() }; });
+    const s0 = await S();
+    { await sayWait("תמחק את המרקר", /מחיקת מרקר Copilot עוד לא עושה, ולא מחקתי כלום/);
+      const btns = await page.evaluate(() => [...[...document.querySelectorAll(".msg.bot")].pop().querySelectorAll("button")].map((b) => b.textContent));
+      if (btns.some((b) => /Kick|Snare|Clap|Bass|Hats|Perc/.test(b))) throw new Error("a channel chooser for a marker: " + btns.join(", ")); }
+    if ((await S()).n !== s0.n) throw new Error("a channel was deleted");
+    await sayWait("תפעיל לופ", /ה-Cycle \(לופ\): דלוק/);
+    await sayWait("תמחק את הלופ", /ה-Cycle \(לופ\): כבוי/);
+    { await sayWait("תוריד את הפייד מהקליפ", /Remove Fades/);
+      const s1 = await S();
+      if (s1.runs.slice(-1)[0] !== "Audio > Remove Fades") throw new Error("ran " + s1.runs.slice(-1)[0]);
+      if (JSON.stringify(s1.f) !== JSON.stringify(s0.f)) throw new Error("a fader moved for a fade"); }
+    await sayWait("תמחק את הקליפ", /לא נגעתי באף ערוץ/);
+    if ((await S()).n !== s0.n) throw new Error("a channel was deleted for a clip");
+    { const c = (await S()).cyc;
+      await sayWait("תשתיק את הפרק לופ", /PercLo: mute = On/);
+      if ((await S()).cyc !== c) throw new Error("the Cycle changed for 'mute the perc loop'");
+      await sayWait("בטל", /ביטלתי: mute/); }
+    await sayWait("תוריד את הבוץ מהקיק", /EQ של Kick, בנד \d:[\s\S]* → On · \d{3} Hz · -\d/);
+    await sayWait("בטל", /ביטלתי: EQ של Kick/);
+    await sayWait("loop bars 17 to 24", /לוקייטורים 17\.1\.1\.0 – 25\.1\.1\.0/);
+    await sayWait("תחזיר את הלוקייטורים להתחלה", /שני הלוקייטורים עכשיו בתחילת תיבה 1 /);
+    const mk0 = await page.evaluate(() => (window.__mcu.S.markers || []).length);
+    try {
+      await sayWait("תוסיף מרקר בשם דרופ בתיבה 5", /זכרתי אותו: "תקפוץ לדרופ" יעביר את הסמן לתיבה 5/);
+      await sayWait("תקפוץ לתיבה 9", /תיבה 9/);
+      await sayWait("jump to the drop", /תיבה 5/);
+      await sayWait("תקפוץ לברייק", /לא יודע איפה ברייק/);
+    } finally { await page.evaluate((k) => { const s = window.__mcu.S; (s.markers || []).splice(k); s.undo = s.undo.filter((u) => u.type !== "marker"); }, mk0); }
+    await sayWait("לואו-קאט ב-30 הרץ בקיק", /Low Cut/);
+    await sayWait("תסגור אותו", /סגרתי|כבר סגור/);
+    await sayWait("איך עושים סייד צ'יין לבס מהקיק?", /סייד-צ'יין עוד לא נעשה לבד/);
+    await sayWait("how do I set up a sidechain from the kick?", /סייד-צ'יין עוד לא נעשה לבד/);
+    { const k0 = (await page.evaluate(() => window.__mcu.byName("Kick"))).fader;
+      await sayWait("תעשה את הקיק קצת יותר חזק מהבס", /Kick: .*→/);
+      if (!((await page.evaluate(() => window.__mcu.byName("Kick"))).fader > k0)) throw new Error("the Kick didn't go up");
+      await sayWait("בטל", /ביטלתי: שינוי ווליום/); }
+    const s9 = await S();
+    if (s9.cyc !== s0.cyc) await sayWait(s0.cyc ? "תפעיל לופ" : "תכבה את הלופ", /Cycle/);
+    if (s9.n !== s0.n || JSON.stringify(s9.m) !== JSON.stringify(s0.m)) throw new Error("channels or mutes changed");
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
