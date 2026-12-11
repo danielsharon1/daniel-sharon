@@ -40,13 +40,16 @@ LR = 1e-4
 EPOCHS = 80         # about 50 clips (32 minutes of his songs): more rounds would learn them by heart
 SAVE_EVERY = 20     # a checkpoint every 20 rounds; the best one is chosen on songs it never heard
 MAX_SECONDS = 60    # longest clip used
-# Versions trained side by side, one on each GPU: (field of dataset_phon.json, letters replaced in it, lyric encoder).
+# Versions trained side by side, one on each GPU:
+#   (field of dataset_phon.json, letters replaced in it, lyric encoder, psytrance clips).
 #   lyrics:          the Hebrew as in dataset.json (run 2's, the layer Daniel chose).
 #   lyrics_hebclean: the Hebrew, repeats ("x2") written out. Daniel heard the Hebrew layer best on his own lines.
 #   lyrics_hebniq:   the same with niqqud on a quarter of the words, so a niqqud hint on a hard word is read.
 #   lyrics_roman:    Latin letters as sung (real/romanize.py); the tokenizer splits its "kh", so ח comes out as k.
 # The lyric encoder: 0 keeps it frozen (runs 1-6); otherwise it trains too, its learning rate LR times this.
-VARIANTS = {'enc1': ('lyrics', {}, 1.0), 'enc3': ('lyrics', {}, 3.0)}
+# Psytrance clips (dataset_psy.json, instrumental kick and bass from the artists Daniel named, for his private use):
+#   'none', 'add' (next to his songs) or 'only'.
+VARIANTS = {'enc1': ('lyrics', {}, 1.0, 'none'), 'enc3': ('lyrics', {}, 3.0, 'none')}
 CLEAN = False       # True leaves out the clips whose lyrics are the recogniser's words (run 2 kept them)"""),
         ("code", """import glob, json, os, shutil, subprocess, sys, time
 import torch
@@ -67,13 +70,18 @@ DATA_JSON = {}
 phon = glob.glob('/kaggle/input/**/dataset_phon.json', recursive=True)
 assert phon, 'No dataset_phon.json in the dataset: upload it (real/romanize.py and the lyric fields).'
 forms = {s['filename']: s for s in json.load(open(phon[0], encoding='utf-8'))['samples']}
-for v, (field, subs, _) in VARIANTS.items():
+psy = glob.glob('/kaggle/input/**/dataset_psy.json', recursive=True)
+PSY = [dict(s, audio_path=audio.get(s['filename'], '')) for s in json.load(open(psy[0], encoding='utf-8'))['samples']]     if psy else []
+for v, (field, subs, _, with_psy) in VARIANTS.items():
     out = []
-    for s in meta['samples']:
+    for s in meta['samples'] if with_psy != 'only' else []:
         text = forms[s['filename']][field]
         for a, b in subs.items():
             text = text.replace(a, b)
         out.append(dict(s, lyrics=text))
+    if with_psy != 'none':
+        assert PSY and all(os.path.exists(s['audio_path']) for s in PSY), 'dataset_psy.json or its clips are missing'
+        out += PSY
     DATA_JSON[v] = f'/kaggle/working/dataset_{v}.json'
     json.dump(dict(meta, samples=out), open(DATA_JSON[v], 'w', encoding='utf-8'), ensure_ascii=False)
     print(len(out), 'clips, lyrics:', v, field, '(clean)' if CLEAN else '', '|', out[0]['lyrics'][:80].replace('\\n', ' / '))

@@ -336,3 +336,21 @@ has no human-made psytrance of his own, so that waits on his decision about othe
 The lyric encoder has been frozen in every run: Side-Step precomputes the condition encoder's output, and
 acestep.cpp merges adapters into `decoder.*` only. Training it means encoding live in training and merging into
 `encoder.lyric_encoder.*` in the engine.
+
+### Run 7: the lyric encoder trains too (2026-12-11)
+
+Run 2's data (60 clips, the Hebrew as in `dataset.json`), 80 rounds, with a rank-32 LoRA on the lyric encoder as well
+(its token projection and every layer's attention and MLP, 57 projections; `streamtrain.py --lyric-encoder`). Two
+versions: the encoder at the decoder's learning rate (`enc1`) and at 3 times it (`enc3`). Kaggle Version 7, 2 h 48 min.
+acestep.cpp now merges an adapter's `encoder.*` tensors into the condition encoder (`patch_engine_encoder.py`); a
+decoder-only layer gives the same audio as before, bit for bit.
+
+| Test | Run 2 | Run 7 enc1 | Run 7 enc3 |
+| --- | --- | --- | --- |
+| Held-out songs, letters heard (12 takes) | 78.9 | **82.1** | 80.7 |
+| Daniel's lines with the hard words, letters (5 takes) | 80.2 | 80.9 | **83.1** |
+| Named words (אימבצילים ממי לחשוש שקרנים להאשים), hits | 13/25 | 14/25 | **18/25** |
+| Pairs and plurals (`wordtest`), letters | 78.5 | 86.3 | **87.0** |
+
+The first real gain since run 2: the frozen lyric encoder was the bottleneck. Daniel was sent enc3 on the same take as
+the layer he last judged (round 7 files), to judge by ear.
