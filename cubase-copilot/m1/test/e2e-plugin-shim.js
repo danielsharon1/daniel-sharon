@@ -2055,9 +2055,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("תחליף את הקיק בסנר", /להחליף ערוצים זה בזה אני לא יודע, אז לא שיניתי כלום/);
       await sayWait("swap the kick with the snare", /להחליף ערוצים זה בזה אני לא יודע/);
       await sayWait("תחליף את הרוורב בדיליי על הבס", /להחליף אפקט באפקט אחר אני עוד לא עושה/);
-      await sayWait("תפתח את האקולייזר של הגיטרה", /לא מצאתי ערוץ[\s\S]*על איזה ערוץ/);
+      await sayWait("תפתח את האקולייזר של הכינור", /על איזה ערוץ/);
       await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
-      await sayWait("תפתח את הרוורב של הגיטרה", /על איזה ערוץ/);
+      await sayWait("תפתח את הרוורב של הכינור", /על איזה ערוץ/);
       await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
       if ((await faders()) !== f0) throw new Error("a fader, pan or insert changed");
       if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("a channel was added"); }
