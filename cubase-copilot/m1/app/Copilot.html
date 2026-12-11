@@ -3813,6 +3813,31 @@ async function removeEffect(t, text, cat, onOff = null, all = false, editor = nu
 // Delete tracks (a synth's instrument track too), after a confirmation; "בטל" is Cubase's own undo.
 // Select this channel alone: select it, then switch off any other lit Select LED; { ok } only when the LEDs show
 // exactly this one (a Mackie SELECT can add to Cubase's selection).
+// Several channels selected together, nothing else: the first alone, then SELECT adds each other one (live run 38:
+// in Cubase 11 SELECT adds to the selection). The Select LEDs are read back: no command runs on a selection unchecked.
+async function selectSet(chs) {
+  const first = await selectOnly(chs[0]); if (!first.ok) return first;
+  for (const c of chs.slice(1)) await drv.setSwitch(c, "select", true);
+  if (!drv.selectedAmong) return { ok: chs.length === 1, why: "select LEDs unknown" };
+  const lit = await drv.selectedAmong(P.channels, true);
+  if (lit == null) return { ok: false, why: "select LEDs unknown" };
+  const want = new Set(chs.map((c) => c.idx)), got = new Set(lit.map((c) => c.idx));
+  return got.size === want.size && [...want].every((i) => got.has(i)) ? { ok: true } : { ok: false, why: `lit: ${lit.map((c) => nameOf(c)).join(", ") || "none"}` };
+}
+const FOLDER_RE = / [וה]?(תשים|שים|תעביר|העבר|תכניס|הכנס|תאגד|אגד|תקבץ|קבץ|תארגן|ארגן|move|put|group) .+ (?:ל|ב|into |in |to )(?:ה|a |the )?-?(תיקייה|תיקיה|פולדר|folder)( חדשה| אחת| משותפת| new)? /;
+const FOLDER_WORD = / (?:ל|ב|into |in |to )(?:ה|a |the )?-?(תיקייה|תיקיה|פולדר|folder)( חדשה| אחת| משותפת| new)? /;
+async function folderCmd(chs) {
+  const path = "Project > Track Folding > Move Selected Tracks to New Folder", names = chs.map((c) => b(nameOf(c))).join(", ");
+  const manual = `ב-Cubase: לסמן אותם ברשימת הערוצים (Ctrl+קליק) ואז ${b(pathHe(path))}.`;
+  if (!drv.select) return bot(`העברה לתיקייה Copilot עושה דרך Mackie Control בתוך Cubase. ${manual}`);
+  const sel = await selectSet(chs);
+  logLine("folder", `${chs.map(nameOf).join(", ")}: select ${JSON.stringify(sel)}`);
+  if (!sel.ok) return botErr(`לא הצלחתי לסמן ב-Cubase רק את ${names} יחד, אז לא העברתי כלום לתיקייה. ${manual}`);
+  const r = await runMenuPath(path);
+  if (!r.ok) return botErr(r.error === "NOT_IN_MENU" ? `לא מצאתי בתפריט של Cubase את ${b(pathHe(path))}. ${manual}` : `Cubase לא קיבל את הפקודה ${b(pathHe(path))} (${esc(r.error)}).`);
+  bot(`העברתי לתיקייה חדשה: ${names}.`, { meta: "פקודה מהתפריט של Cubase · Track Folding · אפשר לבטל" });
+  rememberCubaseUndo("העברה לתיקייה");
+}
 async function selectOnly(ch) {
   if (!drv.select) return { ok: true };
   // A folder track ("FX Channels", selected after the undo of an FX channel's delete) has no strip and no LED, and
@@ -6917,6 +6942,9 @@ async function runCommand(text, opts = {}) {
     if (/(טמפו|tempo|\bbpm\b|ביפיאם|בי פי אם)/.test(withoutPluginNames(t, /metronom|click|tempo/i)) && !menuHit(t)) return tempoCmd(t, text);
     const treq = transportRequest(t);
     if (treq) return transportCmd(treq, t);
+    // "תשים את כל התופים בתיקייה" / "תעביר את הקיק והסנר לתיקייה": those channels selected together, then Cubase's
+    // Project > Track Folding > Move Selected Tracks to New Folder (in Daniel's menu); Cubase's Undo takes it back
+    if (FOLDER_RE.test(t) && native.available() && linkedOk()) return withTarget(t.replace(FOLDER_WORD, " "), "להעביר לתיקייה", (chs) => folderCmd(chs));
     const sereq = linkedOk() && !/(תשלח|שלח|תוסיף סנד|הוסף סנד)/.test(t) ? sendEditRequest(t, text) : null;
     if (sereq) return sendEditCmd(sereq, t, text);
     const rreq = !menuHit(t) && !/ [וה]?(תפתח|פתח|תוסיף|הוסף|תיצור) .*(ערוץ|טרק|טראק|track).*(חדש|new)/.test(t) && !/ (חדש|new) /.test(t) && !(native.available() && (settingByEnglish(t) || catalogHit(t)) && !/(ערוץ|לערוץ|בערוץ|של ה)/.test(t)) ? routingRequest(t, text) : null;

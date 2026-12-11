@@ -2148,6 +2148,21 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     }
     if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("a track was added");
   });
+  await check("folders: 'put all the drums in a folder' selects just the drums together and runs Move Selected Tracks to New Folder, undone by Cubase's Undo; when SELECT can't hold several channels nothing is moved", async () => {
+    const F = () => page.evaluate(() => (window.__mcu.S.folders || []).length);
+    const f0 = await F();
+    await page.evaluate(() => { window.__mcu.S.selectAdds = false; });
+    await sayWait("תשים את הקיק והסנר בתיקייה", /לא הצלחתי לסמן ב-Cubase רק את Kick, Snare יחד, אז לא העברתי כלום/);
+    if ((await F()) !== f0) throw new Error("a folder was made with the selection unchecked");
+    await page.evaluate(() => { window.__mcu.S.selectAdds = true; });
+    try {
+      await sayWait("תשים את כל התופים בתיקייה", /העברתי לתיקייה חדשה: Kick, Hats, Snare, Clap/);
+      const f = await page.evaluate(() => window.__mcu.S.folders.slice(-1)[0].tracks);
+      if (f.includes("Bass") || !f.includes("Kick") || !f.includes("Snare")) throw new Error("folder: " + JSON.stringify(f));
+      await sayWait("בטל", /ביטלתי: העברה לתיקייה/);   // say() answers Cubase's-Undo question itself
+      if ((await F()) !== f0) throw new Error("the folder wasn't undone");
+    } finally { await page.evaluate(() => { window.__mcu.S.selectAdds = false; }); }
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
