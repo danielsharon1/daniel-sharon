@@ -694,6 +694,8 @@ function makeMackieDriver(inp, out) {
       if (M.ledSeen[0x73]) return !!M.leds[0x73];
       return M.strips.some((st) => st && st.solo) ? true : null;
     },
+    // Play's light: true / false; null while Cubase hasn't sent it
+    playing() { return M.ledSeen[MCU.play] ? !!M.leds[MCU.play] : null; },
     // a channel's mute / solo / rec as its LED last showed it; null when Cubase hasn't sent that LED yet
     readSwitch(ch, kind) {
       return run(async () => { const s = await moveTo(ch.idx); if (s == null) return null; return M.ledSeen[MCU[kind] + s] ? !!M.strips[s][kind] : null; });
@@ -6090,8 +6092,42 @@ function hardwareRequest(t) {
   const all = !keys && !card;   // "מה מחובר למחשב?": both
   return { keys: keys || all, card: card || all, broken };
 }
+/* "למה אין סאונד?" (tester AA06: only the sound card was talked about, nothing in the project was checked): with the
+   Mackie link the project comes first: Play, a solo, mutes, faders all the way down, Stereo Out's fader. Read only. */
+async function projectSoundCheck() {
+  if (!drv || !drv.readSwitch || !drv.getVolume) return null;
+  if (drv.ping && !(await drv.ping(10000))) return null;
+  await refreshChannels(true);
+  const fmt = (x) => (x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));
+  const names = (a) => a.slice(0, 6).map(nameOf).join(", ") + (a.length > 6 ? ` ועוד ${a.length - 6}` : "");   // plain: rbCard escapes
+  const play = drv.playing ? drv.playing() : null, so = drv.soloActive ? drv.soloActive() : null;
+  const soloed = [], muted = [], down = [], t0 = now(); let seen = 0;
+  for (const ch of P.channels.slice(0, 32)) {
+    if (now() - t0 > 20000) break;
+    // under a solo Cubase lights MUTE on every other channel, so mutes aren't read then
+    if (so) { if (await drv.readSwitch(ch, "solo")) soloed.push(ch); }
+    else if (await drv.readSwitch(ch, "mute")) muted.push(ch);
+    const v = await drv.getVolume(ch); if (v && v.ok && v.db === -Infinity) down.push(ch);
+    seen++;
+  }
+  const mv = await drv.getVolume({ master: true }).catch(() => null);
+  const found = [], fix = [];
+  if (play === false) found.push("Cubase לא מנגן עכשיו (Play כבוי). מה שמוקלט בפרויקט נשמע רק כשהוא מנגן; לנגינה מהמקלדת זה לא משנה.");
+  if (so) { found.push(`יש סולו${soloed.length ? ` על ${names(soloed)}` : ""}, אז ${soloed.length === 1 ? "רק הוא נשמע" : soloed.length ? "רק הם נשמעים" : "רק הערוצים בסולו נשמעים"}.`); fix.push(["solo", "לבטל את הסולו"]); }
+  if (muted.length) found.push(muted.length === P.channels.length ? "כל הערוצים מושתקים." : `מושתקים: ${names(muted)}.`);
+  if (down.length) found.push(`הפיידר למטה לגמרי (-∞) ב-${names(down)}.`);
+  if (mv && mv.ok && mv.db != null && mv.db < -40) { found.push(`הפיידר של ה-Stereo Out למטה (${mv.approx && mv.db !== -Infinity ? "≈" : ""}${fmt(mv.db)} dB), אז ${mv.db === -Infinity ? "" : "כמעט "}כלום לא יוצא.`); fix.push(["master", "להחזיר את ה-Stereo Out ל-0 dB"]); }
+  return { found, fix, play, seen, n: P.channels.length, master: !!(mv && mv.ok) };
+}
+function projectSoundHead(pc) {
+  if (!pc) return "";
+  if (pc.found.length) return "בדקתי קודם בפרויקט, ומצאתי מה שיכול להסביר את זה:";
+  return `בדקתי קודם בפרויקט ולא מצאתי סיבה: ${pc.play ? "Cubase מנגן, " : ""}אין סולו או מיוט, ואף פיידר${pc.master ? " (גם לא של ה-Stereo Out)" : ""} לא למטה לגמרי${pc.seen < pc.n ? ` (בדקתי ${pc.seen} מתוך ${pc.n} ערוצים)` : ""}. אז כנראה זה בדרך החוצה מ-Cubase:`;
+}
 async function hardwareCmd(req) {
-  if (!native.available()) return bot("זיהוי של כרטיס קול ומקלדות עובד בתוך Cubase (בפלאגין Copilot). כאן: Studio > Studio Setup.");
+  const pc = req.sound ? await projectSoundCheck().catch(() => null) : null;
+  const pcHead = projectSoundHead(pc), pcCard = pc && pc.found.length ? rbCard(pc.found) : "";
+  if (!native.available()) return pc ? bot(pcHead + (pc.found.length ? "" : " ב-Studio ← Audio Connections ← Outputs, ה-Stereo Out צריך לצאת לכרטיס הקול."), { card: pcCard, meta: "נקרא מ-Cubase, בלי לשנות כלום" }) : bot("זיהוי של כרטיס קול ומקלדות עובד בתוך Cubase (בפלאגין Copilot). כאן: Studio > Studio Setup.");
   const h = await hwScan(true);
   if (!h) return botErr("לא הצלחתי לקרוא את רשימת ההתקנים מ-Windows.");
   const s = hwSort(h);
@@ -6125,8 +6161,14 @@ async function hardwareCmd(req) {
     else lines.push(`Windows לא רואה מקלדת או בקר MIDI${s.midi.length ? "" : " בכלל"}. כדאי לבדוק את כבל ה-USB, את ההדלקה, ואם צריך דרייבר של היצרן.`);
   }
   hwSeen.snap = hwKey(s); hwSeen.last = s;   // what was just said isn't said again by the watch
-  return ask(lines.join("<br>"), [["studio", "לפתוח את Studio Setup"], ["-", "לא צריך"]],
-    async (v) => { if (v !== "studio") return bot("בסדר."); const r = await runMenuPath("Studio > Studio Setup..."); bot(r.ok ? "פתחתי את Studio Setup." : "Cubase לא פתח את Studio Setup.", { err: !r.ok, meta: "פקודה מהתפריט של Cubase" }); });
+  if (pc && pc.found.length) lines.unshift("אם זה לא זה, בדרך החוצה מ-Cubase:");
+  const head = pcHead ? pcHead + (pc.found.length ? "" : "<br>") : "";
+  return ask(pc && pc.found.length ? head : head + lines.join("<br>"), [...(pc ? pc.fix : []), ["studio", "לפתוח את Studio Setup"], ["-", "לא צריך"]],
+    async (v) => {
+      if (v === "solo") return runCommand("תבטל את הסולו");
+      if (v === "master") return runCommand("תחזיר את המאסטר ל-0 דציבל");
+      if (v !== "studio") return bot("בסדר."); const r = await runMenuPath("Studio > Studio Setup..."); bot(r.ok ? "פתחתי את Studio Setup." : "Cubase לא פתח את Studio Setup.", { err: !r.ok, meta: "פקודה מהתפריט של Cubase" }); },
+    { extra: pc && pc.found.length ? pcCard + `<div class="l">${lines.join("<br>")}</div>` : "" });
 }
 const hwKey = (s) => JSON.stringify([s.devices.map((d) => d.name).sort(), s.audio.slice().sort()]);   // what a light scan sees too
 // A device plugged in or out while Copilot is open: said once, when Copilot isn't busy (polled every 5 s, a light scan)
@@ -6721,6 +6763,26 @@ function panQuestion(t) {
     for (const ch of chs) { const r = await drv.getPan(ch); lines.push(r.ok ? `הפאן של ${b(nameOf(ch))}: ${r.approx ? "בערך " : ""}${say(r.v)}` : `${b(nameOf(ch))}: לא הצלחתי לקרוא (${esc(r.error || "")})`); }
     return bot(lines.join("<br>"), { meta: "נקרא מ-Cubase, בלי לשנות כלום" }); });
 }
+// "תן סיכום של הבס" / "מה יש על הבס?" / "what's on the bass?": the channel at a glance, read, nothing changed
+const SUMMARY_RE = /^ [וה]?(?:תן |תראה |תעשה )?(?:לי )?(?:סיכום|תקציר|summary) (?:של |על |ל|of |on )?(.+) $/;
+async function channelSummaryCmd(chs) {
+  const fmt = (x) => (x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));
+  const say = (v) => (v === 0 ? "מרכז" : v < 0 ? `שמאלה ${-v}` : `ימינה ${v}`);
+  const soloOn = drv.soloActive ? drv.soloActive() : null;
+  for (const ch of chs.slice(0, 4)) {
+    const rows = [];
+    const v = await drv.getVolume(ch); rows.push(`ווליום: ${v && v.ok && v.db != null ? `${v.approx ? "≈" : ""}${fmt(v.db)} dB` : "לא נקרא"}`);
+    if (drv.getPan) { const p = await drv.getPan(ch); rows.push(`פאן: ${p && p.ok ? `${p.approx ? "בערך " : ""}${say(p.v)}` : "לא נקרא"}`); }
+    if (drv.readSwitch) {
+      // no solo anywhere (the RUDE SOLO light off) means this one isn't soloed either, even before its own light was seen
+      const so = soloOn === false ? false : await drv.readSwitch(ch, "solo"), mu = soloOn ? null : await drv.readSwitch(ch, "mute");
+      rows.push(so ? "בסולו" : soloOn ? "לא נשמע עכשיו: יש סולו על ערוץ אחר" : mu ? "מושתק (Mute)" : mu === false && so === false ? "לא מושתק, לא בסולו" : so === false ? "לא בסולו; מיוט: Cubase עוד לא הראה" : "מיוט וסולו: Cubase עוד לא הראה");
+    }
+    if (drv.inserts) { const s = await drv.inserts(ch); if (s && s.raw) logLine("mcu", `inserts of ${nameOf(ch)}: ${JSON.stringify(s.raw)}`);
+      rows.push(`אפקטים: ${s && s.ok ? s.list.join(", ") || "אין" : "לא נקרא"}`); }
+    bot(`${b(nameOf(ch))}:`, { card: rbCard(rows), meta: "נקרא מ-Cubase, בלי לשנות כלום" });
+  }
+}
 // "מה הווליום של הבס?" (live batch I30: not learned) reads the fader and changes nothing
 function volQuestion(t, chs) {
   if (!(/^ (?:מה|כמה|what(?:'s| is)?) (?:זה )?(?:ה-?)?(?:ווליום|וליום|עוצמה|פיידר|ה?פיידר|volume|level|לבל) /.test(t) && !/(מטרונום|קליק|click|metronome|send|סנד|שליחה)/.test(t))) return null;
@@ -6838,7 +6900,10 @@ async function runCommand(text, opts = {}) {
     if (REMOVE_RE.test(" " + norm(s0) + " ") && /(^|\s)מה-?(מאסטר|מסטר)(?=\s|$|[?.!])/.test(s0)) return again(s0.replace(/(^|\s)מה-?(מאסטר|מסטר)(?=\s|$|[?.!])/, "$1מה-Stereo Out"), "the master is Stereo Out");
     // "מה יש על הקיק?" (batch M08): the channel's inserts
     m = s0.match(/^(?:מה|איזה|אילו) (?:יש|נמצא|שמור) (?:על|ב|בערוץ של|בערוץ) ?-?ה?(.+)$/);
-    if (m && findChannels(norm(m[1])).length === 1 && !/(טמפו|פרויקט|מסך|tempo)/.test(m[1])) return again(`אילו אפקטים יש על ה${m[1].replace(/^ה/, "")}?`, "what is on");
+    // tester AA05: only "אין פלאגינים" and the Mackie display's text; now a short summary of the channel
+    if (m && findChannels(norm(m[1])).length === 1 && !/(טמפו|פרויקט|מסך|tempo)/.test(m[1])) return again(`תן סיכום של ה${m[1].replace(/^ה/, "")}`, "what is on");
+    m = s0.match(/^(?:what(?:'s| is) on|tell me about|summary of|summarize) (?:the )?(?:track |channel )?(.+?)\??$/i);
+    if (m && findChannels(norm(m[1])).length === 1) return again(`תן סיכום של ${m[1]}`, "what is on");
     // "תוריד את הריוורב ב-3 דציבל" (batch M09): no channel named, one reverb/delay FX channel: its fader
     m = s0.match(/^(תוריד|הורד|תנמיך|הנמך|תעלה|העלה|תגביר|הגבר) את ה-?(ריוורב|רוורב|reverb|דיליי|delay|הד)( .+)?$/);
     if (m && !Array.from(findChannels(norm(s0)) || []).some((c) => c && typeof c === "object" && !/(room|rev|verb|hall|plate|delay|echo|^fx)/i.test(nameOf(c))) && !/(מ|מה|from) ?-?\S+$/.test((m[3] || "").replace(/(ב-?|by )?-?\d+(\.\d+)? ?(דציבל|db|dB)?/g, "").trim())) {
@@ -6923,6 +6988,11 @@ async function runCommand(text, opts = {}) {
   // a device by name before any scan ("איך אני מחבר את V49?" first thing after loading, live): scan, then look again
   if (!hwReq && !hwSeen.last && HW_ASK.test(t) && native.available()) { const h0 = await hwScan(false); if (h0) { const s0 = hwSort(h0); hwSeen.last = s0; if (hwSeen.snap == null) hwSeen.snap = hwKey(s0); hwReq = hardwareRequest(t); } }
   if (hwReq) return hardwareCmd(hwReq);
+  // "zoom in on bars 1 to 8" (tester AA12: one Zoom In step): a zoom to given bars isn't reachable, said with what is
+  if (/(זום|zoom|תתקרב|תתמקד|תגדיל)/.test(t) && /(תיבות|תיבה|ברים|bars?|measures?) ?\d/.test(t)) {
+    return ask(`זום לתיבות מסוימות אני עוד לא יודע לעשות, ולא שיניתי את התצוגה. ב-Cubase: לסמן את התיבות בכלי ה-Range (או את הקליפים שבהן), ואז Edit ← Zoom ← Zoom to Selection. אני יכול להריץ את Zoom to Selection על מה שמסומן עכשיו.`,
+      [["sel", "Zoom to Selection"], ["-", "לא צריך"]], async (v) => (v === "sel" ? menuCmd({ path: "Edit > Zoom > Zoom to Selection", kind: "view" }, "zoom to selection") : bot("בסדר.")));
+  }
   // music made by Vortex Forge: with or without the Mackie link (only the import needs it)
   { const fg = forgeRequest(t, text); if (fg) return forgeCmd(fg); }
   // plug-ins come and go: Cubase's list is read again (when its files changed) at most every 30 s, before a request
@@ -6957,6 +7027,8 @@ async function runCommand(text, opts = {}) {
   }
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
+    // a channel's summary ("מה יש על הבס?", "what's on the snare?") before the routes that read "תן X" as a plug-in to load
+    { const sm = t.match(SUMMARY_RE); if (sm && drv.getVolume) { const f = findChannels(" " + sm[1] + " "); if (Array.isArray(f) && f.length) return withTarget(" " + sm[1] + " ", "לבדוק", channelSummaryCmd); } }
     // "תקפוץ לדרופ" (tester AA11: not understood): a marker Copilot added with that name; a section's name it doesn't know is said
     { const jm = t.match(/^ [וה]?(?:תקפוץ|קפוץ|תלך|לך|תעבור|עבור|תזיז את הסמן|go|jump|move|skip) (?:to )?(?:the )?(?:ל|אל )?(?:ה)?-?(.+?) $/);
       if (jm && !/\d/.test(jm[1]) && !/(מרקר|marker|לוקייטור|locator|לופ|loop|סייקל|cycle|סמן|cursor|התחלה|תחילת|start|beginning|סוף|end|ערוץ|track|channel|תיבה|bar|פרויקט|project)/.test(jm[1])) {
@@ -7059,7 +7131,7 @@ async function runCommand(text, opts = {}) {
       const list = mt.table.filter((x) => !x.empty).map((x) => x.fx);
       return bot(`${b("Stereo Out")}: ${list.map(b).join(", ") || "אין פלאגינים"}`, { meta: "נקרא מתצוגת ה-Mackie, בלי לשנות כלום" });
     }
-    if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await drv.inserts(ch); bot(s.ok ? `${b(nameOf(ch))}: ${s.list.map(b).join(", ") || "אין פלאגינים"}` : `שגיאה: ${esc(s.error)}`, { card: s.raw ? rbCard(s.raw) : "", meta: s.experimental ? "נקרא מתצוגת ה-Mackie (ניסיוני)" : "" }); } });
+    if (/(אילו|איזה|מה).*(פלאגינים|אפקטים|plugins).*(על|ב)/.test(t)) return withTarget(t, "לבדוק", async (chs) => { for (const ch of chs) { const s = await drv.inserts(ch); if (s.raw) logLine("mcu", `inserts of ${nameOf(ch)}: ${JSON.stringify(s.raw)}`); bot(s.ok ? `${b(nameOf(ch))}: ${s.list.map(b).join(", ") || "אין פלאגינים"}` : `שגיאה: ${esc(s.error)}`, { meta: s.experimental ? "נקרא מתצוגת ה-Mackie (ניסיוני)" : "נקרא מ-Cubase, בלי לשנות כלום" }); } });
     // Removing (Daniel, 2026-12-01): an effect ("תעיף את הקומפרסור מהבס", "תוריד את הלימיטר מהמאסטר") the same way it was
     // put on, or a track / synth ("תמחק את הזברה", with a confirmation). Whole words only: "הסר" is inside "מהסרום",
     // and a send was once taken for a delete (live run 26). "תוריד" on a channel alone is still its volume.

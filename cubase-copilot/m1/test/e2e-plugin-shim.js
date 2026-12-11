@@ -1969,7 +1969,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await page.waitForFunction(() => !window.__mcu.byName("Gtr"), null, { timeout: 30000 });
   });
   await check("batch M ahead: 'what is on the Kick' lists its inserts, 'lower the reverb' is the reverb FX channel's fader, a vague 'fix the sound' changes nothing and says what to ask", async () => {
-    await sayWait("מה יש על הקיק?", /Kick: /);
+    await sayWait("מה יש על הקיק?", /Kick:[\s\S]*ווליום: [\s\S]*אפקטים: /);
     const f0 = await page.evaluate(() => window.__mcu.S.tracks.find((t) => t.type === "fx" && /RoomWorks/.test(t.name)).fader);
     await sayWait("תוריד את הריוורב ב-3 דציבל", /FX ?1-R.*→ ≈/);
     if ((await page.evaluate(() => window.__mcu.S.tracks.find((t) => t.type === "fx" && /RoomWorks/.test(t.name)).fader)) >= f0) throw new Error("the reverb channel's fader didn't go down");
@@ -2226,6 +2226,39 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const s9 = await S();
     if (s9.cyc !== s0.cyc) await sayWait(s0.cyc ? "תפעיל לופ" : "תכבה את הלופ", /Cycle/);
     if (s9.n !== s0.n || JSON.stringify(s9.m) !== JSON.stringify(s0.m)) throw new Error("channels or mutes changed");
+  });
+  await check("exploration AA06/AA05/AA12: 'why is there no sound?' checks the project first (Play, a solo, mutes, Stereo Out's fader) with a fix to click, 'what's on the bass' is a short summary (no Mackie display text), a zoom to bars is said", async () => {
+    const clickWait = async (label, re, ms = 30000) => { const k = await page.locator(".msg.bot").count();
+      await page.locator(".msg.bot button", { hasText: label }).last().click();
+      await page.waitForFunction(([n, s]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(s).test(m.textContent)), [k, re.source], { timeout: ms }); };
+    const st0 = await page.evaluate(() => { const s = window.__mcu.S; return { play: s.playing, m: s.io[1].fader }; });
+    try {
+      // Play's light is sent when it changes: on, then off
+      await page.evaluate(() => { const s = window.__mcu.S; s.playing = true; window.__mcu.feedback(true); });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => { const s = window.__mcu.S; s.playing = false; s.tracks.find((t) => t.name === "Hats").solo = true; window.__mcu.feedback(true); });
+      await sayWait("למה אין סאונד?", /בדקתי קודם בפרויקט, ומצאתי[\s\S]*Play כבוי[\s\S]*יש סולו על Hats[\s\S]*בדרך החוצה מ-Cubase/);
+      await clickWait("לבטל את הסולו", /ביטלתי את כל הסולו/);
+      if (await page.evaluate(() => window.__mcu.S.tracks.some((t) => t.solo))) throw new Error("the solo is still on");
+      await page.evaluate(() => { const s = window.__mcu.S; s.playing = true; s.tracks.find((t) => t.name === "Kick").mute = true; s.io[1].fader = 0; window.__mcu.feedback(true); });
+      await sayWait("אין סאונד", /מושתקים: Kick[\s\S]*Stereo Out למטה/);
+      { const t = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent);
+        if (/Play כבוי/.test(t)) throw new Error("Play said off while playing: " + t); }
+      await clickWait("להחזיר את ה-Stereo Out ל-0 dB", /Stereo Out/);
+      if (!(await page.evaluate(() => window.__mcu.S.io[1].fader)) ) throw new Error("Stereo Out's fader is still down");
+      await page.evaluate(() => { const s = window.__mcu.S; s.tracks.find((t) => t.name === "Kick").mute = false; window.__mcu.feedback(true); });
+      await sayWait("למה אין סאונד?", /בדקתי קודם בפרויקט ולא מצאתי סיבה: Cubase מנגן, אין סולו או מיוט/);
+    } finally {
+      await page.evaluate((o) => { const s = window.__mcu.S; s.playing = o.play; s.io[1].fader = o.m; s.tracks.forEach((t) => { t.solo = false; }); s.tracks.find((t) => t.name === "Kick").mute = false; window.__mcu.feedback(true); }, st0);
+    }
+    { const k = await page.locator(".msg.bot").count();
+      await sayWait("מה יש על הקיק?", /ווליום: [\s\S]*פאן: [\s\S]*אפקטים: /);
+      const t = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" | "), k);
+      if (/Page:|No Effect|IFX/.test(t)) throw new Error("the Mackie display's text in the answer: " + t); }
+    await sayWait("what's on the snare?", /Snare:[\s\S]*ווליום: /);
+    { const n0 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+      await sayWait("zoom in on bars 1 to 8", /זום לתיבות מסוימות אני עוד לא יודע לעשות, ולא שיניתי את התצוגה/);
+      if ((await page.evaluate(() => (window.__mcu.S.menuRuns || []).length)) !== n0) throw new Error("a zoom ran"); }
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
