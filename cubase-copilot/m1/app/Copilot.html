@@ -2269,7 +2269,7 @@ async function pan(chs, v) {
     const r = await drv.setPan(ch, v);
     if (!r.ok) { lines.push(`${nameOf(ch)}: ${r.error}`); continue; }
     // Cubase can step the pan by 2: the nearest it has, said as such
-    const off = !r.approx && Math.round(+r.after) !== Math.round(v) ? ` (ביקשת ${panWords(v)}; זה הכי קרוב ש-Cubase נתן)` : "";
+    const off = !r.approx && Math.round(+r.after) !== Math.round(v) ? ` (המטרה: ${panWords(v)}; זה הכי קרוב ש-Cubase נתן)` : "";
     approx = approx || r.approx; lines.push(`${nameOf(ch)}: Pan ${panWords(r.before)} → ${r.approx ? "≈" : ""}${panWords(r.after)}${off}`); restores.push(r.restore);
   }
   bot("", { card: rbCard(lines), meta: approx ? "Pan · משוער" : "Pan · נקרא בחזרה" });
@@ -3062,11 +3062,13 @@ async function routeSend(text) {
   }
   const list = rbCard(P.channels.slice(0, 16).map((c, i) => `${i + 1}. ${nameOf(c)}`));
   if (!src.length || src.length > 6) return bot(`לא הבנתי מאיזה ערוץ לשלוח. אפשר לכתוב את השם כמו ב-Cubase או את המספר, למשל: תשלח מערוץ 3 ל-FX1`, { card: list });
-  if (src.length > 1) return ask("מאיזה ערוץ לשלוח?", src.map((c) => [c.idx, chLabel(c, src)]), (v) => routeSendFrom(P.channels.find((c) => String(c.idx) === v), dest, list));
-  return routeSendFrom(src[0], dest, list, sendLevelIn(text));
+  if (src.length > 1) return ask("מאיזה ערוץ לשלוח?", src.map((c) => [c.idx, chLabel(c, src)]), (v) => routeSendFrom(P.channels.find((c) => String(c.idx) === v), dest, list, sendLevelIn(text), !/\d/.test(String(text)) && sendLevelIn(text) != null));
+  return routeSendFrom(src[0], dest, list, sendLevelIn(text), !/\d/.test(String(text)) && sendLevelIn(text) != null);
 }
 // "תשלח מהקיק לריוורב במינוס 10 דציבל": the send's level said with it (live batch F: it was left at 0)
 function sendLevelIn(text) {
+  // "קצת" / "a little" with no number (tester E3: the send stayed at 0 dB): a low send, -15 dB
+  if (!/\d/.test(String(text)) && /(קצת|מעט|טיפה|a little|a bit|a touch|slightly)/i.test(String(text))) return -15;
   // "ב-15- דציבל" (live batch I25): the minus written after the number, as Hebrew right-to-left typing puts it
   const m = String(text).match(/(?:^|\s)(?:ב|על|ל)?-?\s*(מינוס\s*|-|−)?(\d+(?:\.\d+)?)([-−])?\s*(?:דציבל|דצ"ב|db\b)/i);
   if (m) return (m[1] || m[3] ? -1 : 1) * Number(m[2]);
@@ -3074,7 +3076,7 @@ function sendLevelIn(text) {
   const n = String(text).match(/(?:^|\s)(?:ב|על|ל)-?\s*(?:(מינוס\s*|-|−)(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)([-−]))\s*$/);
   return n ? -Number(n[2] || n[3]) : null;
 }
-async function routeSendFrom(from, dest, list, level = null) {
+async function routeSendFrom(from, dest, list, level = null, littleSend = false) {
   const src = [from];
   dest = dest.filter((c) => c !== from);
   const go = async (d) => {
@@ -3086,8 +3088,8 @@ async function routeSendFrom(from, dest, list, level = null) {
       const l = await drv.sendEdit(src[0], d, { level: { abs: level } });
       logLine("mcu", `send level ${nameOf(src[0])} → ${nameOf(d)} = ${level}: ${JSON.stringify(l)}`);
       // a V-Pot tick moves the level by a step: "-10.1" for -10 is the nearest Cubase has (live batch R2), said so
-      const got = parseFloat(String(l.after || "").replace(/[^\d.\-]/g, "")), near = l.ok && isFinite(got) && Math.abs(got - level) > 0.04 ? ` (ביקשת ${level} dB; זה הכי קרוב שאפשר לכוון מ-Mackie)` : "";
-      bot(l.ok ? `Level של ה-Send: ${esc(l.after)}${near}.` : `את ה-Level (${level} dB) לא הצלחתי לקבוע (${esc(l.error || "")}).`, { err: !l.ok, meta: l.ok ? "Mackie Sends · נקרא בחזרה" : "" });
+      const got = parseFloat(String(l.after || "").replace(/[^\d.\-]/g, "")), near = l.ok && isFinite(got) && Math.abs(got - level) > 0.04 ? ` (המטרה: ${level} dB; זה הכי קרוב שאפשר לכוון מ-Mackie)` : "";
+      bot(l.ok ? `Level של ה-Send: ${esc(l.after)}${near}.${littleSend ? ` ("קצת" = ${level} dB; אפשר לבקש מספר, למשל: "במינוס 10 דציבל")` : ""}` : `את ה-Level (${level} dB) לא הצלחתי לקבוע (${esc(l.error || "")}).`, { err: !l.ok, meta: l.ok ? "Mackie Sends · נקרא בחזרה" : "" });
     }
   };
   if (dest.length === 1) return go(dest[0]);
@@ -4238,8 +4240,9 @@ const MENU_HE = [
   [/ (תגזור|גזור|^ ?cut) (?!.*(בסרום|בסינת|ב-?[a-z]))/, "Edit > Cut", "edit"],
   // never with a frequency: "תחתוך בהיי האטס את כל מה שמתחת ל-200 הרץ" is a low cut, and it split the clips (live batch U10)
   [/ (תחתוך|חתוך|ספליט|split) (?!.*(\d\s*-?\s*(הרץ|hz|khz|קילו)|הרץ|hz |תדר|frequenc|מתחת ל|מעל ל|below|above|לואו ?קאט|לו ?קאט|low ?cut|high ?cut|היי ?קאט|פילטר|filter))/, "Edit > Functions > Split at Cursor", "edit"],
-  [/ (תשכפל|שכפל|דופליקייט|duplicate) .*(ערוץ|ערוצים|טראק|טרק|טרקים|track)/, "Project > Duplicate Tracks", "edit"],   // "טרק" too: it ran Edit > Duplicate (tester)
+  [/ (תשכפל|שכפל|תכפיל|הכפל|דופליקייט|duplicate) .*(ערוץ|ערוצים|טראק|טרק|טרקים|track)/, "Project > Duplicate Tracks", "edit"],   // "טרק" too: it ran Edit > Duplicate (tester)
   [/ (תשכפל|שכפל|דופליקייט|duplicate) /, "Edit > Functions > Duplicate", "edit"],
+  [/ (תכפיל|הכפל) (?!.*(טמפו|tempo|bpm|ווליום|volume|עוצמה|מהירות|תיבות|ברים|לופ|זמן))/, "Edit > Functions > Duplicate", "edit"],   // tester E6
   [/ (תמחק|מחק|delete) .*(זמן|תיבות|time) /, "Edit > Range > Delete Time", "edit", true],
   [/ (תעלה|תוריד|הזז|transpose) .*(אוקטבה|אוקטבות|חצי טון|חצאי טונים|סמיטון) /, "MIDI > Transpose Setup...", "dialog"],
   [/ (תמלא את הלופ|fill loop) /, "Edit > Functions > Fill Loop", "edit"],
@@ -6099,7 +6102,7 @@ async function projectSoundCheck() {
   if (drv.ping && !(await drv.ping(10000))) return null;
   await refreshChannels(true);
   const fmt = (x) => (x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));
-  const names = (a) => a.slice(0, 6).map(nameOf).join(", ") + (a.length > 6 ? ` ועוד ${a.length - 6}` : "");   // plain: rbCard escapes
+  const names = (a) => a.slice(0, 6).map((c) => b(nameOf(c))).join(", ") + (a.length > 6 ? ` ועוד ${a.length - 6}` : "");
   const play = drv.playing ? drv.playing() : null, so = drv.soloActive ? drv.soloActive() : null;
   const soloed = [], muted = [], down = [], t0 = now(); let seen = 0;
   for (const ch of P.channels.slice(0, 32)) {
@@ -6107,27 +6110,33 @@ async function projectSoundCheck() {
     // under a solo Cubase lights MUTE on every other channel, so mutes aren't read then
     if (so) { if (await drv.readSwitch(ch, "solo")) soloed.push(ch); }
     else if (await drv.readSwitch(ch, "mute")) muted.push(ch);
-    const v = await drv.getVolume(ch); if (v && v.ok && v.db === -Infinity) down.push(ch);
+    // a MIDI track's fader reads -∞ when its MIDI volume is "Off" (not sent), which isn't silence (tester AB05c: the
+    // nameless MIDI track and "SysEx Data" of a MIDI import): nameless and MIDI-named tracks are left out
+    if (!ch.blank && !/^(sysex|midi)/i.test(nameOf(ch))) { const v = await drv.getVolume(ch); if (v && v.ok && v.db === -Infinity) down.push(ch); }
     seen++;
   }
   const mv = await drv.getVolume({ master: true }).catch(() => null);
   const found = [], fix = [];
   if (play === false) found.push("Cubase לא מנגן עכשיו (Play כבוי). מה שמוקלט בפרויקט נשמע רק כשהוא מנגן; לנגינה מהמקלדת זה לא משנה.");
   if (so) { found.push(`יש סולו${soloed.length ? ` על ${names(soloed)}` : ""}, אז ${soloed.length === 1 ? "רק הוא נשמע" : soloed.length ? "רק הם נשמעים" : "רק הערוצים בסולו נשמעים"}.`); fix.push(["solo", "לבטל את הסולו"]); }
-  if (muted.length) found.push(muted.length === P.channels.length ? "כל הערוצים מושתקים." : `מושתקים: ${names(muted)}.`);
-  if (down.length) found.push(`הפיידר למטה לגמרי (-∞) ב-${names(down)}.`);
+  if (muted.length) { found.push(muted.length === P.channels.length ? "כל הערוצים מושתקים." : `מושתקים: ${names(muted)}.`); if (muted.length <= 4) fix.push(["unmute", "לבטל את המיוט"]); }
+  // a fader all the way down is said, but only counts as the reason when every channel is down (a MIDI track's "Off" reads the same)
+  let note = "";
+  if (down.length && down.length >= P.channels.filter((c) => !c.blank).length) found.push(`הפיידרים של כל הערוצים למטה לגמרי (-∞).`);
+  else if (down.length) note = `הפיידר למטה לגמרי (-∞) ב-${names(down)}. אם ${down.length === 1 ? "זה ערוץ" : "אלה ערוצי"} MIDI, זה רק "Off" (בלי ווליום MIDI) ולא שקט; אם ${down.length === 1 ? "זה ערוץ" : "אלה ערוצי"} אודיו או סינת', ${down.length === 1 ? "הוא לא נשמע" : "הם לא נשמעים"}.`;
   if (mv && mv.ok && mv.db != null && mv.db < -40) { found.push(`הפיידר של ה-Stereo Out למטה (${mv.approx && mv.db !== -Infinity ? "≈" : ""}${fmt(mv.db)} dB), אז ${mv.db === -Infinity ? "" : "כמעט "}כלום לא יוצא.`); fix.push(["master", "להחזיר את ה-Stereo Out ל-0 dB"]); }
-  return { found, fix, play, seen, n: P.channels.length, master: !!(mv && mv.ok) };
+  return { found, fix, note, muted, play, seen, n: P.channels.length, master: !!(mv && mv.ok) };
 }
 function projectSoundHead(pc) {
   if (!pc) return "";
-  if (pc.found.length) return "בדקתי קודם בפרויקט, ומצאתי מה שיכול להסביר את זה:";
-  return `בדקתי קודם בפרויקט ולא מצאתי סיבה: ${pc.play ? "Cubase מנגן, " : ""}אין סולו או מיוט, ואף פיידר${pc.master ? " (גם לא של ה-Stereo Out)" : ""} לא למטה לגמרי${pc.seen < pc.n ? ` (בדקתי ${pc.seen} מתוך ${pc.n} ערוצים)` : ""}. אז כנראה זה בדרך החוצה מ-Cubase:`;
+  // a list, not the monospace card: Hebrew sentences wrapped badly in it (tester AB05)
+  if (pc.found.length) return "בדקתי קודם בפרויקט, ומצאתי מה שיכול להסביר את זה:" + pc.found.map((x) => `<br>• ${x}`).join("") + (pc.note ? `<br>• ${pc.note}` : "");
+  return `בדקתי קודם בפרויקט ולא מצאתי סיבה: ${pc.play ? "Cubase מנגן, " : ""}אין סולו או מיוט, ואף פיידר${pc.note ? " אחר" : ""}${pc.master ? " (גם לא של ה-Stereo Out)" : ""} לא למטה לגמרי${pc.seen < pc.n ? ` (בדקתי ${pc.seen} מתוך ${pc.n} ערוצים)` : ""}. ${pc.note ? pc.note + " " : ""}אז כנראה זה בדרך החוצה מ-Cubase:`;
 }
 async function hardwareCmd(req) {
   const pc = req.sound ? await projectSoundCheck().catch(() => null) : null;
-  const pcHead = projectSoundHead(pc), pcCard = pc && pc.found.length ? rbCard(pc.found) : "";
-  if (!native.available()) return pc ? bot(pcHead + (pc.found.length ? "" : " ב-Studio ← Audio Connections ← Outputs, ה-Stereo Out צריך לצאת לכרטיס הקול."), { card: pcCard, meta: "נקרא מ-Cubase, בלי לשנות כלום" }) : bot("זיהוי של כרטיס קול ומקלדות עובד בתוך Cubase (בפלאגין Copilot). כאן: Studio > Studio Setup.");
+  const pcHead = projectSoundHead(pc);
+  if (!native.available()) return pc ? bot(pcHead + (pc.found.length ? "" : " ב-Studio ← Audio Connections ← Outputs, ה-Stereo Out צריך לצאת לכרטיס הקול."), { meta: "נקרא מ-Cubase, בלי לשנות כלום" }) : bot("זיהוי של כרטיס קול ומקלדות עובד בתוך Cubase (בפלאגין Copilot). כאן: Studio > Studio Setup.");
   const h = await hwScan(true);
   if (!h) return botErr("לא הצלחתי לקרוא את רשימת ההתקנים מ-Windows.");
   const s = hwSort(h);
@@ -6166,9 +6175,10 @@ async function hardwareCmd(req) {
   return ask(pc && pc.found.length ? head : head + lines.join("<br>"), [...(pc ? pc.fix : []), ["studio", "לפתוח את Studio Setup"], ["-", "לא צריך"]],
     async (v) => {
       if (v === "solo") return runCommand("תבטל את הסולו");
+      if (v === "unmute") { for (const ch of pc.muted) await runCommand(`תבטל מיוט ל-${nameOf(ch)}`); return; }
       if (v === "master") return runCommand("תחזיר את המאסטר ל-0 דציבל");
       if (v !== "studio") return bot("בסדר."); const r = await runMenuPath("Studio > Studio Setup..."); bot(r.ok ? "פתחתי את Studio Setup." : "Cubase לא פתח את Studio Setup.", { err: !r.ok, meta: "פקודה מהתפריט של Cubase" }); },
-    { extra: pc && pc.found.length ? pcCard + `<div class="l">${lines.join("<br>")}</div>` : "" });
+    { extra: pc && pc.found.length ? `<div class="l">${lines.join("<br>")}</div>` : "" });
 }
 const hwKey = (s) => JSON.stringify([s.devices.map((d) => d.name).sort(), s.audio.slice().sort()]);   // what a light scan sees too
 // A device plugged in or out while Copilot is open: said once, when Copilot isn't busy (polled every 5 s, a light scan)
@@ -6360,9 +6370,13 @@ async function useLocal(text, opts) {
   if (!cmd) { if (r.intent === "tempo") { bot(`לאיזה טמפו? למשל: ${b("טמפו 128")}`, { meta: "הבנה מקומית" }); return true; } return false; }
   const go = async (c) => { const j0 = journal.length; await run(c); if (journal.length > j0 && !journal[journal.length - 1].none) memoSet(text, c); };
   // sure: run it (on the blind test set every match this sure was right). Likely: ask first, with the next guess.
-  if (r.score >= 0.6 && r.margin >= 0.3) { logLine("intent", `run "${cmd}"`); await go(cmd); return true; }
+  if (r.score >= 0.6 && r.margin >= 0.3 && !(/^delete/.test(r.intent) && !/(תמחק|מחק|למחוק|תסיר|הסר|להסיר|תעיף|העף|delete|remove)/.test(String(text).toLowerCase()))) { logLine("intent", `run "${cmd}"`); await go(cmd); return true; }
   const alt = r.second && r.second !== "unsupported" ? intentCommand(r.second, text) : null;
-  const opt = [[cmd, INTENT_SAY[r.intent.split(":")[0]] || cmd], ...(alt && alt !== cmd ? [[alt, INTENT_SAY[r.second.split(":")[0]] || alt]] : [])];
+  // tester E6: "תכפיל את הערוץ של הבס" was offered "תמחק את Bass" first; a delete is offered only when one was asked for
+  const delSaid = /(תמחק|מחק|למחוק|תסיר|הסר|להסיר|תעיף|העף|delete|remove)/.test(String(text).toLowerCase());
+  const opt = [[cmd, INTENT_SAY[r.intent.split(":")[0]] || cmd, r.intent], ...(alt && alt !== cmd ? [[alt, INTENT_SAY[r.second.split(":")[0]] || alt, r.second]] : [])]
+    .filter(([, , k]) => delSaid || !/^delete/.test(k));
+  if (!opt.length) { logLine("intent", `"${text}": only a delete was guessed, not offered`); return false; }
   ask(`לא בטוח שהבנתי. ${opt.length > 1 ? "התכוונת לאחד מאלה?" : "התכוונת לזה?"}`, [...opt.map(([c, say], i) => [String(i), `${esc(say)}: ${esc(c)}`]), ["-", "לא, משהו אחר"]], (v) => {
     if (v === "-") { toTeach(text, "not-understood"); lastUnknown = { text, at: now() }; return bot("בסדר, לא עשיתי כלום. אפשר לנסח אחרת, ואם זה יעבוד אשאל אם ללמוד את הניסוח הזה."); }
     return go(opt[+v][0]);
@@ -6613,6 +6627,8 @@ function honestGuard(t, text) {
     const menu = (path) => () => menuCmd({ path, kind: menuKind(path), danger: false }, String(text).replace(/ה?(קליפים|קליפ|clips?)( הזה| הזאת)?/gi, " "));
     if (has(/ [וה]?(תעתיק|העתק|copy) /)) return menu("Edit > Copy");
     if (has(/ [וה]?(תשתיק|השתק|מיוט|mute) /)) return menu("Edit > Mute");
+    // tester AB13: "תמחק את הקליפ" got the clip-volume guide
+    if (has(/ [וה]?(תמחק|מחק|למחוק|תסיר|הסר|תעיף|העף|delete|remove) /)) return say(`מחיקת קליפ אני עוד לא עושה, ולא מחקתי כלום (Mackie שולט בערוצים, לא בקליפים). ב-Cubase: ללחוץ על הקליפ ואז Delete. אם מחקת בטעות: Ctrl+Z.`);
     return say(`ווליום, הזזה או שינוי של קליפ בודד אני עוד לא עושה (Mackie שולט בערוצים, לא בקליפים), ולא נגעתי באף ערוץ. ב-Cubase: הידית בראש הקליפ, או ה-Info Line.`);
   }
   if (has(/ (התוכן|תוכן|content) (בתוך|של) ה?(אירוע|קטע|event) /)) return say(`הזזה של התוכן בתוך אירוע אני עוד לא עושה. ב-Cubase: Ctrl+Alt וגרירה בתוך האירוע.`);
@@ -6769,6 +6785,8 @@ async function channelSummaryCmd(chs) {
   const fmt = (x) => (x === -Infinity ? "-∞" : (Math.round(x * 10) / 10).toFixed(1));
   const say = (v) => (v === 0 ? "מרכז" : v < 0 ? `שמאלה ${-v}` : `ימינה ${v}`);
   const soloOn = drv.soloActive ? drv.soloActive() : null;
+  // reading the inserts selects the channel (tester AB04: the selection moved from HALion Sonic SE 01): put back after
+  let sel0 = null; if (drv.selected && drv.select) { try { const r = await readSelected(); sel0 = r.hit.length === 1 ? r.hit[0] : r.lit && r.lit.length === 1 ? r.lit[0] : null; } catch (e) {} }
   for (const ch of chs.slice(0, 4)) {
     const rows = [];
     const v = await drv.getVolume(ch); rows.push(`ווליום: ${v && v.ok && v.db != null ? `${v.approx ? "≈" : ""}${fmt(v.db)} dB` : "לא נקרא"}`);
@@ -6782,6 +6800,8 @@ async function channelSummaryCmd(chs) {
       rows.push(`אפקטים: ${s && s.ok ? s.list.join(", ") || "אין" : "לא נקרא"}`); }
     bot(`${b(nameOf(ch))}:`, { card: rbCard(rows), meta: "נקרא מ-Cubase, בלי לשנות כלום" });
   }
+  if (sel0 && P.channels.includes(sel0)) { const r = await readSelected().catch(() => null); const now1 = r && (r.hit.length === 1 ? r.hit[0] : r.lit && r.lit.length === 1 ? r.lit[0] : null);
+    if (now1 !== sel0) { const x = await drv.select(sel0).catch(() => null); logLine("mcu", `summary: selection back to ${nameOf(sel0)}: ${JSON.stringify(x && { ok: x.ok })}`); } }
 }
 // "מה הווליום של הבס?" (live batch I30: not learned) reads the fader and changes nothing
 function volQuestion(t, chs) {

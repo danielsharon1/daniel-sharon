@@ -2198,7 +2198,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       const s1 = await S();
       if (s1.runs.slice(-1)[0] !== "Audio > Remove Fades") throw new Error("ran " + s1.runs.slice(-1)[0]);
       if (JSON.stringify(s1.f) !== JSON.stringify(s0.f)) throw new Error("a fader moved for a fade"); }
-    await sayWait("תמחק את הקליפ", /לא נגעתי באף ערוץ/);
+    await sayWait("תמחק את הקליפ", /מחיקת קליפ אני עוד לא עושה, ולא מחקתי כלום/);
     if ((await S()).n !== s0.n) throw new Error("a channel was deleted for a clip");
     { const c = (await S()).cyc;
       await sayWait("תשתיק את הפרק לופ", /PercLo: mute = On/);
@@ -2231,7 +2231,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     const clickWait = async (label, re, ms = 30000) => { const k = await page.locator(".msg.bot").count();
       await page.locator(".msg.bot button", { hasText: label }).last().click();
       await page.waitForFunction(([n, s]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(s).test(m.textContent)), [k, re.source], { timeout: ms }); };
-    const st0 = await page.evaluate(() => { const s = window.__mcu.S; return { play: s.playing, m: s.io[1].fader }; });
+    const st0 = await page.evaluate(() => { const s = window.__mcu.S; return { play: s.playing, m: s.io[1].fader, hats: s.tracks.find((t) => t.name === "Hats").fader, n: s.tracks.length }; });
     try {
       // Play's light is sent when it changes: on, then off
       await page.evaluate(() => { const s = window.__mcu.S; s.playing = true; window.__mcu.feedback(true); });
@@ -2246,16 +2246,47 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
         if (/Play כבוי/.test(t)) throw new Error("Play said off while playing: " + t); }
       await clickWait("להחזיר את ה-Stereo Out ל-0 dB", /Stereo Out/);
       if (!(await page.evaluate(() => window.__mcu.S.io[1].fader)) ) throw new Error("Stereo Out's fader is still down");
-      await page.evaluate(() => { const s = window.__mcu.S; s.tracks.find((t) => t.name === "Kick").mute = false; window.__mcu.feedback(true); });
+      // the unmute button (tester AB05b)
+      await sayWait("אין סאונד", /מושתקים: Kick/);
+      await clickWait("לבטל את המיוט", /Kick: mute = Off/);
+      if (await page.evaluate(() => window.__mcu.S.tracks.find((t) => t.name === "Kick").mute)) throw new Error("the Kick is still muted");
+      // a MIDI track's "Off" fader reads -∞ (tester AB05c): a nameless track or "SysEx Data" isn't a reason; an audio channel at -∞ is said, not counted
+      await page.evaluate(() => { const s = window.__mcu.S; s.tracks.push(window.__mcu.mk("", "midi"), window.__mcu.mk("SysEx Data", "midi")); s.tracks.slice(-2).forEach((t) => { t.fader = 0; }); window.__mcu.feedback(true); });
+      await sayWait("אילו ערוצים יש בפרויקט?", /SysEx/);
       await sayWait("למה אין סאונד?", /בדקתי קודם בפרויקט ולא מצאתי סיבה: Cubase מנגן, אין סולו או מיוט/);
+      { const t = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent);
+        if (/-∞/.test(t)) throw new Error("a MIDI track's fader was said: " + t); }
+      await page.evaluate(() => { const s = window.__mcu.S; s.tracks.find((t) => t.name === "Hats").fader = 0; window.__mcu.feedback(true); });
+      await sayWait("למה אין סאונד?", /לא מצאתי סיבה: Cubase מנגן, אין סולו או מיוט, ואף פיידר אחר[\s\S]*הפיידר למטה לגמרי \(-∞\) ב-Hats\. אם זה ערוץ MIDI/);
     } finally {
-      await page.evaluate((o) => { const s = window.__mcu.S; s.playing = o.play; s.io[1].fader = o.m; s.tracks.forEach((t) => { t.solo = false; }); s.tracks.find((t) => t.name === "Kick").mute = false; window.__mcu.feedback(true); }, st0);
+      await page.evaluate((o) => { const s = window.__mcu.S; s.playing = o.play; s.io[1].fader = o.m; s.tracks.forEach((t) => { t.solo = false; }); s.tracks.find((t) => t.name === "Kick").mute = false;
+        if (s.tracks.find((t) => t.name === "Hats").fader === 0) s.tracks.find((t) => t.name === "Hats").fader = o.hats;
+        for (let i = s.tracks.length - 1; i >= 0; i--) if (s.tracks[i].type === "midi" && (s.tracks[i].name === "" || s.tracks[i].name === "SysEx Data") && i >= o.n) s.tracks.splice(i, 1);
+        window.__mcu.feedback(true); }, st0);
+      await sayWait("אילו ערוצים יש בפרויקט?", /Kick/);
     }
     { const k = await page.locator(".msg.bot").count();
       await sayWait("מה יש על הקיק?", /ווליום: [\s\S]*פאן: [\s\S]*אפקטים: /);
       const t = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" | "), k);
       if (/Page:|No Effect|IFX/.test(t)) throw new Error("the Mackie display's text in the answer: " + t); }
     await sayWait("what's on the snare?", /Snare:[\s\S]*ווליום: /);
+    // the selection is put back after the reads (tester AB04)
+    await sayWait("תבחר את ערוץ ההאטס", /Hats: select = On/);
+    await sayWait("מה יש על הקיק?", /Kick:[\s\S]*אפקטים: /);
+    // put back right after the answer
+    await page.waitForFunction(() => (window.__mcu.S.tracks.find((t) => t.sel) || {}).name === "Hats", null, { timeout: 15000 })
+      .catch(async () => { throw new Error("the selection moved to " + (await page.evaluate(() => (window.__mcu.S.tracks.find((t) => t.sel) || {}).name))); });
+    // tester E6: "תכפיל" is duplicate, never a delete offered
+    { const n0 = await page.evaluate(() => window.__mcu.S.tracks.length), k = await page.locator(".msg.bot").count();
+      await sayWait("תכפיל את הערוץ של הסנר", /Duplicate Tracks/);
+      const t = await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" | "), k);
+      if (/תמחק|למחוק/.test(t)) throw new Error("a delete was offered: " + t);
+      if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0 + 1) throw new Error("no copy was made");
+      await sayWait("בטל", /ביטלתי: Duplicate Tracks/);
+      if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("the copy is still there"); }
+    // tester E3: "a little" of a send is a low level, said
+    await sayWait("תשלח קצת מהסנר לריוורב", /Level של ה-Send: [\s\S]*"קצת" = -15 dB/, 60000);
+    await sayWait("בטל", /ביטלתי/);
     { const n0 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
       await sayWait("zoom in on bars 1 to 8", /זום לתיבות מסוימות אני עוד לא יודע לעשות, ולא שיניתי את התצוגה/);
       if ((await page.evaluate(() => (window.__mcu.S.menuRuns || []).length)) !== n0) throw new Error("a zoom ran"); }
