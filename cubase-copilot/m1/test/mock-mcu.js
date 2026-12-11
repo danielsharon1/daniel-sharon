@@ -457,9 +457,9 @@
   if (window.__REAL_PLUGINS) { LISTS.fx = LISTS.fx.concat(window.__REAL_PLUGINS.fx.filter(function (n) { return LISTS.fx.indexOf(n) < 0; })); LISTS.instrument = LISTS.instrument.concat(window.__REAL_PLUGINS.inst.filter(function (n) { return LISTS.instrument.indexOf(n) < 0; })); }
   var DLG = { instrument: { w: 473, h: 330, field: [0.698, 0.488] }, fx: { w: 473, h: 411, field: [0.698, 0.316], name: true },
     audio: { w: 473, h: 411, name: true }, midi: { w: 473, h: 411, name: true },
-    // the Group dialog (tester, build 3c18399): 491x420, Configuration dropdown at (0.69, 0.40), a native popup menu whose
-    // value stays what was last used (Mono after a mono track)
-    group: { w: 491, h: 420, name: true, config: [0.69, 0.40] } };
+    // the Group dialog (tester, builds 3c18399 and f583223): client area 473x373 (491x420 with its frame), Configuration
+    // dropdown at (0.70, 0.35), a native popup menu whose value stays what was last used (Mono after a mono track)
+    group: { w: 473, h: 373, name: true, config: [0.70, 0.35] } };   // client area (live batch Q1)
   var CHS = { w: 1400, h: 656, name: [0.421, 0.0366] };
   // Channel Settings' insert rack (M1-probe-inserts.md): 16 slots, slot 1 centre (0.091, 0.160), pitch 0.0498 of the
   // height, arrow at x 0.160. Centre of an empty slot -> selector; centre of an occupied one -> toggles its editor;

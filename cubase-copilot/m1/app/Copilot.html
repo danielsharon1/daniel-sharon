@@ -2879,8 +2879,9 @@ async function loadInstalled(refresh) {
    Field positions are fractions of the dialog's client area, so they hold at any display scaling. */
 const ADD_TRACK_LAYOUT = { addInstrument: { field: [0.698, 0.488] }, addFx: { field: [0.698, 0.316], name: true }, addAudio: { name: true }, addMidi: { name: true },
   // the Group dialog's Configuration keeps what was used last, Mono after a mono audio track (live batch R7/M1: the Drums
-  // group came out mono): 491x420 at 125 %, its dropdown, a native popup menu, at (0.69, 0.40)
-  addGroup: { name: true, config: [0.69, 0.40], size: [491, 420], stereo: true } };
+  // group came out mono): client 473x373 at 125 % (the window with its frame is 491x420, which f583223 compared and so
+  // never touched the dropdown, live batch Q1), its dropdown, a native popup menu, at (0.70, 0.35)
+  addGroup: { name: true, config: [0.70, 0.35], size: [473, 373], stereo: true } };
 async function fillAddTrack(type, plugin, trackName) {
   if (!native.available()) return { ok: false, error: "UNAVAILABLE" };
   const D = "Add Track", L = ADD_TRACK_LAYOUT[type] || {};
