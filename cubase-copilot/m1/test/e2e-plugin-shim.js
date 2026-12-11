@@ -1790,11 +1790,11 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const d = await page.evaluate(async () => [(await menuRequest(norm(" תשכפל את הסנר "), "תשכפל את הסנר")).path, (await menuRequest(norm(" תשכפל את האירוע "), "תשכפל את האירוע")).path]);
       if (d[0] !== "Project > Duplicate Tracks" || d[1] !== "Edit > Functions > Duplicate") throw new Error("duplicate routes: " + d); }
     await sayWait("תשתיק את הקיק", /Kick: mute = On/);
-    await sayWait("בטל", /ביטלתי: mute/);
+    await sayWait("בטל", /ביטלתי: מיוט/);
     await until(`T("Kick").mute === false`);
     await sayWait("בצע שוב", /Kick: mute = On/);
     await until(`T("Kick").mute === true`);
-    await sayWait("בטל", /ביטלתי: mute/);
+    await sayWait("בטל", /ביטלתי: מיוט/);
     await sayWait("בצע שוב", /Kick: mute = On/);
     await sayWait("בצע שוב", /אין פעולה של Copilot שביטלתי/);
     await sayWait("תבטל מיוט לקיק", /Kick: mute = Off/);
@@ -1847,7 +1847,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תשנה את השם של הקיק לקיק עם סנר", /Kick → קיק עם סנר/);
     await sayWait("תשתיק את הסנר", /Snare: mute = On/);
     if (await page.evaluate(() => (window.__mcu.byName("קיק עם סנר") || {}).mute)) throw new Error("the Kick was muted");
-    await sayWait("בטל", /ביטלתי: mute/); await sayWait("בטל", /ביטלתי: שינוי שם/);
+    await sayWait("בטל", /ביטלתי: מיוט/); await sayWait("בטל", /ביטלתי: שינוי שם/);
     await sayWait("תבטל את המיוט של הסנר", /Snare כבר לא מושתק/);
     if (await page.evaluate(() => /mute = Off/.test([...document.querySelectorAll(".msg.bot")].pop().innerText))) throw new Error("the already-off card was shown too");
     await sayWait("תוריד את ה-high בקיק", /EQ של Kick, בנד 4/);
@@ -2192,7 +2192,12 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       const btns = await page.evaluate(() => [...[...document.querySelectorAll(".msg.bot")].pop().querySelectorAll("button")].map((b) => b.textContent));
       if (btns.some((b) => /Kick|Snare|Clap|Bass|Hats|Perc/.test(b))) throw new Error("a channel chooser for a marker: " + btns.join(", ")); }
     if ((await S()).n !== s0.n) throw new Error("a channel was deleted");
-    await sayWait("תפעיל לופ", /ה-Cycle \(לופ\): דלוק/);
+    // both locators at 1.1.1.0 (reset above): the Cycle isn't switched on around nothing unless asked again (tester AE10)
+    await sayWait("תפעיל לופ", /לא הדלקתי את ה-Cycle: שני הלוקייטורים ב-1\.1\.1\.0/);
+    if (await page.evaluate(() => !!window.__mcu.S.cycle)) throw new Error("the Cycle went on around nothing");
+    { const k = await page.locator(".msg.bot").count();
+      await page.locator(".msg.bot button", { hasText: "להדליק בכל זאת" }).last().click();
+      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /ה-Cycle \(לופ\): דלוק/.test(m.textContent)), k, { timeout: 15000 }); }
     await sayWait("תמחק את הלופ", /ה-Cycle \(לופ\): כבוי/);
     { await sayWait("תוריד את הפייד מהקליפ", /Remove Fades/);
       const s1 = await S();
@@ -2203,7 +2208,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const c = (await S()).cyc;
       await sayWait("תשתיק את הפרק לופ", /PercLo: mute = On/);
       if ((await S()).cyc !== c) throw new Error("the Cycle changed for 'mute the perc loop'");
-      await sayWait("בטל", /ביטלתי: mute/); }
+      await sayWait("בטל", /ביטלתי: מיוט/); }
     await sayWait("תוריד את הבוץ מהקיק", /EQ של Kick, בנד \d:[\s\S]* → On · \d{3} Hz · -\d/);
     await sayWait("בטל", /ביטלתי: EQ של Kick/);
     await sayWait("loop bars 17 to 24", /לוקייטורים 17\.1\.1\.0 – 25\.1\.1\.0/);
@@ -2365,6 +2370,51 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("בטל", /ביטלתי: שינוי שם/);
     } finally {
       await page.evaluate((st) => { const s = window.__mcu.S; (s.markers || []).splice(st.n); s.undo = s.undo.filter((u) => u.type !== "marker"); s.leftLoc = st.l; s.rightLoc = st.r; s.pos = [1, 1, 1, 0]; }, st0);
+      if ((await page.evaluate(() => !!window.__mcu.S.cycle)) !== st0.cyc) await sayWait(st0.cyc ? "תפעיל לופ" : "תכבה את הלופ", /Cycle/);
+    }
+  });
+  await check("batch AE fixes: a loop on a named part asks its length, the loop moved by bars (no pan), back to the loop's start, play from a part (an unknown one plays nothing), 'jump there and play', the next 4 bars, the tempo doubled, the song's length, next marker past the last wraps, previous reaches the start, an arrow message isolates 'Cubase'", async () => {
+    const st0 = await page.evaluate(() => { const s = window.__mcu.S; const st = { cyc: !!s.cycle, mk: s.markers, l: s.leftLoc, r: s.rightLoc, pos: (s.pos || [1, 1, 1, 0]).slice(), bpm: s.tempo }; s.markers = []; return st; });
+    const clickWait = async (label, re) => { const k = await page.locator(".msg.bot").count();
+      await page.locator(".msg.bot button", { hasText: label }).last().click();
+      await page.waitForFunction(([n, src]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(src).test(m.textContent)), [k, re.source], { timeout: 30000 }); };
+    const pans0 = await page.evaluate(() => window.__mcu.S.tracks.map((t) => t.pan));
+    try {
+      await sayWait("תוסיף מרקר בשם פזמון בתיבה 17", /זכרתי אותו: "תקפוץ לפזמון"/);
+      await sayWait("תעשה לופ על הפזמון", /פזמון מתחיל בתיבה 17\. על כמה תיבות לעשות לופ\?/);
+      await clickWait("8 תיבות", /לוקייטורים 17\.1\.1\.0 – 25\.1\.1\.0/);
+      await sayWait("תזיז את הלופ 4 תיבות קדימה", /הזזתי את הלופ 4 תיבות קדימה\. הלוקייטורים: השמאלי בתחילת תיבה 21 \(21\.1\.1\.0\) והימני בתחילת תיבה 29/);
+      { const s = await page.evaluate(() => [window.__mcu.S.leftLoc, window.__mcu.S.rightLoc, window.__mcu.S.tracks.map((t) => t.pan)]);
+        if (s[0][0] !== 21 || s[1][0] !== 29) throw new Error("locators " + JSON.stringify(s.slice(0, 2)));
+        if (JSON.stringify(s[2]) !== JSON.stringify(pans0)) throw new Error("a pan changed"); }
+      await sayWait("תחזור לתחילת הלופ", /תחילת הלופ \(הלוקייטור השמאלי\): תחילת תיבה 21 \(21\.1\.1\.0\)/);
+      await sayWait("תנגן מהפזמון", /^ניגון/);
+      if (!(await page.evaluate(() => window.__mcu.S.playing && window.__mcu.S.pos[0] === 17))) throw new Error("not playing from bar 17");
+      await sayWait("תעצור", /עצרתי/);
+      await sayWait("תנגן מהדרופ", /לא יודע איפה דרופ[\s\S]*לא ניגנתי/);
+      if (await page.evaluate(() => window.__mcu.S.playing)) throw new Error("it played from an unknown part");
+      await sayWait("תקפוץ לתיבה 3", /תיבה 3/);
+      await sayWait("תקפוץ לפזמון ותנגן", /^ניגון/);
+      if (!(await page.evaluate(() => window.__mcu.S.playing && window.__mcu.S.pos[0] === 17))) throw new Error("'jump there and play' didn't");
+      await sayWait("תעצור", /עצרתי/);
+      await sayWait("תקפוץ לתיבה 3", /תיבה 3/);
+      { const k = await page.locator(".msg.bot").count();
+        await sayWait("תעשה לופ על 4 התיבות הבאות", /לוקייטורים 3\.1\.1\.0 – 7\.1\.1\.0/);
+        if (/מחפש בספריית/.test(await page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" "), k))) throw new Error("a sound-library search"); }
+      await sayWait("תכבה את הלופ", /Cycle \(לופ\): כבוי/);
+      await sayWait("תכפיל את הטמפו", /הטמפו: 120 → 240 BPM/);
+      await sayWait("בטל", /ביטלתי: טמפו/);
+      await sayWait("מה אורך השיר?", /הפרויקט נגמר ב-9\.1\.1\.0 \(סוף הקליפ האחרון\): 8 תיבות, בערך 16 שניות ב-120 BPM\. הסמן חזר ל-3\.1\.1\.0/);
+      await sayWait("תקפוץ לתיבה 20", /תיבה 20/);
+      await sayWait("תקפוץ למרקר הבא", /אין מרקר אחרי תיבה 20, אז Cubase חזר למרקר הראשון: הסמן בתחילת תיבה 17 \(17\.1\.1\.0\), המרקר פזמון/);
+      await sayWait("תקפוץ למרקר הקודם", /הגעתי לתחילת הפרויקט \(1\.1\.1\.0\): כנראה אין מרקר לפני תיבה 17/);
+      await sayWait("אילו מרקרים יש?", /Project ← Markers/);
+      { const iso = await page.evaluate(() => [...[...document.querySelectorAll(".msg.bot")].pop().querySelectorAll("bdi")].map((x) => x.textContent));
+        if (!iso.includes("Cubase")) throw new Error("'Cubase' not isolated beside the arrow: " + JSON.stringify(iso)); }
+      await clickWait("לא צריך", /בסדר/);
+    } finally {
+      await page.evaluate((st) => { const s = window.__mcu.S; s.markers = st.mk; s.undo = s.undo.filter((u) => u.type !== "marker"); s.leftLoc = st.l; s.rightLoc = st.r; s.pos = st.pos; s.playing = false;
+        const P = window.__copilot.P; for (const k of Object.keys(P.markerNames)) if (P.markerNames[k].name === "פזמון") delete P.markerNames[k]; }, st0);
       if ((await page.evaluate(() => !!window.__mcu.S.cycle)) !== st0.cyc) await sayWait(st0.cyc ? "תפעיל לופ" : "תכבה את הלופ", /Cycle/);
     }
   });

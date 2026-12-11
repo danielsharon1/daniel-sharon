@@ -1328,6 +1328,8 @@ function makeMackieDriver(inp, out) {
         return { ok: want == null ? true : led === want, led };
       });
     },
+    // a master-section LED as Cubase last sent it (null: never sent since Copilot connected)
+    led(name) { const n = MCU[name]; return n != null && M.ledSeen[n] ? !!M.leds[n] : null; },
     // Of channels with the same name, the ones whose Select LED is on (live run 31: two tracks named "Vocal").
     // null: Cubase hasn't sent the LED of one of them since Copilot connected.
     // unseenOff: a Select LED Cubase never sent since Copilot connected counts as off (it sends the lit ones).
@@ -1820,8 +1822,8 @@ const botErr = (html) => bot(html, { err: true });
 // run that read backwards (tester AC04). Each English part of a text with an arrow is isolated, so the path reads
 // right to left like the sentence. Text only (never inside a tag or an attribute); the words stay the same.
 function isolateArrowPaths(root) {
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
-  for (let n; (n = w.nextNode()); ) if (n.nodeValue.includes("←") && !(n.parentElement && n.parentElement.closest("bdi, button, .rb, [dir=ltr]"))) nodes.push(n);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [], all = root.textContent.includes("←");
+  for (let n; (n = w.nextNode()); ) if ((all || n.nodeValue.includes("←")) && !(n.parentElement && n.parentElement.closest("bdi, button, .rb, [dir=ltr]"))) nodes.push(n);
   for (const n of nodes) {
     const parts = n.nodeValue.split(/([A-Za-z][\w.&'+\/-]*(?: [A-Za-z0-9][\w.&'+\/-]*)*)/);
     if (parts.length < 3) continue;
@@ -2280,7 +2282,7 @@ async function switchOn(chs, kind, on) {
   const SW_HE = { mute: ["מושתק", "לא מושתק"], solo: ["בסולו", "לא בסולו"], rec: ["מוכן להקלטה", "לא מוכן להקלטה"] };
   const soloNote = "";
   bot((allAlready && SW_HE[kind] ? `${chs.map((c) => b(nameOf(c))).join(", ")} כבר ${SW_HE[kind][on ? 0 : 1]}, לא שיניתי כלום.` : "") + soloNote, { card: allAlready && SW_HE[kind] ? "" : rbCard(lines), meta: `${kind} · אומת מול Cubase` });
-  remember(kind, restores);
+  remember({ mute: "מיוט", solo: "סולו", rec: "הכנה להקלטה" }[kind] || kind, restores);
 }
 // a pan value in words: "ימינה 10", "שמאלה 30", "מרכז" (live batch O05: "0 → 9" didn't say which side)
 const panWords = (v) => { const n = Math.round(+v); return !isFinite(n) ? String(v) : n === 0 ? "מרכז" : n > 0 ? `ימינה ${n}` : `שמאלה ${-n}`; };
@@ -2383,7 +2385,7 @@ async function rename(ch, name) {
     if (r.ok) {
       await refreshChannels();
       setAlias(ch.idx, name);   // Mackie shows non-ASCII names as "???": remember the name Copilot set (with the display name it now has)
-      const he = /[\u05d0-\u05ea]/.test(name) ? " ב-Cubase 11 שם בעברית מוצג באותיות הפוכות (Cubase לא כותב מימין לשמאל); אם זה מפריע, אפשר שם באנגלית." : "";
+      const he = /[\u05d0-\u05ea]/.test(name) ? " ב-Cubase 11 שם בעברית מוצג באותיות הפוכות בחלון הפרויקט וב-Inspector (ב-MixConsole הוא תקין); אם זה מפריע, אפשר שם באנגלית." : "";
       bot(`השם שונה: ${b(r.old || ch.title)} → ${b(name)}.${he}`, { meta: "אומת בכותרת חלון Channel Settings" });
       // the list read again after: a stale "HiHat" after the undo made the next select fail (found in the AC re-check)
       return remember("שינוי שם", [async () => { const back = await renameInCubase(P.channels[ch.idx] || ch, r.old); if (back.ok) { delete P.alias[ch.idx]; delete P.aliasTitle[ch.idx]; await refreshChannels(true).catch(() => {}); } return back.ok; }]);
@@ -5295,14 +5297,32 @@ const SECTION_RE = / [הלב]?-?(דרופ|הדרופ|drop|ברייק|הבריי�
 // one key for a part's Hebrew and English name ("jump to the drop" after "מרקר בשם דרופ")
 const SECTION_SYN = [[/^(דרופ|drop)$/, "drop"], [/^(ברייק|break|breakdown|ברייקדאון)$/, "break"], [/^(בילדאפ|ביילדאפ|build ?up|buildup)$/, "buildup"], [/^(אינטרו|intro|פתיחה)$/, "intro"], [/^(אאוטרו|outro)$/, "outro"], [/^(פזמון|chorus)$/, "chorus"], [/^(בית|verse)$/, "verse"]];
 const markerKey = (n) => { const k = String(n || "").toLowerCase().trim().replace(/^the /, "").replace(/^[הל]-?(?=\S{3})/, "").replace(/\s+/g, " "); const syn = SECTION_SYN.find(([re]) => re.test(k)); return syn ? syn[1] : k; };
+function sectionIn(t) {
+  for (const w of t.trim().split(" ")) {
+    if (/^(?:ה|ל|ב|מ|על|של|את)?-?(?:לופ|סייקל|loop|cycle|the|on|over|around|של|על|את|תעשה|תשים|make|set)$/.test(w)) continue;
+    const hit = P.markerNames[markerKey(w)];
+    if (hit) return { name: hit.name, bar: hit.bar, key: markerKey(w) };
+    if (SECTION_RE.test(" " + w + " ")) return { name: w.replace(/^[הלבמ]-?(?=\S{3})/, ""), bar: null, key: markerKey(w) };
+  }
+  return null;
+}
 // the things of a session that are no channel: a request to remove one never offers to delete a channel (tester AA18)
 const NON_CHANNEL_OBJ = / [הלבמו]{0,2}-?(מרקר|מרקרים|marker|markers|קליפ|קליפים|clip|clips|אירוע|אירועים|event|events|פארט|פארטים|part|parts|אוטומציה|automation|תווים|נוטים|notes|לוקייטור|לוקייטורים|locators?|רגיון|region) /;
 const ON_RE = / [וה]?(תדליק|הדלק|תפעיל|הפעל|תשים|on) /, OFF_RE = / [וה]?(תכבה|כבה|תבטל|תוריד|off) /;
 function transportRequest(t) {
   const want = OFF_RE.test(t) || / [וה]?(תמחק|מחק|תסיר|הסר|תעיף|העף|remove|delete) /.test(t) ? false : ON_RE.test(t) ? true : null;
   // "תקפוץ לתחילת הלופ" moves the cursor to the left locator; it never switches the Cycle (overnight sweep E22)
-  { const go = / [וה]?(תקפוץ|קפוץ|תלך|לך|תעבור|עבור|תזיז את הסמן|go|jump|move) /.test(t), start = /(לתחילת|להתחלת|לתחילה של|start of)/.test(t), end = /(לסוף|לסיום|end of)/.test(t);
+  { const go = / [וה]?(תקפוץ|קפוץ|תלך|לך|תעבור|עבור|תחזור|חזור|תזיז את הסמן|go|jump|move|return|back) /.test(t), start = /(לתחילת|להתחלת|לתחילה של|start of)/.test(t), end = /(לסוף|לסיום|end of)/.test(t);
     if (go && (start || end) && /(לופ|סייקל|\bcycle\b|loop)/.test(t)) return { name: start ? "left" : "right", once: true, label: `הסמן עבר ל${start ? "תחילת" : "סוף"} הלופ (הלוקייטור ה${start ? "שמאלי" : "ימני"})` }; }
+  const loopWord = /(לופ|סייקל|\bcycle\b|\bloop\b)/.test(t);
+  // "תזיז את הלופ 4 תיבות קדימה" (tester AE10: it panned the Hats): both locators by those bars
+  if (loopWord && / [וה]?(תזיז|הזז|תעביר|העבר|move|shift) /.test(t)) { const rel = cursorRel(t.replace(/(ה?לופ|ה?סייקל|(?:the )?(?:cycle|loop))/g, " ")); if (rel) return { name: "loopShift", n: rel.n, back: rel.back, want: null, label: "הלופ" }; }
+  // "תעשה לופ על 4 התיבות הבאות" / "loop the next 4 bars" (tester AE10: a sound-library search): from the cursor's bar
+  if (loopWord) { const w = "(\\d{1,3}|" + [...Object.keys(NUM_WORDS), ...Object.keys(REL_NUM_EN)].join("|") + ")";
+    const m = t.match(new RegExp(` (?:על |את |של )?${w} (?:ה)?(?:תיבות|ברים) (?:ה)?(?:הבאות|הקרובות|מכאן|מהסמן|מהמקום הזה) `)) || t.match(new RegExp(` (?:the )?next ${w} (?:bars|measures) `)) || t.match(new RegExp(` ${w} (?:bars|measures) from (?:here|the cursor) `));
+    const n = m && (+m[1] || NUM_WORDS[m[1]] || REL_NUM_EN[m[1]]); if (n >= 1 && n <= 999) return { name: "loopRange", fromCursor: true, n, want: want !== false ? true : null, label: "ה-Cycle (לופ)" }; }
+  // "תעשה לופ על הפזמון" (tester AE10: the Cycle went on around nothing): a part by its marker's name
+  if (loopWord && !/\d/.test(t)) { const sec = sectionIn(t); if (sec) return { name: "loopSection", sec, want: null, label: "הלופ" }; }
   // "תפעיל לופ מתיבה 1 עד תיבה 5" (live batch I10: only Cycle was switched): the locators around those bars, then Cycle on
   { const lr = t.match(/ (?:מ-?|from )(?:ה)?(?:תיבה|בר|bar|measure) ?(\d{1,4}) (?:עד|ל-?|to|through) ?(?:ה)?(?:תיבה |בר |bar |measure )?(\d{1,4}) /)
       || t.match(/ (?:על |ב-?|on |over )?(?:ה)?(?:תיבות|ברים|bars|measures) (\d{1,4}) ?(?:עד|to|through|until|-|–) ?(\d{1,4}) /)   // tester AA13: "loop bars 17 to 24" only switched the Cycle on
@@ -5357,6 +5377,31 @@ async function transportCmd(req, t) {
     const bm = String(t).match(/ (?:ב|ל|at |in |on )-?(?:ה)?(?:תיבה|בר|bar|measure) ?(\d{1,4}) /i);
     if (bm) { if (!(await cursorCmd(+bm[1], t))) return; return transportCmd({ ...req, atBar: +bm[1] }, t); }
   }
+  if (req.name === "loopRange" && req.fromCursor) {
+    const pw = native.available() ? await projectWindow() : null, rd = pw ? await posField(pw, "cancel") : null;
+    if (!rd || !rd.value) return bot(`לא הצלחתי לקרוא איפה הסמן, אז לא שיניתי את הלופ. אפשר לכתוב את התיבות, למשל: "תעשה לופ על תיבות 17 עד 24".`);
+    const from = rd.value[0]; return transportCmd({ ...req, fromCursor: false, from, to: from + req.n - 1 }, t);
+  }
+  if (req.name === "loopSection") {
+    const sec = req.sec;
+    if (!sec.bar) return bot(`לא יודע איפה ${b(sec.name)}: את שמות המרקרים Copilot לא קורא מ-Cubase, ולא שמרתי מרקר בשם הזה, אז לא שיניתי את הלופ. אפשר לכתוב את התיבות, למשל: "תעשה לופ על תיבות 17 עד 24".`);
+    const nextMk = Object.values(P.markerNames).filter((x) => x.bar > sec.bar).sort((x, y) => x.bar - y.bar)[0];
+    const opts = (nextMk ? [["m", `עד ${nextMk.name} (תיבה ${nextMk.bar})`]] : []).concat([["4", "4 תיבות"], ["8", "8 תיבות"], ["16", "16 תיבות"], ["-", "לא עכשיו"]]);
+    return ask(`${b(sec.name)} מתחיל בתיבה ${b(sec.bar)}. על כמה תיבות לעשות לופ?`, opts, (v) => {
+      if (v === "-") return bot("בסדר, לא שיניתי את הלופ.");
+      const to = v === "m" ? nextMk.bar - 1 : sec.bar + +v - 1;
+      return transportCmd({ name: "loopRange", from: sec.bar, to, want: true, label: "ה-Cycle (לופ)" }, t);
+    });
+  }
+  if (req.name === "loopShift") {
+    const lr = await locatorsRead();
+    if (!lr) return botErr("לא הצלחתי לקרוא את הלוקייטורים, אז לא הזזתי את הלופ.");
+    if (posKey(lr.L) >= posKey(lr.R)) return bot(`אין עכשיו לופ להזיז: שני הלוקייטורים ב-${esc(lr.L.join("."))}. אפשר: "תעשה לופ על תיבות 17 עד 24".`);
+    const d = req.back ? -req.n : req.n, l = lr.L[0] + d, r = lr.R[0] + d;
+    if (l < 1) return bot(`הלופ מתחיל בתיבה ${b(lr.L[0])}, אז אי אפשר להזיז אותו ${req.n} תיבות אחורה. לא שיניתי כלום.`);
+    const off = lr.L.slice(1).join(".") !== "1.1.0" || lr.R.slice(1).join(".") !== "1.1.0" ? " (הלופ לא התחיל בתחילת תיבה, אז הוא עכשיו בתחילת התיבות)" : "";
+    return transportCmd({ name: "locatorsSet", left: l, right: r, want: null, label: "הלוקייטורים", lead: `הזזתי את הלופ ${req.n} ${req.n === 1 ? "תיבה" : "תיבות"} ${req.back ? "אחורה" : "קדימה"}${off}. ` }, t);
+  }
   if (req.name === "locatorsSet") {
     if (req.left && req.right && req.left >= req.right) return bot(`הלוקייטור השמאלי (תיבה ${b(req.left)}) צריך להיות לפני הימני (תיבה ${b(req.right)}), אז לא שיניתי כלום.`);
     const j0 = journal.length, pw0 = native.available() ? await projectWindow() : null, pos0 = pw0 ? await posField(pw0, "cancel") : null;
@@ -5369,7 +5414,7 @@ async function transportCmd(req, t) {
     if (pos0 && pos0.value) { const v = pos0.value.join("."); const r = await posField(pw0, "set", v); await sleep(400); const r2 = await posField(pw0, "cancel"); back = !r.error && r2.value && r2.value.join(".") === v ? ` הסמן חזר ל-${v}.` : ""; }
     journal.splice(j0);
     const said = [req.left ? `השמאלי בתחילת תיבה ${b(req.left)} (${req.left}.1.1.0)` : "", req.right ? `הימני בתחילת תיבה ${b(req.right)} (${req.right}.1.1.0)` : ""].filter(Boolean).join(" ו");
-    return bot(`הלוקייטור${req.left && req.right ? "ים" : ""}: ${said}.${back}`, { meta: "Mackie Control · SHIFT+LEFT/RIGHT · את המיקום הקודם \"בטל\" לא מחזיר; להתחלה: \"תחזיר את הלוקייטורים להתחלה\"" });
+    return bot(`${req.lead || ""}הלוקייטור${req.left && req.right ? "ים" : ""}: ${said}.${back}`, { meta: "Mackie Control · SHIFT+LEFT/RIGHT · את המיקום הקודם \"בטל\" לא מחזיר; להתחלה: \"תחזיר את הלוקייטורים להתחלה\"" });
   }
   if (req.name === "loopRange" || req.name === "locatorsAt") {
     // SHIFT+LEFT / SHIFT+RIGHT set a locator at the cursor (docs/research/cubase11-mackie-control.md); "עד תיבה 5" takes
@@ -5390,6 +5435,16 @@ async function transportCmd(req, t) {
       if (c.ok && !c.already) remember("הדלקת ה-Cycle", [async () => (await drv.button("cycle", { shift: false, want: false })).ok]); }
     return bot(`הלופ עכשיו מתיבה ${b(req.from)} עד סוף תיבה ${b(req.to)} (לוקייטורים ${req.from}.1.1.0 – ${end}.1.1.0).${cyc}${back}`, { meta: "Mackie Control · SHIFT+LEFT/RIGHT · את הלוקייטורים הקודמים \"בטל\" לא מחזיר; להתחלה: \"תחזיר את הלוקייטורים להתחלה\"" });
   }
+  let cycRange = "";
+  if (req.name === "cycle" && req.want !== false && !req.force && drv.led && drv.led("cycle") !== true) {
+    const lr = await locatorsRead();
+    if (lr && posKey(lr.L) >= posKey(lr.R))
+      return ask(`לא הדלקתי את ה-Cycle: ${posKey(lr.L) === posKey(lr.R) ? `שני הלוקייטורים ב-${esc(lr.L.join("."))}` : `הלוקייטור השמאלי (${esc(lr.L.join("."))}) אחרי הימני (${esc(lr.R.join("."))})`}, אז הלופ יהיה ריק. על אילו תיבות? אפשר גם לכתוב, למשל: "תעשה לופ על תיבות 17 עד 24".`,
+        [["4", "4 תיבות מהסמן"], ["8", "8 תיבות מהסמן"], ["on", "להדליק בכל זאת"], ["-", "לא עכשיו"]],
+        (v) => (v === "-" ? bot("בסדר, לא שיניתי כלום.") : v === "on" ? transportCmd({ ...req, force: true }, t) : transportCmd({ name: "loopRange", fromCursor: true, n: +v, want: true, label: "ה-Cycle (לופ)" }, t)));
+    if (lr) cycRange = ` הלופ: ${esc(lr.L.join("."))} – ${esc(lr.R.join("."))}.`;
+  }
+  const locMove = (req.name === "left" || req.name === "right") && req.once && !req.shift;
   const markerMove = req.name === "markerNext" || req.name === "markerPrev";
   const pwM = markerMove && native.available() ? await projectWindow().catch(() => null) : null;
   const pos0 = pwM ? await posField(pwM, "cancel").catch(() => null) : null;
@@ -5397,6 +5452,10 @@ async function transportCmd(req, t) {
   if (req.all) { bot(`החלפתי את ${req.label} בכל הערוצים. בערוץ הנבחר עכשיו: ${r.led == null ? "לא ידוע" : r.led ? "דלוק" : "כבוי"}.`, { meta: "Mackie Control · SHIFT" }); return remember(`${req.label} בכל הערוצים`, [async () => (await drv.button(req.name, { shift: true })).ok]); }
   logLine("mcu", `${req.name} ${JSON.stringify(r)}`);
   if (req.name === "soloDefeat" && req.shift && r.ok) P.channels.forEach((c) => realMute.set(chKey(c), false));   // every mute off: known
+  if (locMove && native.available()) {
+    const pw = await projectWindow().catch(() => null); await sleep(250); const rd = pw ? await posField(pw, "cancel").catch(() => null) : null, v = rd && rd.value;
+    if (v) { const start = v[1] === 1 && v[2] === 1 && v[3] === 0; return bot(`${req.label}: ${start ? "תחילת " : ""}תיבה ${b(v[0])}${start ? "" : ` פעמה ${b(v[1])}`} (${esc(v.join("."))}).`, { meta: "Mackie Control · נקרא משדה המיקום ב-Cubase" }); }
+  }
   if (req.once && markerMove) {
     const next = req.name === "markerNext", meta = { meta: "Mackie Control · נקרא משדה המיקום ב-Cubase" };
     let pos1 = null; if (pwM && pos0 && pos0.value) { await sleep(300); pos1 = await posField(pwM, "cancel").catch(() => null); }
@@ -5404,6 +5463,9 @@ async function transportCmd(req, t) {
     if (!v1) return bot(`${req.label}.`, { meta: "Mackie Control" });
     if (v0.join(".") === v1.join(".")) return bot(`הסמן לא זז (${esc(v1.join("."))}): כנראה אין מרקר ${next ? "אחרי" : "לפני"} המקום הזה.`, meta);
     const start = v1[1] === 1 && v1[2] === 1 && v1[3] === 0, mk = start && Object.values(P.markerNames).find((x) => x.bar === v1[0]);
+    const at = `${start ? "בתחילת " : "ב"}תיבה ${b(v1[0])}${start ? "" : ` פעמה ${b(v1[1])}`} (${esc(v1.join("."))})${mk ? `, המרקר ${b(mk.name)}` : ""}`;
+    if (next && posKey(v1) < posKey(v0)) return bot(`אין מרקר אחרי תיבה ${b(v0[0])}, אז Cubase חזר למרקר הראשון: הסמן ${at}.`, meta);
+    if (!next && v1.join(".") === "1.1.1.0" && !mk) return bot(`הגעתי לתחילת הפרויקט (1.1.1.0): כנראה אין מרקר לפני תיבה ${b(v0[0])}.`, meta);
     return bot(`${req.label}: הסמן ${start ? "בתחילת " : "ב"}תיבה ${b(v1[0])}${start ? "" : ` פעמה ${b(v1[1])}`} (${esc(v1.join("."))}).${mk ? ` זה המרקר ${b(mk.name)}.` : ""}`, meta);
   }
   if (req.once) {
@@ -5425,7 +5487,7 @@ async function transportCmd(req, t) {
   if (!r.ok) return botErr(`ניסיתי ${req.want ? "להדליק" : "לכבות"} את ${req.label}${where}, ו-Cubase לא אישר.`);
   const state = r.led ? "דלוק" : "כבוי";
   if (r.already) return bot(`${req.label}${where} כבר ${state}.`, { meta: "נקרא מהנורית ב-Mackie" });
-  bot(`${req.label}${where}: ${state}.`, { meta: "אומת בנורית ב-Mackie" });
+  bot(`${req.label}${where}: ${state}.${r.led ? cycRange : ""}`, { meta: "אומת בנורית ב-Mackie" });
   remember(`${req.label}${where}`, [async () => (await drv.button(req.name, { shift: !!(req.shift || req.all), want: !r.led })).ok]);
 }
 /* Metronome and tempo (Daniel's session 2026-12-01; probe P32, docs/qa/M1-probe-metronome-tempo.md). Neither is on
@@ -5665,6 +5727,36 @@ async function cursorCmd(bar, text, beat = 1, quiet = false) {
   remember(`הזזת הסמן לתיבה ${bar}${beat > 1 ? ` פעמה ${beat}` : ""}`, [async () => { const v = await set(back); return !!v && v.join(".") === back; }]);
   return true;
 }
+const SONG_LEN = /^ (?:(?:מה|כמה) (?:ה)?(?:אורך|זמן|ארוך|תיבות)(?: של| יש ב| יש)? ?(?:ה|ב)?(?:שיר|פרויקט|טראק|טרק)|(?:how long is|whats the length of|what is the length of) (?:the |this |my )?(?:song|project|track)) $/;
+async function songLengthCmd() {
+  if (!native.available()) return bot("את אורך השיר Copilot קורא רק כשהוא פתוח כפלאגין בתוך Cubase.");
+  const pw = await projectWindow(); if (!pw) return botErr("לא מצאתי את חלון הפרויקט של Cubase.");
+  const p0 = await posField(pw, "cancel"); if (!p0.value) return botErr("לא הצלחתי לקרוא את שדה המיקום, אז לא מדדתי.");
+  const r = await runMenuPath("Transport > Transport Commands > Go to Project End"); await sleep(500);
+  const e = await posField(pw, "cancel");
+  const v = p0.value.join("."); await posField(pw, "set", v); await sleep(300); const back = await posField(pw, "cancel");
+  const home = back.value && back.value.join(".") === v ? ` הסמן חזר ל-${esc(v)}.` : ` את הסמן לא הצלחתי להחזיר ל-${esc(v)}.`;
+  if (!r.ok || !e.value) return botErr(`לא הצלחתי להגיע לסוף הפרויקט כדי למדוד.${home}`);
+  const [bar, beat, six, tick] = e.value, beats = (bar - 1) * 4 + (beat - 1) + (six - 1) / 4 + tick / 480;
+  const tf = await tempoField(pw, "cancel").catch(() => null), bpm = tf && tf.value;
+  const secs = bpm ? Math.round(beats * 60 / bpm) : null, mmss = secs != null ? (secs >= 60 ? `${Math.floor(secs / 60)} דקות${secs % 60 ? ` ו-${secs % 60} שניות` : ""}` : `${secs} שניות`) : null;
+  const nBars = Math.round(beats / 4 * 10) / 10;
+  return bot(`הפרויקט נגמר ב-${esc(e.value.join("."))} (סוף הקליפ האחרון): ${b(nBars)} תיבות${mmss ? `, בערך ${b(mmss)} ב-${fmtBpm(bpm)} BPM` : ""}.${home}`, { meta: `Go to Project End של Cubase${mmss ? " · החישוב מניח 4/4 וטמפו קבוע" : ""}` });
+}
+// LEFT / RIGHT without SHIFT move the cursor to a locator (docs/research/cubase11-mackie-control.md): each read from the
+// position field, then the cursor goes back. { L, R, pos0 } or null.
+const posKey = (p) => ((p[0] * 64 + p[1]) * 64 + p[2]) * 10000 + p[3];
+async function locatorsRead() {
+  if (!native.available() || !drv || !drv.button) return null;
+  const pw = await projectWindow(); if (!pw) return null;
+  const p0 = await posField(pw, "cancel"); if (!p0.value) return null;
+  const at = async (side) => { await drv.button(side, { shift: false, want: null }); await sleep(250); const r = await posField(pw, "cancel"); return r.value || null; };
+  const L = await at("left"), R = await at("right");
+  const v = p0.value.join("."); await posField(pw, "set", v); await sleep(300);
+  const back = await posField(pw, "cancel");
+  logLine("native", `locators: L ${L ? L.join(".") : "?"} R ${R ? R.join(".") : "?"}; the cursor back at ${back.value ? back.value.join(".") : "?"} (was ${v})`);
+  return L && R ? { L, R, pos0: p0.value } : null;
+}
 // "איפה הסמן?", "באיזו תיבה אני?", "where is the cursor?" (tester AD Y7: not understood): read from the position field
 const CURSOR_ASK = /^ (?:תגיד(?: לי)? |tell me )?(?:(?:איפה|היכן|באיזה מקום|באיזו תיבה|באיזה בר|מה המיקום של|wheres|where is|what is the position of|whats the position of|which bar is|what bar is)(?: נמצא| עומד)?(?: עכשיו| now)? (?:the )?(?:ה)?-?(?:סמן|קרסר|cursor|playhead|ראש הניגון|ראש ההשמעה)(?: של הפרויקט)?(?: נמצא| עומד)?(?: עכשיו| now)?|(?:באיזו תיבה|באיזה בר|באיזה מקום|איפה) (?:אני|אנחנו)(?: נמצא| נמצאים| עומד| עומדים)?(?: עכשיו)?|where am i(?: now)?|what bar am i (?:at|on|in)(?: now)?) $/;
 async function cursorWhere() {
@@ -5714,9 +5806,11 @@ async function tempoCmd(t, text) {
   if (!native.available()) return bot("את הטמפו Copilot משנה רק כשהוא פתוח כפלאגין בתוך Cubase.");
   const pw = await projectWindow();
   if (!pw) return botErr("לא מצאתי את חלון הפרויקט של Cubase, שבו נמצא שדה הטמפו.");
-  const n = amountOf(String(text).replace(/\b(bpm|BPM)\b/g, " "));
+  let n = amountOf(String(text).replace(/\b(bpm|BPM)\b/g, " "));
   const up = / [וה]?(תעלה|תגביר|תאיץ|תזרז|תוסיף|הגבר|העלה) /.test(t), down = / [וה]?(תוריד|תנמיך|תאט|תוריד|הורד|תפחית) /.test(t);
-  const absolute = /ל[-־]?\s*\d/.test(text) || (!up && !down) || (n != null && Math.abs(n) >= 30 && !/ב[-־]?\s*\d/.test(text));
+  let absolute = /ל[-־]?\s*\d/.test(text) || (!up && !down) || (n != null && Math.abs(n) >= 30 && !/ב[-־]?\s*\d/.test(text));
+  const mul = / [וה]?(תכפיל|הכפל|להכפיל|double) /.test(t) || / פי (2|שתיים|שניים) /.test(t) ? 2 : / (ל?חצי|half|halve) /.test(t) || / [וה]?(תחלק|חלק|לחלק) .*ב-?(2|שתיים|שניים) /.test(t) ? 0.5 : null;
+  if (mul) { const rd = await tempoField(pw, "cancel"); if (rd.error) return botErr(TEMPO_ERR[rd.error]); n = rd.value * mul; absolute = true; }
   if (n == null) {
     const rd = await tempoField(pw, "cancel"), cur = rd.value;
     if (rd.error) return botErr(TEMPO_ERR[rd.error]);
@@ -5768,7 +5862,7 @@ function keyTerms(k, minor) {
 }
 function sampleRequest(t, text) {
   const app = /(ספלייס|splice)/.test(t) ? "Splice" : /(לופקלאוד|loopcloud)/.test(t) ? "Loopcloud" : null;
-  const wants = /(תביא|הבא|תמצא|מצא|תחפש|חפש|תן לי|תייבא|ייבא|import|find|search)/.test(t);
+  const wants = / [וה]?(תביא|הבא|תמצא|מצא|תחפש|חפש|תן לי|תייבא|ייבא|import|find|search)(?= )/.test(t) && !(/(לופ|loop|סייקל|cycle)/.test(t) && /(תיבות|תיבה|ברים|bars?|measures?)/.test(t));
   // a drum or sample kind is a sound to find; a bass, pad or synth alone may be an instrument, so it needs "סאמפל"/"לופ"
   const soundish = /(סאמפל|סמפל|sample|סאונד|צליל|וואן ?שוט|one ?shot|לופ|loop| [והבלמש]?(קיק|קיקים|סנר|סנייר|קלאפ|הייהט|האט|פרקשן|טום|קראש|רייד|שייקר|רייזר|סוויפ|אימפקט|ברייק|פיל|ווקאל|kick|snare|clap|hihat|perc|riser|vocal|vox|fx) )/.test(t);
   if (!(app && wants) && !(wants && soundish)) return null;
@@ -6569,7 +6663,7 @@ const isUndo = (s) => UNDO_RE.test(String(s).replace(/[.!?]+/g, " ").replace(/\s
 // A request that teaches ("כשאני אומר ... ואז ...") or asks for a macro stays whole.
 // "mute the snare and solo the kick" (live batch N16 muted both): "and" before a verb also starts a new request; in
 // Hebrew "ו" glued to a verb ("תשתיק את הסנר ותעשה סולו לקיק"), unless the second step points back ("ותטען עליו בס")
-const SEQ = /\s+(?:ואז|ואחר כך|ואחרי זה|ואחרי כן|(?:ואחר|ואחרי) (כמה|\d+|שתי|שלוש|ארבע|חמש|עשר) שניות|and then|then wait (\d+) seconds? and|and(?= (?:mute|unmute|solo|unsolo|pan|add|remove|delete|set|turn|raise|lower|play|stop|open|close|send|rename|put|make|move|bring)\b)|ו(?=(?:תשתיק|תבטל|תעשה|תשים|תכבה|תדליק|תגביר|תנמיך|תעלה|תוריד|תשלח|תפתח|תסגור|תמחק|תעיף|תוסיף|תזיז|תנגן|תעצור|תשנה|תקבע) (?!.*(?:עליו|עליה|אותו|אותה|אליו|אליה| בו | בה | לו | לה ))))\s*/i;
+const SEQ = /\s+(?:ואז|ואחר כך|ואחרי זה|ואחרי כן|(?:ואחר|ואחרי) (כמה|\d+|שתי|שלוש|ארבע|חמש|עשר) שניות|and then|then wait (\d+) seconds? and|and(?= (?:mute|unmute|solo|unsolo|pan|add|remove|delete|set|turn|raise|lower|play|stop|open|close|send|rename|put|make|move|bring)\b)|ו(?=(?:תשתיק|תבטל|תעשה|תשים|תכבה|תדליק|תגביר|תנמיך|תעלה|תוריד|תשלח|תפתח|תסגור|תמחק|תעיף|תוסיף|תזיז|תנגן|תעצור|תשנה|תקבע)(?=[\s.!?]|$)(?!.*(?:עליו|עליה|אותו|אותה|אליו|אליה| בו | בה | לו | לה ))))\s*/i;
 const SEQ_SECS = { "כמה": 3, "שתי": 2, "שלוש": 3, "ארבע": 4, "חמש": 5, "עשר": 10 };
 // two questions in one ("איפה הסמן עכשיו ומה הטמפו?", tester AD Y7: the tempo was dropped): each asked on its own, unless
 // the second points back ("מה הווליום של הסנר ומה הפאן שלו")
@@ -6686,6 +6780,17 @@ function honestGuard(t, text) {
   const has = (re) => re.test(t);
   if (CURSOR_ASK.test(t)) return () => cursorWhere();
   { const rel = cursorRel(t); if (rel) return () => cursorRelCmd(rel, text); }
+  if (/(לופ|סייקל|cycle|loop)/.test(t)) { const tr = transportRequest(t); if (tr && (tr.name === "loopShift" || tr.name === "loopSection" || (tr.name === "loopRange" && tr.fromCursor))) return () => transportCmd(tr, t); }
+  if (SONG_LEN.test(t)) return () => songLengthCmd();
+  // "תנגן מהפזמון" / "play from the drop" (tester AE10: it played from where it was, or asked): from that marker's bar
+  { const pm = t.match(/^ [וה]?(?:תנגן|נגן|play)(?: את זה| את השיר| את הפרויקט| it| the song)? (?:מ|from )-?(?:the )?(.+?) $/);
+    const sec = pm && !/\d/.test(pm[1]) && !/^(ה?התחלה|ה?תחילת|תחילה|ה?סמן|כאן|פה|start|the start|beginning|the beginning|here|the cursor|ה?לוקייטור|ה?לופ|loop|locator)/.test(pm[1]) ? sectionIn(" " + pm[1] + " ") : null;
+    if (sec) return async () => {
+      if (!sec.bar) return bot(`לא יודע איפה ${b(sec.name)}: את שמות המרקרים Copilot לא קורא מ-Cubase, ולא שמרתי מרקר בשם הזה, אז לא ניגנתי. אפשר: "תקפוץ לתיבה 17 ותנגן".`);
+      if (!(await cursorCmd(sec.bar, text, 1, true))) return;
+      bot(`הסמן בתחילת ${b(sec.name)} (תיבה ${b(sec.bar)}).`, { meta: "אומת בשדה המיקום של Cubase" });
+      return runCommand("תנגן");
+    }; }
   { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return () => cursorCmd(+cm[1], text, cm[2] ? +cm[2] : 1); }   // live batch F (a function, as every guard: live run on a00cc5c threw)
   if (has(/ [וה]?(לך|תלך|תעבור|עבור|תקפוץ|קפוץ|go|jump) (ל|אל |to )?-?(תיבה|בר|bar|מקום|מיקום) ?\d+ /) || has(/ [וה]?(לך|תלך|תעבור|תקפוץ|קפוץ) לתיבה ?\d+ /)) return say(`מעבר לתיבה מסוימת אני עוד לא עושה. ב-Cubase: לחיצה כפולה על שדה המיקום בטרנספורט, להקליד את התיבה ו-Enter, או מרקר (למשל "תלך למרקר 3").`);
   if (/^ (ביטול|cancel) $/.test(t)) return () => bot(`אין עכשיו שאלה פתוחה לבטל. כדי לבטל את הפעולה האחרונה שעשיתי: "בטל".`);
@@ -6759,7 +6864,8 @@ function honestGuard(t, text) {
     if (has(/ [וה]?(תשתיק|השתק|מיוט|mute) /)) return menu("Edit > Mute");
     // tester AB13: "תמחק את הקליפ" got the clip-volume guide
     if (has(/ [וה]?(תמחק|מחק|למחוק|תסיר|הסר|תעיף|העף|delete|remove) /)) return say(`מחיקת קליפ אני עוד לא עושה, ולא מחקתי כלום (Mackie שולט בערוצים, לא בקליפים). ב-Cubase: ללחוץ על הקליפ ואז Delete. אם מחקת בטעות: Ctrl+Z.`);
-    return say(`ווליום, הזזה או שינוי של קליפ בודד אני עוד לא עושה (Mackie שולט בערוצים, לא בקליפים), ולא נגעתי באף ערוץ. ב-Cubase: הידית בראש הקליפ, או ה-Info Line.`);
+    const what = has(/ [וה]?(תזיז|הזז|תעביר|העבר|move|nudge) /) ? "הזזה של קליפ בודד" : has(/(ווליום|volume|עוצמה|תגביר|תנמיך|gain|גיין)/) ? "ווליום של קליפ בודד" : "שינוי של קליפ בודד";
+    return say(`${what} אני עוד לא עושה (Mackie שולט בערוצים, לא בקליפים), ולא נגעתי באף ערוץ. ב-Cubase: ${has(/ [וה]?(תזיז|הזז|תעביר|העבר|move|nudge) /) ? "לגרור את הקליפ, או לשנות את ה-Start שלו ב-Info Line" : "הידית בראש הקליפ, או ה-Info Line"}.`);
   }
   if (has(/ (התוכן|תוכן|content) (בתוך|של) ה?(אירוע|קטע|event) /)) return say(`הזזה של התוכן בתוך אירוע אני עוד לא עושה. ב-Cubase: Ctrl+Alt וגרירה בתוך האירוע.`);
   if (has(/ [וה]?(תזיז|הזז|move) (את )?ה?(סמן|קרסר|cursor) /)) return say(`הזזה של הסמן אני עושה לתחילת תיבה, למשל: ${b("תזיז את הסמן לתיבה 9")}.`);
@@ -7191,7 +7297,7 @@ async function runCommand(text, opts = {}) {
         if (hit) { logLine("route", `"${text}": the marker ${hit.name} at bar ${hit.bar}`);
           if (await cursorCmd(hit.bar, text, 1, true)) bot(`הסמן בתחילת תיבה ${b(hit.bar)}, שם הוספתי את המרקר ${b(hit.name)}. אם הזזת או מחקת אותו ב-Cubase, את זה אני לא רואה.`, { meta: "אומת בשדה המיקום של Cubase" });
           return; }
-        if (SECTION_RE.test(" " + jm[1] + " ")) return bot(`לא יודע איפה ${b(jm[1])}: את שמות המרקרים Copilot לא קורא מ-Cubase, ולא שמרתי מרקר בשם הזה. אפשר: "תקפוץ למרקר הבא", "תקפוץ לתיבה 33", או "תוסיף מרקר בשם ${jm[1].replace(/^ה/, "")} בתיבה 33" ואז אזכור אותו.`);
+        if (SECTION_RE.test(" " + jm[1] + " ")) return bot(`לא יודע איפה ${b(jm[1])}: את שמות המרקרים Copilot לא קורא מ-Cubase, ולא שמרתי מרקר בשם הזה. אפשר: "תקפוץ למרקר הבא", או לשים את הסמן בתחילת הקטע ולכתוב "תוסיף מרקר בשם ${jm[1].replace(/^ה/, "")}", ואז אזכור אותו.`);
       } }
     if (/(מרקרים|markers)/.test(t) && /^ (?:אילו|איזה|מה|כמה|תראה|הראה|תציג|הצג|תגיד|רשימת|רשימה|what|which|show|list|how many|tell)/.test(t) && !/ [וה]?(תוסיף|הוסף|תמחק|מחק|תשים|תסיר|תעיף|add|delete|remove|open|תפתח|פתח) /.test(t)) {
       const names = Object.values(P.markerNames).sort((x, y) => x.bar - y.bar);

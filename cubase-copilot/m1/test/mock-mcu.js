@@ -359,10 +359,12 @@
       // Locate Next / Previous Marker: the cursor to the nearest marker after / before it (it stays when there is none)
       else if (n === 0x5A || n === 0x58) { var key = function (p) { return ((p[0] * 16 + p[1]) * 16 + p[2]) * 1000 + p[3]; }, cur = key(S.pos || [1, 1, 1, 0]);
         var ms = (S.markers || []).filter(Array.isArray).slice().sort(function (a, b) { return key(a) - key(b); });
-        var to = n === 0x5A ? ms.find(function (p) { return key(p) > cur; }) : ms.filter(function (p) { return key(p) < cur; }).pop();
+        // as Cubase (tester AE06b): past the last marker "next" wraps to the first one, before the first "previous" goes to the start
+        var to = n === 0x5A ? ms.find(function (p) { return key(p) > cur; }) || ms[0] : ms.filter(function (p) { return key(p) < cur; }).pop() || [1, 1, 1, 0];
         if (to) S.pos = to.slice(); }
       else if (n === 0x4A || n === 0x4B) { var k = n === 0x4A ? "autoRead" : "autoWrite", sl = selected(), list = S.shift ? S.tracks : sl ? [sl] : []; var v = !(sl && sl[k]); list.forEach(function (x) { x[k] = v; }); }
-      else if (n === 0x54 || n === 0x55) { if (S.shift) S[n === 0x54 ? "leftLoc" : "rightLoc"] = S.pos ? S.pos.slice() : [1, 1, 1, 0]; else { S.cursor = S[n === 0x54 ? "leftLoc" : "rightLoc"] || 0; if (Array.isArray(S.cursor)) S.pos = S.cursor.slice(); } }
+      // a new project's locators: bars 1 and 5 (Copilot reads them by locating there)
+      else if (n === 0x54 || n === 0x55) { if (S.shift) S[n === 0x54 ? "leftLoc" : "rightLoc"] = S.pos ? S.pos.slice() : [1, 1, 1, 0]; else { S.cursor = S[n === 0x54 ? "leftLoc" : "rightLoc"] || (n === 0x54 ? [1, 1, 1, 0] : [5, 1, 1, 0]); if (Array.isArray(S.cursor)) S.pos = S.cursor.slice(); } }
       else if (n === 0x47) { var r = S.redo.pop(); if (r) { S.undo.push(r); if (r.type === "add") S.tracks.push(r.t); if (r.type === "del") S.tracks.splice(S.tracks.indexOf(r.t), 1); } }
       S.offset = Math.min(S.offset, maxOff());
       feedback(); return;
@@ -721,6 +723,7 @@
       // Duplicate Tracks: "<name> (D)" right below the selected track (tester, Cubase 11)
       if (it.path === "Project > Duplicate Tracks") { var src = selected(); if (src && S.tracks.indexOf(src) >= 0) { var d = mk(src.name + " (D)", src.kind); S.tracks.splice(S.tracks.indexOf(src) + 1, 0, d); S.undo.push({ type: "add", t: d }); } }
       if (/^Project > Add Track > (Folder|Marker|Arranger|Chord|Signature|Tempo|Transpose|Video|Ruler)$/.test(it.path)) S.addTrackMenu = it.path;   // opens the Add Track dialog
+      if (it.path === "Transport > Transport Commands > Go to Project End") S.pos = (S.projectEnd || [9, 1, 1, 0]).slice();
       if (it.path === "Edit > Undo") { S.menuUndos = (S.menuUndos || 0) + 1; var u = S.undo.pop(); if (u && u.type === "special") S.special.pop(); if (u && u.type === "marker" && S.markers) S.markers.pop(); if (u && u.type === "folder") S.folders.pop();
         if (u) { if (u.type === "add" && S.tracks.indexOf(u.t) >= 0) S.tracks.splice(S.tracks.indexOf(u.t), 1); if (u.type === "del") S.tracks.splice(u.idx, 0, u.t); if (u.type === "delmany") u.list.forEach(function (e) { S.tracks.splice(e.idx, 0, e.t); }); S.redo.push(u); feedback(true); } }   // as Mackie's UNDO (tester Y10: Duplicate Tracks undone)
       // Move Selected Tracks to New Folder: a folder track (no mixer channel, so not on the Mackie strips) holding them
