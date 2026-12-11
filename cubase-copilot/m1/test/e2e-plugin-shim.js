@@ -2082,6 +2082,32 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       if (/הסמן עבר/.test(said)) throw new Error("cursor lines on the way: " + said);
       await sayWait("תכבה את הלופ", /כבוי/); }
   });
+  await check("live batch T: 'open <channel>' opens that channel (no synth or effect guessed, a name Mackie cut without its space too), 'make it louder' raises, 'how many muted' counts, the selected channel's number counts from 1", async () => {
+    const T = (n) => page.evaluate((x) => window.__mcu.byName(x), n);
+    const n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await sayWait("תפתח את הקיק", /פתחתי את Channel Settings של Kick \(ערוץ 1\)/);
+    await sayWait("תסגור אותו", /סגרתי את Channel Settings של Kick/);
+    await page.evaluate(() => { window.__mcu.S.tracks.push(window.__mcu.mk("HSSE Main", "audio")); window.__mcu.feedback(true); });
+    try {
+      await sayWait("אילו ערוצים יש בפרויקט?", /HSSEMa/);
+      await sayWait("תפתח את HSSE Main", /פתחתי את Channel Settings של HSSEMa/);
+      await sayWait("תסגור אותו", /סגרתי את Channel Settings/);
+      await sayWait("תשתיק את HSSE Main", /HSSEMa: mute = On/);
+      await sayWait("כמה ערוצים מושתקים?", /ערוץ אחד מושתק: HSSEMa/);
+      await sayWait("תבטל מיוט ל-HSSE Main", /HSSEMa: mute = Off/);
+    } finally {
+      await page.evaluate(() => { const S = window.__mcu.S; const i = S.tracks.findIndex((t) => t.name === "HSSE Main"); if (i >= 0) S.tracks.splice(i, 1); window.__mcu.feedback(true); });
+      await sayWait("אילו ערוצים יש בפרויקט?", /Kick/);
+    }
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("a track was added");
+    { const f0 = (await T("Snare")).fader;
+      await sayWait("תעשה את הסנר יותר חזק", /Snare: .*→/);
+      if (!((await T("Snare")).fader > f0)) throw new Error("the Snare didn't go up");
+      await sayWait("בטל", /ביטלתי/); }
+    await sayWait("תבחר את ערוץ הסנר", /Snare: select = On/);
+    { const k = await page.evaluate(() => window.__copilot.P.channels.findIndex((c) => c.title === "Snare") + 1);
+      await sayWait("איזה ערוץ נבחר?", new RegExp(`נבחר: Snare \\(ערוץ ${k}\\)`)); }
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
