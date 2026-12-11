@@ -2313,6 +2313,49 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     { const iso = await page.evaluate(() => { const m = [...document.querySelectorAll(".msg.bot")].filter((x) => /←/.test(x.textContent)).pop(); return m ? [...m.querySelectorAll("bdi")].map((x) => x.textContent) : null; });
       if (iso && !iso.some((x) => /^[A-Za-z]/.test(x))) throw new Error("no English part isolated: " + JSON.stringify(iso)); }
   });
+  await check("batch AD fixes: a loop 'between bars 5 and 13', each locator at its own bar (and left after right refused), 'where is the cursor?' alone and with the tempo, a question that points back, which markers, the next marker's bar, a named marker forgotten by its undo, closing Channel Settings by name", async () => {
+    const st0 = await page.evaluate(() => { const s = window.__mcu.S; return { cyc: !!s.cycle, n: (s.markers || []).length, l: s.leftLoc, r: s.rightLoc }; });
+    const newMsgs = async (k) => page.evaluate((n) => [...document.querySelectorAll(".msg.bot")].slice(n).map((m) => m.textContent).join(" ‖ "), k);
+    try {
+      await sayWait("תשים את הלופ בין תיבה 5 ל-13", /לוקייטורים 5\.1\.1\.0 – 13\.1\.1\.0/);
+      await sayWait("תשים לוקייטור שמאלי בתיבה 5 וימני בתיבה 13", /השמאלי בתחילת תיבה 5 \(5\.1\.1\.0\) והימני בתחילת תיבה 13 \(13\.1\.1\.0\)/);
+      { const s = await page.evaluate(() => [window.__mcu.S.leftLoc, window.__mcu.S.rightLoc]);
+        if (JSON.stringify(s) !== JSON.stringify([[5, 1, 1, 0], [13, 1, 1, 0]])) throw new Error("locators " + JSON.stringify(s)); }
+      await sayWait("תשים לוקייטור שמאלי בתיבה 13 וימני בתיבה 5", /צריך להיות לפני הימני/);
+      { const s = await page.evaluate(() => [window.__mcu.S.leftLoc, window.__mcu.S.rightLoc]);
+        if (JSON.stringify(s) !== JSON.stringify([[5, 1, 1, 0], [13, 1, 1, 0]])) throw new Error("a refused request moved the locators " + JSON.stringify(s)); }
+      await sayWait("תחזיר את הלוקייטורים להתחלה", /שני הלוקייטורים עכשיו בתחילת תיבה 1 /);
+      await sayWait("תקפוץ לתיבה 2", /תיבה 2/);
+      await sayWait("where is the cursor?", /הסמן בתחילת תיבה 2 \(2\.1\.1\.0\)/);
+      { const k = await page.locator(".msg.bot").count();
+        await sayWait("איפה הסמן עכשיו ומה הטמפו?", /הטמפו עכשיו/);
+        if (!/הסמן בתחילת תיבה 2/.test(await newMsgs(k))) throw new Error("the cursor part was dropped: " + (await newMsgs(k))); }
+      { const k = await page.locator(".msg.bot").count();
+        await sayWait("מה הווליום של הסנר ומה הפאן שלו?", /הפאן של Snare/);
+        if (!/Snare: ≈?-?[\d.]+ dB|Snare: -∞/.test(await newMsgs(k))) throw new Error("the volume part was dropped: " + (await newMsgs(k))); }
+      await sayWait("אילו מרקרים יש?", /(המרקרים שהוספתי עם שם|את רשימת המרקרים Copilot לא קורא)[\s\S]*Project ← Markers/);
+      { const k = await page.locator(".msg.bot").count();
+        await page.locator(".msg.bot button", { hasText: "לא צריך" }).last().click();
+        await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /בסדר/.test(m.textContent)), k, { timeout: 15000 }); }
+      await sayWait("תוסיף מרקר בשם ורס בתיבה 3", /זכרתי אותו: "תקפוץ לורס" יעביר את הסמן לתיבה 3/);
+      await sayWait("תקפוץ לתיבה 2", /תיבה 2/);
+      await sayWait("תקפוץ למרקר הבא", /עברתי למרקר הבא: הסמן בתחילת תיבה 3 \(3\.1\.1\.0\)\. זה המרקר ורס/);
+      await sayWait("אילו מרקרים יש?", /המרקרים שהוספתי עם שם:[\s\S]*ורס \(תיבה 3\)/);
+      { const k = await page.locator(".msg.bot").count();
+        await page.locator(".msg.bot button", { hasText: "לא צריך" }).last().click();
+        await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => /בסדר/.test(m.textContent)), k, { timeout: 15000 }); }
+      // "בטל" until the marker's add is undone (a cursor move may be the last step before it)
+      for (let i = 0; i < 3 && (await page.evaluate(() => Object.values(window.__copilot.P.markerNames).some((x) => x.name === "ורס"))); i++) await sayWait("בטל", /ביטלתי/);
+      if ((await page.evaluate(() => (window.__mcu.S.markers || []).length)) !== st0.n) throw new Error("the marker's undo left it in Cubase");
+      await sayWait("תקפוץ לורס", /לא יודע איפה ורס/);
+      await sayWait("תפתח את הגדרות הערוץ של הבס", /פתחתי את Channel Settings של Bass/);
+      await sayWait("תסגור את ה-Channel Settings", /סגרתי את Channel Settings של Bass/);
+      await sayWait("תסגור את ה-Channel Settings", /אין חלון Channel Settings פתוח/);
+    } finally {
+      await page.evaluate((st) => { const s = window.__mcu.S; (s.markers || []).splice(st.n); s.undo = s.undo.filter((u) => u.type !== "marker"); s.leftLoc = st.l; s.rightLoc = st.r; s.pos = [1, 1, 1, 0]; }, st0);
+      if ((await page.evaluate(() => !!window.__mcu.S.cycle)) !== st0.cyc) await sayWait(st0.cyc ? "תפעיל לופ" : "תכבה את הלופ", /Cycle/);
+    }
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
