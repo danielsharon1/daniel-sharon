@@ -2303,7 +2303,9 @@ async function rename(ch, name) {
   }
   if (!drv.caps.rename) {
     if (drv.select) await drv.select(ch);
-    return bot(`ב-Cubase 11 אין דרך לשנות שם מבחוץ. סימנתי את ${b(nameOf(ch))}:`, { card: guideCard([`לחיצה כפולה על שם הערוץ ברשימת הערוצים`, `להקליד ${b(name)} וללחוץ Enter`]) });
+    // after a failed try inside Cubase, not "no way" (live batch Q setup: the window closed by itself, the other renames worked)
+    const tried = native.available() && drv.kind === "mackie";
+    return bot(`${tried ? "הפעם לא הצלחתי לשנות את השם בעצמי, אז אפשר ידנית." : "שינוי שם Copilot עושה רק כשהוא פתוח כפלאגין בתוך Cubase."} סימנתי את ${b(nameOf(ch))}:`, { card: guideCard([`לחיצה כפולה על שם הערוץ ברשימת הערוצים`, `להקליד ${b(name)} וללחוץ Enter`]) });
   }
   const r = await drv.rename(ch, name);
   if (!r.ok) return botErr(`שינוי השם נכשל: ${esc(r.error)}`);
@@ -7043,10 +7045,11 @@ async function runCommand(text, opts = {}) {
     }
     // "תפתח את הקיק" offered the synth One and "תפתח את ה-HSSE" two Ozone plug-ins (live batch T08): a channel named by
     // itself is that channel, its synth's window for an instrument channel, else its Channel Settings
-    { const om = t.match(/^ (?:ו)?(?:תפתח|פתח|תפתחי|open) (?:לי )?(?:את |the )?(.+?) $/);
+    // only "את ה…" / "the …": "תפתח ווקאל" is a new track named Vocal (Daniel 2), not the Vocal Chop there
+    { const om = t.match(/^ (?:ו)?(?:תפתח|פתח|תפתחי|open) (?:לי )?(?:את |the )(.+?) $/);
       const obj = om ? " " + om[1] + " " : null;
       if (obj && !/ (ערוץ|ערוצי|טראק|track|channel|חלון|window|editor|עורך|חדש|חדשה|new) /.test(obj) && !INST_KEYWORD.test(obj) && !catOf(withoutChannelName(obj)) && !literalEffect(om[1])
-        // "תפתח זברה" is a new Zebra track, as before; "תפתח את הזברה" the one there (existingSynthAsk below)
+        // "תפתח את זברה" is a new Zebra track, as before; "תפתח את הזברה" the one there (existingSynthAsk below)
         && !(instrumentInText(obj) && !/ (את ה|the )/.test(t))) {
         if (!P.channels.length || now() - refreshedAt > 3000) await refreshChannels();
         const f = fullNameHit(obj) || findChannels(obj), chs = Array.isArray(f) ? f : [];
