@@ -50,4 +50,13 @@ Built and checked on the simulated Cubase (e2e checks "play the loop", "play onl
   - "כמה רוורב יש על הווקאל?". Expect: "… שולח ל-FX1-Ro ב-Send 1: Level -6.00 dB" (the value as the MixConsole send shows it), and nothing changed.
   - "תוריד את הרוורב מהווקאל" → "לכבות את ה-Send". Expect: the send's power button off in the MixConsole; then "בטל" turns it on again.
 
+## Batch AH, not yet run (build after 5f22df9)
+
+Built and checked on the simulated Cubase (e2e checks "notes, markers and the project", "closing all plug-in windows", "bypass spelt 'בייפס'"). Only what the mock can't show is here. Do not run "תשמור" in any form: testers never save.
+
+- AH01, the project's name: open a saved copy of a project. "מה השם של הפרויקט?". Expect: "הפרויקט הפתוח: <name>", the name exactly as the project window's title bar shows it. Change a fader by hand (the project is now modified) and ask again: write down whether the title gains a mark (such as "*") and whether the reply still shows the bare name.
+- AH02, closing plug-in windows: open the windows of two inserts on two channels (for example a Compressor and a delay), with Copilot's window open as usual. "תסגור את כל החלונות של הפלאגינים". Expect: both plug-in windows close, Copilot's window stays open, reply "סגרתי 2 חלונות פלאגינים: …". If an instrument's window (a VST Instrument's own window) is open too, write down its window title and whether it closed.
+- AH03, velocity: select one MIDI part with notes of different velocities. "תעשה Fixed Velocity לתווים". Expect: every note gets the Insert Velocity value (Key Editor's velocity lane), Edit History "Fixed Velocity"; then Ctrl+Z. "תעלה את הווליסיטי של התווים" should open the MIDI > Functions > Velocity window; close it with Cancel.
+- AH04, a group named in Hebrew: create a Group channel named "Drums" by hand. "תעביר את הקלאפ לגרופ של התופים" (any audio channel instead of the Clap). Expect: the channel's Output Routing in the MixConsole shows Drums; reply "Output של …: Stereo → Drums". Then "תחזיר את הקלאפ ל-Stereo Out" puts it back.
+
 Mock candidates (no real Cubase needed): AF02's wording, AF03's reply text, and AF04's labels can be checked against the mock once it models the behaviour listed in M1-live-run-62.md, "Cubase behaviour seen, for the mock".

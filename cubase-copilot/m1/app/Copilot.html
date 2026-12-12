@@ -4178,6 +4178,19 @@ function presetRequest(t, text) {
 }
 // The plug-in window a preset is for: one Copilot just opened ("בו", "עליו"), or an open window of the named plug-in.
 const pluginWindows = async () => ((await native.windows()) || []).filter((w) => / - /.test(w) && !/^(Cubase|MixConsole|Channel Settings|Add Track|Results)/.test(w) && !/ - Copilot$/i.test(w));   // live run 46: Copilot's own window counted, so a lone synth window wasn't taken
+// "תסגור את כל החלונות של הפלאגינים" (mock probe: not learned; Window > Close All Plug-in Windows would close Copilot's
+// own window too): each open plug-in window but Copilot's, closed by its title, then the list read again
+async function closePluginWindowsCmd() {
+  if (!native.available()) return bot("את חלונות הפלאגינים אני לא רואה כאן. ב-Cubase: Window ← Close All Plug-in Windows (זה סוגר גם את החלון של Copilot).");
+  const wins = await pluginWindows();
+  if (!wins.length) return bot("אין חלון פלאגין פתוח, חוץ מהחלון של Copilot.", { meta: "נקרא מרשימת החלונות" });
+  for (const w of wins) { await native.close(w).catch(() => null); await sleep(150); }
+  await sleep(300);
+  const left = (await pluginWindows()).filter((w) => wins.includes(w)), shut = wins.filter((w) => !left.includes(w));
+  const nm = (w) => b(w.replace(/^.*? - /, ""));
+  if (!shut.length) return bot(`לא הצלחתי לסגור את חלונות הפלאגינים (${wins.map(nm).join(", ")}). ב-Cubase: ה-X בפינת כל חלון.`, { err: true });
+  bot(`סגרתי ${shut.length === 1 ? "חלון פלאגין אחד" : shut.length + " חלונות פלאגינים"}: ${shut.map(nm).join(", ")}. החלון של Copilot נשאר פתוח.${left.length ? ` לא נסגרו: ${left.map(nm).join(", ")}.` : ""}`, { meta: "אומת ברשימת החלונות" });
+}
 async function presetTarget(t, text) {
   const wins = await pluginWindows();
   const pluginOf = (w) => w.replace(/^.*? - /, "");
@@ -4508,7 +4521,7 @@ const MENU_HE = [
   [/ (לגאטו|legato) /, "MIDI > Functions > Legato", "edit"],
   [/ (אורך קבוע|fixed length) /, "MIDI > Functions > Fixed Lengths", "edit"],
   [/ (וולוסיטי קבוע|fixed velocity) /, "MIDI > Functions > Fixed Velocity", "edit"],
-  [/ (וולוסיטי|ווילוסיטי|וילוסיטי|velocity) /, "MIDI > Functions > Velocity...", "dialog"],
+  [/ (וולוסיטי|ווילוסיטי|וילוסיטי|ווליסיטי|וליסיטי|ולוסיטי|וולסיטי|velocity) /, "MIDI > Functions > Velocity...", "dialog"],
   [/ (תמחק כפולים|delete doubles|תווים כפולים) /, "MIDI > Functions > Delete Doubles", "edit"],
   [/ (תמחק חפיפות|delete overlaps) /, "MIDI > Functions > Delete Overlaps (mono)", "edit"],
   [/ (תבאנס מידי|bounce midi) /, "MIDI > Bounce MIDI", "edit"],
@@ -4590,7 +4603,6 @@ const MENU_HE = [
   [/ (וידאו פלייר|video player) /, "Studio > Video Player", "view"],
   // Workspaces / Window
   [/ (וורקספייס חדש|add workspace|תשמור את הפריסה) /, "Workspaces > Add Workspace", "dialog"],
-  [/ (תסגור את כל חלונות הפלאגינים|close all plug-?in windows|תסגור את כל הפלאגינים) /, "Window > Close All Plug-in Windows", "view"],
   [/ (תראה את חלונות הפלאגינים|show plug-?in windows) /, "Window > Show Plug-in Windows", "view"],
   [/ (סייקל|cycle)|(תדליק|תכבה|תפעיל|תבטל) (את ה)?(לופ|לופים) /, "Transport > Transport Commands > Cycle", "toggle"],
 ];
@@ -5388,7 +5400,7 @@ function eqRequest(t, text) {
   if (/ [וה]?(תאפס|אפס|reset|flat|תיישר) |(תחזיר|תחזור|החזר|להחזיר) .*(לאפס|ל-?0|לשטוח|למצב (ה)?התחלתי|למצב (ה)?רגיל) /.test(t)) return { reset: true };
   const up = / [וה]?(תעלה|העלה|תגביר|הגבר|בוסט|boost|תוסיף) /.test(t), down = / [וה]?(תוריד|הורד|תחתוך|חתוך|קאט|cut|תנמיך|הנמך) /.test(t);
   if (!dbM && (band || freq) && / [וה]?(תדליק|הדלק|תפעיל|הפעל) /.test(t)) return { band, freq, on: true };
-  if (!dbM && / [וה]?(תכבה|כבה|תעקוף|עקוף|bypass) /.test(t)) return band || freq ? { band, freq, on: false } : { allOff: true };
+  if (!dbM && / [וה]?(תכבה|כבה|תעקוף|עקוף|bypass|ביפאס|בייפס|ביפס) /.test(t)) return band || freq ? { band, freq, on: false } : { allOff: true };
   if (!dbM && rangeBand) return { band, freq, gain: { delta: down ? -3 : 3 }, guessed: true };   // "ב-3 dB" said in the reply
   if (!dbM) return band || freq ? { band, freq, ask: true } : null;
   const n = Math.abs(parseFloat(dbM[1])), abs = new RegExp("ל-?\\s*" + reEsc(dbM[1])).test(String(text));
@@ -7423,7 +7435,8 @@ async function runCommand(text, opts = {}) {
         for (const nm of names) await runCommand(`${m[1].trim() || "תוסיף"} ערוץ${m[3] || ""}${m[4] || ""} בשם ${nm}`, { ...opts, everyday: true });
         return; } }
     // "תוריד את הווילוסיטי של התווים ב-10" (K/B05: taken for a channel's volume): the notes' velocity, in Cubase's window
-    if (/(וולוסיטי|ווילוסיטי|וילוסיטי|velocity)/i.test(s0)) return menuCmd({ path: "MIDI > Functions > Velocity...", kind: "dialog", danger: false, where: "MIDI > Functions > Velocity" }, text);
+    if (/(fixed velocity|(וולוסיטי|ווילוסיטי|וילוסיטי|ווליסיטי|וליסיטי|ולוסיטי|וולסיטי) (קבוע|אחיד))/i.test(s0)) return menuCmd({ path: "MIDI > Functions > Fixed Velocity", kind: "edit", danger: false }, text);
+    if (/(וולוסיטי|ווילוסיטי|וילוסיטי|ווליסיטי|וליסיטי|ולוסיטי|וולסיטי|velocity)/i.test(s0)) return menuCmd({ path: "MIDI > Functions > Velocity...", kind: "dialog", danger: false, where: "MIDI > Functions > Velocity" }, text);
     // "תפתח את ה-Key Editor" (K/B06: "ה-key" was taken for a synth)
     if (/(?:^|\s)ה?-?key editor\b/i.test(s0)) return again(s0.replace(/ה?-?key editor/i, "קי אדיטור"), "Key Editor");
   }
@@ -7478,7 +7491,7 @@ async function runCommand(text, opts = {}) {
   { const cn = text.match(/^\s*(?:תקרא|קרא|לקרוא) (?:ל|את ה?)-?(\S+(?: \S+)?)\s+(?:["״']([^"״']+)["״']|([A-Za-z][A-Za-z0-9 _\-().]*?))\s*$/);
     if (cn) { const f = findChannels(norm(" " + cn[1] + " ")); if (Array.isArray(f) && f.length === 1) return withTarget(norm(" " + cn[1] + " "), "לשנות שם", (chs) => rename(chs[0], (cn[2] || cn[3]).trim())); } }
   { const rn = text.match(/^\s*(?:תשנה|שנה|תחליף|החלף|לשנות) (?:את )?ה?שם (?:של |ל)?(.+?)\s+ל-?\s*["״']?([^"״']+?)["״']?\s*$/);
-    if (rn && !/^(ערוצים|כל)\b/.test(rn[1])) return withTarget(norm(" " + rn[1] + " "), "לשנות שם", (chs) => rename(chs[0], rn[2].trim())); }
+    if (rn && !/^(ערוצים|כל)\b/.test(rn[1]) && !/^ה?-?(מרקר|marker)/.test(rn[1])) return withTarget(norm(" " + rn[1] + " "), "לשנות שם", (chs) => rename(chs[0], rn[2].trim())); }
   // sound cards and MIDI controllers: Windows' own lists, with or without Cubase's Mackie link
   let hwReq = hardwareRequest(t);
   // a device by name before any scan ("איך אני מחבר את V49?" first thing after loading, live): scan, then look again
@@ -7561,6 +7574,40 @@ async function runCommand(text, opts = {}) {
     if (/ [וה]?(תמחק|מחק|תסיר|הסר|תעיף|העף|תוריד|הורד|delete|remove) .*(מרקר|מרקרים|marker|markers) /.test(t) && !/ (ערוץ|טרק|טראק|track) (ה)?(מרקר|marker)/.test(t))
       return ask(`מחיקת מרקר Copilot עוד לא עושה, ולא מחקתי כלום. ב-Cubase: ${b("Project ← Markers")} (Ctrl+M), לבחור את המרקר וללחוץ Delete. מרקר שהוספתי עכשיו אפשר גם לבטל עם "בטל".`,
         [["open", "לפתוח את חלון המרקרים"], ["-", "לא צריך"]], (v) => (v === "open" ? menuCmd({ path: "Project > Markers", kind: "view" }, "") : bot("בסדר.")));
+    if (/ [וה]?(תסגור|סגור|לסגור|close) /.test(t) && /(פלאגין|פלאגינים|פלגין|פלגינים|plug-?ins?|אפקטים|סינתים)/.test(t) && /( כל | all |חלונות|windows)/.test(t) && !/(קופיילוט|copilot)/.test(t))
+      return closePluginWindowsCmd();
+    // "תעשה הייד לערוצים הריקים" listed the channels (mock probe): hiding a track is in the project window's Visibility tab
+    if (/ [וה]?(תסתיר|הסתר|להסתיר|הייד|hide) /.test(t) && !/(אוטומציה|automation|פלאגין|plug|חלון|window|מיקסר|mixer)/.test(t) && (/(ערוץ|ערוצים|ערוצי|טרק|טרקים|טראק|track|channel)/.test(t) || (() => { const f = findChannels(t); return Array.isArray(f) && f.length > 0; })()))
+      return bot(`הסתרת ערוצים Copilot עוד לא עושה, ולא שיניתי כלום. ב-Cubase: באזור השמאלי של חלון הפרויקט, בלשונית ${b("Visibility")}, להוריד את הסימון ליד כל ערוץ שרוצים להסתיר.${/(ריק|empty)/.test(t) ? ` ואם הכוונה למחוק את הערוצים הריקים: "תמחק את הערוצים הריקים" (אשאל קודם).` : ""}`, { meta: "הנחיה · לא שיניתי כלום" });
+    // "תעביר את הבס לגרופ של התופים" (mock probe: not learned): a group named in Hebrew is the Group channel of that name, or the only one
+    { const gm = t.match(/^ [וה]?(?:תעביר|העבר|להעביר|תנתב|נתב|לנתב|תוציא|הוצא|route|move) (?:את )?(?:the )?(.+?) (?:ל|אל |to )-?(?:ה|the )?(?:ערוץ |channel )?(?:ה)?(?:גרופ|קבוצה|קבוצת|group)(?: של| of)?(?: the)?(?: (.+?))? $/);
+      if (gm && !/[A-Za-z0-9]/.test(gm[2] || "") && !/(סנד|send)/.test(t)) {
+        const groups = P.channels.filter((c) => kindOfCh(c) === "group"), nm = (gm[2] || "").trim(), src = " " + gm[1] + " ";
+        const srcChs = (() => { const f = findChannels(src); return Array.isArray(f) ? f : []; })();
+        // a channel named so (Mackie doesn't say a track's type: Cubase itself refuses one that's no output), a known Group first
+        let hit = groups;
+        if (nm) { const f = findChannels(" " + nm + " "), fa = Array.isArray(f) ? f.filter((c) => !srcChs.includes(c)) : [], fg = fa.filter((c) => groups.includes(c)); hit = fg.length ? fg : fa.length === 1 ? fa : []; }
+        const to = (g) => routingCmd({ page: 1, label: "Output", want: { value: g.title } }, src);
+        if (hit.length === 1) { logLine("route", `"${text}": output to the group ${hit[0].title}`); return to(hit[0]); }
+        if (!groups.length) return bot(nm ? `לא מצאתי Group בשם ${b(nm)}, אז לא שיניתי את היציאה של ${b(gm[1])}. אם יש כזה, אפשר לכתוב את השם שלו כמו ב-Cubase ("תנתב את ${esc(gm[1])} לגרופ Drums"). אם אין: "תוסיף ערוץ גרופ בשם Drums".`
+          : `לא מצאתי בפרויקט ערוץ Group, אז לא שיניתי את היציאה של ${b(gm[1])}. אם יש, אפשר לכתוב את השם שלו כמו ב-Cubase ("תנתב את ${esc(gm[1])} לגרופ Drums"). אם אין: "תוסיף ערוץ גרופ בשם Drums".`);
+        const opts = (hit.length ? hit : groups).slice(0, 8);
+        return ask(`${nm && !hit.length ? `לא מצאתי Group בשם ${b(nm)}. ` : ""}לאיזה Group לנתב את ${b(gm[1])}?`, opts.map((g) => [g.title, nameOf(g)]).concat([["-", "ביטול"]]),
+          (v) => { const g = opts.find((x) => x.title === v); return g ? to(g) : bot("בסדר, לא שיניתי כלום."); });
+      } }
+    // "תשנה את השם של המרקר לפזמון 2" asked which channel to rename (mock probe): a marker's name is changed in the Markers window
+    if (/(מרקר|marker)/.test(t) && / [וה]?(תשנה|שנה|לשנות|תחליף|החלף|change) .*(שם|name)| rename /.test(t) && !/ (ערוץ|טרק|טראק|track|channel) /.test(t))
+      return ask(`שינוי שם של מרקר Copilot עוד לא עושה, ולא שיניתי כלום. ב-Cubase: ${b("Project ← Markers")} (Ctrl+M), לחיצה כפולה על השם בעמודה Description, ולהקליד את השם החדש.`,
+        [["open", "לפתוח את חלון המרקרים"], ["-", "לא צריך"]], (v) => (v === "open" ? menuCmd({ path: "Project > Markers", kind: "view" }, "") : bot("בסדר.")));
+    // "מה השם של הפרויקט?" listed the channels (mock probe): the name in the project window's title
+    if (/^ (?:מה|איך|איזה|what|whats|what's|how) /.test(t) && /(שם|קוראים|name|called)/.test(t) && /(פרויקט|פרוייקט|project|שיר|song)/.test(t) && !/(ערוץ|טרק|track|channel|מרקר|marker|פלאגין|plugin)/.test(t)) {
+      const w = native.available() ? ((await native.windows()) || []).find((x) => /^Cubase .*Project - /.test(x)) : null;
+      const nm = w ? w.replace(/^Cubase .*Project - /, "").replace(/\s*\*$/, "").trim() : "";
+      return nm ? bot(`הפרויקט הפתוח: ${b(nm)} (מהכותרת של חלון הפרויקט ב-Cubase).`, { meta: "נקרא מהחלון" })
+        : bot(`את השם של הפרויקט לא הצלחתי לקרוא: לא מצאתי את חלון הפרויקט של Cubase. השם מופיע בשורת הכותרת של החלון.`);
+    }
+    // "תשמור את הפרויקט" (mock probe: "not learned"): the same save as a bare "תשמור" (Mackie SAVE, File > Save)
+    if (/^ [וה]?(?:תשמור|שמור|לשמור|save)(?: את)?(?: the)?(?: ה)?(?:פרויקט|פרוייקט|שיר|project|song)(?: עכשיו| now)? $/.test(t)) { logLine("he", `"${text}" → "תשמור" (save the project)`); return runCommand("תשמור", { ...opts, everyday: true }); }
     // "תוריד את הפייד מהקליפ" lowered the Clap's fader (the mock of the tester's exploration): fades are the events', Audio > Remove Fades
     if (/ [וה]?(תוריד|הורד|תמחק|מחק|תסיר|הסר|תעיף|העף|תבטל|בטל|remove|delete) .*(פייד|פיידים|פיד|fade|fades) /.test(t) && !/ (פייד|fade) (אין|אאוט|in|out) (עד|ל|to) /.test(t))
       return menuCmd({ path: "Audio > Remove Fades", kind: "edit" }, text);
@@ -7622,7 +7669,7 @@ async function runCommand(text, opts = {}) {
     const cat0 = catOf(withoutChannelName(t));
     if (/^\s*(תנגן|נגן|play|פליי)\s*$/.test(t)) { const r = await drv.command("play"); return bot(r.ok === false ? "שלחתי ניגון, אבל Cubase לא אישר." : "ניגון."); }
     if (/^\s*(עצור|תעצור|stop|סטופ)\s*$/.test(t)) { if (native.available()) window.__copilotNative("preview", { path: "" }).catch(() => null); await drv.command("stop"); return bot("עצרתי."); }
-    if (/^\s*(תשמור|שמור|save)\s*$/.test(t)) { await drv.command("save"); return bot("שמרתי את הפרויקט."); }
+    if (/^\s*(תשמור|שמור|save)\s*$/.test(t)) { await drv.command("save"); return bot("שמרתי את הפרויקט (כמו Ctrl+S ב-Cubase).", { meta: "כפתור SAVE של Mackie" }); }
     if (/^\s*(תקליט|הקלט|record)\s*$/.test(t)) {
       // which channels are armed, read from their REC lights first (live batch N10: nothing said none was)
       let armed = null;
@@ -7749,7 +7796,7 @@ async function runCommand(text, opts = {}) {
       const many = multiChannels(t);
       if (many) return many.length ? deleteTracks(many) : bot("אין בפרויקט ערוצים מהסוג הזה, אז לא מחקתי כלום.");
     }
-    if (REMOVE_RE.test(t) && !/(bypass|ביפאס|עקיפה)/.test(t) && !PARAMS.some((p) => p.he.test(t)) && fxObjectOf(t, text)) return removeEffect(t, text, cat0);
+    if (REMOVE_RE.test(t) && !/(bypass|ביפאס|בייפס|ביפס|בייפאס|באיפס|עקיפה)/.test(t) && !PARAMS.some((p) => p.he.test(t)) && fxObjectOf(t, text)) return removeEffect(t, text, cat0);
     // a question about an effect's parameter, the effect named ("מה ה-attack של הקומפרסור בבס?"), reads the effect even when
     // a synth's name sounds like the channel (live, 62f9df7: Bass went to Quick Controls, "אין Quick Controls")
     if (ASKING_RE.test(String(text)) && (cat0 || literalEffect(text)) && settingRequest(t, cat0, text)) return applySetting(t, text, cat0);
@@ -7769,8 +7816,8 @@ async function runCommand(text, opts = {}) {
     if (preset) return loadPresetCmd(t, text, preset);
     // "תכבה את הקומפרסור בבס" / "תעקוף את הדיליי": that insert off (on: "תדליק את …"), not removed
     // "תבטל bypass ל-X" / "תוריד את העקיפה": the insert back on (tester, regression pass: it said "כבר כבוי")
-    const fxOn = / [וה]?(תדליק|הדלק|תפעיל|הפעל|unbypass|un-bypass) /.test(t) || (/ [וה]?(תבטל|בטל|תוריד|הורד|תסיר|הסר|remove|cancel) /.test(t) && /(bypass|ביפאס|באייפס|עקיפה|העקיפה)/.test(t));
-    const onOffWord = / [וה]?(תעקוף|עקוף|bypass|unbypass|un-bypass|ביפאס|עקיפה|תכבה|כבה|תשבית|השבת|תדליק|הדלק|תפעיל|הפעל) /.test(t) && !/(סנד|send|מוניטור|מטרונום|קליק|לופ|סייקל|אוטומציה|סנאפ|פאנץ)/.test(t);
+    const fxOn = / [וה]?(תדליק|הדלק|תפעיל|הפעל|unbypass|un-bypass) /.test(t) || (/ [וה]?(תבטל|בטל|תוריד|הורד|תסיר|הסר|remove|cancel) /.test(t) && /(bypass|ביפאס|בייפס|ביפס|בייפאס|באיפס|באייפס|עקיפה|העקיפה)/.test(t));
+    const onOffWord = / [וה]?(תעקוף|עקוף|bypass|unbypass|un-bypass|ביפאס|בייפס|ביפס|בייפאס|באיפס|עקיפה|תכבה|כבה|תשבית|השבת|תדליק|הדלק|תפעיל|הפעל) /.test(t) && !/(סנד|send|מוניטור|מטרונום|קליק|לופ|סייקל|אוטומציה|סנאפ|פאנץ)/.test(t);
     const allFx = /כל ה(אפקטים|אינסרטים|פלאגינים|פלגינים)|(all|the) (inserts|plug-?ins|effects)/.test(t);
     if (onOffWord && drv.insertOn && allFx) return removeEffect(t, text, null, fxOn, true);
     if (onOffWord && drv.insertOn && (cat0 || effectNamed(text) || placedHit(text))) return removeEffect(t, text, cat0, fxOn);

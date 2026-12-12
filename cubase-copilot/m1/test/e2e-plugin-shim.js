@@ -2635,6 +2635,58 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תזיז את הקליפ לתיבה 9", /הזזה של קליפ בודד/);
     await sayWait("תגביר את הקליפ", /ווליום של קליפ בודד/);
   });
+  await check("notes, markers and the project (mock probe): another velocity spelling and Fixed Velocity run their MIDI items; a marker's rename isn't a channel's; the project's name is read; 'save the project' is the same save as 'תשמור'", async () => {
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
+    let k = (await runs()).length;
+    await sayWait("תעלה את הווליסיטי של התווים", /MIDI ← Functions ← Velocity/);
+    if (!(await runs()).slice(k).includes("MIDI > Functions > Velocity...")) throw new Error("velocity: " + JSON.stringify((await runs()).slice(k)));
+    k = (await runs()).length;
+    await sayWait("תעשה Fixed Velocity לתווים", /Fixed Velocity/);
+    if (!(await runs()).slice(k).includes("MIDI > Functions > Fixed Velocity")) throw new Error("fixed velocity: " + JSON.stringify((await runs()).slice(k)));
+    const names0 = await page.evaluate(() => window.__mcu.S.tracks.map((x) => x.name).join("|"));
+    k = (await runs()).length;
+    await sayWait("תשנה את השם של המרקר לפזמון 2", /שינוי שם של מרקר Copilot עוד לא עושה/);
+    await page.locator(".msg.bot button", { hasText: "לא צריך" }).last().click();
+    if ((await page.evaluate(() => window.__mcu.S.tracks.map((x) => x.name).join("|"))) !== names0) throw new Error("a channel was renamed");
+    await sayWait("מה השם של הפרויקט?", /הפרויקט הפתוח: Untitled1/);
+    await sayWait("what's the project called?", /הפרויקט הפתוח: Untitled1/);
+    if ((await runs()).slice(k).length) throw new Error("a menu item ran: " + JSON.stringify((await runs()).slice(k)));
+    await page.evaluate(() => { window.__mcu.S.saved = false; });
+    await sayWait("תשמור את הפרויקט", /שמרתי את הפרויקט/);
+    if (!(await page.evaluate(() => window.__mcu.S.saved))) throw new Error("SAVE not pressed");
+    await page.evaluate(() => { window.__mcu.S.saved = false; });
+  });
+  await check("closing all plug-in windows (mock probe: not learned) closes each one by its title and leaves Copilot's own window open (Cubase's Close All Plug-in Windows would close it too)", async () => {
+    const eds0 = await page.evaluate(() => window.__mcu.S.editors.slice());
+    await page.evaluate(() => { window.__mcu.S.editors = ["Kick: Ins. 1 - Compressor", "Bass: Ins. 2 - StereoDelay", "Stereo Out: Ins. 1 - Copilot"]; });
+    const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    try {
+      await sayWait("תסגור את כל החלונות של הפלאגינים", /סגרתי 2 חלונות פלאגינים[\s\S]*Compressor[\s\S]*StereoDelay[\s\S]*Copilot נשאר פתוח/);
+      const eds = await page.evaluate(() => window.__mcu.S.editors.slice());
+      if (JSON.stringify(eds) !== JSON.stringify(["Stereo Out: Ins. 1 - Copilot"])) throw new Error("editors left: " + JSON.stringify(eds));
+      const r = await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k);
+      if (r.length) throw new Error("a menu item ran: " + JSON.stringify(r));
+      await sayWait("close all plugin windows", /אין חלון פלאגין פתוח, חוץ מהחלון של Copilot/);
+    } finally { await page.evaluate((e) => { window.__mcu.S.editors = e; }, eds0); }
+  });
+  await check("bypass spelt 'בייפס' never adds a plug-in (mock probe: it added a Compressor), a Group named in Hebrew is routed to, and hiding a channel is said where (mock probe: it listed the channels)", async () => {
+    const kick = () => page.evaluate(() => { const t = window.__mcu.S.tracks.find((x) => x.name === "Kick"); return { ins: t.inserts.filter(Boolean), off: !!(t.off && t.off[0]) }; });
+    const ins0 = (await kick()).ins.length;
+    await sayWait("תעשה בייפס לקומפרסור בקיק", /אין|לא מצאתי|כבוי/);
+    if ((await kick()).ins.length !== ins0) throw new Error("an insert was added: " + JSON.stringify(await kick()));
+    const tracks0 = await page.evaluate(() => window.__mcu.S.tracks.slice());
+    try {
+      await page.evaluate(() => { const S = window.__mcu.S; S.tracks = S.tracks.filter((t) => t.type !== "group"); window.__mcu.feedback(true); });
+      await sayWait("אילו ערוצים יש בפרויקט?", /ערוצים/);
+      await sayWait("תעביר את הקלאפ לגרופ של התופים", /לא מצאתי Group בשם התופים/);
+      await page.evaluate(() => { const S = window.__mcu.S; S.tracks.push(window.__mcu.mk("Drums", "group")); window.__mcu.feedback(true); });
+      await sayWait("אילו ערוצים יש בפרויקט?", /Drums/);
+      await sayWait("תעביר את הקלאפ לגרופ של התופים", /Output של Clap: Stereo → Drums/, 60000);
+      await sayWait("תחזיר את הקלאפ ל-Stereo Out", /Output של Clap: Drums → Stereo/, 60000);
+    } finally { await page.evaluate((tr) => { window.__mcu.S.tracks = tr; window.__mcu.feedback(true); }, tracks0); await sayWait("אילו ערוצים יש בפרויקט?", /ערוצים/); }
+    await sayWait("תעשה הייד לערוצים הריקים", /הסתרת ערוצים Copilot עוד לא עושה[\s\S]*Visibility[\s\S]*תמחק את הערוצים הריקים/);
+    await sayWait("תסתיר את הקיק", /הסתרת ערוצים Copilot עוד לא עושה/);
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
