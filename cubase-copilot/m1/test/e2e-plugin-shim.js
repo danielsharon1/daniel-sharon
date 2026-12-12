@@ -2687,6 +2687,55 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעשה הייד לערוצים הריקים", /הסתרת ערוצים Copilot עוד לא עושה[\s\S]*Visibility[\s\S]*תמחק את הערוצים הריקים/);
     await sayWait("תסתיר את הקיק", /הסתרת ערוצים Copilot עוד לא עושה/);
   });
+  await check("a channel's sends read (mock probe: 'כמה סנדים יש לבס?' was taken for a send to make), moving an insert to another slot is guided (it moved the pan), 'turn on automation' asks Read or Write (it said 'not yet')", async () => {
+    const hats = () => page.evaluate(() => { const t = window.__mcu.S.tracks.find((x) => x.name === "Hats"); return { sends: JSON.stringify(t.sends), pan: t.pan, auto: t.write || t.autoWrite || null }; });
+    const h0 = await hats();
+    await sayWait("כמה סנדים יש להיי האטס?", /ל-Hats אין Sends/);
+    await sayWait("תשלח את ההיי האטס לרוורב", /Send 1 של Hats נשלח אל FX1-Ro/, 60000);
+    await sayWait("לאן ההיי האטס שולח?", /ל-Hats יש Send אחד[\s\S]*Send 1[\s\S]*FX1-Ro[\s\S]*FX 1-1[\s\S]*0\.00 dB/, 60000);
+    await sayWait("תסיר את הסנד מההיי האטס לרוורב", /Hats/, 60000);
+    await sayWait("what sends does the hats have?", /ל-Hats אין Sends/, 60000);
+    await sayWait("תזיז את הקומפרסור לאינסרט הראשון בהיי האטס", /הזזה של אפקט מסלוט לסלוט Copilot עוד לא עושה/);
+    if ((await hats()).pan !== h0.pan) throw new Error("the pan moved");
+    await sayWait("תדליק אוטומציה של ווליום על הקיק", /איזו אוטומציה להדליק\?[\s\S]*Write[\s\S]*Read/);
+    await page.locator(".msg.bot button", { hasText: "Write (לכתוב)" }).last().click();
+    await page.waitForFunction(() => /Write \(כתיבת אוטומציה\) ב-Kick: דלוק/.test([...document.querySelectorAll(".msg.bot")].pop().textContent), null, { timeout: 30000 });
+    await sayWait("תכבה כתיבת אוטומציה בקיק", /Write \(כתיבת אוטומציה\) ב-Kick: כבוי/, 30000);
+  });
+  await check("the channel EQ switched back on (mock probe: 'תדליק את האקולייזר' said 'no effects'), duplicating without events is asked (it ran Edit > Duplicate), stems are an Audio Mixdown (it opened Export Selected Tracks)", async () => {
+    await sayWait("תכבה את האקולייזר בקיק", /כיביתי את כל הבנדים של ה-EQ ב-Kick/, 60000);
+    await sayWait("תדליק את האקולייזר בקיק", /הדלקתי את כל הבנדים של ה-EQ ב-Kick/, 60000);
+    await sayWait("מה ה-EQ של הקיק?", /בנד 1: דלוק[\s\S]*בנד 4: דלוק/, 60000);
+    await sayWait("בטל", /ביטלתי/, 60000);
+    await sayWait("בטל", /ביטלתי/, 60000);
+    const n0 = await page.evaluate(() => window.__mcu.S.tracks.length), k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תשכפל את הקיק בלי האירועים", /שכפול של ערוץ בלי האירועים אין ב-Cubase 11/);
+    await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
+    await page.waitForFunction(() => /לא שיניתי כלום/.test([...document.querySelectorAll(".msg.bot")].pop().textContent), null, { timeout: 15000 });
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("a track was added");
+    if ((await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k)).length) throw new Error("a menu item ran");
+    try {
+      await sayWait("תייצא סטמים", /Audio Mixdown[\s\S]*Channel Selection/);
+      const r = await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k);
+      if (!r.some((x) => /^File > Export > Audio Mixdown/.test(x)) || r.some((x) => /Selected Tracks/.test(x))) throw new Error("ran " + JSON.stringify(r));
+    } finally { await page.evaluate(() => { const S = window.__mcu.S; S.openWindows = (S.openWindows || []).filter((w) => !/Mixdown/i.test(w)); if (S.dialog && /Mixdown/i.test(S.dialog.title)) S.dialog = null; }); }
+  });
+  await check("the master's summary (mock probe: 'מה יש על המאסטר?' not learned), copying effects between channels is guided (it ran Edit > Copy), 'the last channel' is the bottom one (it asked which)", async () => {
+    await sayWait("מה יש על המאסטר?", /Stereo Out:[\s\S]*ווליום:[\s\S]*dB[\s\S]*אפקטים:/, 60000);
+    await sayWait("what's on the master?", /Stereo Out:[\s\S]*ווליום:/, 60000);
+    const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תעתיק את האפקטים מהקיק לסנר", /העתקה של אפקטים מערוץ לערוץ Copilot עוד לא עושה[\s\S]*Paste Settings to Selected Channels/);
+    if ((await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k)).length) throw new Error("a menu item ran");
+    const last = () => page.evaluate(() => { const T = window.__mcu.S.tracks; return { n: T.length, name: T[T.length - 1].name, mute: T[T.length - 1].mute }; });
+    const l0 = await last();
+    await sayWait("תמחק את הערוץ האחרון", /למחוק את/);
+    await page.locator(".msg.bot button", { hasText: "ביטול" }).last().click();
+    if ((await last()).n !== l0.n) throw new Error("a track was deleted");
+    await sayWait("תשתיק את הערוץ האחרון", /mute = On/, 60000);
+    if (!(await last()).mute) throw new Error("the last track isn't muted: " + JSON.stringify(await last()));
+    await sayWait("תבטל מיוט לערוץ האחרון", /mute = Off/, 60000);
+    if ((await last()).mute) throw new Error("still muted");
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
