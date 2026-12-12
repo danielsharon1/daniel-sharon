@@ -2542,6 +2542,56 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await page.evaluate(() => { const S = window.__mcu.S; S.playing = false; S.tracks.forEach((t) => { t.solo = false; }); window.__mcu.feedback(true); });
     }
   });
+  await check("effect words (self-run): how much reverb is the send to the reverb FX channel, read; taking the reverb off a channel with none in its inserts offers its send; punch offers a compressor (no level change); fatter / duller are an EQ move; a delay's note value is said, not set", async () => {
+    // one reverb FX channel (FX 1-RoomWorks), and the Hats with no sends; the rest put back after
+    const saved = await page.evaluate(() => { const S = window.__mcu.S, out = [];
+      for (let i = S.tracks.length - 1; i >= 0; i--) if (S.tracks[i].type === "fx" && S.tracks[i].name !== "FX 1-RoomWorks") out.unshift({ i, t: S.tracks.splice(i, 1)[0] });
+      const h = S.tracks.find((t) => t.name === "Hats"); const sends = JSON.parse(JSON.stringify(h.sends)); h.sends.forEach((x) => { x.bus = null; x.on = false; x.level = "0.00"; });
+      window.__mcu.feedback(true); window.__savedFx = out; return sends; });
+    const fd = (n) => page.evaluate((n) => window.__mcu.byName(n).fader, n);
+    const clickWait = async (label, re) => { const k = await page.locator(".msg.bot").count();
+      await page.locator(".msg.bot button", { hasText: label }).last().click();
+      await page.waitForFunction(([n, src]) => [...document.querySelectorAll(".msg.bot")].slice(n).some((m) => new RegExp(src).test(m.textContent)), [k, re.source], { timeout: 30000 }); };
+    try {
+      await sayWait("אילו ערוצים יש בפרויקט?", /Hats/);
+      await sayWait("כמה רוורב יש על ההיי האטס?", /ל-Hats אין Send אל FX1-Ro/);
+      await sayWait("תשלח את ההיי האטס לרוורב", /Send \d של Hats נשלח אל FX1-Ro/);
+      await sayWait("כמה רוורב יש על ההיי האטס?", /Hats שולח ל-FX1-Ro ב-Send \d: Level -?[\d.]+ dB/);
+      await sayWait("תוריד את הרוורב מההיי האטס", /אין רוורב ב-Inserts של Hats\. הרוורב שלו מגיע מ-Send \d אל FX1-Ro/);
+      await clickWait("לכבות את ה-Send", /Send \d של Hats .*מצב .* → Off/);
+      if (await page.evaluate(() => window.__mcu.byName("Hats").sends.some((x) => x.on))) throw new Error("the send is still on");
+      await sayWait("בטל", /ביטלתי: Send של Hats/);
+      if (!(await page.evaluate(() => window.__mcu.byName("Hats").sends.some((x) => x.on)))) throw new Error("the undo left the send off");
+      // punch: asked, the fader untouched
+      { const f0 = await fd("Kick");
+        await sayWait("תעשה את הקיק יותר פאנצ'י", /פאנץ' מקבלים בדרך כלל מקומפרסור/);
+        if ((await fd("Kick")) !== f0) throw new Error("punch moved the fader");
+        await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click(); }
+      // with a copy "Bass (D)" (as in a full run) it asks which one, then the EQ move on that one
+      { const added = await page.evaluate(() => { const S = window.__mcu.S; if (S.tracks.some((t) => t.name === "Bass (D)")) return false; S.tracks.splice(S.tracks.findIndex((t) => t.name === "Bass") + 1, 0, window.__mcu.mk("Bass (D)", "audio")); window.__mcu.feedback(true); return true; });
+        try {
+          await sayWait("אילו ערוצים יש בפרויקט?", /Bass/);
+          const f0 = await fd("Bass");
+          await sayWait("תעשה את הבס יותר שמן", /יותר שמן[\s\S]*על איזה ערוץ\?/);
+          await clickWait(/^Bass$/, /EQ של Bass, בנד 1[\s\S]*→[\s\S]*100 Hz[\s\S]*\+2\.0 dB/);
+          if ((await fd("Bass")) !== f0) throw new Error("fatter moved the fader");
+          await sayWait("בטל", /ביטלתי/);
+        } finally { if (added) await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(S.tracks.findIndex((t) => t.name === "Bass (D)"), 1); window.__mcu.feedback(true); }); }
+        await sayWait("אילו ערוצים יש בפרויקט?", /Bass/); }
+      await sayWait("תעשה את הפאד יותר עמום", /EQ של PadSyn, בנד 4[\s\S]*→[\s\S]*-[23]\.\d dB/);
+      await sayWait("בטל", /ביטלתי/);
+      // freeze and a channel's place in the list: said how, nothing changed (the vocal's pan stays)
+      await sayWait("תקפיא את הסינת", /הקפאה \(Freeze\) של ערוץ אני עוד לא עושה[\s\S]*לא שיניתי כלום/);
+      { const p0 = await page.evaluate(() => window.__mcu.byName("Vocal Chop").pan);
+        await sayWait("תזיז את הווקאל למעלה ברשימה", /הזזה של ערוץ ברשימה אני עוד לא עושה/);
+        if ((await page.evaluate(() => window.__mcu.byName("Vocal Chop").pan)) !== p0) throw new Error("the pan moved"); }
+      await sayWait("תוסיף דיליי של רבע לליד", /הוספתי \S*Delay ב-Insert \d של LeadSy\. את זמן הדיליי \(רבע\) אני עוד לא קובע/);
+      await sayWait("תסיר את הדיליי מהליד", /הסרתי את/);
+    } finally {
+      await page.evaluate((sends) => { const S = window.__mcu.S; (window.__savedFx || []).forEach(({ i, t }) => S.tracks.splice(i, 0, t));
+        const h = S.tracks.find((t) => t.name === "Hats"); h.sends = sends; window.__mcu.feedback(true); }, saved);
+    }
+  });
   await check("a clip's Edit and Audio commands (self-run: all got the clip guide): split at the cursor, reverse, normalize (asked first) and 'N times' as Repeat run on the selected event; moving a clip and its volume stay guided", async () => {
     await sayWait("תחתוך את הקליפ בסמן", /Split at Cursor/);
     await sayWait("תהפוך את הקליפ", /Reverse/);

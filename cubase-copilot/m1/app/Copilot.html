@@ -1510,7 +1510,7 @@ function amountOf(raw) {
   return minus ? -v : v;
 }
 const HE2EN = [
-  [["קיק", "בעיטה"], ["kick", "kik", "bd", "bass drum"]], [["בס", "באס"], ["bass", "sub"]], [["ליד"], ["lead"]], [["פד", "פדים"], ["pad"]],
+  [["קיק", "בעיטה"], ["kick", "kik", "bd", "bass drum"]], [["בס", "באס"], ["bass", "sub"]], [["ליד"], ["lead"]], [["פד", "פדים", "פאד", "פאדים"], ["pad"]],
   [["ווקאל", "ווקאלים", "שירה", "קולות"], ["vocal", "vox", "voc", "voice"]], [["תופים", "דראמס"], ["drum", "drums", "groove"]],
   [["הייהט", "הייהטים", "האטים", "היי-האט"], ["hat", "hh", "hihat", "hi-hat"]], [["סנר", "סנייר"], ["snare", "sd"]], [["קלאפ", "קלאפים"], ["clap"]],
   [["סינת", "סינט", "סינתים"], ["synth", "retro", "serum", "halion", "dsynth"], "instrument"], [["גיטרה", "גיטרות"], ["guitar", "gtr"]], [["פסנתר", "קלידים"], ["piano", "keys"]],
@@ -1621,6 +1621,10 @@ function fxInCat(effect, cat) {   // 2: the name says so ("StereoDelay"), 1: onl
   return CATS[cat].re.test(effect) ? 2 : CATS[cat].re.test(sub) ? 1 : 0;
 }
 // The FX channels of a category, the clearest ones only ("לדיליי": StereoDelay rather than Timeless 3, live run 25).
+// the FX channels of a kind; Mackie shows 6 characters, so "FX1-Ro" is RoomWorks (the reverb send route reads it so too)
+const FX_SHORT = { reverb: /^fx ?\d+-(ro|re|ha|pl|sh)/i, delay: /^fx ?\d+-(st|mo|pi|de|pp)/i };
+const fxChannelsOf = (cat, except) => { const fxs = P.channels.filter((c) => c !== except && (/^fx\s*\d/i.test(c.title) || P.kinds[c.title] === "fx")), best = bestInCat(fxs, cat);
+  return best.length ? best : FX_SHORT[cat] ? fxs.filter((c) => FX_SHORT[cat].test(nameOf(c)) || FX_SHORT[cat].test(c.title) || CATS[cat].re.test(c.title)) : []; };
 const bestInCat = (chs, cat) => { const sc = chs.map((c) => fxInCat(fxEffectOf(c), cat)), top = Math.max(0, ...sc); return top ? chs.filter((_, k) => sc[k] === top) : []; };
 const CATS = {
   reverb: { he: "רוורב", words: ["רוורב", "ריוורב", "reverb"], re: /verb|room|hall|plate|shimmer/i, prefer: ["RoomWorks", "REVerence", "Shimmer"] },
@@ -2714,7 +2718,11 @@ async function autoInsert(ch, name, named, cat) {
   const installedExact = (installedEffects() || []).some((x) => x.name.toLowerCase() === String(name).toLowerCase());
   if (named && !shownIs(r.name, name) && installedExact && (await pickInSelector(ch, where, r, name))) return true;
   if (named && !shownIs(r.name, name)) offerKeep({ title: where }, r.name, name, "אפקט", "להסיר את האפקט", installedExact);
-  else bot(`הוספתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
+  else {
+    // "תוסיף דיליי של רבע לליד" (self-run: the 1/4 was dropped silently): the note value is said, not set
+    const nv = /delay|echo/i.test(r.name) && (String(lastReqText || "").match(/(רבע|שמינית|חצי|שש ?עשרה|מנוקד|מנוקדת|טריולה|1\/4|1\/8|1\/16|quarter|eighth|sixteenth|dotted|triplet)/i) || [])[1];
+    bot(`הוספתי ${b(r.name)} ב-Insert ${r.slot} של ${b(where)}.${nv ? ` את זמן הדיליי (${esc(nv)}) אני עוד לא קובע: בחלון של ${esc(r.name)}, Sync דלוק ואז הערך ב-Delay.` : ""}`, { meta: "נקרא בחזרה מ-Cubase דרך Mackie" });
+  }
   // a message of the plug-in's own (AmpliTube 5's "שגיאה" OK/Cancel, M1 sweep): said, never answered for the user
   const pop = (((await native.windows()) || []).filter((w) => w && !before.includes(w) && !w.startsWith(CHANNEL_SETTINGS.prefix) && !/: Ins\. \d+ - /.test(w) && !/^(Cubase|MixConsole)/.test(w)));
   if (pop.length) bot(`${b(r.name)} פתח חלון הודעה משלו (${esc(pop.join(", "))}). לא לחצתי עליו: כדאי לקרוא מה כתוב בו. בדרך כלל זו הודעת רישיון או הפעלה של היצרן.`, { err: true });
@@ -3935,6 +3943,27 @@ async function removeEffect(t, text, cat, onOff = null, all = false, editor = nu
       P.lastEditor = r2.title;
       return bot(r2.already ? `החלון של ${b(row.fx)} ב-${b(where)} כבר פתוח. הבאתי אותו לפנים.` : `פתחתי את החלון של ${b(row.fx)} ב-${b(where)} (Insert ${row.n}).`,
         { meta: "אומת ברשימת החלונות של Cubase" + (r2.covered ? " · החלון רחב, אז הוא מכסה את Copilot" : "") });
+    }
+    // "תוריד את הרוורב מהווקאל" with no reverb in its inserts (self-run: "אין אפקטים", though it was sent to the reverb
+    // FX channel): that send, read, then offered to switch off or lower
+    if (!row && ch && editor == null && (cat === "reverb" || cat === "delay") && !wantName && drv.sendEdit) {
+      const dest = fxChannelsOf(cat, ch);
+      if (dest.length === 1) {
+        const d = dest[0], rd = await drv.sendEdit(ch, d, { level: { delta: 0 } });
+        logLine("mcu", `send read ${where} → ${d.title}: ${JSON.stringify(rd)}`);
+        if (rd.ok) return ask(`אין ${b(CATS[cat].he)} ב-Inserts של ${b(where)}. ה${CATS[cat].he} שלו מגיע מ-Send ${rd.slot} אל ${b(nameOf(d))} (Level ${b(rd.after)}). מה לעשות?`,
+          [["off", "לכבות את ה-Send"], ["down", "להנמיך אותו ב-6 dB"], ["n", "לא עכשיו"]],
+          async (v) => {
+            if (v === "n") return bot("בסדר, לא שיניתי כלום.");
+            const want = v === "off" ? { on: false } : { level: { delta: -6 } };
+            const r3 = await drv.sendEdit(ch, d, want);
+            logLine("mcu", `send edit ${where} → ${d.title}: ${JSON.stringify(r3)}`);
+            if (r3.error) return botErr(`לא הצלחתי לשנות את ה-Send של ${b(where)} (${esc(r3.error)}).`);
+            bot(`Send ${r3.slot} של ${b(where)} (${esc(r3.bus)}): ${v === "off" ? "מצב" : "Level"} ${esc(r3.before)} → ${b(r3.after)}.`, { err: !r3.ok, meta: "נקרא בחזרה מ-Mackie (Sends)" });
+            const back = r3.before || (v === "off" ? "On" : null);
+            if (r3.ok && back && back !== r3.after) remember(`Send של ${where}`, [async () => (await drv.sendEdit(ch, d, v === "off" ? { on: /^on$/i.test(back) } : { level: { abs: paramNumber(back) === -Infinity ? -60 : paramNumber(back) } })).ok]);
+          });
+      }
     }
     if (!row) {
       const list = tbl.table.filter((x) => !x.empty && !/^copilot$/i.test(x.fx)).map((x) => x.fx);
@@ -6915,6 +6944,12 @@ function honestGuard(t, text) {
   { const rel = cursorRel(t); if (rel) return () => cursorRelCmd(rel, text); }
   if (/(לופ|סייקל|cycle|loop)/.test(t)) { const tr = transportRequest(t); if (tr && (tr.name === "loopShift" || tr.name === "loopSection" || (tr.name === "loopRange" && tr.fromCursor))) return () => transportCmd(tr, t); }
   if (SONG_LEN.test(t)) return () => songLengthCmd();
+  // "תקפיא את הסינת" / "freeze the synth" (self-run: not learned): said where, nothing changed
+  if (/ [וה]?(תקפיא|הקפא|להקפיא|תפשיר|הפשר|להפשיר|freeze|unfreeze) /.test(t)) { const un = / [וה]?(תפשיר|הפשר|להפשיר|unfreeze) /.test(t);
+    return say(`${un ? "הפשרה (Unfreeze)" : "הקפאה (Freeze)"} של ערוץ אני עוד לא עושה. ב-Cubase: לבחור את הערוץ, ובראש ה-Inspector ללחוץ על כפתור ה-Freeze (סמל של פתית שלג)${un ? " שוב" : ""}.${un ? "" : " בערוץ של כלי נגינה Cubase שואל אם להקפיא גם את האינסרטים."}`); }
+  // "תזיז את הווקאל למעלה ברשימה" / "move the vocal to the top" (self-run: the pan was "moved" to centre): said how
+  if (/ [וה]?(תזיז|הזז|תעביר|העבר|move) /.test(t) && / (למעלה|למטה|לראש|לסוף|לתחתית|up|down|to the top|to the bottom) /.test(t) && / (ברשימה|ברשימת|במיקסר|ב-?mixconsole|in the list|in the track list|in the mixer|לראש הרשימה|לסוף הרשימה|to the top|to the bottom) /.test(t) && !/(סמן|cursor|קליפ|clip|אירוע|event|מרקר|marker|לופ|loop)/.test(t))
+    return say(`הזזה של ערוץ ברשימה אני עוד לא עושה. ב-Cubase: לגרור את הערוץ ברשימת הערוצים בחלון הפרויקט למקום החדש. סדר הערוצים ב-MixConsole הולך אחרי הרשימה.`);
   // "תנגן מהפזמון" / "play from the drop" (tester AE10: it played from where it was, or asked): from that marker's bar
   { const pm = t.match(/^ [וה]?(?:תנגן|נגן|play)(?: את זה| את השיר| את הפרויקט| it| the song)? (?:מ|from )-?(?:the )?(.+?) $/);
     const sec = pm && !/\d/.test(pm[1]) && !/^(ה?התחלה|ה?תחילת|תחילה|ה?סמן|כאן|פה|start|the start|beginning|the beginning|here|the cursor|ה?לוקייטור|ה?לופ|loop|locator)/.test(pm[1]) ? sectionIn(" " + pm[1] + " ") : null;
@@ -7193,7 +7228,9 @@ function volQuestion(t, chs) {
   if (chs && chs.length) return read(chs);
   return withTarget(t, "לבדוק", read);
 }
+let lastReqText = "";   // the words of the request being run (a note can tell what it asked for that wasn't done)
 async function runCommand(text, opts = {}) {
+  lastReqText = String(text);
   // taught by the user in the chat (no one else teaches Copilot): their words run what they said they mean
   if (!opts.taught) {
     // quotes optional: by voice there are none ("כשאני אומר תהרוג את הקיק תעשה תשתיק את הקיק")
@@ -7275,20 +7312,44 @@ async function runCommand(text, opts = {}) {
       // a plug-in's name may hold "(Mono)" ("תסיר את BC Chorus 4 VST(Mono) מערוץ 5", M1 sweep batch 3)
       if (chs.length >= 1 && / (מונו|mono) /.test(t) && / [וה]?(תעשה|עשה|תהפוך|הפוך|תשים|שים|make|turn|set|put) /.test(t) && !REMOVE_RE.test(t) && !literalEffect(s0) && !/\((mono|stereo)\)/i.test(s0) && !/ (ערוץ|טראק|track) (אודיו |audio )?(מונו|mono) /.test(t) && !/ [וה]?(תפתח|פתח|תוסיף|הוסף|open|add) /.test(t))
         return bot(`לערוץ ב-Cubase 11 אין כפתור מונו, אז לא שיניתי כלום. דרכים לעשות את ${chs.map((c) => b(nameOf(c))).join(", ")} מונו: ב-MixConsole, לחיצה ימנית על ה-Panner של הערוץ ← ${b("Stereo Dual Panner")}, ולהזיז את שני הצדדים (L ו-R) למרכז. אם הערוץ עצמו מונו (אייקון של עיגול אחד), הוא כבר מונו. לבדיקה של כל המיקס במונו יש כפתור ${b("Mono")} ב-Control Room.`, { meta: "לא שיניתי כלום" });
-      if (chs.length === 1 && !EQ_WORD.test(t) && !/\d/.test(s0)) {
+      if (chs.length >= 1 && !EQ_WORD.test(t) && !/\d/.test(s0)) {
+        // two channels by the words ("הבס" with a "Bass (D)" copy: a full run): asked which, then the same move on it
+        const pick = (q, fn) => chs.length === 1 ? fn(chs[0]) : ask(`${q} על איזה ערוץ?`, chs.slice(0, 8).map((c) => [String(P.channels.indexOf(c)), esc(nameOf(c))]).concat([["n", "ביטול"]]), (v) => v === "n" ? bot("בסדר, לא שיניתי כלום.") : fn(P.channels[+v]));
         const TONE = [
           [/(יותר )?(חם|חמים|חמימות|warmer|warm)/, "תעלה 2 דציבל ב-250 הרץ", "יותר חם = ‎+2 dB ב-250 Hz"],
           [/(פחות )(חד|צורם|צורמני|צורח|harsh|sharp)|(חד|צורם) מדי|(less )(harsh|sharp)/, "תוריד 3 דציבל ב-4 קילו", "פחות חד = ‎-3 dB ב-4 kHz"],
           [/(בוצי|בוץ|עכור|מעונן|muddy|\bmud\b|תנקה את ה?צליל|נקי יותר|יותר נקי|cleaner)/, "תוריד 3 דציבל ב-300 הרץ", "פחות בוצי = ‎-3 dB ב-300 Hz"],
           [/(יותר )(בהיר|אוויר|אווירי|ברק)|(brighter|more air)/, "תעלה 2 דציבל ב-10 קילו", "יותר בהיר = ‎+2 dB ב-10 kHz"],
+          // self-run: "יותר שמן" / "יותר עמום" raised the fader or asked which channel to raise
+          [/(יותר )(שמן|שמנה|שמנים|עבה|מלא|מלאה)|(fatter|thicker|fuller)/, "תעלה 2 דציבל ב-100 הרץ", "יותר שמן = ‎+2 dB ב-100 Hz"],
+          [/(יותר )(עמום|עמומה|כהה|רך|רכה)|(duller|darker|softer tone)/, "תוריד 3 דציבל ב-10 קילו", "יותר עמום = ‎-3 dB ב-10 kHz"],
         ];
-        for (const [re, cmd, why] of TONE) if (re.test(t)) {
-          bot(`פירשתי: ${b(why)} ב-EQ של ${b(nameOf(chs[0]))}. אם התכוונת למשהו אחר, אפשר לבטל ולבקש במילים אחרות.`);
-          return again(`${cmd} ב${nameOf(chs[0])}`, "tone word");
-        }
-        if (/(מרווח|רחב יותר|יותר רחב|תרחיב|הרחבה|wider|spacious|stereo width)/.test(t)) return bot(`"יותר רחב" אני עוד לא עושה בעצמי. שתי דרכים ב-Cubase: שליחה לערוץ רוורב (למשל "תשלח את ${esc(nameOf(chs[0]))} ל-FX 1 ב-15-"), או פלאגין Imager / StereoEnhancer על הערוץ.`, { meta: "הנחיה · לא שיניתי כלום" });
+        // "תעשה את הקיק יותר פאנצ'י" (self-run: the fader went up 3 dB): punch is a compressor's slow attack, not level
+        if (/(פאנצי|פאנץ|פאנצ'י|פאנץ'|punchy|punchier|more punch)/.test(t)) return pick("פאנץ':", (ch) =>
+          ask(`פאנץ' מקבלים בדרך כלל מקומפרסור עם Attack איטי (בערך 10–30 ms) ו-Ratio של 4:1, כך שההתקפה עוברת לפני שהוא דוחס. להוסיף Compressor ל-${b(nameOf(ch))}? את ה-Attack וה-Ratio אני עוד לא קובע: אחרי ההוספה, "תפתח את הקומפרסור ב-${esc(nameOf(ch))}".`,
+            [["c", "להוסיף Compressor"], ["n", "לא עכשיו"]], (v) => v === "n" ? bot("בסדר, לא שיניתי כלום.") : again(chs.length === 1 ? `תוסיף קומפרסור ל-${nameOf(ch)}` : `תוסיף קומפרסור לערוץ ${P.channels.indexOf(ch) + 1}`, "punch")));
+        for (const [re, cmd, why] of TONE) if (re.test(t)) return pick(`${b(why)}:`, (ch) => {
+          bot(`פירשתי: ${b(why)} ב-EQ של ${b(nameOf(ch))}. אם התכוונת למשהו אחר, אפשר לבטל ולבקש במילים אחרות.`);
+          return again(chs.length === 1 ? `${cmd} ב${nameOf(ch)}` : `${cmd} בערוץ ${P.channels.indexOf(ch) + 1}`, "tone word");   // by number: "Bass" is in "Bass (D)" too
+        });
+        if (chs.length === 1 && /(מרווח|רחב יותר|יותר רחב|תרחיב|הרחבה|wider|spacious|stereo width)/.test(t)) return bot(`"יותר רחב" אני עוד לא עושה בעצמי. שתי דרכים ב-Cubase: שליחה לערוץ רוורב (למשל "תשלח את ${esc(nameOf(chs[0]))} ל-FX 1 ב-15-"), או פלאגין Imager / StereoEnhancer על הערוץ.`, { meta: "הנחיה · לא שיניתי כלום" });
       }
     }
+    // "כמה רוורב יש על הווקאל?" / "how much reverb is on the vocal" (self-run: not learned): the send to that FX channel, read
+    { const t = norm(s0), q = t.match(/^ (?:כמה|מה ה?כמות(?: של)?|how much) (?:ה)?(רוורב|ריוורב|reverb|דיליי|דילאי|delay|הד|אקו|echo) /);
+      if (q && drv.sendEdit) {
+        const cat = /(דיליי|דילאי|delay|אקו|echo)/.test(q[1]) ? "delay" : "reverb", src = findChannels(t.replace(q[0], " ")).filter((c) => !/^fx\s*\d/i.test(c.title) && P.kinds[c.title] !== "fx");
+        if (src.length === 1) {
+          const ch = src[0], dest = fxChannelsOf(cat, ch);
+          if (!dest.length) return bot(`אין בפרויקט ערוץ אפקט עם ${CATS[cat].he}, אז אין ל-${b(nameOf(ch))} Send כזה. ${CATS[cat].he} ב-Inserts שלו: "מה יש על ${esc(nameOf(ch))}?".`);
+          if (dest.length > 1) return bot(`יש כמה ערוצי ${CATS[cat].he}: ${dest.map((c) => b(nameOf(c))).join(", ")}. אפשר לשאול על אחד, למשל: "מה ה-Send של ${esc(nameOf(ch))} ל-${esc(nameOf(dest[0]))}?".`);
+          const rd = await drv.sendEdit(ch, dest[0], { level: { delta: 0 } });
+          logLine("mcu", `send read ${nameOf(ch)} → ${dest[0].title}: ${JSON.stringify(rd)}`);
+          if (rd.error === "NO_SUCH_SEND" || rd.error === "NO_SENDS") return bot(`ל-${b(nameOf(ch))} אין Send אל ${b(nameOf(dest[0]))}, אז ה${CATS[cat].he} שם לא מגיע אליו. אם יש ${CATS[cat].he} ב-Inserts שלו: "מה יש על ${esc(nameOf(ch))}?".`, { meta: "נקרא מ-Mackie (Sends), בלי לשנות כלום" });
+          if (!rd.ok && rd.error) return botErr(`לא הצלחתי לקרוא את ה-Sends של ${b(nameOf(ch))} (${esc(rd.error)}).`);
+          return bot(`${b(nameOf(ch))} שולח ל-${b(nameOf(dest[0]))} ב-Send ${rd.slot}: Level ${b(rd.after + (/^-?[\d.]+$/.test(rd.after) ? " dB" : ""))}. לשנות: "תעלה את הסנד של ${esc(nameOf(ch))} ב-3" או "תוריד ב-3".`, { meta: "נקרא מ-Mackie (Sends), בלי לשנות כלום · ה-Level לא אומר כמה רוורב יש בפלאגין עצמו (Mix)" });
+        }
+      } }
     // "תוסיף סנד של רוורב לקיק" / "Add a reverb send to the kick" (live batch L30): a send to the reverb FX channel
     if (/(סנד|שליחה|\bsend\b)/i.test(s0) && /(רוורב|ריוורב|reverb|הד)/i.test(s0) && !/\d/.test(s0) && !/(תסיר|הסר|תוריד|הורד|תמחק|מחק|תעיף|תבטל|בטל|תכבה|remove|delete|mute)/i.test(s0)) {
       const t = norm(s0), src = findChannels(t).filter((c) => !/(room|rev|verb|hall|plate)/i.test(nameOf(c)));
@@ -7308,7 +7369,7 @@ async function runCommand(text, opts = {}) {
     if (m && findChannels(norm(m[1])).length === 1) return again(`תן סיכום של ${m[1]}`, "what is on");
     // "תוריד את הריוורב ב-3 דציבל" (batch M09): no channel named, one reverb/delay FX channel: its fader
     m = s0.match(/^(תוריד|הורד|תנמיך|הנמך|תעלה|העלה|תגביר|הגבר) את ה-?(ריוורב|רוורב|reverb|דיליי|delay|הד)( .+)?$/);
-    if (m && !Array.from(findChannels(norm(s0)) || []).some((c) => c && typeof c === "object" && !/(room|rev|verb|hall|plate|delay|echo|^fx)/i.test(nameOf(c))) && !/(מ|מה|from) ?-?\S+$/.test((m[3] || "").replace(/(ב-?|by )?-?\d+(\.\d+)? ?(דציבל|db|dB)?/g, "").trim())) {
+    if (m && !Array.from(findChannels(norm(s0)) || []).some((c) => c && typeof c === "object" && !/(room|rev|verb|hall|plate|delay|echo|^fx)/i.test(nameOf(c))) && !/^(מ|מה|from) ?-?\S+/.test((m[3] || "").replace(/(ב-?|by )?-?\d+(\.\d+)? ?(דציבל|db|dB)?/g, "").trim())) {
       const fx = P.channels.filter((c) => (/(rev|verb|room|hall|plate)/i.test(m[2]) || /ריוורב|רוורב|הד/.test(m[2]) ? /(room ?works|reverence|revelation|reverb|verb|hall|plate|^fx ?\d+-ro)/i : /(delay|echo|^fx ?\d+-(st|mo|pi))/i).test(nameOf(c)));
       // by number and with "הווליום": the name "FX 1-RoomWorks" holds an effect's name, and went to RoomWorks' LoShelf (live, 799af98)
       if (fx.length === 1) { bot(`פירשתי: הפיידר של ערוץ האפקט ${b(nameOf(fx[0]))}.`); return again(`${m[1]} את הווליום של ערוץ ${P.channels.indexOf(fx[0]) + 1}${m[3] || ""}`, "effect channel's fader"); }

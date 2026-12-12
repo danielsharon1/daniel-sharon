@@ -45,5 +45,9 @@ Built and checked on the simulated Cubase (e2e checks "play the loop", "play onl
   - Select one audio event, put the cursor inside it. "תחתוך את הקליפ בסמן". Expect: that event is split at the cursor, Edit History "Split".
   - With nothing selected and the cursor over events on two tracks, run it again. Copilot now says, from the Cubase manual, that every event under the cursor is split on all tracks. Record what Cubase really does, then Ctrl+Z.
   - "תשכפל את הקליפ 4 פעמים". Expect: the Repeat Events window opens; close it with Cancel.
+- AG04, reverb on a send (e2e check "effect words"):
+  - The Vocal sends to the RoomWorks FX channel at -6 dB (set by hand in the MixConsole), with no reverb in its inserts.
+  - "כמה רוורב יש על הווקאל?". Expect: "… שולח ל-FX1-Ro ב-Send 1: Level -6.00 dB" (the value as the MixConsole send shows it), and nothing changed.
+  - "תוריד את הרוורב מהווקאל" → "לכבות את ה-Send". Expect: the send's power button off in the MixConsole; then "בטל" turns it on again.
 
 Mock candidates (no real Cubase needed): AF02's wording, AF03's reply text, and AF04's labels can be checked against the mock once it models the behaviour listed in M1-live-run-62.md, "Cubase behaviour seen, for the mock".
