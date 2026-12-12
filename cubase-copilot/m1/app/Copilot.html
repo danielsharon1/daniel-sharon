@@ -4556,7 +4556,10 @@ const MENU_HE = [
   // Transport
   [/ (פאנל טרנספורט|transport panel|טרנספורט פאנל) /, "Transport > Transport Panel", "view"],
   [/ (לתחילת הפרויקט|לתחילת השיר|להתחלה|go to start|תחזור להתחלה) /, "Transport > Transport Commands > Go to Project Start", "view"],
-  [/ (לסוף הפרויקט|לסוף השיר|go to end) /, "Transport > Transport Commands > Go to Project End", "view"],
+  [/ (לסוף הפרויקט|לסוף השיר|go to end)|(הסמן|סמן|cursor) .*(בסוף|לסוף|at the end|to the end) (ה)?(פרויקט|שיר|project|song) /, "Transport > Transport Commands > Go to Project End", "view"],
+  // "תגדיל את הערוצים" listed the channels (mock probe): the tracks' height
+  [/ [וה]?(תגדיל|הגדל|להגדיל|enlarge) (את )?(ה)?(ערוצים|טרקים|טראקים|tracks) |(גובה|height) (של )?(ה)?(ערוצים|טרקים|tracks) .*(יותר|גבוה|higher|bigger)/, "Edit > Zoom > Zoom In Tracks", "view"],
+  [/ [וה]?(תקטין|הקטן|להקטין|shrink) (את )?(ה)?(ערוצים|טרקים|טראקים|tracks) /, "Edit > Zoom > Zoom Out Tracks", "view"],
   [/ (לוקייטור שמאלי|left locator) .*(לסמן|cursor) /, "Transport > Locators > Set Left Locator to Project Cursor Position", "view"],
   [/ (לוקייטור ימני|right locator) .*(לסמן|cursor) /, "Transport > Locators > Set Right Locator to Project Cursor Position", "view"],
   [/ (ללוקייטור השמאלי|go to left locator) /, "Transport > Locators > Go to Left Locator Position", "view"],
@@ -4630,7 +4633,7 @@ const MENU_HE = [
 const MENU_DANGER = /(remove|delete|empty trash|close|revert|new project|^file > open|permanent|flatten|minimize file|cut time|dissolve|crop|reconstruct|(?<!midi > )reset$|clear)/i;   // MIDI > Reset (panic) is harmless and immediate (tester)
 // Commands on the selected tracks, and on the selected events: a channel named in the request is selected first (and
 // for events, all events on it), so "תעשה קוונטייז לערוץ 3" quantizes channel 3.
-const TRACK_SCOPED = /^project > (duplicate tracks|colorize|track folding > move|track versions)/i;
+const TRACK_SCOPED = /^(project > (duplicate tracks|colorize|track folding > move|track versions)|edit > select > all on selected tracks)/i;
 const EVENT_SCOPED = /^(edit > (quantize|reset quantize|functions|cut|copy|glue|mute|render in place)|audio > (processes|bounce|hitpoints|crossfade|advanced|direct offline|remove fades)|midi > (functions|bounce))/i;
 function menuKind(path) {
   if (/\.\.\.$/.test(path)) return "dialog";
@@ -5104,7 +5107,7 @@ const KEY_HE = [
   // "תשנה את הסנפטייפ לאיבנץ", "תשנה את הקוונטייז לרבעיים" (Daniel's mic test 2026-12-09): the toolbar's Snap Type and
   // Quantize Presets, set by Cubase's own key commands (no menu item; with no key set, said so)
   ...SNAP_TYPES.map(([, he, en]) => [new RegExp(` (ה?סנא?פ ?-?טייפ|snap type|סוג (ה)?(הצמדה|סנאפ|סנפ)) .*(${he}) `), "Edit", `Snap Type: ${en}`, "view", `Snap Type: ${en}`]),
-  ...Q_GRID.map(([q, he, en]) => [new RegExp(` (ה?קוונטייז|ה?קוונטיזציה|quantize|ה?גריד של ה?קוונטייז) .*(${he.replace(/\//g, "\\/")})( |$)`), "Quantize Category", `Set Quantize to ${en}`, "view", `Quantize ${q}`]),
+  ...Q_GRID.map(([q, he, en]) => [new RegExp(` (ה?קוונטייז|ה?קוונטיזציה|quantize|ה?גריד של ה?קוונטייז|ה?גריד|grid) .*(${he.replace(/\//g, "\\/")})( |$)`), "Quantize Category", `Set Quantize to ${en}`, "view", `Quantize ${q}`]),
   [/ (כלי (ה)?עיפרון|כלי (ה)?ציור|draw tool|עיפרון) /, "Tool", "Draw Tool", "view", "כלי העיפרון (Draw)"],
   [/ (כלי (ה)?בחירה|select tool|object selection|החץ) /, "Tool", "Select Tool", "view", "כלי הבחירה"],
   [/ (כלי (ה)?טווח|range tool) /, "Tool", "Range Tool", "view", "כלי הטווח (Range)"],
@@ -5405,8 +5408,8 @@ function eqRequest(t, text) {
   const hzM = String(text).match(/(\d+(?:\.\d+)?)\s*-?\s*(khz|kHz|k|קילוהרץ|קילו|הרץ|hz)(?![a-z])/i);
   const bandM = t.match(/ ה?(בנד|band|רצועה) (ה)?(ראשון|שני|שלישי|רביעי|[1-4]) /);
   // "תוריד את ה-high בקיק" (live batch H: it lowered the fader): the range said as a word is a band of the channel EQ
-  const rangeM = t.match(/ (?:את )?(?:ה-?)?(?:ה)?(low ?mid|לואו ?מיד|high ?mid|היי ?מיד|highs?|היי|הייז|טרבל|treble|גבוהים|גבוהות|lows?|לואו|לואוז|נמוכים|נמוכות|mids?|מיד|מידז|אמצע|אמצעים)(?! ?(?:האט|hat|air|אייר|פ(?:א)?ס|pass|קאט|cut))(?: של| ב-?|)\s/i);   // not "היי האטס" or Fresh Air's "High Air" (suite after batch H)
-  const RANGE_BAND = (w) => /^(low ?mid|לואו ?מיד)$/i.test(w) ? 2 : /^(high ?mid|היי ?מיד)$/i.test(w) ? 3 : /^(highs?|היי|הייז|טרבל|treble|גבוהים|גבוהות)$/i.test(w) ? 4 : /^(lows?|לואו|לואוז|נמוכים|נמוכות)$/i.test(w) ? 1 : 2;
+  const rangeM = t.match(/ (?:את )?(?:ה-?)?(?:ה)?(low ?mid|לואו ?מיד|high ?mid|היי ?מיד|highs?|היי|הייז|טרבל|treble|גבוהים|גבוהות|lows?|לואו|לואוז|נמוכים|נמוכות|באסים|בייסים|low end|mids?|מיד|מידז|אמצע|אמצעים)(?! ?(?:האט|hat|air|אייר|פ(?:א)?ס|pass|קאט|cut))(?: של| ב-?|)\s/i);   // not "היי האטס" or Fresh Air's "High Air" (suite after batch H)
+  const RANGE_BAND = (w) => /^(low ?mid|לואו ?מיד)$/i.test(w) ? 2 : /^(high ?mid|היי ?מיד)$/i.test(w) ? 3 : /^(highs?|היי|הייז|טרבל|treble|גבוהים|גבוהות)$/i.test(w) ? 4 : /^(lows?|לואו|לואוז|נמוכים|נמוכות|באסים|בייסים|low end)$/i.test(w) ? 1 : 2;
   const band = bandM ? (/^\d$/.test(bandM[3]) ? +bandM[3] : BAND_NO[bandM[3]]) : rangeM && / [וה]?(תוריד|הורד|תחתוך|חתוך|תנמיך|הנמך|תעלה|העלה|תגביר|הגבר|תוסיף|הוסף|בוסט) /.test(t) && !/(ווליום|וליום|עוצמה|פיידר|volume|fader)/.test(t) ? RANGE_BAND(rangeM[1].trim()) : null;
   const rangeBand = !bandM && band != null;
   const freq = hzM ? parseFloat(hzM[1]) * (/^(k|קילו|khz|קילוהרץ)$/i.test(hzM[2]) ? 1000 : 1) : null;
@@ -7025,6 +7028,14 @@ function honestGuard(t, text) {
       bot(`הסמן בתחילת ${b(sec.name)} (תיבה ${b(sec.bar)}).`, { meta: "אומת בשדה המיקום של Cubase" });
       return runCommand("תנגן");
     }; }
+  // "תנגן מתיבה 9" played from where the cursor was (mock probe): the cursor to that bar, then play
+  { const pb = t.match(/^ [וה]?(?:תנגן|נגן|play)(?: את זה| את השיר| את הפרויקט| it| the song)? (?:מ|from )-?(?:ה)?(?:תיבה|בר|bar) ?(\d+) $/);
+    if (pb && +pb[1] >= 1) return async () => { if (!(await cursorCmd(+pb[1], text, 1, true))) return; bot(`הסמן בתחילת תיבה ${b(pb[1])}.`, { meta: "אומת בשדה המיקום של Cubase" }); return runCommand("תנגן"); }; }
+  // "תמחק את כל מה שאחרי תיבה 32" was taken for a synth's setting (mock probe): a time range isn't deleted by Copilot
+  if (has(/ [וה]?(תמחק|מחק|למחוק|תחתוך|חתוך|לחתוך|delete|remove|cut) /) && (has(/(אחרי|לפני|after|before) (ה)?(תיבה|בר|bar) ?\d+ /) || has(/ (מ|from )-?(ה)?(תיבה|בר|bar) ?\d+ (עד|ל|until|to) /)) && !has(/(מרקר|marker|ערוץ|טרק|טראק|track|channel|אוטומציה|automation)/))
+    return say(`מחיקה של טווח זמן Copilot עוד לא עושה, ולא מחקתי כלום. ב-Cubase: לסמן את הטווח עם הכלי Range Selection (מקש 2), ואז Delete מוחק את מה שבתוכו, או ${b("Edit ← Range ← Delete Time")} מוחק גם את הזמן עצמו (מה שאחריו זז אחורה).`);
+  // "תחזור צעד אחורה" (mock probe: "not sure"): the last step undone
+  if (/^ [וה]?(?:תחזור|חזור|תלך|לך|go) (?:צעד|step)(?: אחד| one)? (?:אחורה|back) $|^ (?:צעד אחורה|step back) $/.test(t)) return () => runCommand("בטל", { everyday: true });
   { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return () => cursorCmd(+cm[1], text, cm[2] ? +cm[2] : 1); }   // live batch F (a function, as every guard: live run on a00cc5c threw)
   if (has(/ [וה]?(לך|תלך|תעבור|עבור|תקפוץ|קפוץ|go|jump) (ל|אל |to )?-?(תיבה|בר|bar|מקום|מיקום) ?\d+ /) || has(/ [וה]?(לך|תלך|תעבור|תקפוץ|קפוץ) לתיבה ?\d+ /)) return say(`מעבר לתיבה מסוימת אני עוד לא עושה. ב-Cubase: לחיצה כפולה על שדה המיקום בטרנספורט, להקליד את התיבה ו-Enter, או מרקר (למשל "תלך למרקר 3").`);
   if (/^ (ביטול|cancel) $/.test(t)) return () => bot(`אין עכשיו שאלה פתוחה לבטל. כדי לבטל את הפעולה האחרונה שעשיתי: "בטל".`);
@@ -7081,7 +7092,8 @@ function honestGuard(t, text) {
     const bare = String(text).replace(/ה?(אירועים|אירוע|קטעים|קטע|חלקים|חלק|פארטים|פארט|events?|parts?)( ה?נבחרים| ה?מסומנים| הנבחר| המסומן| האלה| הזה)?/gi, " ");
     const mc = (path) => menuCmd({ path, kind: menuKind(path), danger: false }, bare);
     const menu = (path) => () => mc(path);
-    if (has(/ [וה]?(תבחר|בחר|תסמן|סמן|select) /) && has(/ (כל|all) /)) return menu("Edit > Select > All");
+    // "תבחר את כל האירועים בבס" selected the whole project (mock probe): a channel named is that channel's events only
+    if (has(/ [וה]?(תבחר|בחר|תסמן|סמן|select) /) && has(/ (כל|all) /)) { const f = findChannels(fixVerbs(norm(bare))); return menu(Array.isArray(f) && f.length === 1 ? "Edit > Select > All on Selected Tracks" : "Edit > Select > All"); }
     if (has(/ [וה]?(תבטל|בטל|לבטל|תוריד|הורד|תסיר) (את )?(ה-?)?(השתקה|מיוט|mute) /) || has(/ (unmute|תחזיר את הקול) /)) return menu("Edit > Unmute");
     if (has(/ [וה]?(תשתיק|השתק|להשתיק|mute) /)) return menu("Edit > Mute");
     if (has(/ [וה]?(תדביק|הדבק|glue|תחבר|חבר|תאחד|אחד) /) && (has(/(בחזרה|יחד|ביחד|לאחד|לאחת|together|back)/) || has(/ (glue|תאחד|אחד) /))) return menu("Edit > Glue");
@@ -7208,13 +7220,16 @@ function helpCmd(english) {
   bot(`אני מבצע ב-Cubase: פתיחה ומחיקה של ערוצים (גם כמה בבת אחת), סינתים ואפקטים לפי השם שלהם, ווליום, פאן, Mute, Solo והקלטה, Sends, הגדרות בתוך פלאגינים, טמפו, מטרונום ולופ, פקודות מהתפריט של Cubase, כרטיס קול ומקלדת שליטה, ו-Undo. אפשר לכתוב או לדבר בעברית או באנגלית.`,
     { card: `<div class="card"><div class="row">${ex.map((x) => `<button class="chip" data-say="${esc(x)}">${esc(x)}</button>`).join("")}</div></div>` });
 }
-async function installedListCmd() {
+async function installedListCmd(cat) {
   if (native.available() && !P.installed) await loadInstalled().catch(() => {});
   const fx = installedEffects(), inst = installedInstruments();
   if (!fx && !inst) return bot("את רשימת הפלאגינים אני קורא מ-Cubase רק בתוך הפלאגין Copilot.");
   // a card, sorted, each name a button that opens it (QA run 61: one long unformatted line)
   const names = (xs) => { const m = new Map(); for (const x of xs) if (!m.has(productOf(x))) m.set(productOf(x), String(x).replace(/_x64$/i, "")); return [...m.values()].sort((x, y) => x.localeCompare(y)); };
   const group = (title, xs, verb) => !xs.length ? "" : `<div class="meta" style="margin:6px 0 4px">${title} (${xs.length})</div><div class="row" dir="ltr" style="flex-wrap:wrap;gap:4px;max-height:180px;overflow:auto">${xs.map((x) => `<button class="chip" data-say="${esc(verb + " " + x)}">${esc(x)}</button>`).join("")}</div>`;
+  // "איזה פלאגינים של רוורב יש לי?" listed every plug-in (mock probe): the effects of that kind only
+  if (cat && CATS[cat]) { const hit = names((fx || []).filter((x) => fxInCat(x.name, cat) > 0).map((x) => x.name));
+    return bot(hit.length ? `${CATS[cat].he}: ${b(hit.length)} מותקנים. לחיצה על שם פותחת אותו.` : `לא מצאתי אצלך פלאגין של ${esc(CATS[cat].he)}.`, hit.length ? { card: `<div class="card">${group(CATS[cat].he, hit, "תפתח ערוץ אפקט עם")}</div>`, meta: "נקרא מרשימת הפלאגינים של Cubase" } : {}); }
   const si = names(inst || []), sf = names((fx || []).map((x) => x.name));
   bot(`מותקנים ${b(si.length)} סינתים ו-${b(sf.length)} אפקטים. לחיצה על שם פותחת אותו.`, { card: `<div class="card">${group("סינתים", si, "תפתח")}${group("אפקטים", sf, "תפתח ערוץ אפקט עם")}</div>`, meta: "מהרשימה של Cubase" });
 }
@@ -7390,6 +7405,13 @@ async function runCommand(text, opts = {}) {
           [/(יותר )(שמן|שמנה|שמנים|עבה|מלא|מלאה)|(fatter|thicker|fuller)/, "תעלה 2 דציבל ב-100 הרץ", "יותר שמן = ‎+2 dB ב-100 Hz"],
           [/(יותר )(עמום|עמומה|כהה|רך|רכה)|(duller|darker|softer tone)/, "תוריד 3 דציבל ב-10 קילו", "יותר עמום = ‎-3 dB ב-10 kHz"],
         ];
+        // "תעשה את הסנר יותר קצר" raised the fader 3 dB (mock probe): a sound's length is its envelope (EnvelopeShaper), not its level
+        if (/ (יותר )?(קצר|קצרה|קצרים|ארוך|ארוכה|ארוכים|הדוק|הדוקה|shorter|longer|tighter)( יותר)? /.test(t) && !/(רוורב|ריוורב|reverb|דיליי|delay|לופ|loop|סייקל|cycle|פייד|fade|שיר|song|פרויקט|project)/.test(t)) return pick("אורך הצליל:", (ch) => {
+          const longer = /(ארוך|ארוכה|ארוכים|longer)/.test(t), es = ((typeof installedEffects === "function" && installedEffects()) || []).map((x) => x.name).find((n) => /envelope ?shaper/i.test(n));
+          if (!es) return bot(`${longer ? "להאריך" : "לקצר"} את הצליל של ${b(nameOf(ch))} עושים עם ${b("EnvelopeShaper")} של Cubase (${longer ? "מעלים בו את ה-Release" : "מורידים בו את ה-Release"}) או עם Gate. ברשימת הפלאגינים שלך לא מצאתי EnvelopeShaper, אז לא הוספתי כלום, ובווליום לא נגעתי. ב-Cubase Pro הוא גם במודול Tools של ה-Channel Strip (Channel Settings).`, { meta: "הנחיה · לא שיניתי כלום" });
+          return ask(`${longer ? "להאריך" : "לקצר"} את הצליל של ${b(nameOf(ch))} עושים עם ${b("EnvelopeShaper")}: ${longer ? "מעלים בו את ה-Release (ואפשר גם להוסיף רוורב)" : "מורידים בו את ה-Release"}. בווליום לא נגעתי. להוסיף EnvelopeShaper ל-${b(nameOf(ch))}?`,
+            [["add", "להוסיף EnvelopeShaper"], ["n", "לא עכשיו"]], (v) => (v === "n" ? bot("בסדר, לא שיניתי כלום.") : again(`תשים ${es} בערוץ ${P.channels.indexOf(ch) + 1}`, "envelope")));
+        });
         // "תעשה את הקיק יותר פאנצ'י" (self-run: the fader went up 3 dB): punch is a compressor's slow attack, not level
         if (/(פאנצי|פאנץ|פאנצ'י|פאנץ'|punchy|punchier|more punch)/.test(t)) return pick("פאנץ':", (ch) =>
           ask(`פאנץ' מקבלים בדרך כלל מקומפרסור עם Attack איטי (בערך 10–30 ms) ו-Ratio של 4:1, כך שההתקפה עוברת לפני שהוא דוחס. להוסיף Compressor ל-${b(nameOf(ch))}? את ה-Attack וה-Ratio אני עוד לא קובע: אחרי ההוספה, "תפתח את הקומפרסור ב-${esc(nameOf(ch))}".`,
@@ -7748,7 +7770,7 @@ async function runCommand(text, opts = {}) {
       return ask(armed ? `להתחיל הקלטה? דרוכים: ${armed.map((c) => b(nameOf(c))).join(", ")}.` : "להתחיל הקלטה? רק ערוצים דרוכים מוקלטים (כפתור ההקלטה של הערוץ דולק). אם אף ערוץ לא דרוך, אפשר קודם: תדרוך את הבס.", [["yes", "הקלטה", "danger"], ["no", "ביטול"]], go, { danger: true });
     }
     if (HELP_RE.test(t)) return helpCmd(!!opts.en);
-    if (/(אילו|איזה|מה|רשימת|תראה).*(פלאגינים|פלגינים|אפקטים|סינתים|אינסטרומנטים).*(מותקנים|יש לי|שלי)|^ ?(הפלאגינים|הפלגינים) שלי ?$/.test(t) && !/ (על|ב-?ערוץ|בערוץ) /.test(t)) return installedListCmd();
+    if (/(אילו|איזה|מה|רשימת|תראה).*(פלאגינים|פלגינים|אפקטים|סינתים|אינסטרומנטים).*(מותקנים|יש לי|שלי)|^ ?(הפלאגינים|הפלגינים) שלי ?$/.test(t) && !/ (על|ב-?ערוץ|בערוץ) /.test(t)) return installedListCmd(catOf(t));
     { const k = allStateQuestion(t); if (k) return allStateCmd(k, / (כמה|how many) /.test(t)); }
     if (SELECTED_Q.test(t)) return selectedCmd();
     if (/(ווליום|וליום|volume|עוצמה|עוצמת)/.test(t) && / (כל ה?ערוצים|כל ה?טראקים|all (the )?(tracks|channels)|every (track|channel)|הכל) /.test(t) && ASKING_RE.test(text) && drv.getVolume) return allVolumesCmd();

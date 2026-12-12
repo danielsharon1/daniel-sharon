@@ -62,5 +62,8 @@ Built and checked on the simulated Cubase (e2e checks "notes, markers and the pr
 - AH06, the master's summary: "מה יש על המאסטר?" with a limiter on Stereo Out besides Copilot. Expect the fader's value and the limiter in the effects line, without Copilot itself.
 - AH07, the channel EQ: "תכבה את האקולייזר בקיק", then "תדליק את האקולייזר בקיק". Expect every band's power button of the Kick's channel EQ (Channel Settings) off, then on; "בטל" twice brings back what was there.
 - AH08, "the last channel": "תשתיק את הערוץ האחרון". Expect the bottom track of the project window muted (write down which one, and whether Mackie's last strip is the same track when the list has hidden or folded tracks), then "תבטל מיוט לערוץ האחרון".
+- AH09, editing words (e2e check "editing words"): with events on several tracks, "תבחר את כל האירועים בבס". Expect only the Bass's events selected (the other tracks' events not). Then "תנגן מתיבה 9": the cursor jumps to 9.1.1.0 and playback starts there; "עצור".
+- AH10, the view: "תגדיל את הערוצים" and "תקטין את הערוצים" change the tracks' height in the project window; "תשים את הסמן בסוף השיר" puts the cursor at the end of the last event.
+- AH11, sound words (e2e check "sound words"): "תוריד את הבאסים מהפד". Expect the Pad's channel EQ (Channel Settings) band 1 on, near 100 Hz, about -3 dB; the Pad's fader unchanged. "בטל" puts band 1 back.
 
 Mock candidates (no real Cubase needed): AF02's wording, AF03's reply text, and AF04's labels can be checked against the mock once it models the behaviour listed in M1-live-run-62.md, "Cubase behaviour seen, for the mock".

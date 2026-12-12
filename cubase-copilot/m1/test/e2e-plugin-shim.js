@@ -2736,6 +2736,37 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תבטל מיוט לערוץ האחרון", /mute = Off/, 60000);
     if ((await last()).mute) throw new Error("still muted");
   });
+  await check("editing words (mock probe): 'a step back' undoes, all events of one channel, a time range to delete is guided (it was a synth's setting), the cursor to the song's end, the tracks' height, the grid is the quantize value, play from bar N", async () => {
+    const runs = () => page.evaluate(() => (window.__mcu.S.menuRuns || []).slice());
+    await sayWait("תשתיק את הקלאפ", /Clap: mute = On/);
+    await sayWait("תחזור צעד אחורה", /ביטלתי: מיוט/);
+    if (await page.evaluate(() => window.__mcu.S.tracks.find((x) => x.name === "Clap").mute)) throw new Error("still muted");
+    let k = (await runs()).length;
+    await sayWait("תבחר את כל האירועים בקלאפ", /All on Selected Tracks ב-Clap/);
+    if (!(await runs()).slice(k).includes("Edit > Select > All on Selected Tracks") || (await runs()).slice(k).includes("Edit > Select > All")) throw new Error("ran " + JSON.stringify((await runs()).slice(k)));
+    k = (await runs()).length;
+    await sayWait("תמחק את כל מה שאחרי תיבה 32", /מחיקה של טווח זמן Copilot עוד לא עושה[\s\S]*Delete Time/);
+    if ((await runs()).slice(k).length) throw new Error("a menu item ran");
+    await sayWait("תשים את הסמן בסוף השיר", /Go to Project End/);
+    await sayWait("תגדיל את הערוצים", /Zoom In Tracks/);
+    await sayWait("תקטין את הערוצים", /Zoom Out Tracks/);
+    await sayWait("תשנה את הגריד לשמיניות", /Set Quantize to 8th/);
+    await sayWait("תנגן מתיבה 9", /הסמן בתחילת תיבה 9/, 60000);
+    await page.waitForFunction(() => window.__mcu.S.playing === true, null, { timeout: 15000 });
+    await sayWait("עצור", /עצרתי/);
+  });
+  await check("sound words (mock probe): 'הבאסים' from a channel is its EQ's low band, not its fader; 'shorter' is the envelope, not the level; the installed list of one kind", async () => {
+    const fader = (n) => page.evaluate((n) => window.__mcu.S.tracks.find((x) => x.name === n).fader, n);
+    const p0 = await fader("Pad Synth");
+    await sayWait("תוריד את הבאסים מהפד", /EQ של PadSyn, בנד 1:[\s\S]*100 Hz[\s\S]*-\d/, 60000);
+    if ((await fader("Pad Synth")) !== p0) throw new Error("the Pad's fader moved");
+    await sayWait("בטל", /ביטלתי/, 60000);
+    const s0 = await fader("Snare");
+    await sayWait("תעשה את הסנר יותר קצר", /לקצר את הצליל של Snare[\s\S]*EnvelopeShaper[\s\S]*בווליום לא נגעתי/);
+    if ((await fader("Snare")) !== s0) throw new Error("the Snare's fader moved");
+    await sayWait("איזה פלאגינים של רוורב יש לי?", /רוורב: \d+ מותקנים/);
+    { const t = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().innerText); if (/Serum|סינתים|Compressor/.test(t) || !/RoomWorks/.test(t)) throw new Error("not reverbs only: " + t.slice(0, 200)); }
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
