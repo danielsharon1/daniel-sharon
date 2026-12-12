@@ -5113,7 +5113,8 @@ async function keyCmd(req) {
   if (!native.available()) return bot("קיצורי מקלדת של Cubase עובדים רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
   const keys = (await keyCommands()).get(req.cat + "/" + req.name);
   // "תעשה קוונטייז לשמיניות" with no key for Set Quantize (self-run: a dead end): the Quantize Panel, and what to pick
-  if ((!keys || !keys.length) && req.cat === "Quantize Category" && /^Set Quantize to /.test(req.name)) {
+  // only for doing it ("תעשה קוונטייז ל…"); setting the grid ("תשנה את הקוונטייז ל…") runs no menu item (mic test 2026-12-09)
+  if ((!keys || !keys.length) && req.cat === "Quantize Category" && /^Set Quantize to /.test(req.name) && / [וה]?(תעשה|עשה|לעשות|תיישר|יישר|ליישר|do|apply) /.test(norm(lastReqText)) && !/ [וה]?(תשנה|שנה|לשנות|תקבע|קבע|תגדיר|change|set) /.test(norm(lastReqText))) {
     const r = await runMenuPath("Edit > Quantize Panel"), q = (Q_GRID.find((x) => "Set Quantize to " + x[2] === req.name) || [req.name.replace(/^Set Quantize to /, "")])[0];
     if (!r.ok) return botErr(`לפקודה ${b(req.cat + " > " + req.name)} אין קיצור מקלדת אצלך, ואת Quantize Panel לא הצלחתי לפתוח. ב-Cubase: לבחור ${b(q)} ברשימת ה-Quantize בסרגל של חלון הפרויקט.`);
     return bot(`פתחתי את ${b("Quantize Panel")}. בו: לבחור ${b(q)} ב-Quantize Presets, ואז ${b("Quantize")} כדי ליישר את מה שמסומן. את הבחירה עצמה אני עוד לא עושה (לפקודה Set Quantize to ${esc(q)} אין קיצור מקלדת אצלך).`, { meta: "פקודה מהתפריט של Cubase · לא שיניתי עוד כלום" });
