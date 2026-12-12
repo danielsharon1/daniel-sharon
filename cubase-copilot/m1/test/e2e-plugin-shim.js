@@ -2592,6 +2592,39 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
         const h = S.tracks.find((t) => t.name === "Hats"); h.sends = sends; window.__mcu.feedback(true); }, saved);
     }
   });
+  await check("recording and routing words (self-run): 'תכין את X להקלטה' arms (no record question), a negation does nothing, monitoring on/off, 'מאיפה X מקבל סאונד' reads the input, 'תוציא את X ל-Stereo Out' is the output (it asked to delete)", async () => {
+    const rec0 = await page.evaluate(() => window.__mcu.S.recordPresses || 0);
+    await sayWait("תכין את הווקאל להקלטה", /VocalC: rec = On/);
+    if (!(await page.evaluate(() => window.__mcu.byName("Vocal Chop").rec))) throw new Error("the vocal is not armed");
+    await sayWait("בטל", /ביטלתי: הכנה להקלטה/);
+    if (await page.evaluate(() => window.__mcu.byName("Vocal Chop").rec)) throw new Error("the undo left it armed");
+    await sayWait("אל תכין את הבס להקלטה", /לא הכנתי שום ערוץ להקלטה ולא הקלטתי/);
+    await sayWait("אל תקליט", /לא הקלטתי/);
+    if ((await page.evaluate(() => window.__mcu.S.recordPresses || 0)) !== rec0) throw new Error("record was pressed");
+    if (await page.evaluate(() => window.__mcu.S.tracks.some((t) => t.rec))) throw new Error("a channel was armed");
+    await sayWait("תפעיל ניטור לווקאל", /Monitor של VocalC: \S+ → On/);
+    await sayWait("תכבה ניטור לווקאל", /Monitor של VocalC: \S+ → Off/);
+    await sayWait("מאיפה הווקאל מקבל סאונד?", /Input של VocalC: \S+/);
+    await sayWait("תוציא את הקיק ל-Stereo Out", /Output של Kick (כבר Stereo|: \S+ → Stereo)/);
+    if (await page.evaluate(() => /למחוק/.test([...document.querySelectorAll(".msg.bot")].pop().innerText))) throw new Error("asked to delete");
+  });
+  await check("Copilot's own history (self-run: not learned): 'מה עשית עכשיו?' lists its steps newest first; 'תבטל את שתי הפעולות האחרונות' undoes two; 'קוונטייז לשמיניות' with no key opens the Quantize Panel and says what to pick", async () => {
+    const muted = () => page.evaluate(() => ["Kick", "Snare"].map((n) => window.__mcu.byName(n).mute));
+    await sayWait("תשתיק את הקיק", /Kick: mute = On/);
+    await sayWait("תשתיק את הסנר", /Snare: mute = On/);
+    await sayWait("מה עשית עכשיו?", /הפעולות האחרונות שלי[\s\S]*1\. מיוט[\s\S]*2\. מיוט/);
+    { const k = await page.locator(".msg.bot").count();
+      await say("תבטל את שתי הפעולות האחרונות");
+      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).filter((m) => /ביטלתי: מיוט/.test(m.textContent)).length >= 2, k, { timeout: 30000 }); }
+    if ((await muted()).some(Boolean)) throw new Error("still muted: " + JSON.stringify(await muted()));
+    await sayWait("תשתיק את הקיק", /Kick: mute = On/);
+    await sayWait("תשתיק את הסנר", /Snare: mute = On/);
+    { const k = await page.locator(".msg.bot").count();
+      await say("undo the last 2 steps");
+      await page.waitForFunction((n) => [...document.querySelectorAll(".msg.bot")].slice(n).filter((m) => /ביטלתי: מיוט/.test(m.textContent)).length >= 2, k, { timeout: 30000 }); }
+    if ((await muted()).some(Boolean)) throw new Error("still muted (en): " + JSON.stringify(await muted()));
+    await sayWait("תעשה קוונטייז לשמיניות", /פתחתי את Quantize Panel\. בו: לבחור 1\/8/);
+  });
   await check("a clip's Edit and Audio commands (self-run: all got the clip guide): split at the cursor, reverse, normalize (asked first) and 'N times' as Repeat run on the selected event; moving a clip and its volume stay guided", async () => {
     await sayWait("תחתוך את הקליפ בסמן", /Split at Cursor/);
     await sayWait("תהפוך את הקליפ", /Reverse/);

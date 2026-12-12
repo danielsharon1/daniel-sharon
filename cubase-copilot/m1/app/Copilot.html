@@ -1939,6 +1939,25 @@ async function redoLast() {
   userText = t;   // the action journals under its own words, so "בטל" and "בצע שוב" go on working
   return runCommand(t);
 }
+function historyCmd() {
+  const steps = journal.filter((j) => !j.none).slice(-6).reverse();
+  if (!steps.length) return bot("עוד לא עשיתי ב-Cubase שום דבר שאפשר לבטל בשיחה הזו.");
+  return bot(`הפעולות האחרונות שלי, מהאחרונה (כל "בטל" מבטל אחת):`, { card: rbCard(steps.map((j, k) => `${k + 1}. ${j.label}${j.confirm || j.cubase ? " (דרך ה-Undo של Cubase)" : ""}`)), meta: "יומן הפעולות של Copilot · מה שעשית ב-Cubase בעצמך לא מופיע כאן" });
+}
+// several of Copilot's steps back: its own one by one; one through Cubase's Undo (or a menu state) stops there,
+// since that one asks first
+async function undoMany(n) {
+  while (journal.length && journal[journal.length - 1].none) journal.pop();
+  let done = 0;
+  for (; done < n; done++) {
+    const j = journal[journal.length - 1];
+    if (!j) break;
+    if (j.confirm || j.choose) { bot(`${done ? `ביטלתי ${done}. ` : ""}הפעולה הבאה, ${b(j.label)}, עוברת דרך ה-Undo של Cubase, אז עצרתי לפניה. "בטל" ישאל עליה.`); return; }
+    const before = journal.length; await undoLast();
+    if (journal.length >= before) break;   // it failed and stayed in the journal
+  }
+  if (done < n) bot(done ? `ביטלתי ${done} מתוך ${n}: ${journal.length ? "את הבאה לא הצלחתי לבטל." : "לא נשארו עוד פעולות של Copilot."}` : "אין פעולה של Copilot לבטל.");
+}
 async function undoLast(confirmed) {
   while (journal.length && journal[journal.length - 1].none && journal[journal.length - 1].answered) journal.pop();
   const j = journal.pop();
@@ -5093,6 +5112,12 @@ async function toolbarState(pw, which) {
 async function keyCmd(req) {
   if (!native.available()) return bot("קיצורי מקלדת של Cubase עובדים רק כש-Copilot פתוח כפלאגין בתוך Cubase.");
   const keys = (await keyCommands()).get(req.cat + "/" + req.name);
+  // "תעשה קוונטייז לשמיניות" with no key for Set Quantize (self-run: a dead end): the Quantize Panel, and what to pick
+  if ((!keys || !keys.length) && req.cat === "Quantize Category" && /^Set Quantize to /.test(req.name)) {
+    const r = await runMenuPath("Edit > Quantize Panel"), q = (Q_GRID.find((x) => "Set Quantize to " + x[2] === req.name) || [req.name.replace(/^Set Quantize to /, "")])[0];
+    if (!r.ok) return botErr(`לפקודה ${b(req.cat + " > " + req.name)} אין קיצור מקלדת אצלך, ואת Quantize Panel לא הצלחתי לפתוח. ב-Cubase: לבחור ${b(q)} ברשימת ה-Quantize בסרגל של חלון הפרויקט.`);
+    return bot(`פתחתי את ${b("Quantize Panel")}. בו: לבחור ${b(q)} ב-Quantize Presets, ואז ${b("Quantize")} כדי ליישר את מה שמסומן. את הבחירה עצמה אני עוד לא עושה (לפקודה Set Quantize to ${esc(q)} אין קיצור מקלדת אצלך).`, { meta: "פקודה מהתפריט של Cubase · לא שיניתי עוד כלום" });
+  }
   if (!keys || !keys.length) return bot(`לפקודה ${b(req.cat + " > " + req.name)} אין קיצור מקלדת אצלך ב-Cubase, אז אין לי דרך להפעיל אותה. אפשר להוסיף לה קיצור ב-Edit ← Key Commands.`, { err: true });
   const pw = await projectWindow();
   if (!pw) return botErr("לא מצאתי את חלון הפרויקט של Cubase.");
@@ -5162,13 +5187,17 @@ function routingRequest(t, text) {
   // "לאן הקיק מנותב?" / "where is the kick routed": the output, read
   if (/(מנותב|מנותבת|מנותבים|routed|לאן .*(יוצא|הולך))/.test(t) && !/(כניסה|אינפוט|input)/.test(t)) return { page: 1, label: "Output", want: {} };
   // "תחזיר את הקיק ל-Stereo Out": back to the main output, no routing word said
-  if (target && /^(stereo|stereo out|main|main out|master)$/i.test(target.trim()) && / [וה]?(תחזיר|תחזור|החזר|תנתב|נתב|תשלח|שלח|תעביר|העבר) /.test(t) && !/(סנד|send)/.test(t)) return { page: 1, label: "Output", want: { value: target } };
-  if (/(מוניטור|מוניטורינג|monitor)/.test(t)) return { page: 2, label: "Monitor", want: { on: !OFF_RE.test(t) } };
+  if (target && /^(stereo|stereo out|main|main out|master)$/i.test(target.trim()) && / [וה]?(תחזיר|תחזור|החזר|תנתב|נתב|תשלח|שלח|תעביר|העבר|תוציא|הוצא) /.test(t) && !/(סנד|send)/.test(t)) return { page: 1, label: "Output", want: { value: target } };
+  // "תפעיל ניטור לווקאל" (self-run: taken for the loop or play): the channel's monitoring
+  if (/(מוניטור|מוניטורינג|monitor|ניטור)/.test(t)) return { page: 2, label: "Monitor", want: { on: !OFF_RE.test(t) } };
+  // "מאיפה הווקאל מקבל סאונד?" / "where does the vocal get its input" (self-run: not learned): its input, read
+  if (/ (מאיפה|מאין|where) /.test(t) && / (מקבל|מקבלת|נכנס|נכנסת|מגיע|מגיעה|get|gets|come|comes) /.test(t) && !/(יוצא|הולך|out)/.test(t)) return { page: 3, label: "Input", want: {} };
   const gainTo = (String(text).match(/(?:ל-?|to )\s*(-?\d+(?:\.\d+)?)\s*(?:db|דציבל|דיבי)?\s*$/i) || [])[1];
   if (/(גיין|gain)/.test(t) && /(כניסה|אינפוט|input|גיין)/.test(t) && gainTo != null && !/ [וה]?(תוריד|הורד|תנמיך|תעלה|העלה|תגביר) .* ב-?\s*\d/.test(t)) return { page: 4, label: "Input Gain", want: { db: parseFloat(gainTo) } };
   if (/(גיין|gain)/.test(t) && /(כניסה|אינפוט|input|גיין)/.test(t) && amountOf(text) != null) { const n = amountOf(text); const down = / [וה]?(תוריד|הורד|תנמיך) /.test(t); return { page: 4, label: "Input Gain", want: { delta: (down ? -1 : 1) * Math.abs(n) } }; }
   if (/(אינפוט|input|כניסה|הכניסה)/.test(t) && !/(גיין|gain)/.test(t)) return { page: 3, label: "Input", want: target ? { value: target } : {} };
-  if (/(יציאה|היציאה|אאוטפוט|output|תנתב|נתב)/.test(t) && target) return { page: 1, label: "Output", want: { value: target } };
+  // "תוציא את הבס ל-Stereo Out" (self-run: it asked to delete the Bass): "תוציא … ל-<bus>" is the output
+  if ((/(יציאה|היציאה|אאוטפוט|output|תנתב|נתב)/.test(t) || / [וה]?(תוציא|הוצא) .* (ל|אל|to)-? ?\S/.test(t)) && target) return { page: 1, label: "Output", want: { value: target } };
   return null;
 }
 /* A synth's sound parameters (inventory AUT-10, MIX parameters of instruments) through its VST Quick Controls:
@@ -5419,7 +5448,7 @@ async function routingCmd(req, t) {
       if (r.error) { botErr(`לא הצלחתי להגיע לדף ${req.label} של ${b(nameOf(ch))} ב-Mackie (${esc(r.error)}).`); continue; }
       if (!req.want || (req.want.on == null && req.want.value == null && req.want.delta == null && req.want.db == null)) { bot(`${req.label} של ${b(nameOf(ch))}: ${b(r.before || "?")}.`, { meta: "נקרא מ-Mackie (Routing)" }); continue; }
       if (!r.ok) { botErr(req.want.value == null ? `${req.label} של ${b(nameOf(ch))}: ביקשתי שינוי, אבל Cubase מראה ${b(r.after || "?")}.` : `${req.label} של ${b(nameOf(ch))}: לא מצאתי ${b(req.want.value || "")}. האפשרויות שראיתי: ${esc(r.values.join(", "))}.`); continue; }
-      bot(`${req.label} של ${b(nameOf(ch))}: ${esc(r.before || "?")} → ${b(r.after)}.`, { meta: "נקרא בחזרה מ-Mackie (Routing)" });
+      bot(r.before && r.before === r.after && req.want.value != null ? `${req.label} של ${b(nameOf(ch))} כבר ${b(r.after)}. לא שיניתי כלום.` : `${req.label} של ${b(nameOf(ch))}: ${esc(r.before || "?")} → ${b(r.after)}.`, { meta: "נקרא בחזרה מ-Mackie (Routing)" });
       const back = r.before;
       if (back && back !== r.after) remember(`${req.label} של ${nameOf(ch)}`, [async () => { const u = await drv.routing(ch, req.page, req.want.on != null ? { on: /^\s*on\s*$/i.test(back) } : req.want.delta != null ? { delta: -req.want.delta } : req.want.db != null ? { db: parseFloat(back) || 0 } : { value: back }); logLine("mcu", `routing undo ${req.label} ${ch.title}: ${JSON.stringify(u)}`); return u.ok; }]);
     }
@@ -7495,6 +7524,12 @@ async function runCommand(text, opts = {}) {
   }
   try {
     if (/^\s*(בטל|תבטל|undo|תחזיר את זה)\s*$/.test(t)) return undoLast();
+    // "מה עשית עכשיו?" / "what did you do" (self-run: not learned): Copilot's own steps that "בטל" can take back
+    if (/^ (?:מה עשית|מה שינית|מה ביצעת|what did you (?:do|change)|what have you done)(?: עכשיו| לאחרונה| היום| קודם| עד עכשיו| just| recently| so far)? $/.test(t)) return historyCmd();
+    // "תבטל את שתי הפעולות האחרונות" / "undo the last 3" (self-run: not learned): one by one, newest first
+    { const m = t.match(/^ [וה]?(?:תבטל|בטל|undo)(?: את)?(?: the last| ה?אחרונות)? (\d{1,2}|שתי|שני|שתיים|שלוש|שלושה|שלושת|ארבע|ארבעה|ארבעת|חמש|חמישה|חמשת|two|three|four|five) (?:ה)?(?:פעולות|צעדים|דברים|שינויים|actions|steps|things|changes)(?: ה?אחרונות| ה?אחרונים)? $/);
+      if (m) { const W = { שתי: 2, שני: 2, שתיים: 2, שלוש: 3, שלושה: 3, שלושת: 3, ארבע: 4, ארבעה: 4, ארבעת: 4, חמש: 5, חמישה: 5, חמשת: 5, two: 2, three: 3, four: 4, five: 5 };
+        const n = +m[1] || W[m[1]]; if (n >= 1 && n <= 10) return undoMany(n); } }
     // mixing words (the AF06 area, run on the simulated Cubase): levels against each other, depth, reset, loudest, clipping
     { const mx = mixRequest(t); if (mx) return mixCmd(mx, text); }
     // "תנגן רק את הקיק" / "תשמיע לי רק את הבס" / "play only the snare" (self-run: not understood): solo, then play
@@ -7905,7 +7940,10 @@ async function runCommand(text, opts = {}) {
     if (new RegExp(OFF + "(?:סולו|solo)").test(t) || /(בטל סולו|unsolo)/.test(t)) return withTarget(t, "לבטל סולו", (chs) => switchOn(chs, "solo", false));
     if (/(סולו|\bsolo\b)/.test(t)) return withTarget(t, "לעשות סולו", (chs) => switchOn(chs, "solo", true));
     if (/(בטל הקלטה על|\bdisarm\b|(ת?בטל|לבטל|תוריד|הורד|תכבה) (את )?(ה-?)?(חימוש|הכנה להקלטה|ארם|arm))/.test(t)) return withTarget(t, "לבטל הקלטה", (chs) => switchOn(chs, "rec", false));
-    if (/(תכין להקלטה|דרוך|\barm\b| [וה]?(תחמש|חמש|לחמש) |חימוש)/.test(t)) return withTarget(t, "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
+    // "אל תכין את הבס להקלטה" (self-run: the record question came): nothing done, and no recording offered
+    if (/^ (אל|don't|do not|dont) /.test(t) && /(להקלטה|הקלטה|תקליט|record|\barm\b|דרוך)/.test(t)) return bot(`בסדר, לא הכנתי שום ערוץ להקלטה ולא הקלטתי. לבטל הכנה שכבר דולקת: "תבטל הכנה להקלטה ל<ערוץ>".`);
+    // "תכין את הווקאל להקלטה" (self-run: the record question came, as for "תקליט"): the channel armed, nothing recorded
+    if (/(תכין להקלטה|דרוך|\barm\b| [וה]?(תחמש|חמש|לחמש) |חימוש| [וה]?(תכין|הכן|להכין) .*להקלטה )/.test(t) && !/ (לא|אל|don't|do not) /.test(t)) return withTarget(t.replace(/ [וה]?(תכין|הכן|להכין) /, " ").replace(/ להקלטה /, " "), "להכין להקלטה", (chs) => switchOn(chs, "rec", true));
     if (/ [וה]?(תבחר|בחר) |\bselect\b/.test(t)) return withTarget(t, "לבחור", (chs) => switchOn(chs.slice(0, 1), "select", true));
     // the amount, not the channel number ("ערוץ 1 ב-3") or a name's digits ("T-Fo01 ב-2" raised 1 dB, "TB-301": live)
     const n0 = amountOf(text), n = n0 != null ? Math.abs(n0) : null;
