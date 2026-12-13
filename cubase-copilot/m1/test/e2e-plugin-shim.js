@@ -2941,6 +2941,66 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תגדיל את הפונט", /Scale של Windows/);
     if ((await runs(k3)).filter((x) => !/Preferences/.test(x)).length) throw new Error("ran " + JSON.stringify(await runs(k3)));
   });
+  await check("sends and effects (mock probe): 'לרוורב' never picks a new delay FX channel (it sent the Hats to FX 2-StereoDelay), a return opened by 'ריטרן' (not sure) and 'תיצור' kept (it became 'תעצור'), pre-fader said 'פרה פיידר' (it only sent), all of a channel's sends off at once (it asked which), an effect swapped for another after a yes (only described), moved (only added) and a channel's effects copied (it ran Edit > Copy)", async () => {
+    const sends = (n) => page.evaluate((x) => window.__mcu.byName(x).sends.filter((s) => s.bus).map((s) => ({ bus: s.bus.name, fx: (s.bus.inserts || []).join("+"), on: s.on, pre: !!s.pre })), n);
+    const ins = (n) => page.evaluate((x) => window.__mcu.byName(x).inserts.filter(Boolean), n);
+    // "תיצור" (create) is never "corrected" to "תעצור" (stop): "תיצור ריטרן עם ולהאלה רום" was not understood
+    if (!/ תיצור /.test(await page.evaluate(() => fixVerbs(" תיצור ריטרן עם ולהאלה רום ")))) throw new Error("תיצור was corrected");
+    const n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await sayWait("תעשה ריטרן חדש עם דיליי", /פתחתי .*בערוץ האפקט FX \d+-/, 60000);
+    const made = await page.evaluate(() => { const t = window.__mcu.S.tracks[window.__mcu.S.tracks.length - 1]; return { name: t.name, type: t.type, fx: t.inserts.join("+") }; });
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0 + 1 || made.type !== "fx" || !/delay/i.test(made.fx)) throw new Error("no delay FX channel: " + JSON.stringify(made));
+    // "לרוורב" with the new delay channel there: a reverb FX channel, or a question among reverbs only
+    const reverbNow = await page.evaluate(() => { const f = findChannels(" רוורב "); return Array.isArray(f) ? f.map((c) => nameOf(c)) : f; });
+    if (!Array.isArray(reverbNow) || !reverbNow.length || reverbNow.some((n) => /delay/i.test(n))) throw new Error("'רוורב' is " + JSON.stringify(reverbNow));
+    const s0 = (await sends("Clap")).length;
+    await sayWait("תשלח את הקלאפ לרוורב", /(נשלח אל|לאיזה ערוץ לשלוח)/, 60000);
+    if (await page.locator(".msg.bot").last().locator("button").count()) await page.locator(".msg.bot").last().locator("button").first().click();
+    await page.waitForTimeout(3000);
+    let sd = await sends("Clap");
+    if (sd.length !== s0 + 1 || !/(room|verb|hall|plate|shimmer)/i.test(sd[sd.length - 1].fx)) throw new Error("the reverb send: " + JSON.stringify(sd));
+    await sayWait(`תשלח את הקלאפ ל-${made.name}`, /נשלח אל/, 60000);
+    sd = await sends("Clap");
+    if (sd.length !== s0 + 2 || sd[sd.length - 1].bus !== made.name) throw new Error("the delay send: " + JSON.stringify(sd));
+    await sayWait("תשים את הסנד של הקלאפ לרוורב פרה פיידר", /Pre\/Post .*→ Pre/, 60000);
+    sd = await sends("Clap");
+    if (!sd[sd.length - 2].pre || sd[sd.length - 1].pre) throw new Error("pre-fader: " + JSON.stringify(sd));
+    await sayWait("תכבה את כל הסנדים של הקלאפ", /ה-Sends של Clap/, 90000);
+    if ((await sends("Clap")).some((s) => s.on)) throw new Error("a send is still on: " + JSON.stringify(await sends("Clap")));
+    await sayWait("בטל", /ביטלתי: ה-Sends של Clap/, 90000);
+    if ((await sends("Clap")).some((s) => !s.on)) throw new Error("not all back on: " + JSON.stringify(await sends("Clap")));
+    // the swap: nothing of that kind on the channel is said first; then the old one off and the new one on, after a yes
+    const i0 = await ins("Clap");
+    await sayWait("תחליף את הדיליי בקלאפ לולהאלה דיליי", /ב-Clap אין דיליי[\s\S]*להוסיף את ValhallaDelay בלי להוריד כלום\?/, 60000);
+    await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
+    if (JSON.stringify(await ins("Clap")) !== JSON.stringify(i0)) throw new Error("the Clap's inserts changed");
+    await sayWait("תוסיף קומפרסור לקלאפ", /הוספתי Compressor/, 60000);
+    await sayWait("תחליף את הקומפרסור בקלאפ לפרו סי", /להחליף את Compressor ב-Clap ב-FabFilter Pro-C 2\?/, 60000);
+    await page.locator(".msg.bot button", { hasText: "להחליף" }).last().click();
+    await page.waitForFunction(() => window.__mcu.byName("Clap").inserts.includes("FabFilter Pro-C 2"), null, { timeout: 90000 });
+    if ((await ins("Clap")).includes("Compressor")) throw new Error("the Compressor is still there: " + (await ins("Clap")));
+    for (const re of [/ביטלתי: FabFilter Pro-C 2/, /ביטלתי: הסרת Compressor/, /ביטלתי/]) await sayWait("בטל", re, 60000);
+    if (JSON.stringify(await ins("Clap")) !== JSON.stringify(i0)) throw new Error("the Clap's inserts after undo: " + (await ins("Clap")));
+    // moving an effect (it was only added to the other channel) and copying a channel's effects (it ran Edit > Copy)
+    const sn0 = await ins("Snare"), runs0 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תוסיף קומפרסור לקלאפ", /הוספתי Compressor/, 60000);
+    await sayWait("תעביר את הקומפרסור מהקלאפ לסנר", /להעביר את Compressor מ-Clap ל-Snare\?/, 60000);
+    await page.locator(".msg.bot button", { hasText: "להעביר" }).last().click();
+    await page.waitForFunction(() => !window.__mcu.byName("Clap").inserts.includes("Compressor"), null, { timeout: 90000 });
+    if ((await ins("Snare")).filter((x) => x === "Compressor").length !== sn0.filter((x) => x === "Compressor").length + 1) throw new Error("not on the Snare: " + (await ins("Snare")));
+    for (const re of [/ביטלתי: הסרת Compressor מ-Clap/, /ביטלתי: Compressor ב-Snare/, /ביטלתי: Compressor ב-Clap/]) await sayWait("בטל", re, 60000);
+    if (JSON.stringify(await ins("Snare")) !== JSON.stringify(sn0) || JSON.stringify(await ins("Clap")) !== JSON.stringify(i0)) throw new Error("after undo: " + (await ins("Clap")) + " / " + (await ins("Snare")));
+    await sayWait("תוסיף דיליי לקלאפ", /הוספתי StereoDelay/, 60000);
+    await sayWait("תעתיק את האפקטים של הקלאפ לסנר", /להוסיף ל-Snare את האפקטים של Clap: .*StereoDelay\?/, 60000);
+    await page.locator(".msg.bot button", { hasText: "להוסיף" }).last().click();
+    await page.waitForFunction(() => [...document.querySelectorAll(".msg.bot")].slice(-1)[0].innerText.match(/(סיימתי|עצרתי)/), null, { timeout: 180000 });
+    if (!/סיימתי/.test(await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].slice(-1)[0].innerText))) throw new Error("the copy stopped");
+    if (!(await ins("Snare")).includes("StereoDelay") || JSON.stringify((await ins("Clap")).filter((x) => x !== "StereoDelay")) !== JSON.stringify(i0)) throw new Error("the copy: " + (await ins("Clap")) + " / " + (await ins("Snare")));
+    if ((await page.evaluate((k) => (window.__mcu.S.menuRuns || []).slice(k), runs0)).some((r) => /Edit > Copy/.test(r))) throw new Error("Edit > Copy was run");
+    for (let k = 0; k < 8 && JSON.stringify(await ins("Snare")) !== JSON.stringify(sn0); k++) await sayWait("בטל", /ביטלתי/, 60000);
+    await sayWait("בטל", /ביטלתי: StereoDelay ב-Clap/, 60000);
+    if (JSON.stringify(await ins("Snare")) !== JSON.stringify(sn0) || JSON.stringify(await ins("Clap")) !== JSON.stringify(i0)) throw new Error("after undo 2: " + (await ins("Clap")) + " / " + (await ins("Snare")));
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {

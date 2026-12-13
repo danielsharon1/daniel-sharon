@@ -1604,8 +1604,16 @@ function findChannels(t) {
       if (drums && !hit.length) hit = drumParts();
       // "לרוורב" among several FX channels Copilot made: the ones whose effect is a reverb ("FX 1-RoomWorks").
       const cat = kind === "fx" ? catOf(" " + he[0] + " ") : null;
-      const narrow = cat ? bestInCat(hit, cat) : [];
-      if (narrow.length) return narrow;
+      if (cat) {
+        // any FX channel of that kind counts, and one Copilot made with another kind's effect never does: "לרוורב" sent
+        // the Hats to a new "FX 2-StereoDelay" over "FX1-Ro" (RoomWorks, shown cut by Mackie; mock probe 2026-12-13)
+        const fxAll = P.channels.filter((c) => /^fx\s*\d/i.test(c.title) || P.kinds[c.title] === "fx");
+        const narrow = bestInCat(fxAll.concat(hit.filter((c) => !fxAll.includes(c))), cat);
+        if (narrow.length) return narrow;
+        const short = FX_SHORT[cat] ? fxAll.filter((c) => FX_SHORT[cat].test(nameOf(c)) || FX_SHORT[cat].test(c.title)) : [];
+        if (short.length) return short;
+        hit = hit.filter((c) => !(fxEffectOf(c) && fxInCat(fxEffectOf(c), cat) === 0));
+      }
       if (hit.length) return hit; return { missing: he[0] };
     }
   }
@@ -1665,6 +1673,8 @@ const catOf = (t) => Object.keys(CATS).find((k) => hasAny(t, CATS[k].words)) || 
 const VERBS = ["תפתח", "תשים", "תוסיף", "תטען", "תמחק", "תעיף", "תוריד", "תעלה", "תגביר", "תנמיך", "תשתיק", "תבטל", "תשלח", "תזיז", "תשנה", "תבחר", "תסיר", "תכבה", "תדליק", "תנגן", "תעצור", "תקליט", "תשמור", "תצדד", "תקבע", "תחליף",
   // real verbs one letter away from those, so never "corrected": "תסתיר" (hide) is not "תסיר" (remove)
   "תסתיר", "תציג", "תסגור", "תחתוך", "תעביר", "תפעיל", "תייצא", "תייבא", "תשכפל", "תקפל", "תחזור", "תעבור",
+  // "תיצור" (create) became "תעצור" (stop): "תיצור ריטרן עם ולהאלה רום" was not understood (mock probe 2026-12-13)
+  "תיצור", "תייצר",
   // "תעתיק" (copy) became "תשתיק" (mute) and asked which channel to mute (tester, 🟢 rows on 857143c)
   "תעתיק", "תדביק", "תמתח", "תסמן", "תנעל", "תזהה", "תהפוך", "תמיר", "תחליף"];
 function fixVerbs(t) {
@@ -3225,7 +3235,11 @@ async function removeSendCmd(text) {
   bot(`הסרתי את Send ${r.slot} של ${b(nameOf(from))} אל ${b(to ? nameOf(to) : r.bus)}.`, { meta: "Mackie Sends · נקרא בחזרה מ-Cubase (No Bus)" });
   if (back) remember(`הסרת Send מ-${nameOf(from)}`, [async () => (await drv.setSend(from, back)).ok]);
 }
-const busMatch0 = (cell, c) => { const k = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return !!cell && (k(c.title).startsWith(k(cell).slice(0, 4)) || k(nameOf(c)).startsWith(k(cell).slice(0, 4))) && (/^fx/i.test(c.title) || P.kinds[c.title] === "fx"); };
+// Mackie shows a send's bus as "FX 1-1": the FX channel's number is the match ("FX1-Ro"; mock probe 2026-12-13: none was found)
+const busNo0 = (x) => { const m = String(x || "").toLowerCase().match(/^(fx|group|grp|gr)\s*-?\s*(\d+)/); return m ? (m[1][0] === "g" ? "g" : "fx") + m[2] : null; };
+const busMatch0 = (cell, c) => { const k = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""), n = busNo0(cell), cn = busNo0(c.title) || busNo0(nameOf(c));
+  if (n && cn) return n === cn;
+  return !!cell && (k(c.title).startsWith(k(cell).slice(0, 4)) || k(nameOf(c)).startsWith(k(cell).slice(0, 4))) && (/^fx/i.test(c.title) || P.kinds[c.title] === "fx"); };
 async function routeSend(text) {
   const parts = sendParts(text);
   if (!drv.caps.sends || !parts) {
@@ -5189,7 +5203,7 @@ async function keyCmd(req) {
   // "תשנה את הגריד לשמיניות" (mock probe: it advised adding a key command): where the value is picked
   if ((!keys || !keys.length) && req.cat === "Quantize Category" && /^Set Quantize to /.test(req.name)) {
     const q = (Q_GRID.find((x) => "Set Quantize to " + x[2] === req.name) || [req.name.replace(/^Set Quantize to /, "")])[0];
-    return bot(`את ערך הגריד Copilot עוד לא בוחר, ולא שיניתי כלום. ב-Cubase: בסרגל הכלים של חלון הפרויקט, ברשימת ה-Quantize Presets (ליד כפתור ה-Snap), לבחור ${b(q)}. כשה-Grid Type הוא Use Quantize, זה גם הגריד.`, { meta: "הנחיה" });
+    return bot(`את ערך הגריד Copilot עוד לא בוחר, ולא שיניתי כלום. ב-Cubase: בסרגל הכלים של חלון הפרויקט, ברשימת ה-Quantize Presets (ליד כפתור ה-Snap), לבחור ${b(q)}. כשה-Grid Type הוא Use Quantize, זה גם הגריד.`, { meta: `הנחיה · ל-${esc(req.name)} אין קיצור מקלדת אצלך` });
   }
   if (!keys || !keys.length) return bot(`לפקודה ${b(req.cat + " > " + req.name)} אין קיצור מקלדת אצלך ב-Cubase, אז Copilot לא יכול להפעיל אותה, ולא שיניתי כלום.`, { err: true });
   const pw = await projectWindow();
@@ -5223,7 +5237,7 @@ function sendEditRequest(t, text) {
   if (!/(סנד|\bsend\b|שליחה)/.test(t)) return null;
   const n = amountOf(text);
   let want = null;
-  if (/(פרי|pre)/.test(t)) want = { pre: true }; else if (/(פוסט|post)/.test(t)) want = { pre: false };
+  if (/(פרי|pre| פרה[ -]?פיידר | פרה )/.test(t)) want = { pre: true }; else if (/(פוסט|post)/.test(t)) want = { pre: false };
   else if (OFF_RE.test(t) && n == null) want = { on: false }; else if (/ (תדליק|הדלק|תפעיל|הפעל) /.test(t) && n == null) want = { on: true };
   else if (n != null) { const down = / [וה]?(תוריד|הורד|תנמיך) /.test(t), abs = / (ל-?|על )-?\d/.test(t) || /(מינוס)/.test(t) && / ל/.test(t); want = { level: abs ? { abs: n } : { delta: (down ? -1 : 1) * Math.abs(n) } }; }
   if (!want) return null;
@@ -5234,20 +5248,45 @@ async function sendEditCmd(req, t, text) {
   // the destination: words after "ל" (an FX channel by name or by its effect's kind)
   const cat = catOf(t);
   const fxs = P.channels.filter((c) => /^fx\s*\d/i.test(c.title) || P.kinds[c.title] === "fx");
-  let dest = cat ? bestInCat(fxs, cat) : [];
-  if (!dest.length) { const m = t.match(/ ל-?(\S+) /g) || []; for (const w of m) { const f = findChannels(" " + w.trim().replace(/^ל-?/, "") + " "); if (Array.isArray(f) && f.length === 1 && fxs.includes(f[0])) { dest = f; break; } } }
+  // every FX channel of that kind, Copilot's own and the ones Mackie shows cut ("FX1-Ro"): the one the channel sends to is
+  // picked below ("…לרוורב פרה פיידר" looked only at Copilot's new reverb, which the Clap didn't send to; mock probe)
+  let dest = cat ? fxs.filter((c) => fxInCat(fxEffectOf(c), cat) > 0 || (FX_SHORT[cat] && (FX_SHORT[cat].test(nameOf(c)) || FX_SHORT[cat].test(c.title))) || CATS[cat].re.test(c.title) || CATS[cat].re.test(nameOf(c))) : [];
+  if (!dest.length) { const m = t.match(/ ל-?(\S+) /g) || []; for (const w of m) { const f = findChannels(" " + w.trim().replace(/^ל-?/, "") + " "); if (Array.isArray(f) && f.length && f.every((c) => fxs.includes(c))) { dest = f; break; } } }
   const destCh = dest.length === 1 ? dest[0] : null;
   const tt = t.replace(/ ל-?\S+ /g, " ").replace(/ (ל|ב)?(ריוורב|רוורב|דיליי|reverb|delay) /g, " ");
+  // "תכבה את כל הסנדים של ההיי האטס" (mock probe: asked which one): each send the channel has, one by one
+  const every = !destCh && req.want.level == null && / (כל|all) (ה|the )?(סנדים|סנדס|שליחות|sends) /.test(t) && drv.sendsList;
   return withTarget(tt, "לשנות את ה-Send", async (chs) => {
     const src = chs.find((c) => c !== destCh) || chs[0];
-    const r = await drv.sendEdit(src, destCh, req.want);
-    logLine("mcu", `send edit ${src.title} → ${destCh ? destCh.title : "?"}: ${JSON.stringify(r)}`);
-    if (r.error) return botErr(r.error === "WHICH_SEND" ? `ל-${b(nameOf(src))} יש כמה Sends. לאיזה ערוץ? למשל: "${esc(text)} לריוורב".` : r.error === "NO_SUCH_SEND" ? `ל-${b(nameOf(src))} אין Send אל ${b(nameOf(destCh))}.` : `לא הצלחתי להגיע ל-Sends של ${b(nameOf(src))} (${esc(r.error)}).`);
+    if (every) {
+      const L = await drv.sendsList(src);
+      logLine("mcu", `sends of ${nameOf(src)}: ${JSON.stringify(L)}`);
+      if (!L.ok || !L.list.length) return bot(L.ok || L.error === "NO_SENDS" ? `ל-${b(nameOf(src))} אין Sends, אז לא שיניתי כלום.` : `לא הצלחתי להגיע ל-Sends של ${b(nameOf(src))} (${esc(L.error)}).`, { err: !L.ok && L.error !== "NO_SENDS" });
+      const done = [], undo = [];
+      for (const x of L.list) {
+        const d = P.channels.find((c) => busMatch0(x.bus, c));
+        if (!d) { done.push(`Send ${x.slot} (${esc(x.bus)}): לא מצאתי את הערוץ שלו`); continue; }
+        const r = await drv.sendEdit(src, d, req.want);
+        logLine("mcu", `send edit ${src.title} → ${d.title}: ${JSON.stringify(r)}`);
+        done.push(`Send ${x.slot} אל ${b(nameOf(d))}: ${r.ok ? `${r.before ? esc(r.before) + " → " : ""}${b(r.after)}` : `לא הצלחתי (${esc(r.error || "?")})`}`);
+        const back = r.before || (req.want.on != null ? (req.want.on ? "Off" : "On") : r.before);
+        if (r.ok && back !== r.after) undo.push(async () => (await drv.sendEdit(src, d, req.want.on != null ? { on: /^on$/i.test(back) } : { pre: /pre/i.test(back) })).ok);
+      }
+      bot(`ה-Sends של ${b(nameOf(src))} (${req.want.on != null ? "מצב" : "Pre/Post"}):<br>${done.join("<br>")}`, { meta: "נקרא בחזרה מ-Mackie (Sends)" });
+      if (undo.length) remember(`ה-Sends של ${nameOf(src)}`, undo);
+      return;
+    }
+    // several FX channels of that kind: the one this channel sends to (several reverbs in a project, mock probe)
+    let dc = destCh;
+    if (!dc && dest.length > 1 && drv.sendsList) { const L = await drv.sendsList(src), hit = L.ok ? dest.filter((d) => L.list.some((x) => busMatch0(x.bus, d))) : []; if (hit.length === 1) dc = hit[0]; }
+    const r = await drv.sendEdit(src, dc, req.want);
+    logLine("mcu", `send edit ${src.title} → ${dc ? dc.title : "?"}: ${JSON.stringify(r)}`);
+    if (r.error) return botErr(r.error === "WHICH_SEND" ? `ל-${b(nameOf(src))} יש כמה Sends. לאיזה ערוץ? למשל: "${esc(text)} לריוורב".` : r.error === "NO_SUCH_SEND" ? `ל-${b(nameOf(src))} אין Send אל ${b(nameOf(dc))}.` : `לא הצלחתי להגיע ל-Sends של ${b(nameOf(src))} (${esc(r.error)}).`);
     const what = req.want.on != null ? "מצב" : req.want.pre != null ? "Pre/Post" : "Level";
     bot(`Send ${r.slot} של ${b(nameOf(src))} (${esc(r.bus)}): ${what} ${esc(r.before)} → ${b(r.after)}.`, { err: !r.ok, meta: r.ok ? "נקרא בחזרה מ-Mackie (Sends)" : "לא הגיע בדיוק למה שביקשת" });
     // page 02 isn't redrawn after a page change, so an unread on/off was the opposite of what was asked
     const back = r.before || (req.want.on != null ? (req.want.on ? "Off" : "On") : r.before);
-    if (r.ok && back !== r.after) remember(`Send של ${nameOf(src)}`, [async () => (await drv.sendEdit(src, destCh, req.want.on != null ? { on: /^on$/i.test(back) } : req.want.pre != null ? { pre: /pre/i.test(back) } : { level: { abs: paramNumber(back) === -Infinity ? -60 : paramNumber(back) } })).ok]);
+    if (r.ok && back !== r.after) remember(`Send של ${nameOf(src)}`, [async () => (await drv.sendEdit(src, dc, req.want.on != null ? { on: /^on$/i.test(back) } : req.want.pre != null ? { pre: /pre/i.test(back) } : { level: { abs: paramNumber(back) === -Infinity ? -60 : paramNumber(back) } })).ok]);
   });
 }
 /* Routing of a channel over Mackie's ROUTING pages (probe P47): monitoring, input bus (or a MIDI track's MIDI input),
@@ -7439,6 +7478,49 @@ async function runCommand(text, opts = {}) {
   if (!opts.everyday) {
     const s0 = String(text).trim().replace(/[.!?]+$/, "");
     const again = (x, why) => { logLine("he", `"${text}" → "${x}" (${why})`); return runCommand(x, { ...opts, everyday: true }); };
+    // "תעביר את הקומפרסור מהקלאפ לסנר" (mock probe: only added it to the Snare) and "תעתיק את האפקטים של הקלאפ לסנר"
+    // (ran Edit > Copy): the channel's inserts read, asked, then added to the other channel (and, for a move, taken off)
+    { const t = norm(s0);
+      const mv = t.match(/^ [וה]?(?:תעביר|העבר|להעביר|תזיז|הזז|move) (?:את |the )?(?:ה)?(.+?) (?:מ|from )-?(?:ה)?(\S+(?: \S+)?) (?:ל|אל |to )-?(?:ה)?(\S+(?: \S+)?) $/);
+      const cp = t.match(/^ [וה]?(?:תעתיק|העתק|להעתיק|תשכפל|copy) (?:את |the )?(?:כל |all )?(?:ה|the )?(?:אפקטים|פלאגינים|אינסרטים|אינסרטס|inserts|effects|plugins)(?: (?:של|from|of|on))? (?:מ-?)?(?:ה)?(\S+(?: \S+)?) (?:ל|אל |to )-?(?:ה)?(\S+(?: \S+)?) $/);
+      const one = (w) => { const f = findChannels(" " + w + " "); return Array.isArray(f) && f.length === 1 ? f[0] : null; };
+      const objFx = (o) => !!(literalEffect(o) || catOf(" " + o + " ") || (() => { const r = effectRequest(o, null); return !!(r && r.name && r.named); })());
+      const slots = async (ch) => { const r = await drv.inserts(ch); return r && r.ok ? r.list.filter((x) => !/^copilot$/i.test(x)) : null; };
+      if (mv && drv.inserts && !/ (סנד|סנדים|send|sends|כניסה|input|אאוט|output|פאן|pan|ווליום|volume) /.test(t) && objFx(mv[1]) && one(mv[2]) && one(mv[3]) && one(mv[2]) !== one(mv[3])) {
+        const from = one(mv[2]), to = one(mv[3]), o = mv[1].trim(), list = await slots(from);
+        if (list) {
+          const lit = literalEffect(o), oc = catOf(" " + o + " "), er = !lit && !oc ? effectRequest(o, null) : null;
+          const hits = list.filter((x) => (lit && shownIs(x, lit)) || (!lit && oc && (catHit(x, oc) || fxInCat(x, oc) > 0)) || (er && er.name && shownIs(x, er.name)));
+          logLine("he", `"${text}": move ${o} from ${nameOf(from)} to ${nameOf(to)}: ${JSON.stringify(hits)}`);
+          if (!hits.length) return bot(`ב-${b(nameOf(from))} אין ${esc(o)}${list.length ? ` (יש: ${list.map(b).join(", ")})` : ""}, אז לא שיניתי כלום.`);
+          if (hits.length > 1) return bot(`ב-${b(nameOf(from))} יש כמה: ${hits.map(b).join(", ")}, אז לא שיניתי כלום. איזה להעביר? למשל: "תעביר את ${esc(hits[0])} מ-${esc(nameOf(from))} ל-${esc(nameOf(to))}".`);
+          const fx = hits[0];
+          return ask(`להעביר את ${b(fx)} מ-${b(nameOf(from))} ל-${b(nameOf(to))}? אוסיף אותו ל-${b(nameOf(to))} ואז אוריד אותו מ-${b(nameOf(from))}. ההגדרות שלו לא עוברות: ב-${b(nameOf(to))} הוא נפתח בהגדרות ההתחלתיות.`, [["yes", "להעביר"], ["-", "לא עכשיו"]], async (v) => {
+            if (v !== "yes") return bot("בסדר, לא שיניתי כלום.");
+            const j0 = journal.length;
+            await runCommand(`תוסיף ${fx} ל-${nameOf(to)}`, { ...opts, everyday: true });
+            if (journal.length === j0) return;   // not added (it said why): nothing is taken off
+            return runCommand(`תוריד את ${fx} מ-${nameOf(from)}`, { ...opts, everyday: true });
+          });
+        }
+      }
+      if (cp && drv.inserts && one(cp[1]) && one(cp[2]) && one(cp[1]) !== one(cp[2])) {
+        const from = one(cp[1]), to = one(cp[2]), list = await slots(from);
+        if (list) {
+          logLine("he", `"${text}": copy the inserts of ${nameOf(from)} to ${nameOf(to)}: ${JSON.stringify(list)}`);
+          if (!list.length) return bot(`ב-${b(nameOf(from))} אין אפקטים, אז אין מה להעתיק. לא שיניתי כלום.`);
+          return ask(`להוסיף ל-${b(nameOf(to))} את האפקטים של ${b(nameOf(from))}: ${list.map(b).join(", ")}? הם נכנסים לסלוטים הפנויים של ${b(nameOf(to))} באותו סדר, בהגדרות ההתחלתיות (ההגדרות של ${b(nameOf(from))} לא עוברות), ו-${b(nameOf(from))} לא משתנה.`, [["yes", "להוסיף"], ["-", "לא עכשיו"]], async (v) => {
+            if (v !== "yes") return bot("בסדר, לא שיניתי כלום.");
+            for (const fx of list) {
+              const j = journal.length;
+              await runCommand(`תוסיף ${fx} ל-${nameOf(to)}`, { ...opts, everyday: true });
+              if (journal.length === j) return bot(`עצרתי: ${b(fx)} לא נוסף, אז את השאר לא הוספתי. כל "בטל" מוריד אחד מאלה שנוספו.`);
+            }
+            return bot(`סיימתי: ${list.length === 1 ? "אפקט אחד נוסף" : `${list.length} אפקטים נוספו`} ל-${b(nameOf(to))}. כל "בטל" מוריד אחד מהם.`);
+          });
+        }
+      }
+    }
     // "תחליף את הקיק בסנר" lowered the Kick (live batch P09) and "תחליף את הרוורב בדיליי על הבס" the Bass: swapping is
     // nothing Copilot does, said so with nothing changed. A new name or a value ("תחליף את השם…", "תחליף את הטמפו ל-128")
     // goes on to its own route.
@@ -7446,6 +7528,39 @@ async function runCommand(text, opts = {}) {
       if (/ ו?(תחליף|תחליפי|להחליף|החלף|תחלף|swap|replace|exchange) /.test(t) && !/ (שם|השם|לשם|name|rename|פריסט|preset|טמפו|tempo) /.test(t) && !/ ל-?\d/.test(t)) {
         const f = findChannels(t), named = Array.isArray(f) ? f : [];
         const fx = /(רוורב|ריוורב|דיליי|קומפרסור|קומפרסיה|אקולייזר|איקיו|לימיטר|כורוס|דיסטורשן|סטורציה|פלאנג|פייזר|אפקט|פלאגין|reverb|delay|compressor|limiter|chorus|distortion|saturat|flanger|phaser|\beq\b|effect|plug-?in)/i.test(s0) || literalEffect(s0);
+        // "תחליף את הקומפרסור בקלאפ לפרו סי" (mock probe: two steps were only described): asked, then the old one taken
+        // off and the new one added, each as its own step ("בטל" twice brings it back)
+        const sw = fx && t.match(/^ [וה]?(?:תחליף|תחליפי|להחליף|החלף|swap|replace) (?:את |the )?(?:ה)?(.+?) (?:ב|של |מ|on |in |from )-?(?:ה|the )?(\S+(?: \S+)?) (?:ל|ב|with |to |by |into |for )-?(.+?) $/);
+        if (sw) {
+          let sc = findChannels(" " + sw[2] + " "); const nr = effectRequest(sw[3], catOf(" " + sw[3] + " ") || null), oc0 = catOf(" " + sw[1] + " ");
+          // "בערוץ האפקט" is the FX channels ("FX Riser" is an audio track), then the one whose effect is of the old kind
+          if (Array.isArray(sc) && sc.length > 1) {
+            const fxs = / (ערוץ|ערוצי) (ה)?(אפקט|אפקטים|ריטרן) | (ריטרן|fx channel|return) /.test(" " + sw[2] + " ") ? sc.filter((c) => /^fx\s*\d/i.test(c.title) || P.kinds[c.title] === "fx") : sc;
+            const best = oc0 ? bestInCat(fxs, oc0) : [];
+            sc = best.length === 1 ? best : fxs.length ? fxs : sc;
+          }
+          if (Array.isArray(sc) && sc.length > 1 && sc.length <= 6 && nr && nr.name && !nr.unknown)
+            return ask(`יש כמה ערוצים מתאימים. באיזה להחליף את ה${esc(sw[1].trim())}?`, sc.map((c) => [String(c.idx), chLabel(c, sc)]),
+              (v) => { const c = P.channels.find((x) => x.idx === +v); return c ? runCommand(`תחליף את ה${sw[1].trim()} ב-${nameOf(c)} ל-${sw[3]}`, opts) : bot("לא שיניתי כלום."); });
+          if (Array.isArray(sc) && sc.length === 1 && nr && nr.name && !nr.unknown) {
+            const ch = sc[0], oldWords = sw[1].trim(), nn = nr.name, add = () => runCommand(`תוסיף ${nn} ל-${nameOf(ch)}`, { ...opts, everyday: true });
+            logLine("he", `"${text}": swap ${oldWords} on ${nameOf(ch)} for ${nn}`);
+            // what is on the channel now, read first: nothing to take off is said before anything is asked
+            const ins = drv.inserts ? await drv.inserts(ch) : null, list = ins && ins.ok ? ins.list.filter((x) => !/^copilot$/i.test(x)) : null;
+            const lit = literalEffect(oldWords), oc = catOf(" " + oldWords + " ");
+            const olds = !list ? null : list.filter((x) => (lit && shownIs(x, lit)) || (!lit && oc && (catHit(x, oc) || fxInCat(x, oc) > 0)) || (!lit && !oc && soundMatch(oldWords, [x]).some((m) => m.score >= 2)));
+            if (olds && !olds.length) return ask(`ב-${b(nameOf(ch))} אין ${esc(oldWords)}${list.length ? ` (יש: ${list.map(b).join(", ")})` : ""}, אז אין מה להחליף. להוסיף את ${b(nn)} בלי להוריד כלום?`,
+              [["add", `להוסיף את ${nn}`], ["-", "לא עכשיו"]], (v) => (v === "add" ? add() : bot("בסדר, לא שיניתי כלום.")));
+            const old = olds && olds.length === 1 ? olds[0] : null, oldLabel = old ? b(old) : "ה" + esc(oldWords);
+            return ask(`להחליף את ${oldLabel} ב-${b(nameOf(ch))} ב-${b(nn)}? קודם אוריד את הישן, ואז אוסיף את ${b(nn)} בסלוט הפנוי הראשון.`, [["yes", "להחליף"], ["-", "לא עכשיו"]], async (v) => {
+              if (v !== "yes") return bot("בסדר, לא שיניתי כלום.");
+              const j0 = journal.length;
+              await runCommand(`תוריד את ${old || "ה" + oldWords} מ-${nameOf(ch)}`, { ...opts, everyday: true });
+              if (journal.length === j0) return;   // nothing was taken off (it said why, or asked which): nothing is added
+              return add();
+            });
+          }
+        }
         if (fx) { logLine("he", `"${text}": swap an effect, answered`); return bot(`להחליף אפקט באפקט אחר אני עוד לא עושה בבקשה אחת, אז לא שיניתי כלום. אפשר בשני צעדים: קודם ${b("תוריד את <האפקט> מ-<הערוץ>")}, ואז ${b("תוסיף <האפקט החדש> ל-<הערוץ>")}.`); }
         if (named.length >= 2 || (named.length === 1 && / (ב-?ה?\S+|בין|with|and|for) /.test(t))) {
           logLine("he", `"${text}": swap channels, answered`);
@@ -7521,7 +7636,7 @@ async function runCommand(text, opts = {}) {
     // "כמה רוורב יש על הווקאל?" / "how much reverb is on the vocal" (self-run: not learned): the send to that FX channel, read
     { const t = norm(s0), q = t.match(/^ (?:כמה|מה ה?כמות(?: של)?|how much) (?:ה)?(רוורב|ריוורב|reverb|דיליי|דילאי|delay|הד|אקו|echo) /);
       if (q && drv.sendEdit) {
-        const cat = /(דיליי|דילאי|delay|אקו|echo)/.test(q[1]) ? "delay" : "reverb", src = findChannels(t.replace(q[0], " ")).filter((c) => !/^fx\s*\d/i.test(c.title) && P.kinds[c.title] !== "fx");
+        const cat = /(דיליי|דילאי|delay|אקו|echo)/.test(q[1]) ? "delay" : "reverb", src = [].concat(Array.isArray(findChannels(t.replace(q[0], " "))) ? findChannels(t.replace(q[0], " ")) : []).filter((c) => !/^fx\s*\d/i.test(c.title) && P.kinds[c.title] !== "fx");
         if (src.length === 1) {
           const ch = src[0], dest = fxChannelsOf(cat, ch);
           if (!dest.length) return bot(`אין בפרויקט ערוץ אפקט עם ${CATS[cat].he}, אז אין ל-${b(nameOf(ch))} Send כזה. ${CATS[cat].he} ב-Inserts שלו: "מה יש על ${esc(nameOf(ch))}?".`);
@@ -7534,8 +7649,9 @@ async function runCommand(text, opts = {}) {
         }
       } }
     // "תוסיף סנד של רוורב לקיק" / "Add a reverb send to the kick" (live batch L30): a send to the reverb FX channel
-    if (/(סנד|שליחה|\bsend\b)/i.test(s0) && /(רוורב|ריוורב|reverb|הד)/i.test(s0) && !/\d/.test(s0) && !/(תסיר|הסר|תוריד|הורד|תמחק|מחק|תעיף|תבטל|בטל|תכבה|remove|delete|mute)/i.test(s0)) {
-      const t = norm(s0), src = findChannels(t).filter((c) => !/(room|rev|verb|hall|plate)/i.test(nameOf(c)));
+    // pre/post ("…לרוורב פרה פיידר", mock probe: only sent) goes on to the send's own Pre/Post
+    if (/(סנד|שליחה|\bsend\b)/i.test(s0) && /(רוורב|ריוורב|reverb|הד)/i.test(s0) && !/\d/.test(s0) && !/(תסיר|הסר|תוריד|הורד|תמחק|מחק|תעיף|תבטל|בטל|תכבה|remove|delete|mute)/i.test(s0) && !/(פרי|פרה|pre|פוסט|post)/i.test(s0)) {
+      const t = norm(s0), src = [].concat(Array.isArray(findChannels(t)) ? findChannels(t) : []).filter((c) => !/(room|rev|verb|hall|plate)/i.test(nameOf(c)));
       const fx = P.channels.filter((c) => /(room ?works|reverence|revelation|reverb|verb|hall|plate|^fx ?\d+-ro)/i.test(nameOf(c)));
       if (src.length === 1 && fx.length === 1) return again(`תשלח את ${nameOf(src[0])} ל-${nameOf(fx[0])}`, "reverb send");
       if (src.length === 1 && !fx.length) return bot(`אין בפרויקט ערוץ אפקט עם רוורב, אז לא שלחתי כלום. אפשר לכתוב "תפתח ריוורב", ואז "תשלח את ${esc(nameOf(src[0]))} ל-FX 1".`, { meta: "לא שיניתי כלום" });
@@ -7769,6 +7885,9 @@ async function runCommand(text, opts = {}) {
     // "תגדיל את הפונט" (mock probe: not learned): Cubase 11 has no text size of its own
     if (/ (פונט|גופן|הגופן|הפונט|טקסט|הטקסט|אותיות|font|text) /.test(t) && / [וה]?(תגדיל|הגדל|להגדיל|תקטין|הקטן|להקטין|bigger|smaller|larger|increase|decrease|גדול|קטן) /.test(t) && !/(מרקר|marker|שם|name)/.test(t))
       return bot(`ל-Cubase 11 אין הגדרה של גודל טקסט: הוא נקבע לפי ה-Scale של Windows (Settings ← System ← Display ← Scale), ו-Cubase צריך להיפתח מחדש כדי לראות את השינוי. גובה הערוצים בחלון הפרויקט משתנה עם "תגדיל את הערוצים".`, { meta: "לא שיניתי כלום" });
+    // "תעשה ריטרן חדש עם דיליי" (mock probe: it offered an audio track): an FX channel, as "תפתח ערוץ אפקט עם דיליי"
+    if (/ (ריטרן|ריטורן|return|returns|ערוץ אפקט|ערוץ ריטרן|fx channel|fx track) /.test(t) && /^ [וה]?(תעשה|עשה|תוסיף|הוסף|תיצור|צור|תכין|הכן|make|create|add|new) /.test(t) && !/(תמחק|מחק|תסיר|הסר|delete|remove|סנד|send)/.test(t))
+      return runCommand(String(text).replace(/^\s*(תעשה|עשה|תוסיף|הוסף|תיצור|צור|תכין|הכן|make|create|add|new)\s+(לי\s+)?/i, "תפתח ").replace(/(ערוץ ריטרן|ריטרן|ריטורן|return channel|return track|return)( חדש| new)?/i, "ערוץ אפקט"), { ...opts, everyday: true });
     // "תעשה פאן אוטומטי לסינת" moved the pan (mock probe): the installed AutoPan, added as an effect
     if (/(פאן אוטומטי|אוטו פאן|אוטו-פאן|אוטופאן|\bauto[ -]pan\b)/.test(t) && !/(תסיר|הסר|תמחק|מחק|תעיף|תוריד|remove|delete|bypass|בייפס|ביפאס)/.test(t)) {
       const fxNames = (installedEffects() || []).map((e) => e.name || String(e)), ap = fxNames.find((n) => /^auto ?pan$/i.test(n)) || fxNames.find((n) => /auto ?pan/i.test(n));
