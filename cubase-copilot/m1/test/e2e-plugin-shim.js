@@ -3104,7 +3104,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     } finally { await page.evaluate(() => { const S = window.__mcu.S; S.clickShift = 0; S.precount = false; }); }
     // "תגדיל את הבס" lowered it at first (the direction test missed "תגדיל")
     const vol = async (say0, up) => {
-      await sayWait(say0, /Clap: -?[\d.]+ → ≈-?[\d.]+ dB Volume/, 30000);
+      await sayWait(say0, /Clap: -?[\d.]+ → ≈-?[\d.]+ dB/, 30000);
       const r = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].map((m) => m.textContent).filter((x) => /Clap: -?[\d.]+ → ≈/.test(x)).pop());
       const m = String(r).match(/Clap: (-?[\d.]+) → ≈(-?[\d.]+) dB/);
       if (!m || (up ? +m[2] <= +m[1] : +m[2] >= +m[1])) throw new Error(`${say0}: ${m ? m[0] : r}`);
