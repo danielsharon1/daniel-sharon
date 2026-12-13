@@ -4674,7 +4674,9 @@ const MENU_DANGER = /(remove|delete|empty trash|close|revert|new project|^file >
 // Commands on the selected tracks, and on the selected events: a channel named in the request is selected first (and
 // for events, all events on it), so "תעשה קוונטייז לערוץ 3" quantizes channel 3.
 const TRACK_SCOPED = /^(project > (duplicate tracks|colorize|track folding > move|track versions)|edit > select > all on selected tracks)/i;
-const EVENT_SCOPED = /^(edit > (quantize|reset quantize|functions|cut|copy|glue|mute|render in place|zoom > zoom to selection)|audio > (processes|bounce|hitpoints|crossfade|advanced|direct offline|remove fades)|midi > (functions|bounce|open (key|drum|list|in-place) editor))/i;
+// "תנעל את הקלאפ" locked whatever was selected, and "תוריד את הבס חצי טון" opened Transpose Setup on it (mock probe):
+// Lock and Transpose Setup are on the named channel's events too
+const EVENT_SCOPED = /^(edit > (quantize|reset quantize|functions|cut|copy|glue|mute|lock|render in place|zoom > zoom to selection)|audio > (processes|bounce|hitpoints|crossfade|advanced|direct offline|remove fades)|midi > (functions|bounce|transpose setup|open (key|drum|list|in-place) editor))/i;
 function menuKind(path) {
   if (/\.\.\.$/.test(path)) return "dialog";
   if (/^(edit > zoom|window|workspaces|media > (mediabay|loop browser|sound browser|open pool)|studio > (mixconsole|control room|vst|audio performance|on-screen|video)|project > (pool|markers|tempo track|browser|automation panel|notepad)|midi > open|audio > open|scores > open|transport > (transport panel|set project cursor|locators > go|play project))/i.test(path)) return "view";
@@ -6069,7 +6071,7 @@ async function locatorsRead() {
   return L && R ? { L, R, pos0: p0.value } : null;
 }
 // "איפה הסמן?", "באיזו תיבה אני?", "where is the cursor?" (tester AD Y7: not understood): read from the position field
-const CURSOR_ASK = /^ (?:תגיד(?: לי)? |tell me )?(?:(?:איפה|היכן|באיזה מקום|באיזו תיבה|באיזה בר|מה המיקום של|wheres|where is|what is the position of|whats the position of|which bar is|what bar is)(?: נמצא| עומד)?(?: עכשיו| now)? (?:the )?(?:ה)?-?(?:סמן|קרסר|cursor|playhead|ראש הניגון|ראש ההשמעה)(?: של הפרויקט)?(?: נמצא| עומד)?(?: עכשיו| now)?|(?:באיזו תיבה|באיזה בר|באיזה מקום|איפה) (?:אני|אנחנו)(?: נמצא| נמצאים| עומד| עומדים)?(?: עכשיו)?|where am i(?: now)?|what bar am i (?:at|on|in)(?: now)?) $/;
+const CURSOR_ASK = /^ (?:תגיד(?: לי)? |tell me )?(?:(?:איפה|היכן|באיזה מקום|באיזו תיבה|באיזה תיבה|באיזה בר|מה המיקום של|wheres|where is|what is the position of|whats the position of|which bar is|what bar is)(?: נמצא| עומד)?(?: עכשיו| now)? (?:the )?(?:ה)?-?(?:סמן|קרסר|cursor|playhead|ראש הניגון|ראש ההשמעה)(?: של הפרויקט)?(?: נמצא| עומד)?(?: עכשיו| now)?|(?:באיזו תיבה|באיזה תיבה|באיזה בר|באיזה מקום|איפה) (?:אני|אנחנו)(?: נמצא| נמצאים| עומד| עומדים)?(?: עכשיו)?|where am i(?: now)?|what bar am i (?:at|on|in)(?: now)?) $/;
 async function cursorWhere() {
   const guide = (why) => bot(`${why}ב-Cubase: המיקום מוצג בסרגל הטרנספורט (למשל 17. 1. 1. 0 = תיבה 17).`);
   if (!native.available()) return guide("את מיקום הסמן Copilot קורא רק כשהוא פתוח כפלאגין בתוך Cubase. ");
@@ -7484,6 +7486,59 @@ async function runCommand(text, opts = {}) {
   if (!opts.everyday) {
     const s0 = String(text).trim().replace(/[.!?]+$/, "");
     const again = (x, why) => { logLine("he", `"${text}" → "${x}" (${why})`); return runCommand(x, { ...opts, everyday: true }); };
+    // "תשים את הסמן בתיבה 33" (mock probe: not learned): the cursor to that bar, as "תקפוץ לתיבה 33"
+    { const cm = s0.match(/^(?:תשים|שים|תעמיד|תמקם|מקם|תציב|תביא|תעביר|העבר)\s+(?:לי\s+)?(?:את\s+)?(?:ה)?(?:סמן|קרסר|cursor|ראש הניגון)\s+(?:ב|ל|על|אל)-?\s*(?:ה)?(?:תיבה|בר|bar|measure)\s*(\d{1,4})$/i);
+      if (cm) return again(`תקפוץ לתיבה ${cm[1]}`, "cursor"); }
+    // "תחליף את הפד לסרום" (mock probe: not learned): the instrument in a channel isn't changed by Copilot; said where, with
+    // a new channel of that synth offered
+    { const t = norm(s0), im = t.match(/^ [וה]?(?:תחליף|תחליפי|להחליף|החלף|swap|replace) (?:את |the )?(?:ה)?(?:סינת |סינט |כלי |synth |instrument )?(?:של |ב-?)?(?:ה)?(.+?) (?:ל|ב|with |to |for )-?(.+?) $/);
+      if (im && !/ (שם|השם|לשם|name|פריסט|preset|צבע|color|טמפו|tempo) /.test(t) && !catOf(" " + im[1] + " ") && !literalEffect(im[1]) && !catOf(" " + im[2] + " ") && !literalEffect(im[2])) {
+        const f = findChannels(" " + im[1] + " "), ir = instrumentRequest(" " + im[2] + " ");
+        if (Array.isArray(f) && f.length === 1 && ir && ir.name) {
+          const ch = f[0];
+          logLine("he", `"${text}": the instrument of ${nameOf(ch)} for ${ir.name}, answered`);
+          return ask(`להחליף את הכלי בערוץ ${b(nameOf(ch))} Copilot עוד לא יודע, ולא שיניתי כלום. ב-Cubase: ב-Inspector של ${b(nameOf(ch))}, ללחוץ על שם הכלי (בשורה של ה-Instrument) ולבחור ${b(ir.name)}. התווים נשארים בערוץ. לפתוח במקום זה ערוץ חדש עם ${b(ir.name)}?`,
+            [["new", `לפתוח ערוץ ${ir.name}`], ["-", "לא עכשיו"]], (v) => (v === "new" ? runCommand(`תפתח ${ir.name}`, { ...opts, everyday: true }) : bot("בסדר, לא שיניתי כלום.")));
+        }
+      } }
+    // "תעשה עוד ערוץ כמו הפד" (mock probe: an empty audio track was made): that channel duplicated
+    { const lm = s0.match(/^(?:תעשה|עשה|תוסיף|הוסף|תפתח|פתח|תיצור|צור|תכין|הכן|make|add|create)\s+(?:לי\s+)?(?:עוד\s+)?(?:ערוץ|טרק|טראק|track|another track|another channel)?\s*(?:אחד\s+|נוסף\s+|חדש\s+)?(?:כמו|זהה ל|דומה ל|like|identical to)\s*-?(?:ה|the\s+)?(.+)$/i);
+      if (lm) { const f = findChannels(" " + norm(lm[1]).trim() + " "); if (Array.isArray(f) && f.length === 1) return again(`תשכפל את ${nameOf(f[0])}`, "a channel like it"); } }
+    // "תוציא את הבס לאאוט 3-4" (mock probe: it asked to delete the Bass): the output bus, its Hebrew name said in Latin
+    { const om = s0.match(/^(?:תוציא|הוצא|להוציא|תנתב|נתב|לנתב|תשלח|שלח|תעביר|העבר)\s+(?:לי\s+)?(?:את\s+)?(.+?)\s+(?:ל|אל)-?\s*(?:ה)?(?:אאוט|אאוטפוט|אאוטפוטים|יציאה|יציאות|output|out)(?:\s+(\d{1,2}(?:\s*[-–]\s*\d{1,2})?))?\s*$/i);
+      if (om && !/(סנד|send)/.test(s0)) {
+        if (om[2]) return again(`תנתב את ${om[1]} ל-Out ${om[2].replace(/\s*[-–]\s*/, "-")}`, "output");
+        return bot(`לאיזו יציאה לנתב את ${esc(om[1])}? אפשר לכתוב את השם שלה כמו ב-Cubase, למשל: "תנתב את ${esc(om[1])} ל-Out 3-4", או "לאן ${esc(om[1])} מנותב?" כדי לראות. לא שיניתי כלום.`);
+      } }
+    // "תוציא" (take out) deletes no channel: "תוציא את הקיק מהגרופ", "תוציא סולו מהבס", "תוציא את הבס מהמיוט" and "תוציא לי
+    // את השיר" each asked to delete a channel (mock probe). An effect taken out of a channel still goes on to its removal.
+    // The same for a solo, a mute or a group taken off with any remove verb ("תסיר את המיוט מהבס", "תעיף את הסולו מהקיק",
+    // "תסיר את הבס מהגרופ" asked to delete the channel too).
+    { const om0 = s0.match(/^(תוציא|הוצא|להוציא|תוציאי|תסיר|הסר|להסיר|תעיף|העף|להעיף|תוריד|הורד|להוריד|תמחק|מחק|למחוק)\s+(?:לי\s+)?(.+)$/), om = om0 && [om0[0], om0[2]], take = !!om0 && /וציא|הוצא/.test(om0[1]);
+      if (om && !literalEffect(om[1]) && !catOf(" " + norm(om[1]) + " ")) {
+        const r = " " + norm(om[1]) + " ";
+        const solo = / (מה|מ-?|ה)?(סולו|solo) /.test(r), mute = / (מה|מ-?|ה)?(מיוט|השתקה|mute) /.test(r), grp = / (מה|מ-?)(גרופ|קבוצה|group)( \S+)? /.test(r);
+        const song = / (את )?(ה)?(שיר|פרויקט|מיקס|מיקסדאון|song|project|mix|mixdown) /.test(r) && !/ (מה|מ-?)(שיר|פרויקט|מיקס|song|mix) /.test(r);
+        if (take && song) return again("תייצא את השיר", "export");
+        // a pan, a lock or another setting of the channel ("תסיר את הפאן מהבס", "תסיר את הנעילה מהקלאפ" asked to delete it)
+        const pan = / (ה)?(פאן|פאנינג|pan|panning) /.test(r), lock = / (ה)?(נעילה|נעילת|lock) /.test(r), attr = / (ה)?(צבע|color|שם|name|הערה|הערות|אינפוט|כניסה|input|גובה|height) /.test(r);
+        const rest = r.replace(/ (את|the) /g, " ").replace(/ (מה|מ-?|ה)?(סולו|solo|מיוט|השתקה|mute) /g, " ").replace(/ (מה|מ-?)(גרופ|קבוצה|group)( \S+)? /g, " ")
+          .replace(/ (ה)?(פאן|פאנינג|pan|panning|נעילה|נעילת|lock|צבע|color|שם|name|הערה|הערות|אינפוט|כניסה|input|גובה|height) /g, " ").replace(/^ ?(מ|מה|מ-)(?=\S)/, "").trim();
+        const f = rest ? findChannels(" " + rest + " ") : null, chs = Array.isArray(f) ? f : [], ch = chs.length === 1 ? chs[0] : null;
+        const who = ch ? "-" + nameOf(ch) : rest.replace(/^ה(?=\S{2,})/, "");
+        if (solo && chs.length) return again(`תבטל סולו ל${who}`, "solo off");
+        if (mute && chs.length) return again(`תבטל מיוט ל${who}`, "mute off");
+        if (grp && ch) return again(`תחזיר את ${nameOf(ch)} ל-Stereo Out`, "out of the group");
+        if (pan && ch) return again(`תזיז את ${nameOf(ch)} למרכז`, "pan centred");
+        // record arm and monitoring taken off said as "תוריד" ("תסיר את החימוש מהווקאל" asked to delete it, "תסיר את המוניטור" turned it on)
+        if (/ (ה)?(חימוש|ארם|arm|מוניטור|מוניטורינג|monitor|monitoring) /.test(r) && chs.length && !/^(תוריד|הורד|להוריד)$/.test(om0[1])) return again(s0.replace(om0[1], "תוריד"), "off");
+        if (lock && ch) return bot(`להסיר נעילה Copilot עוד לא יודע, ולא שיניתי כלום (גם לא מחקתי את ${b(nameOf(ch))}). ב-Cubase: אירועים נעולים משחררים מתפריט Edit, וערוץ נעול בכפתור המנעול בכותרת שלו.`, { meta: "הנחיה · לא שיניתי כלום" });
+        if (attr && ch && !take) return bot(`לא בטוח מה להסיר מ-${b(nameOf(ch))}, אז לא שיניתי כלום ולא מחקתי אותו. למחוק את הערוץ כולו: "תמחק את ${esc(nameOf(ch))}".`);
+        // a channel alone, or out of the song ("תוציא את הקיק", "תוציא את הווקאל מהמיקס"): muted or deleted, asked
+        if (take && ch && !solo && !mute && !grp && (!/ (מ|מה)-?\S/.test(" " + rest + " ") || / (מה|מ-?)(שיר|פרויקט|מיקס|עיבוד|song|mix) /.test(r)))
+          return ask(`להוציא את ${b(nameOf(ch))}: להשתיק אותו (אפשר להחזיר בכל רגע) או למחוק את הערוץ?`, [["mute", "להשתיק"], ["del", "למחוק"], ["-", "לא עכשיו"]],
+            (v) => (v === "mute" ? runCommand(`תשתיק את ${nameOf(ch)}`, { ...opts, everyday: true }) : v === "del" ? runCommand(`תמחק את ${nameOf(ch)}`, { ...opts, everyday: true }) : bot("בסדר, לא שיניתי כלום.")));
+      } }
     // verbs that were "corrected" into another command (verb sweep 2026-12-13), said the way the routes know them:
     // "תיישר את התופים" is a quantize, "תגזור" a cut, "תספור את הערוצים" a count, "תחליק … למטה" a fader move
     { const vm = s0.match(/^(תיישר|יישר|ליישר|תגזור|גזור|לגזור|תספור|ספור|לספור|תחליק|החלק|להחליק)\s+(?:לי\s+)?(.+)$/);
@@ -7525,8 +7580,9 @@ async function runCommand(text, opts = {}) {
         const from = one(cp[1]), to = one(cp[2]), list = await slots(from);
         if (list) {
           logLine("he", `"${text}": copy the inserts of ${nameOf(from)} to ${nameOf(to)}: ${JSON.stringify(list)}`);
+          const withSettings = `עם ההגדרות של כל אפקט: ב-MixConsole, בתפריט ${b("Functions")}, ${b("Copy First Selected Channel's Settings")} ואז ${b("Paste Settings to Selected Channels")} (זה מעתיק את כל ההגדרות של הערוץ).`;
           if (!list.length) return bot(`ב-${b(nameOf(from))} אין אפקטים, אז אין מה להעתיק. לא שיניתי כלום.`);
-          return ask(`להוסיף ל-${b(nameOf(to))} את האפקטים של ${b(nameOf(from))}: ${list.map(b).join(", ")}? הם נכנסים לסלוטים הפנויים של ${b(nameOf(to))} באותו סדר, בהגדרות ההתחלתיות (ההגדרות של ${b(nameOf(from))} לא עוברות), ו-${b(nameOf(from))} לא משתנה.`, [["yes", "להוסיף"], ["-", "לא עכשיו"]], async (v) => {
+          return ask(`להוסיף ל-${b(nameOf(to))} את האפקטים של ${b(nameOf(from))}: ${list.map(b).join(", ")}? הם נכנסים לסלוטים הפנויים של ${b(nameOf(to))} באותו סדר, בהגדרות ההתחלתיות, ו-${b(nameOf(from))} לא משתנה. ${withSettings}`, [["yes", "להוסיף"], ["-", "לא עכשיו"]], async (v) => {
             if (v !== "yes") return bot("בסדר, לא שיניתי כלום.");
             for (const fx of list) {
               const j = journal.length;

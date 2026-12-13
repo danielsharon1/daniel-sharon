@@ -2720,11 +2720,13 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       if (!r.some((x) => /^File > Export > Audio Mixdown/.test(x)) || r.some((x) => /Selected Tracks/.test(x))) throw new Error("ran " + JSON.stringify(r));
     } finally { await page.evaluate(() => { const S = window.__mcu.S; S.openWindows = (S.openWindows || []).filter((w) => !/Mixdown/i.test(w)); if (S.dialog && /Mixdown/i.test(S.dialog.title)) S.dialog = null; }); }
   });
-  await check("the master's summary (mock probe: 'מה יש על המאסטר?' not learned), copying effects between channels is guided (it ran Edit > Copy), 'the last channel' is the bottom one (it asked which)", async () => {
+  await check("the master's summary (mock probe: 'מה יש על המאסטר?' not learned), copying effects between channels never runs Edit > Copy, 'the last channel' is the bottom one (it asked which)", async () => {
     await sayWait("מה יש על המאסטר?", /Stereo Out:[\s\S]*ווליום:[\s\S]*dB[\s\S]*אפקטים:/, 60000);
     await sayWait("what's on the master?", /Stereo Out:[\s\S]*ווליום:/, 60000);
     const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
-    await sayWait("תעתיק את האפקטים מהקיק לסנר", /העתקה של אפקטים מערוץ לערוץ Copilot עוד לא עושה[\s\S]*Paste Settings to Selected Channels/);
+    // copying effects is done now, after a yes (check "sends and effects"); with no effects there, said so
+    await sayWait("תעתיק את האפקטים מהקיק לסנר", /(ב-Kick אין אפקטים, אז אין מה להעתיק|להוסיף ל-Snare את האפקטים של Kick[\s\S]*Paste Settings to Selected Channels)/);
+    if (await page.locator(".msg.bot").last().locator("button", { hasText: "לא עכשיו" }).count()) await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
     if ((await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k)).length) throw new Error("a menu item ran");
     const last = () => page.evaluate(() => { const T = window.__mcu.S.tracks; return { n: T.length, name: T[T.length - 1].name, mute: T[T.length - 1].mute }; });
     const l0 = await last();
@@ -3018,6 +3020,64 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תעצור את ההקלטה", /עצרתי/, 30000);
     await sayWait("תספור את הערוצים", /\d+ ערוצים/, 30000);
     if ((await runs(k2)).length) throw new Error("ran " + JSON.stringify(await runs(k2)));
+  });
+  await check("cursor words 2 (mock probe): 'תשים את הסמן בתיבה 33' moves the cursor there and 'באיזה תיבה אני' reads it (both not learned); 'תנעל את הקלאפ' locks the Clap's events (it locked what was selected) and 'תוריד את הסנר חצי טון' selects the Snare's events for Transpose Setup", async () => {
+    await sayWait("תשים את הסמן בתיבה 33", /הסמן עבר לתיבה 33/, 60000);
+    if ((await page.evaluate(() => window.__mcu.S.pos[0])) !== 33) throw new Error("the cursor is at " + (await page.evaluate(() => window.__mcu.S.pos.join("."))));
+    await sayWait("באיזה תיבה אני", /תיבה 33/, 60000);
+    await sayWait("תעמיד את הסמן על בר 1", /הסמן עבר לתיבה 1/, 60000);
+    const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תנעל את הקלאפ", /Edit ← Lock ב-Clap/, 60000);
+    const r = await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k);
+    if (r.indexOf("Edit > Select > All on Selected Tracks") < 0 || r.indexOf("Edit > Lock...") < r.indexOf("Edit > Select > All on Selected Tracks")) throw new Error("ran " + JSON.stringify(r));
+    await sayWait("בטל", /ביטלתי/, 60000);
+    const k2 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    try {
+      await sayWait("תוריד את הסנר חצי טון", /Transpose Setup[\s\S]*-1/, 60000);
+      const r2 = await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k2);
+      if (r2.indexOf("Edit > Select > All on Selected Tracks") < 0 || r2.indexOf("MIDI > Transpose Setup...") < r2.indexOf("Edit > Select > All on Selected Tracks")) throw new Error("ran " + JSON.stringify(r2));
+    } finally { await page.evaluate(() => { const S = window.__mcu.S; S.openWindows = (S.openWindows || []).filter((w) => !/Transpose/i.test(w)); if (S.dialog && /Transpose/i.test(S.dialog.title)) S.dialog = null; }); }
+  });
+  await check("channel words (mock probe): 'תעשה עוד ערוץ כמו הקלאפ' duplicates the Clap (an empty audio track was made), 'תחליף את הליד לסרום' says where and offers a Serum channel (not learned), 'תוציא את הסנר לאאוט 3-4' is the output (it asked to delete the Snare)", async () => {
+    const names = () => page.evaluate(() => window.__mcu.S.tracks.map((t) => t.name).join("|"));
+    const n0 = await names();
+    await sayWait("תעשה עוד ערוץ כמו הקלאפ", /Duplicate Tracks ב-Clap/, 60000);
+    if (!(await names()).includes("Clap (D)")) throw new Error("no copy of the Clap: " + (await names()));
+    await sayWait("בטל", /ביטלתי: Duplicate Tracks/, 60000);
+    if ((await names()) !== n0) throw new Error("after undo: " + (await names()));
+    await sayWait("תחליף את הליד לסרום", /להחליף את הכלי בערוץ .*Inspector[\s\S]*Serum[\s\S]*לפתוח במקום זה ערוץ חדש עם Serum\?/, 60000);
+    await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
+    if ((await names()) !== n0) throw new Error("the channels changed: " + (await names()));
+    await sayWait("תוציא את הסנר לאאוט 3-4", /Output של Snare/, 60000);
+    if (await page.locator(".msg.bot").last().locator("button", { hasText: "מחיקה" }).count()) throw new Error("a delete was asked");
+    if ((await names()) !== n0) throw new Error("the channels changed 2: " + (await names()));
+  });
+  await check("take-out words (mock probe): 'תוציא' deletes no channel: a solo or mute taken off, the song exported, a channel alone asked mute or delete ('תוציא סולו מהבס', 'תוציא את הבס מהמיוט', 'תוציא לי את השיר', 'תסיר את המיוט מהבס', 'תעיף את הסולו מהקיק', 'תסיר את הפאן מהבס', 'תסיר את החימוש' each asked to delete one)", async () => {
+    const names = () => page.evaluate(() => window.__mcu.S.tracks.map((t) => t.name).join("|"));
+    const n0 = await names();
+    await sayWait("סולו לקלאפ", /Clap: solo = On/, 30000);
+    await sayWait("תוציא סולו מהקלאפ", /Clap: solo = Off/, 30000);
+    await sayWait("תשתיק את הקלאפ", /Clap: mute = On/, 30000);
+    await sayWait("תוציא את הקלאפ מהמיוט", /Clap: mute = Off/, 30000);
+    // any remove verb: "תסיר את המיוט מהבס" and "תעיף את הסולו מהקיק" asked to delete the channel too
+    await sayWait("תשתיק את הקלאפ", /Clap: mute = On/, 30000);
+    await sayWait("תסיר את המיוט מהקלאפ", /Clap: mute = Off/, 30000);
+    await sayWait("סולו לקלאפ", /Clap: solo = On/, 30000);
+    await sayWait("תעיף את הסולו מהקלאפ", /Clap: solo = Off/, 30000);
+    // a pan, a lock, a record arm or a colour taken off (the pan and the lock asked to delete the channel)
+    await sayWait("תזיז את הקלאפ 30 ימינה", /Clap: Pan .*→ ימינה 30/, 30000);
+    await sayWait("תסיר את הפאן מהקלאפ", /Clap: Pan .*→ מרכז/, 30000);
+    await sayWait("תסיר את הנעילה מהקלאפ", /להסיר נעילה Copilot עוד לא יודע/, 30000);
+    await sayWait("תסיר את הצבע מהקלאפ", /לא בטוח מה להסיר מ-Clap/, 30000);
+    await sayWait("תחמש את הקלאפ", /Clap: rec = On/, 30000);
+    await sayWait("תסיר את החימוש מהקלאפ", /Clap: rec = Off/, 30000);
+    try {
+      await sayWait("תוציא לי את השיר", /Export ← Audio Mixdown/, 60000);
+    } finally { await page.evaluate(() => { const S = window.__mcu.S; S.openWindows = (S.openWindows || []).filter((w) => !/Audio Mixdown/i.test(w)); if (S.dialog && /Mixdown/i.test(S.dialog.title)) S.dialog = null; }); }
+    await sayWait("תוציא את הקלאפ", /להוציא את Clap: להשתיק אותו .* או למחוק את הערוץ\?/, 30000);
+    await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
+    if ((await names()) !== n0) throw new Error("the channels changed: " + (await names()));
+    if (await page.evaluate(() => window.__mcu.byName("Clap").mute || window.__mcu.byName("Clap").solo)) throw new Error("the Clap is left muted or soloed");
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
