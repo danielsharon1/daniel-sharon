@@ -3152,7 +3152,9 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     } finally { await page.evaluate(() => { window.__mcu.S.tracks.forEach((t) => { t.mute = false; t.solo = false; }); window.__mcu.feedback(true); }); }
   });
   await check("explanations (mock probe): 'מה זה סייד צ'יין' and other studio words explained, changing nothing (not learned), 'כמה ערוצי אפקט יש' counts the FX channels (not learned), 'מה זה הקלאפ' is the Clap's summary (not learned)", async () => {
-    const st0 = await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks));
+    // reading a channel's inserts selects it (as "מה יש על" always has): the mix itself is compared
+    const mix = () => page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => [t.name, t.fader, t.pan, t.mute, t.solo, t.rec, t.inserts, t.sends])));
+    const st0 = await mix();
     await sayWait("מה זה סייד צ'יין?", /סייד-צ'יין: .*קומפרסור על הבס/, 30000);
     await sayWait("תסביר לי מה זה קומפרסור", /קומפרסור: .*Threshold/, 30000);
     await sayWait("מה זה ה-EQ", /EQ: אקולייזר/, 30000);
@@ -3160,7 +3162,7 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("מה זה לייטנסי", /לייטנסי: .*באפר/, 30000);
     await sayWait("כמה ערוצי אפקט יש", /(ערוץ אפקט אחד|ערוצי אפקט): .*FX|אין ערוצי אפקט/, 30000);
     await sayWait("מה זה הקלאפ", /Clap:[\s\S]*ווליום/, 30000);
-    if ((await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks))) !== st0) throw new Error("an explanation changed the project");
+    if ((await mix()) !== st0) throw new Error("an explanation changed the project");
   });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
