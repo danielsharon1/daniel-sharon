@@ -3114,6 +3114,24 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await vol("תקטין את הקלאפ ב-3", false);
     await sayWait("תפתח קי אדיטור לקלאפ", /סימנתי את הקטעים ב-Clap[\s\S]*לא נפתח חלון[\s\S]*Lower Zone/, 30000);
   });
+  await check("producer words (mock probe): 'תשכפל את הקלאפ 3 פעמים' makes three copies and one 'בטל' takes all three back (one copy, said done), 'פעמיים' is two, 'תעשה באונס לבס' renders it in place and 'באונס לשיר' is the mixdown (not learned), 'תסדר … בתיקייה' is the folder (not learned)", async () => {
+    const names = () => page.evaluate(() => window.__mcu.S.tracks.map((t) => t.name));
+    const n0 = (await names()).length, copies = async () => (await names()).filter((n) => n === "Clap (D)").length;
+    const c0 = await copies();
+    await sayWait("תשכפל את הקלאפ 3 פעמים", /Duplicate Tracks ב-Clap, 3 עותקים/, 60000);
+    if ((await copies()) !== c0 + 3) throw new Error("copies: " + JSON.stringify(await names()));
+    await sayWait("בטל", /ביטלתי: Duplicate Tracks/, 60000);
+    if ((await names()).length !== n0) throw new Error("not all copies taken back: " + JSON.stringify(await names()));
+    await sayWait("תשכפל את הקלאפ פעמיים", /Duplicate Tracks ב-Clap, 2 עותקים/, 60000);
+    await sayWait("בטל", /ביטלתי: Duplicate Tracks/, 60000);
+    if ((await names()).length !== n0) throw new Error("the two copies stayed: " + JSON.stringify(await names()));
+    await sayWait("תעשה באונס לקלאפ", /Render in Place[\s\S]*ב-Clap/, 30000);
+    try {
+      await sayWait("תעשה באונס לשיר", /Export ← Audio Mixdown/, 30000);
+    } finally { await page.evaluate(() => { const S = window.__mcu.S; S.openWindows = (S.openWindows || []).filter((w) => !/Audio Mixdown/i.test(w)); if (S.dialog && /Mixdown/i.test(S.dialog.title)) S.dialog = null; }); }
+    await sayWait("תסדר את הקלאפ והסנר בתיקייה", /Move Selected Tracks to New Folder/, 30000);
+    if ((await names()).length !== n0) throw new Error("the channels changed: " + JSON.stringify(await names()));
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
