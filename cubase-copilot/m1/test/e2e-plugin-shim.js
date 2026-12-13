@@ -3079,6 +3079,41 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     if ((await names()) !== n0) throw new Error("the channels changed: " + (await names()));
     if (await page.evaluate(() => window.__mcu.byName("Clap").mute || window.__mcu.byName("Clap").solo)) throw new Error("the Clap is left muted or soloed");
   });
+  await check("transport and view words (mock probe): 'תגדיל את הזום' zooms in (not learned), Precount switched by its button, read back and undone, the record button never pressed (only described), a click that lands on Click puts the metronome back, 'תגדיל/תקטין את הקלאפ' is its volume (not learned), the Key Editor for a named channel says its events were selected (it said to select a part first)", async () => {
+    await sayWait("תגדיל את הזום", /Zoom In/, 30000);
+    await sayWait("תקטין את הזום", /Zoom Out/, 30000);
+    await sayWait("תגדיל את הערוצים", /Zoom In Tracks/, 30000);
+    const rec0 = await page.evaluate(() => window.__mcu.S.recordPresses || 0);
+    await page.evaluate(() => { window.__mcu.S.precount = false; });
+    try {
+      await sayWait("תעשה ספירה לפני הקלטה", /\(Precount\) דלוקה\. ההקלטה לא התחילה/, 30000);
+      if (!(await page.evaluate(() => window.__mcu.S.precount))) throw new Error("precount not on");
+      await sayWait("יש ספירה?", /\(Precount\) דלוקה/, 30000);
+      await sayWait("תעשה ספירה לפני הקלטה", /דלוקה כבר/, 30000);
+      await sayWait("תכבה את הספירה", /\(Precount\) כבויה/, 30000);
+      if (await page.evaluate(() => window.__mcu.S.precount)) throw new Error("precount not off");
+      await sayWait("בטל", /ביטלתי: כיבוי ה-Precount/, 30000);
+      if (!(await page.evaluate(() => window.__mcu.S.precount))) throw new Error("the undo didn't turn the precount back on");
+      // Click drawn further right than measured: the click lands on it, the metronome is put back, the precount kept
+      const m0 = await page.evaluate(() => window.__mcu.S.metronome);
+      await page.evaluate(() => { window.__mcu.S.clickShift = 31; });
+      await sayWait("תכבה את הספירה", /פגעה בכפתור המטרונום[\s\S]*החזרתי את המטרונום/, 30000);
+      if ((await page.evaluate(() => window.__mcu.S.metronome)) !== m0) throw new Error("the metronome was left changed");
+      if (!(await page.evaluate(() => window.__mcu.S.precount))) throw new Error("the precount changed");
+      if ((await page.evaluate(() => window.__mcu.S.recordPresses || 0)) !== rec0) throw new Error("record was pressed");
+    } finally { await page.evaluate(() => { const S = window.__mcu.S; S.clickShift = 0; S.precount = false; }); }
+    // "תגדיל את הבס" lowered it at first (the direction test missed "תגדיל")
+    const vol = async (say0, up) => {
+      await sayWait(say0, /Clap: -?[\d.]+ → ≈-?[\d.]+ dB Volume/, 30000);
+      const r = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].map((m) => m.textContent).filter((x) => /Clap: -?[\d.]+ → ≈/.test(x)).pop());
+      const m = String(r).match(/Clap: (-?[\d.]+) → ≈(-?[\d.]+) dB/);
+      if (!m || (up ? +m[2] <= +m[1] : +m[2] >= +m[1])) throw new Error(`${say0}: ${m ? m[0] : r}`);
+      await sayWait("בטל", /ביטלתי/, 30000);
+    };
+    await vol("תגדיל את הקלאפ", true);
+    await vol("תקטין את הקלאפ ב-3", false);
+    await sayWait("תפתח קי אדיטור לקלאפ", /סימנתי את הקטעים ב-Clap[\s\S]*לא נפתח חלון[\s\S]*Lower Zone/, 30000);
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
