@@ -2796,6 +2796,103 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("what plugins do I have", /מותקנים \d+ סינתים/);
     await sayWait("תפתח את הדראם אדיטור", /Drum Editor/);
   });
+  // the Snare, not the Bass: earlier checks leave a "Bass (D)" copy, so "הבס" fairly asks which one
+  await check("automation switched off or removed (mock probe: 'תוריד' holds 'ריד' and switched Read off unasked / 'תכבה את האוטומציה' was 'not supported')", async () => {
+    const snare = () => page.evaluate(() => { const t = window.__mcu.S.tracks.find((x) => x.name === "Snare"); return { r: !!t.autoRead, w: !!t.autoWrite }; });
+    try {
+      await sayWait("תפעיל כתיבת אוטומציה לסנר", /Write .* ב-Snare: דלוק/);
+      await sayWait("תפעיל קריאת אוטומציה לסנר", /Read .* ב-Snare: דלוק/);
+      let s = await snare(); if (!s.r || !s.w) throw new Error("setup " + JSON.stringify(s));
+      // "תוריד": asked, nothing changed until the answer
+      await sayWait("תוריד את האוטומציה מהסנר", /לכבות אותה, או למחוק/);
+      s = await snare(); if (!s.r || !s.w) throw new Error("changed before the answer " + JSON.stringify(s));
+      await page.locator(".msg.bot button", { hasText: "למחוק את מה שכתוב" }).last().click();
+      await page.waitForFunction(() => /Delete Automation of Selected Tracks/.test([...document.querySelectorAll(".msg.bot")].pop().textContent), null, { timeout: 30000 });
+      s = await snare(); if (!s.r || !s.w) throw new Error("the guide changed it " + JSON.stringify(s));
+      // "תמחק": the guide, and the Automation Panel only when asked
+      const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+      await sayWait("תמחק את האוטומציה של הסנר", /Automation Panel[\s\S]*Delete Automation of Selected Tracks/);
+      await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
+      if ((await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k)).length) throw new Error("a menu item ran");
+      // "תכבה": Read and Write both off on the Snare only
+      await sayWait("תכבה את האוטומציה של הסנר", /Write .* ב-Snare: כבוי/, 30000);
+      s = await snare(); if (s.r || s.w) throw new Error("still on " + JSON.stringify(s));
+      // lowering the volume is not removing automation
+      await sayWait("תוריד את הסנר ב-2", /Snare/);
+      if (/למחוק את מה שכתוב/.test(await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent))) throw new Error("asked about automation");
+      await sayWait("בטל", /ביטלתי/);
+    } finally { await page.evaluate(() => { const t = window.__mcu.S.tracks.find((x) => x.name === "Snare"); t.autoRead = false; t.autoWrite = false; window.__mcu.feedback(true); }); }
+  });
+  await check("a split at a bar moves the cursor there first (mock probe: it split wherever the cursor was), 'ריברס' and 'פריז' spellings, resetting all pans or faders runs as 'all faders' does (it offered an EQ / not learned)", async () => {
+    const runs = (n) => page.evaluate((k) => (window.__mcu.S.menuRuns || []).slice(k), n);
+    try {
+      const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+      await sayWait("תחתוך את הסנר בתיבה 5", /Split at Cursor בתיבה 5 ב-Snare/);
+      if (JSON.stringify(await page.evaluate(() => window.__mcu.S.pos)) !== "[5,1,1,0]") throw new Error("cursor not at bar 5");
+      if (!(await runs(k)).includes("Edit > Functions > Split at Cursor")) throw new Error("no split: " + JSON.stringify(await runs(k)));
+      await sayWait("בטל", /ביטלתי/);
+      const k2 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+      await sayWait("תעשה ריברס לקליפ", /Reverse/);
+      if (!(await runs(k2)).includes("Audio > Processes > Reverse")) throw new Error("no reverse: " + JSON.stringify(await runs(k2)));
+      await sayWait("בטל", /ביטלתי/);
+      const k3 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+      await sayWait("תעשה פריז לסינת", /Freeze/);
+      if ((await runs(k3)).length) throw new Error("freeze ran " + JSON.stringify(await runs(k3)));
+    } finally { await page.evaluate(() => { window.__mcu.S.pos = [1, 1, 1, 0]; }); }
+    // as "תאפס את כל הפיידרים" (live batch I), run at once
+    const pan = () => page.evaluate(() => window.__mcu.S.tracks.find((x) => x.name === "Clap").pan);
+    await sayWait("תזיז את הקלאפ 30 אחוז שמאלה", /Clap: Pan .*→ שמאלה 30/);
+    const p0 = await pan();
+    await sayWait("תאפס את הפאנים", /Clap: Pan .*→ מרכז/, 60000);
+    if ((await pan()) === p0) throw new Error("Clap's pan not centred");
+    await sayWait("תעשה ריסט לפיידרים", /Clap: .* → ≈0\.0 dB/, 60000);
+  });
+  await check("a menu command on 'the synth' with two synths asks which (mock probe: Render in Place ran on the first), 'תמיר לאודיו' is Render in Place, an input by number and the song's key are said plainly, a second Drums group is asked", async () => {
+    const runs = (n) => page.evaluate((k) => (window.__mcu.S.menuRuns || []).slice(k), n);
+    const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תמיר את הסינת לאודיו", /יש כמה ערוצים מתאימים\. על איזה להריץ את .*Render in Place/);
+    if ((await runs(k)).length) throw new Error("ran before the answer " + JSON.stringify(await runs(k)));
+    await page.locator(".msg.bot button", { hasText: "PadSyn" }).last().click();
+    await page.waitForFunction(() => /Render in Place .* ב-PadSyn/.test([...document.querySelectorAll(".msg.bot")].pop().textContent), null, { timeout: 30000 });
+    if (!(await runs(k)).includes("Edit > Render in Place > Render (with Current Settings)")) throw new Error("no render " + JSON.stringify(await runs(k)));
+    await sayWait("בטל", /ביטלתי: Render/);   // say() answers Cubase's undo question itself
+    const in0 = await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => t.input)));
+    await sayWait("תשנה את האינפוט של הווקאל לאינפוט 2", /כניסה לפי מספר Copilot עוד לא בוחר[\s\S]*Input Routing/);
+    if ((await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => t.input)))) !== in0) throw new Error("an input changed");
+    await sayWait("מה הסולם של השיר?", /את הסולם של השיר Copilot לא מזהה/);
+    const n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await sayWait("תעשה גרופ לתופים", /ניתבתי ל-Drums: .*Kick/, 60000);
+    await sayWait("תעשה גרופ לתופים", /כבר יש ערוץ Drums\. לנתב אליו/);
+    await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0 + 1) throw new Error("a second group was made");
+    // "לא עכשיו" changed nothing, so "בטל" asks about the Group before it; say() answers yes through Cubase's Undo
+    await sayWait("בטל", /לבטל את הפעולה שלפניה: .*Drums/);
+    await page.waitForFunction((n) => window.__mcu.S.tracks.length === n, n0, { timeout: 30000 });
+    if (await page.evaluate(() => window.__mcu.S.tracks.some((t) => /Drums/.test(t.output || "")))) throw new Error("still routed to Drums");
+  });
+  await check("editing words 2 (mock probe): adding bars of silence never runs Silence, 'מיוט לקליפ' mutes the selected event (it asked which channel), deselect, zoom on a channel, copying a channel to a bar asks, then copies, moves the cursor and pastes", async () => {
+    const runs = (n) => page.evaluate((k) => (window.__mcu.S.menuRuns || []).slice(k), n);
+    try {
+      const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+      await sayWait("תוסיף 4 תיבות שקט בתחילת השיר", /Insert Silence/);
+      if ((await runs(k)).length) throw new Error("ran " + JSON.stringify(await runs(k)));
+      await sayWait("תעשה מיוט לקליפ", /Edit ← Mute/);
+      if (!(await runs(k)).includes("Edit > Mute")) throw new Error("no mute " + JSON.stringify(await runs(k)));
+      await sayWait("בטל", /ביטלתי/);
+      await sayWait("תבטל את הבחירה", /Select ← None/);
+      await sayWait("תעשה זום על הסנר", /Zoom to Selection ב-Snare/);
+      const r1 = await runs(k); if (r1.indexOf("Edit > Select > All on Selected Tracks") < 0 || r1.indexOf("Edit > Zoom > Zoom to Selection") < r1.indexOf("Edit > Select > All on Selected Tracks")) throw new Error("zoom " + JSON.stringify(r1));
+      const k2 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+      await sayWait("תעתיק את הקיק לתיבה 17", /להעתיק את כל האירועים של Kick ולהדביק אותם מתיבה 17\?/);
+      if ((await runs(k2)).length) throw new Error("ran before the answer " + JSON.stringify(await runs(k2)));
+      await page.locator(".msg.bot button", { hasText: "להעתיק" }).last().click();
+      await page.waitForFunction(() => /ההעתק של Kick מתחיל בתיבה 17/.test([...document.querySelectorAll(".msg.bot")].pop().textContent), null, { timeout: 60000 });
+      const r2 = await runs(k2), ic = r2.indexOf("Edit > Copy"), ip = r2.indexOf("Edit > Paste");
+      if (ic < 0 || ip < ic) throw new Error("copy/paste " + JSON.stringify(r2));
+      if (JSON.stringify(await page.evaluate(() => window.__mcu.S.pos)) !== "[17,1,1,0]") throw new Error("cursor not at 17");
+      await sayWait("בטל", /ביטלתי/);
+    } finally { await page.evaluate(() => { window.__mcu.S.pos = [1, 1, 1, 0]; }); }
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {

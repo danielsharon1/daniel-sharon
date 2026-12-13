@@ -3324,17 +3324,35 @@ function groupTargets(t) {
   if (!tt.trim()) return null;
   const many = multiChannels(tt);
   const chs = many && many.length ? many : findChannels(tt);
-  return Array.isArray(chs) && chs.length ? chs.filter((c) => !/^(group|grou|grp)/i.test(c.title)) : null;
+  const drumsWord = / [הלבמו]{0,2}(תופים|דראמס) | (the )?drums /.test(" " + t + " ");
+  const notGroup = (c) => !/^(group|grou|grp)/i.test(c.title) && kindOfCh(c) !== "group" && !(drumsWord && /^drums$/i.test(nameOf(c).trim()));
+  let out = Array.isArray(chs) ? chs.filter(notGroup) : [];
+  // "תעשה גרופ לתופים" with a Drums group there already: its name is a drum word, the kit is meant
+  if (!out.length && drumsWord) out = drumParts().filter(notGroup);
+  return out.length ? out : null;
 }
-async function groupFor(chs, t) {
+async function groupFor(chs, t, into = null) {
   if (drv.kind !== "mackie" || !drv.routing) return bot("ניתוב עובד דרך Mackie Control בתוך Cubase, אז רק פתחתי ערוץ קבוצה לא אפשרי כאן.");
   const drums = / [הלבמו]{0,2}(תופים|דראמס) | (the )?drums /.test(t);
+  // a Drums channel there already (mock probe: that Drums group was routed into a second Drums group): asked
+  const existing = !into && drums ? P.channels.find((c) => /^drums$/i.test(nameOf(c).trim())) : null;
+  if (existing) {
+    const rest = chs.filter((c) => c.idx !== existing.idx);
+    if (!rest.length) return bot(`כבר יש ערוץ ${b(nameOf(existing))}, ולא מצאתי ערוצי תופים אחרים לנתב אליו. לא שיניתי כלום.`);
+    return ask(`כבר יש ערוץ ${b(nameOf(existing))}. לנתב אליו את ${rest.slice(0, 8).map((c) => b(nameOf(c))).join(", ")}?`,
+      [["into", `לנתב ל-${esc(nameOf(existing))}`], ["new", "לפתוח Group חדש"], ["-", "לא עכשיו"]],
+      (v) => (v === "into" ? groupFor(rest, t, existing) : v === "new" ? groupFor(rest, t, "new") : bot("בסדר, לא שיניתי כלום.")));
+  }
   const titles = chs.slice(0, 8).map((c) => c.title), j0 = journal.length;
-  P.lastAdded = null;
-  await addTrack(" תפתח ערוץ גרופ ", drums ? "תפתח ערוץ גרופ בשם Drums" : "תפתח ערוץ גרופ");
-  const g = P.lastAdded;
-  if (!g) return;   // addTrack said why
-  await refreshChannels();
+  let g = into && into !== "new" ? into : null;
+  if (!g) {
+    P.lastAdded = null;
+    await addTrack(" תפתח ערוץ גרופ ", drums ? "תפתח ערוץ גרופ בשם Drums" : "תפתח ערוץ גרופ");
+    g = P.lastAdded;
+    if (!g) return;   // addTrack said why
+    await refreshChannels();
+  }
+  const made = !(into && into !== "new");
   // a new track can land between them: the channels are found again by their names
   const used = new Set([g.idx]), targets = titles.map((ti) => { const c = P.channels.find((x) => x.title === ti && !used.has(x.idx)); if (c) used.add(c.idx); return c; }).filter(Boolean);
   const bus = nameOf(g), done = [], failed = [];
@@ -3346,9 +3364,9 @@ async function groupFor(chs, t) {
   }
   const steps = journal.splice(j0);
   // the Group's own step goes through Cubase's Undo, so "בטל" asks first, as for any added track
-  if (steps.length) journal.push({ label: `ערוץ קבוצה ${bus}`, confirm: steps.some((e) => e.confirm) ? `לבטל את ${b("ערוץ הקבוצה " + bus)} ואת הניתוב אליו? את הערוץ עצמו מבטל ה-Undo של Cubase: אם עשית משהו ב-Cubase מאז, ה-Undo יבטל אותו במקום.` : undefined,
+  if (steps.length) journal.push({ label: made ? `ערוץ קבוצה ${bus}` : `ניתוב ל-${bus}`, confirm: steps.some((e) => e.confirm) ? `לבטל את ${b("ערוץ הקבוצה " + bus)} ואת הניתוב אליו? את הערוץ עצמו מבטל ה-Undo של Cubase: אם עשית משהו ב-Cubase מאז, ה-Undo יבטל אותו במקום.` : undefined,
     undo: async () => { let ok = true; for (const e of steps.reverse()) if (!(await e.undo())) ok = false; return ok; } });
-  if (P.lastAddConfig !== "Stereo") bot(`לא הצלחתי לקבוע ${b("Stereo")} בדיאלוג של Cubase, אז ייתכן שערוץ הקבוצה ${b(bus)} מונו (${esc(P.lastAddConfig || "לא ידוע")}). אפשר לבדוק ב-Add Track ← Configuration.`, { err: true });
+  if (made && P.lastAddConfig !== "Stereo") bot(`לא הצלחתי לקבוע ${b("Stereo")} בדיאלוג של Cubase, אז ייתכן שערוץ הקבוצה ${b(bus)} מונו (${esc(P.lastAddConfig || "לא ידוע")}). אפשר לבדוק ב-Add Track ← Configuration.`, { err: true });
   if (done.length) bot(`ניתבתי ל-${b(bus)}: ${done.map((c) => b(nameOf(c))).join(", ")}.`, { meta: "Output · נקרא בחזרה מ-Mackie (Routing) · \"בטל\" מבטל את כל זה" });
   if (failed.length) botErr(`לא הצלחתי לנתב ל-${b(bus)}: ${failed.map(([c, v]) => `${b(nameOf(c))} (Cubase מראה ${esc(v)})`).join(", ")}. אפשר לבחור את ${b(bus)} בשדה ה-Output ב-Inspector.`);
 }
@@ -4462,7 +4480,7 @@ const MENU_HE = [
   [/ (תמלא את הלופ|fill loop) /, "Edit > Functions > Fill Loop", "edit"],
   [/ (תחזור על|repeat) .*(קטע|אירוע|event|פעמים)? /, "Edit > Functions > Repeat...", "dialog"],
   [/ (תבחר הכל|בחר הכל|select all|תסמן הכל) /, "Edit > Select > All", "view"],
-  [/ (תבטל בחירה|בטל בחירה|select none|תבטל סימון) /, "Edit > Select > None", "view"],
+  [/ (תבטל|בטל|לבטל) (את )?ה?(בחירה|סימון) | (select none|deselect|unselect) /, "Edit > Select > None", "view"],
   [/ (קוונטייז|קוונטיזציה|quantize|תיישר לגריד|יישור לגריד) .*(פאנל|panel|הגדרות) /, "Edit > Quantize Panel", "view"],
   [/ (תבטל|בטל|reset) (את ה)?(קוונטייז|quantize) /, "Edit > Reset Quantize", "edit"],
   [/ (קוונטייז|קוונטיזציה|quantize|תיישר לגריד|יישור לגריד) /, "Edit > Quantize", "edit"],
@@ -4474,9 +4492,11 @@ const MENU_HE = [
   [/ (זום אאוט|תתרחק|zoom out|תקטין תצוגה) /, "Edit > Zoom > Zoom Out", "view"],
   [/ (זום מלא|תראה את כל השיר|zoom full|תראה הכל) /, "Edit > Zoom > Zoom Full", "view"],
   [/ (זום לבחירה|zoom to selection|תתמקד בבחירה) /, "Edit > Zoom > Zoom to Selection", "view"],
+  // "תעשה זום על הבס" (mock probe: not learned): the channel's events selected, then Zoom to Selection
+  [/ (זום|zoom|תתמקד|focus) (על |ל-?|in on |on )(?!.*(הכל|כל|full|whole|entire|all|project|פרויקט|שיר|song|selection|בחירה|תיבות|תיבה|bars?|מקסימום|max))/, "Edit > Zoom > Zoom to Selection", "view"],
   [/ (קיצורי מקלדת|key commands|קיצורים) /, "Edit > Key Commands...", "dialog"],
   [/ (העדפות|preferences|הגדרות התוכנה|פרפרנסז) /, "Edit > Preferences...", "dialog"],
-  [/ (רנדר|render in place|תרנדר) /, "Edit > Render in Place > Render (with Current Settings)", "edit"],
+  [/ (רנדר|render in place|תרנדר) | (תמיר|המר|להמיר|convert|תהפוך|הפוך|תעביר|העבר) .*(לאודיו|ל-אודיו|לקובץ אודיו|to audio) /, "Edit > Render in Place > Render (with Current Settings)", "edit"],
   // Project: add special tracks
   [/ (תעביר|העבר) .*(לתיקייה חדשה|to new folder) /, "Project > Track Folding > Move Selected Tracks to New Folder", "edit"],
   [/ (תיקייה|תיקיה|פולדר|folder) /, "Project > Add Track > Folder", "edit"],
@@ -4514,7 +4534,7 @@ const MENU_HE = [
   // phase before Reverse: "תהפוך פאזה" ran Reverse (capability map MIX-34); the event's phase switch is non-destructive
   [/ (פאזה|פאזות|phase) .*(עיבוד|process|קבוע|לצמיתות)|(עיבוד|process) .*(פאזה|phase) /, "Audio > Processes > Invert Phase", "edit"],
   [/ (תהפוך|הפוך|היפוך|invert|תשנה|תחליף) (את )?(ה)?(פאזה|פאזות|phase) |(פאזה|phase) (הפוכה|הפוך|invert) /, "Audio > Invert Phase On/Off", "edit"],
-  [/ (תהפוך|הפוך|reverse|רוורס) (?!.*(פאזה|phase|בחירה|סימון|selection|cc|אוטומציה|automation|מלודיה|מנגינה|תווים|מידי|midi|פדל|pedal)).*(אודיו|קטע|סאונד|audio)? /, "Audio > Processes > Reverse", "edit"],
+  [/ (תהפוך|הפוך|reverse|רוורס|ריברס|ריוורס|רברס) (?!.*(פאזה|phase|בחירה|סימון|selection|cc|אוטומציה|automation|מלודיה|מנגינה|תווים|מידי|midi|פדל|pedal)).*(אודיו|קטע|סאונד|audio)? /, "Audio > Processes > Reverse", "edit"],
   // a fade on the event, from its start to the cursor (batch M10: Processes > Fade In faded the whole event, destructively)
   [/ (פייד אין|fade in) .*(עיבוד|process|לצמיתות)/, "Audio > Processes > Fade In", "dialog"],
   [/ (פייד אאוט|fade out) .*(עיבוד|process|לצמיתות)/, "Audio > Processes > Fade Out", "dialog"],
@@ -4634,7 +4654,7 @@ const MENU_DANGER = /(remove|delete|empty trash|close|revert|new project|^file >
 // Commands on the selected tracks, and on the selected events: a channel named in the request is selected first (and
 // for events, all events on it), so "תעשה קוונטייז לערוץ 3" quantizes channel 3.
 const TRACK_SCOPED = /^(project > (duplicate tracks|colorize|track folding > move|track versions)|edit > select > all on selected tracks)/i;
-const EVENT_SCOPED = /^(edit > (quantize|reset quantize|functions|cut|copy|glue|mute|render in place)|audio > (processes|bounce|hitpoints|crossfade|advanced|direct offline|remove fades)|midi > (functions|bounce))/i;
+const EVENT_SCOPED = /^(edit > (quantize|reset quantize|functions|cut|copy|glue|mute|render in place|zoom > zoom to selection)|audio > (processes|bounce|hitpoints|crossfade|advanced|direct offline|remove fades)|midi > (functions|bounce|open (key|drum|list|in-place) editor))/i;
 function menuKind(path) {
   if (/\.\.\.$/.test(path)) return "dialog";
   if (/^(edit > zoom|window|workspaces|media > (mediabay|loop browser|sound browser|open pool)|studio > (mixconsole|control room|vst|audio performance|on-screen|video)|project > (pool|markers|tempo track|browser|automation panel|notepad)|midi > open|audio > open|scores > open|transport > (transport panel|set project cursor|locators > go|play project))/i.test(path)) return "view";
@@ -4847,8 +4867,17 @@ async function menuCmd(req, text) {
     return bot(`צריך קודם עורך תווים פתוח: לסמן קטע מידי ואז ${b("Scores ← Open Score Editor")}. ההגדרה עצמה נמצאת ב: ${b((req.where || "Scores > Settings").replace(/ > /g, " ← "))}.`, { meta: "הנחיה · Copilot עוד לא עושה את זה לבד" });
   }
   const go = async () => {
-    let scope = "";
-    const named = TRACK_SCOPED.test(req.path) || EVENT_SCOPED.test(req.path) ? findChannels(text ? fixVerbs(norm(text)) : "") : [];
+    let scope = "", atBar = "";
+    if (/^edit > functions > split at cursor/i.test(req.path || "")) {
+      const bm = ` ${fixVerbs(norm(text || ""))} `.match(/ (?:ב|ל|at |in |on )-?(?:ה)?(?:תיבה|בר|bar|measure) ?(\d{1,4}) /i);
+      if (bm) { if (!(await cursorCmd(+bm[1], text, 1, true))) return; atBar = ` בתיבה ${b(bm[1])}`; }
+    }
+    let named = TRACK_SCOPED.test(req.path) || EVENT_SCOPED.test(req.path) ? findChannels(text ? fixVerbs(norm(text)) : "") : [];
+    if (req.chosen != null) named = P.channels.filter((c) => c.idx === req.chosen);
+    // "תמיר את הסינת לאודיו" with three synths ran on the first one (mock probe): which one, asked
+    else if (Array.isArray(named) && named.length > 1 && drv && drv.select)
+      return ask(`יש כמה ערוצים מתאימים. על איזה להריץ את ${b(pathHe(req.path))}?`, named.slice(0, 6).map((c) => [String(c.idx), chLabel(c, named)]).concat([["-", "ביטול"]]),
+        (v) => (v === "-" ? bot("לא הרצתי כלום.") : menuCmd({ ...req, danger: false, chosen: +v }, text)));
     if (Array.isArray(named) && named.length && drv && drv.select) {
       const ch = named[0];
       const only = await selectOnly(P.channels[ch.idx] || ch);
@@ -4857,6 +4886,7 @@ async function menuCmd(req, text) {
       scope = ` ב-${b(nameOf(ch))}`;
     } else if (/^edit > functions > split at cursor/i.test(req.path)) scope = " על מה שמסומן ב-Cubase. לפי המדריך של Cubase, כשאין כלום מסומן הוא חותך בסמן את כל האירועים שהסמן עובר בהם, בכל הערוצים; \"בטל\" מחזיר";   // the manual, not seen live yet (LIVE-QUEUE)
     else if (EVENT_SCOPED.test(req.path)) scope = " על מה שמסומן ב-Cubase (אם לא היה כלום מסומן, לא השתנה כלום)";   // tester: "בוצע" with no clip or part at all
+    scope = atBar + scope;
     const n0 = P.channels.length, before0 = P.channels.map((c) => c.title);
     const item0 = await findMenuItem(req.path), s0 = await menuState(item0);
     // MediaBay, Pool, VST Instruments…: their command opens and closes them (live run 55 closed MediaBay), so an
@@ -5564,7 +5594,7 @@ function transportRequest(t) {
   if (/(למרקר הקודם|previous marker)/.test(t)) return { name: "markerPrev", once: true, label: "עברתי למרקר הקודם" };
   const side = /(שמאל|left)/.test(t) ? "left" : /(ימני|ימין|right)/.test(t) ? "right" : null;
   if (side && /(לוקייטור|locator)/.test(t)) return /(תשים|תקבע|תזיז|set)/.test(t) ? { name: side, shift: true, once: true, label: `הלוקייטור ה${side === "left" ? "שמאלי" : "ימני"} נקבע במקום הסמן` } : { name: side, once: true, label: `הסמן עבר ללוקייטור ה${side === "left" ? "שמאלי" : "ימני"}` };
-  const mode = /(קריא|ריד|ראית|\bread\b| [וה]?תקרא | קרא )/.test(t) ? "read" : /(כתיב|רייט|\bwrite\b)/.test(t) ? "write" : null;
+  const mode = /(קריא| [והל]?-?ריד |ראית|\bread\b| [וה]?תקרא | קרא )/.test(t) ? "read" : /(כתיב|רייט|\bwrite\b)/.test(t) ? "write" : null;
   if (mode && (/(אוטומציה|אוטמציה|automation)/.test(t) || (/ (ה-?)?(ריד|ראית|read|רייט|write) /.test(t) && /(לכל ה?(ערוצים|טרקים)|all (tracks|channels))/.test(t)))) return { name: mode, want, auto: true, all: /(כל הערוצים|לכולם|all)/.test(t), label: `${mode === "read" ? "Read (קריאת" : "Write (כתיבת"} אוטומציה)` };
   return null;
 }
@@ -7015,7 +7045,7 @@ function honestGuard(t, text) {
   if (/(לופ|סייקל|cycle|loop)/.test(t)) { const tr = transportRequest(t); if (tr && (tr.name === "loopShift" || tr.name === "loopSection" || (tr.name === "loopRange" && tr.fromCursor))) return () => transportCmd(tr, t); }
   if (SONG_LEN.test(t)) return () => songLengthCmd();
   // "תקפיא את הסינת" / "freeze the synth" (self-run: not learned): said where, nothing changed
-  if (/ [וה]?(תקפיא|הקפא|להקפיא|תפשיר|הפשר|להפשיר|freeze|unfreeze) /.test(t)) { const un = / [וה]?(תפשיר|הפשר|להפשיר|unfreeze) /.test(t);
+  if (/ [וה]?(תקפיא|הקפא|להקפיא|תפשיר|הפשר|להפשיר|freeze|unfreeze|פריז|פרייז|תפריז|אנפריז|unfriz) /.test(t)) { const un = / [וה]?(תפשיר|הפשר|להפשיר|unfreeze|אנפריז) /.test(t);
     return say(`${un ? "הפשרה (Unfreeze)" : "הקפאה (Freeze)"} של ערוץ אני עוד לא עושה. ב-Cubase: לבחור את הערוץ, ובראש ה-Inspector ללחוץ על כפתור ה-Freeze (סמל של פתית שלג)${un ? " שוב" : ""}.${un ? "" : " בערוץ של כלי נגינה Cubase שואל אם להקפיא גם את האינסרטים."}`); }
   // "תזיז את הווקאל למעלה ברשימה" / "move the vocal to the top" (self-run: the pan was "moved" to centre): said how
   if (/ [וה]?(תזיז|הזז|תעביר|העבר|move) /.test(t) && / (למעלה|למטה|לראש|לסוף|לתחתית|up|down|to the top|to the bottom) /.test(t) && / (ברשימה|ברשימת|במיקסר|ב-?mixconsole|in the list|in the track list|in the mixer|לראש הרשימה|לסוף הרשימה|to the top|to the bottom) /.test(t) && !/(סמן|cursor|קליפ|clip|אירוע|event|מרקר|marker|לופ|loop)/.test(t))
@@ -7061,6 +7091,24 @@ function honestGuard(t, text) {
   // "תמחק את כל מה שאחרי תיבה 32" was taken for a synth's setting (mock probe): a time range isn't deleted by Copilot
   if (has(/ [וה]?(תמחק|מחק|למחוק|תחתוך|חתוך|לחתוך|delete|remove|cut) /) && (has(/(אחרי|לפני|after|before) (ה)?(תיבה|בר|bar) ?\d+ /) || has(/ (מ|from )-?(ה)?(תיבה|בר|bar) ?\d+ (עד|ל|until|to) /)) && !has(/(מרקר|marker|ערוץ|טרק|טראק|track|channel|אוטומציה|automation)/))
     return say(`מחיקה של טווח זמן Copilot עוד לא עושה, ולא מחקתי כלום. ב-Cubase: לסמן את הטווח עם הכלי Range Selection (מקש 2), ואז Delete מוחק את מה שבתוכו, או ${b("Edit ← Range ← Delete Time")} מוחק גם את הזמן עצמו (מה שאחריו זז אחורה).`);
+  // "תוסיף 4 תיבות שקט בתחילת השיר" ran Audio > Processes > Silence (mock probe), which replaces audio with silence: said how
+  if (has(/ [וה]?(תוסיף|הוסף|להוסיף|תכניס|הכנס|להכניס|insert|add) /) && has(/(שקט|silence|רווח|מקום ריק|space|gap)/) && has(/(תיבות|תיבה|בר|bars?|שניות|seconds|בתחילת|בהתחלה|לפני|באמצע|start|before)/) && !has(/(אפקט|effect|פלאגין|plugin|גייט|gate)/))
+    return say(`הוספת זמן ריק Copilot עוד לא עושה. ב-Cubase: לסמן עם הכלי Range Selection (מקש 2), על כל הערוצים, טווח באורך שרוצים להוסיף (למשל מתיבה 1 עד 5), ואז ${b("Edit ← Range ← Insert Silence")}: כל מה שאחרי זז קדימה.`);
+  // "תעתיק את הקיק לתיבה 17" ran Copy only (mock probe): the channel's events copied, the cursor to the bar, pasted, asked first
+  { const cc = t.match(/^ [וה]?(?:תעתיק|העתק|להעתיק|copy) (.+?) (?:ל|אל |to )-?(?:ה)?(?:תיבה|בר|bar|measure) ?(\d{1,4}) $/);
+    if (cc && !has(/(אירוע|קטע|חלק|פארט|event|part|קליפ|clip|מרקר|marker|הגדרות|settings|אפקט|effect|insert|אינסרט|סנד|send)/)) {
+      const f = findChannels(" " + cc[1] + " ");
+      if (Array.isArray(f) && f.length === 1) {
+        const ch = f[0], bar = +cc[2];
+        return () => ask(`להעתיק את כל האירועים של ${b(nameOf(ch))} ולהדביק אותם מתיבה ${b(bar)}? מה שכבר יש שם ב-${b(nameOf(ch))} נשאר, וההעתק נכנס מעליו.`, [["yes", "להעתיק"], ["-", "לא עכשיו"]], async (v) => {
+          if (v !== "yes") return bot("בסדר, לא שיניתי כלום.");
+          await menuCmd({ path: "Edit > Copy", kind: "view" }, `תעתיק את ${nameOf(ch)}`);   // only that channel, all its events
+          if (!(await cursorCmd(bar, text, 1, true))) return;
+          await menuCmd({ path: "Edit > Paste", kind: "edit" }, "");
+          return bot(`ההעתק של ${b(nameOf(ch))} מתחיל בתיבה ${b(bar)}. "בטל" מבטל את ההדבקה.`, { meta: "Edit ← Copy, הסמן לתיבה, Edit ← Paste" });
+        });
+      }
+    } }
   // "תחזור צעד אחורה" (mock probe: "not sure"): the last step undone
   if (/^ [וה]?(?:תחזור|חזור|תלך|לך|go) (?:צעד|step)(?: אחד| one)? (?:אחורה|back) $|^ (?:צעד אחורה|step back) $/.test(t)) return () => runCommand("בטל", { everyday: true });
   { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return () => cursorCmd(+cm[1], text, cm[2] ? +cm[2] : 1); }   // live batch F (a function, as every guard: live run on a00cc5c threw)
@@ -7071,7 +7119,7 @@ function honestGuard(t, text) {
   if (has(/ [וה]?(תמחק|מחק|תסיר|הסר|תעיף|העף|delete|remove) /) && has(/(^|[\s-])(cc|סיסי)( |$)|קונטרולר|controller|אוטומציית מידי/)) return askFirst("MIDI > Functions > Delete Continuous Controllers");
   if (has(/ [וה]?(תמחק|מחק|תסיר|הסר|תעיף|העף|delete|remove) /) && has(/( תו | תווים | נוטים | notes? |וולוסיטי|velocity|כפולים|doubles)/)) return has(/(כפולים|doubles)/) ? askFirst("MIDI > Functions > Delete Doubles") : async () => { await menuCmd({ path: "MIDI > Functions > Delete Notes...", kind: "dialog", danger: false }, text); if (/\d|קצר|ארוך/.test(text)) bot("את הסף (אורך מינימלי או וולוסיטי) קובעים בחלון Delete Notes; אותו אני עוד לא מזין, וכלום לא נמחק עד שלוחצים OK שם."); };
   if (has(/ (פדל|פדלים|pedal|pedals|סוסטיין|sustain) .*(לאורכי|לאורך|length)/)) return menu("MIDI > Functions > Pedals to Note Length");
-  if (has(/ (תהפוך|הפוך|reverse|רוורס) (את )?ה?(מלודיה|מנגינה|תווים|מידי|midi|פארט|part|ליין) /)) return menu("MIDI > Functions > Reverse");
+  if (!has(/(לאודיו|ל-אודיו|to audio)/) && has(/ (תהפוך|הפוך|reverse|רוורס|ריברס|ריוורס|רברס) (את )?ה?(מלודיה|מנגינה|תווים|מידי|midi|פארט|part|ליין) /)) return menu("MIDI > Functions > Reverse");
   if (has(/ (תצרוב|צרוב|תקפיא|הקפא|freeze|תקבע|קבע) (את )?ה?(מודיפיירים|modifiers|מודיפייר)/)) return menu("MIDI > Freeze MIDI Modifiers");
   if (has(/ [וה]?(תפתח|פתח|open|תציג|הצג) (את )?ה?(תווים|נוטציה|score|סקור|עורך התווים|עורך תווים|תצוגת תווים) /)) return () => menuCmd({ path: "Scores > Open Score Editor", kind: "dialog", danger: false }, text);   // "בוצע" with no window (no MIDI part)
   if (has(/ (תסמן|סמן|תבחר|בחר|select) (את )?(כל )?ה?(דו|רה|מי|פה|סול|לה|סי|c|d|e|f|g|a|b)( |$)/)) return say(`סימון של כל התווים בגובה מסוים אני עוד לא עושה. ב-Cubase: בוחרים תו אחד ואז ${b("Edit ← Select ← Equal Pitch - all Octaves")}.`);
@@ -7129,6 +7177,11 @@ function honestGuard(t, text) {
     // Cubase pastes on the SELECTED track, which a click on an event doesn't change (live, 3a9ec2d: the copy went to Bass)
     if (cb) return async () => { await mc("Edit > Copy"); if (!(await cursorCmd(+cb[1], text))) return; await mc("Edit > Paste");
       bot(`Cubase מדביק על הערוץ ${b("הנבחר")}, לא בהכרח על הערוץ של האירוע. אם ההעתק נחת על ערוץ אחר: "בטל", לבחור את הערוץ הנכון (למשל "תבחר את הקיק") ולבקש שוב.`, { meta: "הערה" }); };
+  }
+  // "תעשה מיוט לקליפ" asked which channel to mute (mock probe): the selected event muted, as "תשתיק את הקליפ"
+  if (has(/ ל-?ה?(קליפ|קליפים|clip|clips|אירוע|אירועים|event|events)( הזה| הזאת| הנבחר| המסומן)? /) && has(/ [וה]?(תשתיק|השתק|להשתיק|מיוט|mute|unmute|תבטל|בטל|לבטל) /) && !has(/(ערוץ|טרק|טראק|track|channel|אוטומציה|automation| של )/)) {
+    const um = has(/ (unmute|תחזיר את הקול) /) || has(/ [וה]?(תבטל|בטל|לבטל) (את )?(ה-?)?(השתקה|מיוט|mute) /);
+    return () => menuCmd({ path: um ? "Edit > Unmute" : "Edit > Mute", kind: "edit", danger: false }, "");
   }
   if (has(/ ה?(קליפ|קליפים|clip|clips)( הזה| הזאת)? /) && !has(/(אוטומציה|automation)/)) {   // "שהאוטומציה לא תזוז עם הקליפים" is a preference
     // "הקליפ" sounds like a channel ("Clap"): the command goes to what is selected, no channel taken from the words
@@ -7682,11 +7735,48 @@ async function runCommand(text, opts = {}) {
     if (/ [וה]?(תזיז|הזז|להזיז|תעביר|העבר|להעביר|move) /.test(t) && /(אינסרט|אינסרטים|insert|inserts|סלוט|slot)/.test(t) && !/(ערוץ חדש|new track|סנד|send)/.test(t))
       return bot(`הזזה של אפקט מסלוט לסלוט Copilot עוד לא עושה, ולא שיניתי כלום. ב-Cubase: ב-MixConsole או ב-Inspector, לגרור את האפקט לסלוט אחר באותו ערוץ.`, { meta: "הנחיה · לא שיניתי כלום" });
     // "תדליק אוטומציה של ווליום על הבס" (mock probe: "not yet"): Read or Write of the channel, asked which
-    if (/(אוטומציה|אוטמציה|אוטומטציה|automation)/.test(t) && / [וה]?(תדליק|הדלק|להדליק|תפעיל|הפעל|להפעיל|turn on|enable|start) /.test(t) && !/(קריא|ריד|ראית|read|כתיב|רייט|write|תציג|הצג|תראה|show|פאנל|panel|cc|סיסי)/.test(t)) {
+    if (/(אוטומציה|אוטמציה|אוטומטציה|automation)/.test(t) && / [וה]?(תדליק|הדלק|להדליק|תפעיל|הפעל|להפעיל|turn on|enable|start) /.test(t) && !/(קריא| [והל]?-?ריד |ראית|read|כתיב|רייט|write|תציג|הצג|תראה|show|פאנל|panel| cc |סיסי)/.test(t)) {
       const rest = String(text).replace(/(אוטומציה|אוטמציה|אוטומטציה|automation)(?: של| for| of)?(?: ה)?(?: ?(?:ווליום|וליום|פאן|volume|pan|פיידר|fader))?/, "אוטומציה");
       return ask(`איזו אוטומציה להדליק? ${b("Write")}: Cubase כותב כל תזוזה של הפיידר או הפאן בזמן ניגון. ${b("Read")}: Cubase מנגן את האוטומציה שכבר כתובה. אוטומציה של פרמטר אחד בלבד (רק ווליום) Copilot עוד לא בוחר.`,
         [["write", "Write (לכתוב)"], ["read", "Read (לנגן את הכתוב)"], ["-", "לא עכשיו"]],
         (v) => (v === "-" ? bot("בסדר, לא שיניתי כלום.") : runCommand(rest.replace("אוטומציה", v === "write" ? "כתיבת אוטומציה" : "קריאת אוטומציה"), { ...opts, everyday: true })));
+    }
+    // "תשנה את האינפוט של הווקאל לאינפוט 2" (mock probe: it only read the input back): an input by number, said how
+    { const im = t.match(/ ל-?(?:ה)?(?:אינפוט|כניסה|input|אין) ?-?(\d{1,2}) /);
+      if (im && /(אינפוט|כניסה|input)/.test(t) && !/(גיין|gain|מידי|midi)/.test(t))
+        return bot(`כניסה לפי מספר Copilot עוד לא בוחר, ולא שיניתי כלום: ב-Mackie, Cubase מציג רק את תחילת השם של כל כניסה, ושמות כמו ${b("Mono In 1")} ו-${b("Mono In 2")} נראים שם אותו דבר. ב-Cubase: לבחור את הערוץ, ובראש ה-Inspector, בשדה ${b("Input Routing")}, לבחור את כניסה ${esc(im[1])}. השמות של הכניסות נקבעים ב-${b("Studio > Audio Connections")} ← Inputs.`, { meta: "הנחיה · לא שיניתי כלום" }); }
+    // "מה הסולם של השיר?" (mock probe: not learned): said plainly
+    if (/(סולם|סקאלה|טוניקה|\bscale\b|\bkey of\b|what key|איזה מפתח|באיזה מפתח)/.test(t) && /^ (מה|איזה|באיזה|what|which|תגיד|תבדוק|תזהה|detect)/.test(t) && !/(מקלדת|keyboard|קיצור|shortcut|key command)/.test(t))
+      return bot(`את הסולם של השיר Copilot לא מזהה, ו-Cubase 11 לא מציג אותו בשום מקום ש-Copilot קורא. אם יש בפרויקט ${b("Chord Track")}, האקורדים שבו מראים את ההרמוניה. אפשר גם לנגן את הבס או הליד ולבדוק איזה תווים חוזרים.`, { meta: "לא שיניתי כלום" });
+    // "תאפס את הפיידרים" / "תעשה ריסט לפיידרים" (mock probe: it offered an EQ) and "תאפס את הפאנים" (not learned): as
+    // "תאפס את כל הפיידרים" (live batch I, run at once): every fader to 0 dB, every pan to the centre
+    if ((/^ [וה]?(תאפס|אפס|לאפס|reset) /.test(t) || / (ריסט|reset) /.test(t)) && /(פיידרים|ווליומים|וליומים|עוצמות|faders|volumes|פאנים|pans|(כל|all) .*(פיידר|ווליום|וליום|עוצמה|fader|volume|פאן|pan))/.test(t) && !/(eq|אקו|אקולייזר|אינסרט|insert|סנד|send|הגדרות|settings|מיקסר|mixconsole)/.test(t)) {
+      const pans = /(פאן|פאנ|pan)/.test(t), vols = /(פיידר|ווליום|וליום|עוצמ|fader|volume)/.test(t);
+      if (!(vols && !pans && /^ [וה]?(תאפס|אפס|לאפס|reset) .*(כל|all) /.test(t))) {   // "תאפס את כל הפיידרים" has its own route
+        if (vols) await runCommand("תאפס את כל הפיידרים", { ...opts, everyday: true });
+        if (pans) return runCommand("תשים את הפאן של כל הערוצים במרכז", { ...opts, everyday: true });
+        return;
+      }
+    }
+    // "תכבה את האוטומציה של הבס" (mock probe: "not supported") and "תוריד את האוטומציה מהבס" (it switched Read off: "תוריד" holds "ריד")
+    const AUTO_W = /(אוטומציה|אוטמציה|אוטומטציה|automation)/, AUTO_MODE = /(קריא| [והל]?-?ריד |ראית|read|כתיב|רייט|write|תציג|הצג|תראה|show|פאנל|panel)/;
+    if (AUTO_W.test(t) && !AUTO_MODE.test(t) && !/(ערוץ חדש|new track|סנד|send)/.test(t)) {
+      const autoOff = () => withTarget(t, "לכבות את האוטומציה", async (chs) => {
+        const ch = chs[0];
+        if (drv.select) await drv.select(P.channels[ch.idx] || ch);
+        const where = ` ב-${b(nameOf(ch))}`;
+        await transportCmd({ name: "read", want: false, label: "Read (קריאת אוטומציה)", where }, t);
+        return transportCmd({ name: "write", want: false, label: "Write (כתיבת אוטומציה)", where }, t);
+      });
+      const delGuide = `מחיקה של אוטומציה Copilot לא עושה, ולא מחקתי כלום. ב-Cubase: לבחור את הערוץ, לפתוח ${b("Project > Automation Panel")} (F6), ובתפריט ${b("Functions")} לבחור ${b("Delete Automation of Selected Tracks")}. אפשר גם לסמן נקודות בליין האוטומציה ולמחוק עם Delete.`;
+      if (/ [וה]?(תכבה|כבה|לכבות|תבטל|בטל|לבטל|turn off|disable|stop) /.test(t)) return autoOff();
+      if (/ [וה]?(תמחק|מחק|למחוק|תנקה|נקה|לנקות|delete|erase|clear) /.test(t))
+        return ask(delGuide, [["panel", "לפתוח את Automation Panel"], ["-", "לא עכשיו"]],
+          (v) => (v === "panel" ? menuCmd({ path: "Project > Automation Panel", kind: "view" }, "תפתח את פאנל האוטומציה") : bot("בסדר, לא שיניתי כלום.")));
+      if (/ [וה]?(תוריד|הורד|להוריד|תסיר|הסר|להסיר|תעיף|remove|get rid) /.test(t) && !/(ווליום|וליום|עוצמה|פיידר|volume|fader|\d)/.test(t))
+        return ask(`להוריד את האוטומציה: לכבות אותה, או למחוק את מה שכתוב?`,
+          [["off", "לכבות Read ו-Write (מה שכתוב נשאר)"], ["del", "למחוק את מה שכתוב (הסבר)"], ["-", "לא עכשיו"]],
+          (v) => (v === "off" ? autoOff() : v === "del" ? bot(delGuide, { meta: "הנחיה · לא מחקתי כלום" }) : bot("בסדר, לא שיניתי כלום.")));
     }
     // "תשכפל את הבס בלי האירועים" ran Edit > Functions > Duplicate (mock probe): Cubase 11 duplicates a track with its events
     if (/ [וה]?(תשכפל|שכפל|לשכפל|תכפיל|הכפל|duplicate) /.test(t) && /(בלי|ללא|without) (ה|the )?(אירועים|אירוע|events?|קליפים|clips?|תוכן|content|אודיו|audio|תווים|notes)/.test(t)) {
