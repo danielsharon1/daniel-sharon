@@ -6725,7 +6725,8 @@ const intentLocal = (() => {
     s = Math.sqrt(s) || 1; for (const [g, x] of v) v.set(g, x / s); return v; };
   const V = docs.map(vec);
   // a pair told apart by one word: "תדליק את הקליק" / "תכבה את הקליק"
-  const OFF = /(תכבה|כבה|לכבות|תוריד|בלי|ללא|תבטל|\boff\b|\bno\b|disable|stop)/i, ON = /(תדליק|הדלק|להדליק|תפעיל|הפעל|\bon\b|enable)/i;
+  // "אני צריך את הקליק, תשים אותו" switched it off (intent eval, blind set): wanting or putting it is on; "לא צריך" is off
+  const OFF = /(תכבה|כבה|לכבות|תוריד|בלי|ללא|תבטל|(^|\s)לא(\s|$)|\boff\b|\bno\b|disable|stop|don'?t)/i, ON = /(תדליק|הדלק|להדליק|תפעיל|הפעל|תשים|(^|\s)שים|צריך|רוצה|תחזיר|\bon\b|enable|need|want|put)/i;
   const PAIRS = [["metronome_on", "metronome_off"], ["loop_on", "loop_off"]];
   // names of the project's channels are cut out first: "Lead Synth" is a channel here, not a request for a synth
   const cut = (text, names) => { let t = " " + String(text).toLowerCase() + " ";
@@ -7028,6 +7029,32 @@ function honestGuard(t, text) {
       bot(`הסמן בתחילת ${b(sec.name)} (תיבה ${b(sec.bar)}).`, { meta: "אומת בשדה המיקום של Cubase" });
       return runCommand("תנגן");
     }; }
+  // "תכוון את הווקאל" (mock probe: not learned): a pitch-correction plug-in that is installed, or VariAudio, said
+  // "תשים אוטוטיון על הווקאל" offered Ozone (mock probe: the Hebrew spelling matched no name): Auto-Tune by its installed name
+  const ATW = /(אוטוטיון|אוטו טיון|אוטו-טיון|אוטוטיונר)/;
+  if (ATW.test(t)) { const at = (((typeof installedEffects === "function" && installedEffects()) || []).map((x) => x.name)).find((n) => /auto-?tune/i.test(n)); if (at) return () => runCommand(String(text).replace(ATW, at), { everyday: true }); }
+  if ((has(/^ [וה]?(תכוון|כוון|לכוון|tune) |^ [וה]?(תתקן|תקן|fix) (את )?(ה)?(זיופים|פיץ'|pitch)/) || ATW.test(t)) && !has(/(גיטרה|guitar|תוף|תופים|drum|טמפו|tempo|מטרונום)/)) {
+    const pc = (((typeof installedEffects === "function" && installedEffects()) || []).map((x) => x.name)).filter((n) => /auto-?tune|pitch ?correct|graillon|autopitch|waves tune|melodyne|vocal ?tune|nectar/i.test(n));
+    const f = findChannels(t), ch = Array.isArray(f) && f.length === 1 ? f[0] : null, who = ch ? b(nameOf(ch)) : "הערוץ";
+    const guide = `תיקון ידני, תו אחרי תו: ${b("VariAudio")} ב-Sample Editor של Cubase Pro (לחיצה כפולה על האירוע של הווקאל).`;
+    if (!pc.length) return say(`כיוון אוטומטי נעשה עם פלאגין כמו Pitch Correct של Cubase, וברשימת הפלאגינים שלך לא מצאתי כזה, אז לא הוספתי כלום. ${guide}`);
+    const opts = [...new Set(pc)].slice(0, 3);
+    return () => ask(`לכיוון אוטומטי של ${who} אפשר להוסיף אחד מהפלאגינים שלך כאפקט. ${guide} איזה להוסיף?`, opts.map((n) => [n, esc(n)]).concat([["-", "לא עכשיו"]]),
+      (v) => (v === "-" ? bot("בסדר, לא שיניתי כלום.") : ch ? runCommand(`תשים ${v} בערוץ ${P.channels.indexOf(ch) + 1}`, { everyday: true }) : runCommand(`תשים ${v} על ${String(text).replace(/^\s*\S+\s+(?:את\s+)?/, "")}`, { everyday: true })));
+  }
+  // "תוסיף קיק על כל רבע" looked for a plug-in named "קיק" (mock probe): writing notes isn't done by Copilot
+  if (has(/ [וה]?(תוסיף|הוסף|תכתוב|כתוב|תצייר|צייר|תשים|שים|add|write|draw|put) /) && has(/(קיק|סנר|קלאפ|היי ?האט|האטס|תו |תווים|kick|snare|clap|hats?|notes?)/) && (has(/ (על|ב|on|in)? ?(כל|every|each) (ה)?(רבע|רבעים|שמינית|שמיניות|פעמה|פעמות|ביט|beat|quarter|8th|תיבה|bar)/) || has(/(פור און דה פלור|four on the floor)/)))
+    return say(`כתיבה של תווים Copilot עוד לא עושה, ולא הוספתי כלום. ב-Cubase: לסמן את הפארט של התופים, ${b("MIDI ← Open Drum Editor")}, לבחור Quantize 1/4 ולצייר עם הכלי Drumstick בשורה של הקיק.`);
+  // "כמה זיכרון הפרויקט תופס?" listed the channels (mock probe): not read by Copilot; Windows' Task Manager shows it
+  if (has(/(זיכרון| ראם | ram |memory)/) && !has(/(מרקר|marker|לוקייטור|locator)/))
+    return () => ask(`את הזיכרון שהפרויקט תופס Copilot לא קורא, ו-Cubase לא מציג אותו בחלון משלו. ב-Windows: מנהל המשימות (Ctrl+Shift+Esc), השורה של Cubase. עומס המעבד והדיסק של Cubase: ${b("Studio ← Audio Performance")}.`,
+      [["open", "לפתוח את Audio Performance"], ["-", "לא צריך"]], (v) => (v === "open" ? menuCmd({ path: "Studio > Audio Performance...", kind: "view" }, "") : bot("בסדר.")));
+  // "תכבה את ה-ASIO Guard" offered the metronome or the loop (mock probe): Studio Setup, where it is
+  if (has(/(asio ?-?guard|אסיו גארד|אזיו גארד)/)) return () => menuCmd({ path: "Studio > Studio Setup...", kind: "dialog", danger: false, where: "Studio Setup > Audio System > Activate ASIO-Guard / ASIO-Guard Level" }, text);
+  // "יש לי לייטנסי" (mock probe: not learned): where latency comes from, Studio Setup offered; nothing changed
+  if (has(/(לייטנסי|לטנסי|latency|השהייה|השהיה| לאג | lag )/) && !has(/(פיצוי|compensation|threshold|סף)/) && !has(/ [וה]?(תוסיף|הוסף|תשים|שים|add|put) /))
+    return () => ask(`לייטנסי (השהייה בין הנגינה לצליל) בא בדרך כלל מאחד מאלה: 1. גודל הבאפר של כרטיס הקול (128 או 64 טוב לנגינה): ${b("Studio Setup ← הדרייבר ← Control Panel")}. 2. הדרייבר: Generic Low Latency ASIO איטי יותר מהדרייבר של יצרן הכרטיס. 3. פלאגינים עם השהייה גבוהה (לימיטרים, Linear Phase): בזמן נגינה והקלטה אפשר להדליק את ${b("Constrain Delay Compensation")} בסרגל של חלון הפרויקט. לא שיניתי כלום.`,
+      [["open", "לפתוח את Studio Setup"], ["-", "לא צריך"]], (v) => (v === "open" ? menuCmd({ path: "Studio > Studio Setup...", kind: "dialog" }, "") : bot("בסדר.")));
   // "תנגן מתיבה 9" played from where the cursor was (mock probe): the cursor to that bar, then play
   { const pb = t.match(/^ [וה]?(?:תנגן|נגן|play)(?: את זה| את השיר| את הפרויקט| it| the song)? (?:מ|from )-?(?:ה)?(?:תיבה|בר|bar) ?(\d+) $/);
     if (pb && +pb[1] >= 1) return async () => { if (!(await cursorCmd(+pb[1], text, 1, true))) return; bot(`הסמן בתחילת תיבה ${b(pb[1])}.`, { meta: "אומת בשדה המיקום של Cubase" }); return runCommand("תנגן"); }; }

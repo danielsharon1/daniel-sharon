@@ -2767,6 +2767,35 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("איזה פלאגינים של רוורב יש לי?", /רוורב: \d+ מותקנים/);
     { const t = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().innerText); if (/Serum|סינתים|Compressor/.test(t) || !/RoomWorks/.test(t)) throw new Error("not reverbs only: " + t.slice(0, 200)); }
   });
+  await check("tuning a vocal offers the installed pitch plug-ins (mock probe: not learned; 'אוטוטיון' offered Ozone), writing notes is guided (it looked for a plug-in named 'קיק'), the project's memory is said where", async () => {
+    const vox = () => page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.find((x) => x.name === "Vocal Chop").inserts));
+    const v0 = await vox(), k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length), n0 = await page.evaluate(() => window.__mcu.S.tracks.length);
+    await sayWait("תכוון את הווקאל", /לכיוון אוטומטי של VocalC[\s\S]*VariAudio[\s\S]*Graillon/);
+    await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
+    await sayWait("תשים אוטוטיון על הווקאל", /לכיוון אוטומטי של VocalC/);
+    { const t = await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().innerText); if (/Ozone/.test(t)) throw new Error("offered Ozone"); }
+    await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
+    if ((await vox()) !== v0) throw new Error("the vocal's inserts changed");
+    await sayWait("תוסיף קיק על כל רבע", /כתיבה של תווים Copilot עוד לא עושה[\s\S]*Drum Editor/);
+    await sayWait("כמה זיכרון הפרויקט תופס?", /את הזיכרון שהפרויקט תופס Copilot לא קורא[\s\S]*Audio Performance/);
+    await page.locator(".msg.bot button", { hasText: "לא צריך" }).last().click();
+    if ((await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k)).length) throw new Error("a menu item ran");
+    if ((await page.evaluate(() => window.__mcu.S.tracks.length)) !== n0) throw new Error("tracks changed");
+  });
+  await check("latency is explained and ASIO-Guard is shown where (mock probe: not learned / it offered to switch the metronome off)", async () => {
+    const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("יש לי לייטנסי", /לייטנסי \(השהייה בין הנגינה לצליל\)[\s\S]*Control Panel[\s\S]*Constrain Delay Compensation/);
+    await page.locator(".msg.bot button", { hasText: "לא צריך" }).last().click();
+    if ((await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k)).length) throw new Error("a menu item ran");
+    try {
+      await sayWait("תכבה את ה-ASIO Guard", /Studio Setup[\s\S]*Activate ASIO-Guard/);
+      const r = await page.evaluate((n) => (window.__mcu.S.menuRuns || []).slice(n), k);
+      if (!r.includes("Studio > Studio Setup...") || r.some((x) => /Metronome|Cycle|Click/i.test(x))) throw new Error("ran " + JSON.stringify(r));
+    } finally { await page.evaluate(() => { const S = window.__mcu.S; S.openWindows = (S.openWindows || []).filter((w) => !/Studio Setup/i.test(w)); if (S.dialog && /Studio Setup/i.test(S.dialog.title)) S.dialog = null; }); }
+    // "פלאגינים" holds "לאג" and "דראם" holds "ראם" (full run: the plug-in list said latency)
+    await sayWait("what plugins do I have", /מותקנים \d+ סינתים/);
+    await sayWait("תפתח את הדראם אדיטור", /Drum Editor/);
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
