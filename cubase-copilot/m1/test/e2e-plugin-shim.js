@@ -2893,6 +2893,28 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
       await sayWait("בטל", /ביטלתי/);
     } finally { await page.evaluate(() => { window.__mcu.S.pos = [1, 1, 1, 0]; }); }
   });
+  await check("mixing words 3 (mock probe): auto-pan adds the installed AutoPan (it moved the pan), the buffer opens Studio Setup with where, a mono check of the master offers StereoEnhancer (not learned), a whole mix is said plainly (it offered louder)", async () => {
+    const ins = (n) => page.evaluate((x) => window.__mcu.byName(x).inserts.filter(Boolean), n);
+    const pan0 = await page.evaluate(() => window.__mcu.byName("Clap").pan);
+    await sayWait("תעשה פאן אוטומטי לקלאפ", /AutoPan/, 60000);
+    if (!(await ins("Clap")).includes("AutoPan")) throw new Error("no AutoPan on the Clap: " + (await ins("Clap")));
+    if ((await page.evaluate(() => window.__mcu.byName("Clap").pan)) !== pan0) throw new Error("the Clap's pan moved");
+    await sayWait("בטל", /ביטלתי/);
+    if ((await ins("Clap")).includes("AutoPan")) throw new Error("AutoPan still there");
+    try {
+      await sayWait("תגדיר את הבאפר ל-256", /Studio Setup[\s\S]*Control Panel[\s\S]*Buffer Size/);
+    } finally { await page.evaluate(() => { const S = window.__mcu.S; S.openWindows = (S.openWindows || []).filter((w) => !/Studio Setup/i.test(w)); if (S.dialog && /Studio Setup/i.test(S.dialog.title)) S.dialog = null; }); }
+    const m0 = await page.evaluate(() => JSON.stringify(window.__mcu.S.master || []));
+    await sayWait("תעשה מונו למאסטר", /StereoEnhancer[\s\S]*להוסיף את StereoEnhancer למאסטר\?/);
+    await page.locator(".msg.bot button", { hasText: "לא עכשיו" }).last().click();
+    if ((await page.evaluate(() => JSON.stringify(window.__mcu.S.master || []))) !== m0) throw new Error("the master changed");
+    const f0 = await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => [t.fader, !!t.mute])));
+    await sayWait("תעשה לי מיקס בסיסי", /מיקס שלם Copilot לא עושה לבד/);
+    if ((await page.evaluate(() => JSON.stringify(window.__mcu.S.tracks.map((t) => [t.fader, !!t.mute])))) !== f0) throw new Error("a fader or mute changed");
+    // "פאן" alone is still the channel's pan, with AutoPan installed
+    await sayWait("תזיז את הקלאפ 20 אחוז ימינה", /Clap: Pan .*→ ימינה 20/);
+    await sayWait("תחזיר את הפאן של הקלאפ למרכז", /Clap: Pan/);
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {

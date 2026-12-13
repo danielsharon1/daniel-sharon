@@ -7748,6 +7748,26 @@ async function runCommand(text, opts = {}) {
     // "מה הסולם של השיר?" (mock probe: not learned): said plainly
     if (/(סולם|סקאלה|טוניקה|\bscale\b|\bkey of\b|what key|איזה מפתח|באיזה מפתח)/.test(t) && /^ (מה|איזה|באיזה|what|which|תגיד|תבדוק|תזהה|detect)/.test(t) && !/(מקלדת|keyboard|קיצור|shortcut|key command)/.test(t))
       return bot(`את הסולם של השיר Copilot לא מזהה, ו-Cubase 11 לא מציג אותו בשום מקום ש-Copilot קורא. אם יש בפרויקט ${b("Chord Track")}, האקורדים שבו מראים את ההרמוניה. אפשר גם לנגן את הבס או הליד ולבדוק איזה תווים חוזרים.`, { meta: "לא שיניתי כלום" });
+    // "תעשה פאן אוטומטי לסינת" moved the pan (mock probe): the installed AutoPan, added as an effect
+    if (/(פאן אוטומטי|אוטו פאן|אוטו-פאן|אוטופאן|\bauto[ -]pan\b)/.test(t) && !/(תסיר|הסר|תמחק|מחק|תעיף|תוריד|remove|delete|bypass|בייפס|ביפאס)/.test(t)) {
+      const fxNames = (installedEffects() || []).map((e) => e.name || String(e)), ap = fxNames.find((n) => /^auto ?pan$/i.test(n)) || fxNames.find((n) => /auto ?pan/i.test(n));
+      if (ap) { const rest = String(text).replace(/(פאן אוטומטי|אוטו[ -]?פאן|אוטופאן|auto[ -]pan)/i, ap).replace(/^\s*(תעשה|עשה|תשים|שים|תפעיל|הפעל|make|put)\s+/i, "");
+        return runCommand(/^\s*(תוסיף|הוסף|add)\s/i.test(rest) ? rest : `תוסיף ${rest}`, { ...opts, everyday: true }); }
+      return bot(`פאן אוטומטי הוא אפקט (כמו AutoPan של Steinberg), ולא מצאתי אחד ברשימת הפלאגינים המותקנים. לא שיניתי כלום.`);
+    }
+    // "תגדיר את הבאפר ל-256" (mock probe: Studio Setup opened, no word where): the buffer is in the driver's Control Panel
+    if (/(באפר|בופר|buffer)/.test(t) && !/(מידי|midi)/.test(t))
+      return menuCmd({ path: "Studio > Studio Setup...", kind: "dialog", where: "Studio Setup > Audio System > (the ASIO driver's name) > Control Panel > Buffer Size" }, text);
+    // "תעשה מונו למאסטר" (mock probe: not learned): a mono check of the mix, said how
+    if (saysMaster(t) && / (מונו|mono) /.test(t) && !/\((mono|stereo)\)/i.test(String(text))) {
+      const se = (installedEffects() || []).map((e) => e.name || String(e)).find((n) => /^stereoenhancer$/i.test(n));
+      const how = `בדיקת מונו של המיקס: אם ה-Control Room פעיל, הכפתור ${b("Mono")} שלו. בלי Control Room: ${b("StereoEnhancer")} של Steinberg על ה-Stereo Out, עם הכפתור Mono שלו דלוק (ולהוריד אותו מהמאסטר בסוף).`;
+      if (!se) return bot(`${how} לא שיניתי כלום.`, { meta: "הנחיה" });
+      return ask(`${how} להוסיף את StereoEnhancer למאסטר?`, [["add", "להוסיף"], ["-", "לא עכשיו"]], (v) => (v === "add" ? runCommand(`תוסיף ${se} למאסטר`, { ...opts, everyday: true }) : bot("בסדר, לא שיניתי כלום.")));
+    }
+    // "תעשה לי מיקס בסיסי" offered louder or unmute (mock probe): a whole mix isn't made by Copilot, said plainly
+    if (/ (מיקס|מיקסינג|mix|mixdown) (בסיסי|ראשוני|מהיר|אוטומטי|טוב|מאוזן|basic|rough|quick|auto|automatic|balanced)|^ [וה]?(תמקסס|מקסס|תמיקס|mix) (לי )?(את )?(ה)?(שיר|פרויקט|song|project|it|everything|הכל) /.test(t))
+      return bot(`מיקס שלם Copilot לא עושה לבד, ולא שיניתי כלום. אפשר לבקש צעד אחד בכל פעם, למשל: ${b("תנמיך את הפד ב-3")}, ${b("תוסיף קומפרסור לקיק")}, ${b("תעשה סייד צ'יין לבס מהקיק")}, ${b("תוסיף רוורב לווקאל")}, ${b("תוריד את הבוץ מהבס")}.`);
     // "תאפס את הפיידרים" / "תעשה ריסט לפיידרים" (mock probe: it offered an EQ) and "תאפס את הפאנים" (not learned): as
     // "תאפס את כל הפיידרים" (live batch I, run at once): every fader to 0 dB, every pan to the centre
     if ((/^ [וה]?(תאפס|אפס|לאפס|reset) /.test(t) || / (ריסט|reset) /.test(t)) && /(פיידרים|ווליומים|וליומים|עוצמות|faders|volumes|פאנים|pans|(כל|all) .*(פיידר|ווליום|וליום|עוצמה|fader|volume|פאן|pan))/.test(t) && !/(eq|אקו|אקולייזר|אינסרט|insert|סנד|send|הגדרות|settings|מיקסר|mixconsole)/.test(t)) {
