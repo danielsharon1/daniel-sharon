@@ -29,7 +29,7 @@
     // S.projW/projH: the project window's client size (Cubase hides the tempo section below ~1500 px: a click there hits
     // the click-settings button and opens Metronome Setup); S.coverBar: the Copilot window covers the bar; S.panel: the
     // floating Transport Panel (F2) is open.
-    snap: true, metronome: true, tempo: 120, tempoTrack: true, tempoEdit: null, fg: null, projW: 3440, projH: 1389, coverBar: false, panel: false, metronomeSetup: false };
+    snap: true, metronome: true, precount: false, tempo: 120, tempoTrack: true, tempoEdit: null, fg: null, projW: 3440, projH: 1389, coverBar: false, panel: false, metronomeSetup: false };
   // Project Setup's dropdowns (probe P43)
   var SAMPLES = [
     { path: "C:\\Users\\d\\Documents\\Splice\\sounds\\packs\\Psy Trance Kit\\kicks\\PSY_Kick_Rolling_145_F.wav" },
@@ -54,6 +54,7 @@
     if (x >= 1830 && x <= 1910 && y >= 40 && y <= 100) return S.snap ? 0xE6E6E6 : 0x5A5A5A;   // Snap in the toolbar (live run 43)
     if (y >= PW.h - 20 && x >= PW.w - 262 && x <= PW.w - 236) return S.metronome ? (S.clickOn || 0x979798) : 0x4E4E4E;   // ON ≈ 151, OFF ≈ 78 (live run 33)
     if (y >= PW.h - 22 && x >= PW.w / 2 + 425 && x <= PW.w / 2 + 452) return S.tempoTrack ? 0xCECECF : 0x585A5C;
+    if (y >= PW.h - 20 && x >= PW.w - 230 && x <= PW.w - 202) return S.precount ? 0x979798 : 0x565656;   // Precount, right of Click (probe P32: OFF 80–92)
     return 0x2A2C2E;
   }
   var abbrev = function (name) {        // "Audio 01" -> "Audi01", "TB-303 01" -> "TB-301", "FX 1-ValhallaVintageVerb" -> "FX1-Va"
@@ -538,7 +539,9 @@
         S.fg = PROJ;   // the click brings the window to the front first
         if (!real) return { ok: true, result: "sent" };   // posted clicks do nothing in the Transport Bar (probe P32)
         if (S.coverBar && y > PW.h - 40) return { ok: false, result: "covered" };
-        if (Math.abs(x - (PW.w - 246)) < 12 && Math.abs(y - (PW.h - 26)) < 10 && !dbl) S.metronome = !S.metronome;
+        // S.clickShift: Click drawn further right than measured, so a click meant for Precount lands on it
+        if (Math.abs(x - (PW.w - 246 + (S.clickShift || 0))) < 12 && Math.abs(y - (PW.h - 26)) < 10 && !dbl) S.metronome = !S.metronome;
+        else if (Math.abs(x - (PW.w - 215)) < 12 && Math.abs(y - (PW.h - 26)) < 10 && !dbl) S.precount = !S.precount;
         else if (dbl && S.sigX != null && Math.abs(x - (PW.w / 2 + S.sigX)) < 15 && Math.abs(y - (PW.h - 26)) < 10) S.tempoEdit = { text: S.sig || "4/4", sig: true };
         else if (dbl && PW.w >= 1500 && Math.abs(x - (PW.w / 2 + 357)) < 40 && Math.abs(y - (PW.h - 26)) < 10) { var p0 = S.pos || [1, 1, 1, 0]; S.tempoEdit = { text: p0[0] + ". " + p0[1] + ". " + p0[2] + ".   " + p0[3], pos: true }; }   // the position display (probe 2026-12-10)
         else if (dbl && Math.abs(x - (PW.w / 2 + 503)) < 25 && Math.abs(y - (PW.h - 26)) < 10) { if (PW.w >= 1500) S.tempoEdit = { text: S.tempo.toFixed(3) }; else S.metronomeSetup = true; }
