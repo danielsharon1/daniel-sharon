@@ -4500,14 +4500,14 @@ const MENU_HE = [
   // Project: add special tracks
   [/ (תעביר|העבר) .*(לתיקייה חדשה|to new folder) /, "Project > Track Folding > Move Selected Tracks to New Folder", "edit"],
   [/ (תיקייה|תיקיה|פולדר|folder) /, "Project > Add Track > Folder", "edit"],
-  [/ (ערוץ|טראק|track) (מרקר|מרקרים|marker) /, "Project > Add Track > Marker", "edit"],
-  [/ (ערוץ|טראק|track) (ארנג'?ר|ארנג׳?ר|arranger) /, "Project > Add Track > Arranger", "edit"],
-  [/ (ערוץ|טראק|track) (אקורדים|אקורד|chord) /, "Project > Add Track > Chord", "edit"],
+  [/ (ערוץ|טראק|טרק|track) (ה)?(מרקר|מרקרים|marker) | (מרקר|מרקרים|marker) (טרק|טראק|track) /, "Project > Add Track > Marker", "edit"],
+  [/ (ערוץ|טראק|טרק|track) (ה)?(ארנג'?ר|ארנג׳?ר|ארנגיר|arranger) | (ארנג'?ר|ארנג׳?ר|ארנגיר|arranger) (טרק|טראק|track) /, "Project > Add Track > Arranger", "edit"],
+  [/ (ערוץ|טראק|טרק|track) (ה)?(אקורדים|אקורד|קורד|קורדים|chord|chords) | (אקורדים|אקורד|קורד|קורדים|chord|chords) (טרק|טראק|track) /, "Project > Add Track > Chord", "edit"],
   [/ (ערוץ|טראק|track) (סמפלר|sampler) /, "Project > Add Track > Sampler", "edit"],
   [/ (ערוץ|טראק|טרק|track) (vca|וי סי איי) | (תוסיף|הוסף|תפתח|פתח|add) (vca|וי סי איי) /, "Project > Add Track > VCA", "edit"],
-  [/ (ערוץ|טראק|track) (חתימת זמן|signature) /, "Project > Add Track > Signature", "edit"],
-  [/ (ערוץ|טראק|track) (טרנספוז|transpose) /, "Project > Add Track > Transpose", "edit"],
-  [/ (ערוץ|טראק|track) (וידאו|video) /, "Project > Add Track > Video", "edit"],
+  [/ (ערוץ|טראק|טרק|track) (ה)?(חתימת זמן|חתימת הזמן|משקל|סיגנצ'?ר|signature) | (סיגנצ'?ר|signature) (טרק|טראק|track) /, "Project > Add Track > Signature", "edit"],
+  [/ (ערוץ|טראק|טרק|track) (ה)?(טרנספוז|transpose) | (טרנספוז|transpose) (טרק|טראק|track) /, "Project > Add Track > Transpose", "edit"],
+  [/ (ערוץ|טראק|טרק|track) (ה)?(וידאו|וידיאו|video) | (וידאו|וידיאו|video) (טרק|טראק|track) /, "Project > Add Track > Video", "edit"],
   [/ (טראק פריסט|track preset|פריסט ערוץ) /, "Project > Add Track > Using Track Preset...", "dialog"],
   [/ (תצבע|צבע|colorize|צבעים) .*(ערוץ|ערוצים|טראק)? /, "Project > Colorize", "dialog"],   // it opens a window: not "בוצע" (tester)
   [/ (תמחק|תעיף|הסר|remove) .*(ערוצים ריקים|טרקים ריקים|טראקים ריקים|empty tracks) /, "Project > Remove Empty Tracks", "edit", true],
@@ -5186,7 +5186,12 @@ async function keyCmd(req) {
     if (!r.ok) return botErr(`לפקודה ${b(req.cat + " > " + req.name)} אין קיצור מקלדת אצלך, ואת Quantize Panel לא הצלחתי לפתוח. ב-Cubase: לבחור ${b(q)} ברשימת ה-Quantize בסרגל של חלון הפרויקט.`);
     return bot(`פתחתי את ${b("Quantize Panel")}. בו: לבחור ${b(q)} ב-Quantize Presets, ואז ${b("Quantize")} כדי ליישר את מה שמסומן. את הבחירה עצמה אני עוד לא עושה (לפקודה Set Quantize to ${esc(q)} אין קיצור מקלדת אצלך).`, { meta: "פקודה מהתפריט של Cubase · לא שיניתי עוד כלום" });
   }
-  if (!keys || !keys.length) return bot(`לפקודה ${b(req.cat + " > " + req.name)} אין קיצור מקלדת אצלך ב-Cubase, אז אין לי דרך להפעיל אותה. אפשר להוסיף לה קיצור ב-Edit ← Key Commands.`, { err: true });
+  // "תשנה את הגריד לשמיניות" (mock probe: it advised adding a key command): where the value is picked
+  if ((!keys || !keys.length) && req.cat === "Quantize Category" && /^Set Quantize to /.test(req.name)) {
+    const q = (Q_GRID.find((x) => "Set Quantize to " + x[2] === req.name) || [req.name.replace(/^Set Quantize to /, "")])[0];
+    return bot(`את ערך הגריד Copilot עוד לא בוחר, ולא שיניתי כלום. ב-Cubase: בסרגל הכלים של חלון הפרויקט, ברשימת ה-Quantize Presets (ליד כפתור ה-Snap), לבחור ${b(q)}. כשה-Grid Type הוא Use Quantize, זה גם הגריד.`, { meta: "הנחיה" });
+  }
+  if (!keys || !keys.length) return bot(`לפקודה ${b(req.cat + " > " + req.name)} אין קיצור מקלדת אצלך ב-Cubase, אז Copilot לא יכול להפעיל אותה, ולא שיניתי כלום.`, { err: true });
   const pw = await projectWindow();
   if (!pw) return botErr("לא מצאתי את חלון הפרויקט של Cubase.");
   const press = async () => {
@@ -7109,6 +7114,16 @@ function honestGuard(t, text) {
         });
       }
     } }
+  // "תעשה ארפ לסינת" (mock probe: not learned): an arpeggiator is a MIDI Insert, which Copilot doesn't load
+  // the arp is the object ("תוסיף רוורב לארפ" is a channel named Arp); norm() has taken the apostrophes out
+  if (has(/ [וה]?(תעשה|עשה|תוסיף|הוסף|תשים|שים|תפעיל|הפעל|add|make|put|turn on) (לי )?(את )?(ה|an |a |the )?(ארפ|ארפגיו|ארפגיאטור|ארפגיטור|arp|arpeggio|arpeggiator) /))
+    return say(`ארפג'יאטור ב-Cubase הוא MIDI Insert, ואותו Copilot עוד לא טוען. ב-Cubase: לבחור את ערוץ הסינת, ב-Inspector לפתוח ${b("MIDI Inserts")} ולבחור ${b("Arpache 5")} (או ${b("Arpache SX")}). להרבה סינתים יש גם ארפ מובנה בחלון שלהם.`);
+  // "תעשה הומניז לתופים": said where, in words
+  if (has(/ (הומניז|הומנייז|יומניז|humanize|humanise) /))
+    return say(`הומניז Copilot עוד לא עושה. ב-Cubase: ב-${b("Quantize Panel")} השדה ${b("Randomize")} מזיז כל תו קצת בזמן כשמריצים Quantize. בלי לגעת בתווים עצמם: ב-Inspector, ${b("MIDI Modifiers")} ← ${b("Random")} על המיקום או על הווליסיטי.`);
+  // "תשנה את התווים לסולם מינור" (mock probe: not learned): Cubase 11's Scale Assistant
+  if (has(/ [לבה]{0,2}(סולם|סקאלה|scale) /) && has(/ [וה]?(תשנה|שנה|תעביר|העבר|תתאים|התאם|תתקן|תקן|change|fit|snap|quantize|correct|תכניס) /))
+    return say(`העברה של תווים לסולם Copilot עוד לא עושה. ב-Cubase 11: לפתוח את הקטע ב-${b("Key Editor")}, ובצד שמאל של העורך, ב-${b("Scale Assistant")}, לבחור את הסולם ואז ${b("Quantize Pitches")} מזיז את התווים המסומנים לתווי הסולם.`);
   // "תחזור צעד אחורה" (mock probe: "not sure"): the last step undone
   if (/^ [וה]?(?:תחזור|חזור|תלך|לך|go) (?:צעד|step)(?: אחד| one)? (?:אחורה|back) $|^ (?:צעד אחורה|step back) $/.test(t)) return () => runCommand("בטל", { everyday: true });
   { const cm = t.match(CURSOR_RE); if (cm && +cm[1] >= 1) return () => cursorCmd(+cm[1], text, cm[2] ? +cm[2] : 1); }   // live batch F (a function, as every guard: live run on a00cc5c threw)
@@ -7748,6 +7763,12 @@ async function runCommand(text, opts = {}) {
     // "מה הסולם של השיר?" (mock probe: not learned): said plainly
     if (/(סולם|סקאלה|טוניקה|\bscale\b|\bkey of\b|what key|איזה מפתח|באיזה מפתח)/.test(t) && /^ (מה|איזה|באיזה|what|which|תגיד|תבדוק|תזהה|detect)/.test(t) && !/(מקלדת|keyboard|קיצור|shortcut|key command)/.test(t))
       return bot(`את הסולם של השיר Copilot לא מזהה, ו-Cubase 11 לא מציג אותו בשום מקום ש-Copilot קורא. אם יש בפרויקט ${b("Chord Track")}, האקורדים שבו מראים את ההרמוניה. אפשר גם לנגן את הבס או הליד ולבדוק איזה תווים חוזרים.`, { meta: "לא שיניתי כלום" });
+    // "תשנה את השפה של קיוביס" asked which tempo (mock probe): Preferences, with where
+    if (/ (שפה|השפה|שפת|language) /.test(t) && !/(מידי|midi|תווים|notes)/.test(t))
+      return menuCmd({ path: "Edit > Preferences...", kind: "dialog", where: "Preferences > General > Language (השינוי נכנס לתוקף אחרי שפותחים את Cubase מחדש)" }, text);
+    // "תגדיל את הפונט" (mock probe: not learned): Cubase 11 has no text size of its own
+    if (/ (פונט|גופן|הגופן|הפונט|טקסט|הטקסט|אותיות|font|text) /.test(t) && / [וה]?(תגדיל|הגדל|להגדיל|תקטין|הקטן|להקטין|bigger|smaller|larger|increase|decrease|גדול|קטן) /.test(t) && !/(מרקר|marker|שם|name)/.test(t))
+      return bot(`ל-Cubase 11 אין הגדרה של גודל טקסט: הוא נקבע לפי ה-Scale של Windows (Settings ← System ← Display ← Scale), ו-Cubase צריך להיפתח מחדש כדי לראות את השינוי. גובה הערוצים בחלון הפרויקט משתנה עם "תגדיל את הערוצים".`, { meta: "לא שיניתי כלום" });
     // "תעשה פאן אוטומטי לסינת" moved the pan (mock probe): the installed AutoPan, added as an effect
     if (/(פאן אוטומטי|אוטו פאן|אוטו-פאן|אוטופאן|\bauto[ -]pan\b)/.test(t) && !/(תסיר|הסר|תמחק|מחק|תעיף|תוריד|remove|delete|bypass|בייפס|ביפאס)/.test(t)) {
       const fxNames = (installedEffects() || []).map((e) => e.name || String(e)), ap = fxNames.find((n) => /^auto ?pan$/i.test(n)) || fxNames.find((n) => /auto ?pan/i.test(n));
@@ -7757,7 +7778,7 @@ async function runCommand(text, opts = {}) {
     }
     // "תגדיר את הבאפר ל-256" (mock probe: Studio Setup opened, no word where): the buffer is in the driver's Control Panel
     if (/(באפר|בופר|buffer)/.test(t) && !/(מידי|midi)/.test(t))
-      return menuCmd({ path: "Studio > Studio Setup...", kind: "dialog", where: "Studio Setup > Audio System > (the ASIO driver's name) > Control Panel > Buffer Size" }, text);
+      return menuCmd({ path: "Studio > Studio Setup...", kind: "dialog", where: "Studio Setup > Audio System > (השם של הדרייבר של כרטיס הקול) > Control Panel > Buffer Size" }, text);
     // "תעשה מונו למאסטר" (mock probe: not learned): a mono check of the mix, said how
     if (saysMaster(t) && / (מונו|mono) /.test(t) && !/\((mono|stereo)\)/i.test(String(text))) {
       const se = (installedEffects() || []).map((e) => e.name || String(e)).find((n) => /^stereoenhancer$/i.test(n));

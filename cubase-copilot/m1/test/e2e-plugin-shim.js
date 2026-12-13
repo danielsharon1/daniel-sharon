@@ -2915,6 +2915,32 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תזיז את הקלאפ 20 אחוז ימינה", /Clap: Pan .*→ ימינה 20/);
     await sayWait("תחזיר את הפאן של הקלאפ למרכז", /Clap: Pan/);
   });
+  await check("special tracks and MIDI words (mock probe): 'קורד טרק' adds a Chord track (it made an audio track), 'arranger track', an arpeggiator, humanize and a scale are said where", async () => {
+    const runs = (n) => page.evaluate((k) => (window.__mcu.S.menuRuns || []).slice(k), n);
+    const names0 = await page.evaluate(() => window.__mcu.S.tracks.map((t) => t.name).join("|"));
+    const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תוסיף קורד טרק", /Add Track ← Chord/);
+    if (!(await runs(k)).includes("Project > Add Track > Chord")) throw new Error("no Chord track " + JSON.stringify(await runs(k)));
+    if ((await page.evaluate(() => window.__mcu.S.tracks.map((t) => t.name).join("|"))) !== names0) throw new Error("a channel was made");
+    await sayWait("בטל", /ביטלתי/);
+    const k2 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תוסיף arranger track", /Add Track ← Arranger/);
+    if (!(await runs(k2)).includes("Project > Add Track > Arranger")) throw new Error("no Arranger track");
+    await sayWait("בטל", /ביטלתי/);
+    const k3 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תעשה ארפ לסינת", /MIDI Inserts[\s\S]*Arpache 5/);
+    await sayWait("תעשה הומניז לתופים", /Quantize Panel[\s\S]*Randomize/);
+    await sayWait("תעביר את התווים לסולם מינור", /Scale Assistant[\s\S]*Quantize Pitches/);
+    if ((await runs(k3)).length) throw new Error("ran " + JSON.stringify(await runs(k3)));
+    if ((await page.evaluate(() => window.__mcu.S.tracks.map((t) => t.name).join("|"))) !== names0) throw new Error("the channels changed");
+    // the grid by words, Cubase's language, the text size: said where, nothing changed, no advice to add a key command
+    await sayWait("תשנה את הגריד לשמיניות", /Quantize Presets[\s\S]*1\/8/);
+    if (/Key Commands/.test(await page.evaluate(() => [...document.querySelectorAll(".msg.bot")].pop().textContent))) throw new Error("advised a key command");
+    try { await sayWait("תשנה את השפה של קיוביס", /Preferences[\s\S]*Language/); }
+    finally { await page.evaluate(() => { const S = window.__mcu.S; S.openWindows = (S.openWindows || []).filter((w) => !/Preferences/i.test(w)); if (S.dialog && /Preferences/i.test(S.dialog.title)) S.dialog = null; }); }
+    await sayWait("תגדיל את הפונט", /Scale של Windows/);
+    if ((await runs(k3)).filter((x) => !/Preferences/.test(x)).length) throw new Error("ran " + JSON.stringify(await runs(k3)));
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
