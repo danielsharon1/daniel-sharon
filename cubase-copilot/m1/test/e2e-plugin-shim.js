@@ -3132,6 +3132,25 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("תסדר את הקלאפ והסנר בתיקייה", /Move Selected Tracks to New Folder/, 30000);
     if ((await names()).length !== n0) throw new Error("the channels changed: " + JSON.stringify(await names()));
   });
+  await check("an except list (mock probe): 'תשתיק הכל חוץ מהקיק והבס' leaves both out (the Bass was muted too), a list with a comma and an amount, and 'תחזיר את כל הערוצים' asks, then takes the solo and every mute off (it listed the channels)", async () => {
+    const T = (n) => page.evaluate((x) => window.__mcu.byName(x), n);
+    try {
+      await sayWait("תשתיק הכל חוץ מהקיק והבס", /Clap: mute = On/, 30000);
+      if ((await T("Kick")).mute || (await T("Bass")).mute) throw new Error("the Kick or the Bass was muted");
+      if (!(await T("Hats")).mute) throw new Error("the Hats were not muted");
+      await sayWait("סולו לסנר", /Snare: solo = On/, 30000);
+      await sayWait("תחזיר את כל הערוצים", /לבטל מיוט וסולו לכולם\?/, 30000);
+      await page.locator(".msg.bot button", { hasText: "לבטל מיוט וסולו לכולם" }).last().click();
+      await page.waitForFunction(() => !window.__mcu.S.tracks.some((t) => t.mute || t.solo), null, { timeout: 60000 })
+        .catch(async () => { throw new Error("still muted or soloed: " + (await page.evaluate(() => window.__mcu.S.tracks.filter((t) => t.mute || t.solo).map((t) => t.name).join(", ")))); });
+      const f0 = await page.evaluate(() => Object.fromEntries(window.__mcu.S.tracks.map((t) => [t.name, t.fader])));
+      await sayWait("תוריד את כל הערוצים חוץ מהסנר, הקלאפ והתופים ב-2", /Volume/, 60000);
+      const f1 = await page.evaluate(() => Object.fromEntries(window.__mcu.S.tracks.map((t) => [t.name, t.fader])));
+      for (const n of ["Snare", "Clap", "Kick", "Hats"]) if (f1[n] !== f0[n]) throw new Error(`${n} changed`);
+      if (!(f1["Lead Synth"] < f0["Lead Synth"])) throw new Error("the Lead Synth was not lowered");
+      await sayWait("בטל", /ביטלתי/, 60000);
+    } finally { await page.evaluate(() => { window.__mcu.S.tracks.forEach((t) => { t.mute = false; t.solo = false; }); window.__mcu.feedback(true); }); }
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
