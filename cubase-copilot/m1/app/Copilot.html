@@ -1607,12 +1607,15 @@ function findChannels(t) {
       if (cat) {
         // any FX channel of that kind counts, and one Copilot made with another kind's effect never does: "לרוורב" sent
         // the Hats to a new "FX 2-StereoDelay" over "FX1-Ro" (RoomWorks, shown cut by Mackie; mock probe 2026-12-13)
+        // Copilot's own FX channel of no known kind ("FX 2-REVerence") is still its pick over one Mackie shows cut (e2e-mackie)
         const fxAll = P.channels.filter((c) => /^fx\s*\d/i.test(c.title) || P.kinds[c.title] === "fx");
+        const otherKind = (c) => { const e = fxEffectOf(c); return !!e && Object.keys(CATS).some((k) => k !== cat && fxInCat(e, k) > 0); };
         const narrow = bestInCat(fxAll.concat(hit.filter((c) => !fxAll.includes(c))), cat);
         if (narrow.length) return narrow;
-        const short = FX_SHORT[cat] ? fxAll.filter((c) => FX_SHORT[cat].test(nameOf(c)) || FX_SHORT[cat].test(c.title)) : [];
+        hit = hit.filter((c) => !otherKind(c));
+        if (hit.length) return hit;
+        const short = FX_SHORT[cat] ? fxAll.filter((c) => !otherKind(c) && (FX_SHORT[cat].test(nameOf(c)) || FX_SHORT[cat].test(c.title))) : [];
         if (short.length) return short;
-        hit = hit.filter((c) => !(fxEffectOf(c) && fxInCat(fxEffectOf(c), cat) === 0));
       }
       if (hit.length) return hit; return { missing: he[0] };
     }
@@ -1675,6 +1678,9 @@ const VERBS = ["תפתח", "תשים", "תוסיף", "תטען", "תמחק", "ת
   "תסתיר", "תציג", "תסגור", "תחתוך", "תעביר", "תפעיל", "תייצא", "תייבא", "תשכפל", "תקפל", "תחזור", "תעבור",
   // "תיצור" (create) became "תעצור" (stop): "תיצור ריטרן עם ולהאלה רום" was not understood (mock probe 2026-12-13)
   "תיצור", "תייצר",
+  // and these, one letter from a command verb (verb sweep 2026-12-13): "תפריד" became "תוריד" (lower), "תחליש" "תחליף",
+  // "תיישר" (quantize) "תייצר", "תספור" "תסגור", "תגזור" "תחזור", "תגמור" "תשמור" (save), "תחליק" "תדליק"
+  "תפריד", "תחליש", "תיישר", "תספור", "תגזור", "תגמור", "תחליק",
   // "תעתיק" (copy) became "תשתיק" (mute) and asked which channel to mute (tester, 🟢 rows on 857143c)
   "תעתיק", "תדביק", "תמתח", "תסמן", "תנעל", "תזהה", "תהפוך", "תמיר", "תחליף"];
 function fixVerbs(t) {
@@ -7478,6 +7484,17 @@ async function runCommand(text, opts = {}) {
   if (!opts.everyday) {
     const s0 = String(text).trim().replace(/[.!?]+$/, "");
     const again = (x, why) => { logLine("he", `"${text}" → "${x}" (${why})`); return runCommand(x, { ...opts, everyday: true }); };
+    // verbs that were "corrected" into another command (verb sweep 2026-12-13), said the way the routes know them:
+    // "תיישר את התופים" is a quantize, "תגזור" a cut, "תספור את הערוצים" a count, "תחליק … למטה" a fader move
+    { const vm = s0.match(/^(תיישר|יישר|ליישר|תגזור|גזור|לגזור|תספור|ספור|לספור|תחליק|החלק|להחליק)\s+(?:לי\s+)?(.+)$/);
+      if (vm) { const v = vm[1], rest = vm[2].replace(/^את\s+/, "");
+        if (/יישר/.test(v)) return again(`תעשה קוונטייז ל${/^ה\S/.test(rest) ? rest.slice(1) : /^[a-z0-9]/i.test(rest) ? "-" + rest : rest}`, "quantize");
+        if (/גזור/.test(v)) return again(`תחתוך ${vm[2]}`, "cut");
+        if (/ספור/.test(v) && /^(ה)?(ערוצים|טרקים|טראקים|channels|tracks)$/.test(rest)) return again("כמה ערוצים יש", "count");
+        if (/חליק|החלק/.test(v) && /\s(למטה|למעלה|down|up)$/.test(rest)) return again(`${/(למטה|down)$/.test(rest) ? "תוריד" : "תעלה"} את ${rest.replace(/\s(למטה|למעלה|down|up)$/, "")}`, "fader");
+      } }
+    // "תעצור את ההקלטה" / "תגמור את ההקלטה" (not learned): the transport's Stop, which ends a recording too
+    if (/^(תעצור|עצור|לעצור|תפסיק|הפסק|להפסיק|תסיים|סיים|לסיים|תגמור|גמור|לגמור|stop|end|finish)\s+(את\s+)?(ה)?(הקלטה|ההקלטה|להקליט|ניגון|הניגון|לנגן|recording|the recording|playback|playing)$/i.test(s0)) return again("תעצור", "stop");
     // "תעביר את הקומפרסור מהקלאפ לסנר" (mock probe: only added it to the Snare) and "תעתיק את האפקטים של הקלאפ לסנר"
     // (ran Edit > Copy): the channel's inserts read, asked, then added to the other channel (and, for a move, taken off)
     { const t = norm(s0);

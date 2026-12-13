@@ -3001,6 +3001,24 @@ const check = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { 
     await sayWait("בטל", /ביטלתי: StereoDelay ב-Clap/, 60000);
     if (JSON.stringify(await ins("Snare")) !== JSON.stringify(sn0) || JSON.stringify(await ins("Clap")) !== JSON.stringify(i0)) throw new Error("after undo 2: " + (await ins("Clap")) + " / " + (await ins("Snare")));
   });
+  await check("verb sweep (mock probe): real verbs one letter from a command verb are kept (תפריד became תוריד, תיישר תייצר, תגמור תשמור, תחליק תדליק…); תיישר quantizes, תחליש lowers, 'תעצור את ההקלטה' stops (not learned), 'תספור את הערוצים' counts", async () => {
+    const bad = await page.evaluate(() => ["תיצור", "תייצר", "תפריד", "תחליש", "תיישר", "תספור", "תגזור", "תגמור", "תחליק"].filter((w) => fixVerbs(" " + w + " את הקיק ").trim().split(" ")[0] !== w));
+    if (bad.length) throw new Error("corrected: " + bad.join(", "));
+    const runs = (n) => page.evaluate((k) => (window.__mcu.S.menuRuns || []).slice(k), n);
+    const k = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תיישר את הקלאפ", /Edit ← Quantize ב-Clap/, 60000);
+    if (!(await runs(k)).includes("Edit > Quantize")) throw new Error("no Quantize: " + JSON.stringify(await runs(k)));
+    await sayWait("בטל", /ביטלתי/, 60000);
+    const f0 = await page.evaluate(() => window.__mcu.byName("Clap").fader);
+    await sayWait("תחליש את הקלאפ", /Clap: .*→/, 60000);
+    if (!((await page.evaluate(() => window.__mcu.byName("Clap").fader)) < f0)) throw new Error("the Clap was not lowered");
+    await sayWait("בטל", /ביטלתי/, 60000);
+    if ((await page.evaluate(() => window.__mcu.byName("Clap").fader)) !== f0) throw new Error("the Clap's fader after undo");
+    const k2 = await page.evaluate(() => (window.__mcu.S.menuRuns || []).length);
+    await sayWait("תעצור את ההקלטה", /עצרתי/, 30000);
+    await sayWait("תספור את הערוצים", /\d+ ערוצים/, 30000);
+    if ((await runs(k2)).length) throw new Error("ran " + JSON.stringify(await runs(k2)));
+  });
   await check("a track with no name (a MIDI or SysEx track Cubase shows blank) keeps its place: the list counts it and the channels after it are still found", async () => {
     await page.evaluate(() => { const S = window.__mcu.S; S.tracks.splice(3, 0, window.__mcu.mk("", "midi")); window.__mcu.feedback(true); });
     try {
